@@ -89,7 +89,9 @@ export type SessionEvent =
   | { type: "title"; id: string; title: string; title_source: TitleSource }
   | { type: "sessions_changed" }
   | { type: "status"; id: string; status: SessionStatus; mode: Mode }
-  | { type: "prompt"; id: string; prompt: TerminalPrompt | null };
+  | { type: "prompt"; id: string; prompt: TerminalPrompt | null }
+  /** Shown as a system notification by the app (src-tauri/src/notify.rs, phone.rs). */
+  | { type: "notify"; id: string; title: string; body: string; reason: "waiting" | "asked"; at_mac: boolean };
 
 async function call<T>(name: string, args: Record<string, unknown> = {}): Promise<T> {
   const { invoke } = await import("@tauri-apps/api/core");
@@ -134,7 +136,9 @@ export const sessions = {
   interrupt: (id: string) => call<object>("interrupt", { id }),
   /** Pick an option of a terminal menu ("1", "2", … or "esc"). */
   answer: (id: string, key: string) => call<object>("answer", { id, key }),
-  chatLog: (id: string) => call<{ items: ChatItem[] }>("chat_log", { id }).then((r) => r.items),
+  /** On a phone, long logs come trimmed: `trimmed` earlier items were left
+   * out and a notice put first, so item i holds event seq i + trimmed - 1. */
+  chatLog: (id: string) => call<{ items: ChatItem[]; trimmed?: number }>("chat_log", { id }),
   /** Open tabs first, then closed sessions with a conversation, newest first. */
   history: () => call<{ entries: HistoryEntry[] }>("history").then((r) => r.entries),
   /** Brings a closed session back as a tab, resuming its conversation. */

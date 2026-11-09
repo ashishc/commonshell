@@ -4,7 +4,7 @@
 //! them as a small phone-sized browser, docked or popped out on top, and a
 //! paired phone gets them too (`pf_remote::LiveFeed`).
 
-use std::io::{BufRead, BufReader};
+use std::io::{BufRead, BufReader, Write};
 use std::os::unix::fs::PermissionsExt;
 use std::os::unix::net::UnixListener;
 use std::path::{Path, PathBuf};
@@ -16,6 +16,8 @@ use pf_remote::LiveFeed;
 use pf_session::Manager;
 use serde_json::Value;
 use tauri::{AppHandle, Emitter, WebviewUrl, WebviewWindowBuilder};
+
+use crate::notify::Notifier;
 
 pub const POPOUT: &str = "microbrowser";
 
@@ -31,8 +33,28 @@ pub fn start(app: &tauri::App, feed: Arc<LiveFeed>) -> Result<()> {
         for stream in listener.incoming().flatten() {
             let (handle, feed) = (handle.clone(), feed.clone());
             thread::spawn(move || {
+                let mut reply = stream.try_clone().ok();
                 for line in BufReader::new(stream).lines().map_while(Result::ok) {
                     if let Ok(mut event) = serde_json::from_str::<Value>(&line) {
+                        // `notify_user` from a session (see `notify`).
+                        if event["type"] == "notify" {
+                            let result = match tauri::Manager::try_state::<Arc<Notifier>>(&handle) {
+                                Some(n) => n.asked(
+                                    event["session"].as_str().unwrap_or_default(),
+                                    event["title"].as_str(),
+                                    event["message"].as_str().unwrap_or_default(),
+                                ),
+                                None => Err("notifications aren't ready yet".into()),
+                            };
+                            let answer = match result {
+                                Ok(()) => serde_json::json!({"ok": true}),
+                                Err(e) => serde_json::json!({"ok": false, "error": e}),
+                            };
+                            if let Some(w) = reply.as_mut() {
+                                let _ = writeln!(w, "{answer}");
+                            }
+                            continue;
+                        }
                         // `pf test --shared-browser` with no browser open yet.
                         if event["type"] == "open_browser" {
                             open_for_test(&handle, event["url"].as_str().unwrap_or_default());
@@ -134,15 +156,21 @@ pub async fn microbrowser_browse(app: AppHandle, args: Value) -> Result<Value, S
 }
 
 /// Tell Claude, in every session, how to write tests the user can watch
-/// (nothing when web tests are turned off with `pf agent off web_tests`).
+/// (unless web tests are turned off with `pf agent off web_tests`) and how to
+/// notify the user when they ask to be told.
 pub fn brief_claude(manager: &Manager) {
     let web_tests = pf_memory::Config::load()
         .map(|c| c.features.on(pf_memory::Feature::WebTests))
         .unwrap_or(true);
-    if !web_tests {
-        return manager.set_note(None);
-    }
     let pf = pf_command();
+    let notify = format!(
+        "Notifications: only when the user asks to be told about something (\"tell me when it's done\"), run \
+`{pf} notify \"<one or two sentences>\"` at that moment; it reaches their Mac and paired phone. Never use it \
+otherwise: questions and permission prompts notify them by themselves."
+    );
+    if !web_tests {
+        return manager.set_note(Some(notify));
+    }
     manager.set_note(Some(format!(
         "Pathfinder microbrowser: the user watches web integration tests run live in Pathfinder, in a desktop browser. \
 When asked to write, run or fix integration tests for a web app, write Selenium IDE .side files (JSON, \"version\": \"2.0\", \
@@ -159,7 +187,7 @@ assert/verify(Text|Title|Value|ElementPresent|ElementNotPresent|Checked|Editable
 waitFor(ElementPresent|ElementNotPresent|ElementVisible|ElementNotVisible|Text). Locators: css=, xpath=, id=, name=, \
 linkText=. Asserts take the element in target and the expected text in value, except assertTitle/verifyTitle, whose \
 expected title goes in target. Read the page first (curl it) so selectors are real, not guessed. When a run fails, read \
-the failing step's error, fix the test or the app, and run it again.",
+the failing step's error, fix the test or the app, and run it again.\n\n{notify}",
         recording = pf_core::webtest::browse::recording_path()
             .map(|p| p.display().to_string())
             .unwrap_or_else(|_| "~/.pathfinder/browser-recording.side".into()),

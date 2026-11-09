@@ -1,5 +1,5 @@
-import { AppWindow, ChevronDown, Globe, MessageSquare, Laptop, MoreHorizontal, Pencil, Plus, QrCode, RotateCw, X, XCircle } from "lucide-react";
-import { useCallback, useEffect, useState } from "react";
+import { AppWindow, Check, ChevronDown, Globe, MessageSquare, Laptop, MoreHorizontal, Pencil, Plus, QrCode, RotateCw, X, XCircle } from "lucide-react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { onSessionEvent, sessions, type SessionInfo } from "../sessions";
 import { applyTheme } from "../theme";
 import { ChatView } from "./ChatView";
@@ -11,7 +11,8 @@ import { SessionRow, useHistory } from "./SessionsPanel";
 // calls go through the same `session` command; on the phone it forwards them
 // to the Mac over the peer-to-peer link (src-tauri/src/phone.rs).
 
-type Status = { paired: boolean; mac: { id: string; name: string } | null; connected: boolean };
+type Mac = { id: string; name: string };
+type Status = { paired: boolean; mac: Mac | null; macs: Mac[]; connected: boolean };
 type LinkState = "connecting" | "connected" | "waking" | "app_closed" | "offline" | "unpaired";
 type Link = { state: LinkState; mac: string | null; error: string | null };
 
@@ -55,11 +56,59 @@ async function phoneCall<T>(name: string, args: Record<string, unknown> = {}): P
 
 const ACTIVE_KEY = "pf.phone.active";
 const TAB_KEY = "pf.phone.tab";
+const STATUS_KEY = "pf.phone.status";
+const LIST_KEY = "pf.phone.list";
+
+/** Android stops the app in the background and may end it; on the next start
+ * the last screen is shown from these at once, then brought up to date. */
+function readJson<T>(key: string): T | null {
+  try {
+    const raw = localStorage.getItem(key);
+    return raw ? (JSON.parse(raw) as T) : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeJson(key: string, value: unknown): void {
+  try {
+    localStorage.setItem(key, JSON.stringify(value));
+  } catch {
+    // only a convenience
+  }
+}
+
+const NOTIFY_ASKED_KEY = "pf.phone.notify-asked";
+
+async function askToNotify(): Promise<void> {
+  try {
+    if (localStorage.getItem(NOTIFY_ASKED_KEY)) return;
+    const n = await import("@tauri-apps/plugin-notification");
+    if (!(await n.isPermissionGranted())) await n.requestPermission();
+    localStorage.setItem(NOTIFY_ASKED_KEY, "1");
+  } catch {
+    // not available (browser harness) or refused: the app works without
+  }
+}
+
+/** `on`, but only once it has stayed true for `ms` (no flash for short blips). */
+function useSettled(on: boolean, ms: number): boolean {
+  const [settled, setSettled] = useState(false);
+  useEffect(() => {
+    if (!on) {
+      setSettled(false);
+      return;
+    }
+    const t = setTimeout(() => setSettled(true), ms);
+    return () => clearTimeout(t);
+  }, [on, ms]);
+  return on && settled;
+}
 
 type Tab = "session" | "browser";
 
 export function PhoneApp(): React.JSX.Element {
-  const [status, setStatus] = useState<Status | null>(null);
+  const [status, setStatus] = useState<Status | null>(() => readJson<Status>(STATUS_KEY));
   const [error, setError] = useState<string | null>(null);
   /** Why the pair screen is showing again (removed on the Mac, user asked). */
   const [pairNotice, setPairNotice] = useState<string | null>(null);
@@ -67,7 +116,11 @@ export function PhoneApp(): React.JSX.Element {
 
   const refresh = useCallback(() => {
     phoneCall<Status>("phone_status")
-      .then(setStatus)
+      .then((s) => {
+        writeJson(STATUS_KEY, s);
+        setStatus(s);
+        setError(null);
+      })
       .catch((e) => setError(String(e)));
   }, []);
   useEffect(refresh, [refresh]);
@@ -75,7 +128,7 @@ export function PhoneApp(): React.JSX.Element {
   return (
     <div className="flex h-full flex-col bg-surface pt-[env(safe-area-inset-top)] text-fg">
       {status === null && !error && <Centered>Starting…</Centered>}
-      {error && <Centered>{error}</Centered>}
+      {status === null && error && <Centered>{error}</Centered>}
       {status && (!status.paired || pairAnyway) && (
         <PairScreen
           notice={pairNotice}
@@ -89,7 +142,18 @@ export function PhoneApp(): React.JSX.Element {
       )}
       {status?.paired && !pairAnyway && (
         <PhoneSessions
+          // A different Mac starts fresh: its own sessions, link and browser.
+          key={status.mac?.id}
           macName={status.mac?.name ?? "your Mac"}
+          mac={status.mac}
+          macs={status.macs ?? []}
+          onSwitchMac={(id) => {
+            phoneCall("select_mac", { id }).then(refresh, (e) => setError(String(e)));
+          }}
+          onPairAnother={() => {
+            setPairNotice("Pair another Mac. You can switch between your Macs from the Sessions list.");
+            setPairAnyway(true);
+          }}
           onUnpaired={(mac) => {
             setPairNotice(`This phone was removed from ${mac}. Pair again to continue.`);
             refresh();
@@ -201,6 +265,10 @@ function PairScreen(props: { onPaired: () => void; notice: string | null; onCanc
 
 function PhoneSessions(props: {
   macName: string;
+  mac: Mac | null;
+  macs: Mac[];
+  onSwitchMac: (id: string) => void;
+  onPairAnother: () => void;
   onUnpaired: (mac: string) => void;
   onPairAgain: () => void;
 }): React.JSX.Element {
@@ -208,10 +276,12 @@ function PhoneSessions(props: {
   /** Bumped when what the chat shows may be stale (reconnect, resync, resume). */
   const [epoch, setEpoch] = useState(0);
   const [notice, setNotice] = useState<string | null>(null);
-  const [list, setList] = useState<SessionInfo[] | null>(null);
+  const listKey = props.mac ? `${LIST_KEY}.${props.mac.id}` : LIST_KEY;
+  const [list, setList] = useState<SessionInfo[] | null>(() => readJson<SessionInfo[]>(listKey));
+  const activeKey = props.mac ? `${ACTIVE_KEY}.${props.mac.id}` : ACTIVE_KEY;
   const [activeId, setActiveId] = useState<string | null>(() => {
     try {
-      return localStorage.getItem(ACTIVE_KEY);
+      return localStorage.getItem(activeKey) ?? localStorage.getItem(ACTIVE_KEY);
     } catch {
       return null;
     }
@@ -252,11 +322,21 @@ function PhoneSessions(props: {
     if (epoch > 0) resync();
   }, [epoch, resync]);
 
+  /** Reloads are coalesced: one runs at a time, and a request made while one
+   * runs is served by one more run after it. */
+  const loading = useRef({ busy: false, again: false });
   const load = useCallback(async () => {
+    const l = loading.current;
+    if (l.busy) {
+      l.again = true;
+      return;
+    }
+    l.busy = true;
     try {
       const r = await sessions.list();
       // Reaching the Mac is proof of the link, whatever event we missed.
       setLink((l) => ({ ...l, state: "connected", error: null }));
+      writeJson(listKey, r.sessions);
       setList(r.sessions);
       applyTheme(r.settings.theme);
       setActiveId((id) => {
@@ -269,8 +349,24 @@ function PhoneSessions(props: {
       setError(null);
     } catch (e) {
       setError(String(e));
+    } finally {
+      const again = loading.current.again;
+      loading.current = { busy: false, again: false };
+      if (again) void load();
     }
-  }, []);
+  }, [listKey]);
+
+  /** What is shown may be stale (back from the background, link back, events
+   * dropped): reload the list and, in place, the chat and test runs. Several
+   * triggers at once (screen on, then link back) make one refresh. */
+  const lastCatchUp = useRef(0);
+  const catchUp = useCallback(() => {
+    const now = Date.now();
+    if (now - lastCatchUp.current < 1500) return;
+    lastCatchUp.current = now;
+    setEpoch((e) => e + 1);
+    void load();
+  }, [load]);
 
   useEffect(() => {
     let off: (() => void) | undefined;
@@ -280,12 +376,9 @@ function PhoneSessions(props: {
     void import("@tauri-apps/api/event")
       .then(({ listen }) =>
         listen<Link>("phone", ({ payload }) => {
-          setLink((prev) => {
-            // Back after a gap: reload the chat so nothing missed is lost.
-            if (payload.state === "connected" && prev.state !== "connected") setEpoch((e) => e + 1);
-            return payload;
-          });
-          if (payload.state === "connected") void load();
+          setLink(payload);
+          // Back after a gap: reload what is shown so nothing missed is lost.
+          if (payload.state === "connected") catchUp();
           if (payload.state === "unpaired") props.onUnpaired(payload.mac ?? macName);
         }),
       )
@@ -298,23 +391,26 @@ function PhoneSessions(props: {
     let offResync: (() => void) | undefined;
     void import("@tauri-apps/api/event").then(({ listen }) =>
       listen("phone-resync", () => {
-        setEpoch((e) => e + 1);
-        void load();
+        lastCatchUp.current = 0;
+        catchUp();
       }).then((u) => (alive ? (offResync = u) : u())),
     );
-    // Android pauses the app in the background; on return, reconnect and reload.
-    const onVisible = () => {
-      if (document.visibilityState !== "visible") return;
-      phoneCall("connect").then(
-        () => {
-          setEpoch((e) => e + 1);
-          void load();
-        },
-        () => {},
-      );
+    // Android pauses the app in the background (and the network may have
+    // changed meanwhile). On return, check the link still answers (else
+    // reconnect), then reload what is shown, in place. The same when the
+    // phone gets its network back.
+    const onBack = () => {
+      const visible = document.visibilityState === "visible";
+      // Notifications show only while the app is off screen (phone.rs).
+      phoneCall("visible", { on: visible }).catch(() => {});
+      if (!visible) return;
+      phoneCall("resume").then(catchUp, () => {});
     };
-    document.addEventListener("visibilitychange", onVisible);
+    document.addEventListener("visibilitychange", onBack);
+    window.addEventListener("online", onBack);
     const offSession = onSessionEvent((e) => {
+      // An update from the Mac proves the link, whatever the last status said.
+      setLink((l) => (l.state === "connected" || l.state === "unpaired" ? l : { ...l, state: "connected", error: null }));
       if (e.type === "sessions_changed") {
         void load();
         return;
@@ -327,21 +423,32 @@ function PhoneSessions(props: {
       alive = false;
       off?.();
       offResync?.();
-      document.removeEventListener("visibilitychange", onVisible);
+      document.removeEventListener("visibilitychange", onBack);
+      window.removeEventListener("online", onBack);
       offSession();
     };
-  }, [load]);
+  }, [load, catchUp]);
+
+  // Ask once whether Pathfinder may notify (Android 13+ needs it): only
+  // when a session waits for you or you asked Claude to tell you.
+  useEffect(() => {
+    void askToNotify();
+  }, []);
 
   useEffect(() => {
     try {
-      if (activeId) localStorage.setItem(ACTIVE_KEY, activeId);
+      if (activeId) localStorage.setItem(activeKey, activeId);
     } catch {
       // only a convenience
     }
     if (activeId) sessions.ensure(activeId).catch(() => {});
-  }, [activeId]);
+  }, [activeId, activeKey]);
 
   const active = list?.find((s) => s.id === activeId) ?? null;
+  // Reconnecting after the screen was off takes a moment: say so only if it lasts.
+  const linkDown = link.state !== "connected" && (list !== null || link.state === "connecting");
+  const transient = link.state === "connecting" || link.state === "waking";
+  const showBanner = useSettled(linkDown, transient ? 1500 : 0) || (linkDown && !transient);
 
   const open = async (id: string, isOpen: boolean) => {
     setPicker(false);
@@ -371,7 +478,7 @@ function PhoneSessions(props: {
 
   const retry = () => {
     setLink((l) => ({ ...l, state: "connecting" }));
-    phoneCall("connect").then(() => void load(), () => {});
+    phoneCall("connect").then(catchUp, () => {});
   };
 
   const rename = async (id: string, title: string) => {
@@ -439,9 +546,7 @@ function PhoneSessions(props: {
         </button>
       </header>
 
-      {link.state !== "connected" && (list !== null || link.state === "connecting") && (
-        <LinkBanner link={link} macName={macName} onRetry={retry} />
-      )}
+      {showBanner && <LinkBanner link={link} macName={macName} onRetry={retry} />}
 
       {testStarted && (
         <button
@@ -476,7 +581,7 @@ function PhoneSessions(props: {
             <Microbrowser mode="phone" source={macRuns} suggestUrl={live.runs.at(-1)?.base_url} />
           </div>
         ) : active ? (
-          <ChatView key={`${active.id}:${epoch}`} session={active} />
+          <ChatView key={active.id} session={active} refresh={epoch} cached />
         ) : list ? (
           <Centered>
             <span className="flex flex-col items-center gap-3">
@@ -489,7 +594,11 @@ function PhoneSessions(props: {
         ) : link.state === "connecting" ? (
           <Centered>Loading sessions…</Centered>
         ) : (
-          <LinkScreen link={link} macName={macName} onRetry={retry} onPairAgain={props.onPairAgain} />
+          <LinkScreen link={link} macName={macName} onRetry={retry} onPairAgain={props.onPairAgain}>
+            {props.macs.length > 1 && (
+              <MacSwitcher macs={props.macs} current={props.mac?.id ?? null} onSwitch={props.onSwitchMac} />
+            )}
+          </LinkScreen>
         )}
       </main>
 
@@ -520,6 +629,16 @@ function PhoneSessions(props: {
 
       {picker && (
         <SessionPicker
+          macs={props.macs}
+          mac={props.mac}
+          onSwitchMac={(id) => {
+            setPicker(false);
+            props.onSwitchMac(id);
+          }}
+          onPairAnother={() => {
+            setPicker(false);
+            props.onPairAnother();
+          }}
           onClose={() => setPicker(false)}
           onOpen={(id, isOpen) => void open(id, isOpen)}
           onNew={() => void create()}
@@ -545,6 +664,10 @@ function PhoneSessions(props: {
 }
 
 function SessionPicker(props: {
+  macs: Mac[];
+  mac: Mac | null;
+  onSwitchMac: (id: string) => void;
+  onPairAnother: () => void;
   onClose: () => void;
   onOpen: (id: string, open: boolean) => void;
   onNew: () => void;
@@ -563,9 +686,16 @@ function SessionPicker(props: {
             <X size={18} strokeWidth={1.9} />
           </button>
         </div>
+        {props.macs.length > 1 && (
+          <div className="px-4 pb-2">
+            <MacSwitcher macs={props.macs} current={props.mac?.id ?? null} onSwitch={props.onSwitchMac} />
+          </div>
+        )}
         <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-2">
           {entries === null && <p className="px-3 py-6 text-center text-[13px] text-subtle">Loading…</p>}
-          {entries?.length === 0 && <p className="px-3 py-6 text-center text-[13px] text-subtle">No sessions yet.</p>}
+          {entries?.length === 0 && (
+            <p className="px-3 py-6 text-center text-[13px] text-subtle">No sessions yet.</p>
+          )}
           {entries?.map((e) => (
             <SessionRow
               key={e.id}
@@ -582,6 +712,42 @@ function SessionPicker(props: {
         >
           <Plus size={18} strokeWidth={2} /> New session
         </button>
+        <button
+          type="button"
+          data-testid="pair-another-mac"
+          onClick={props.onPairAnother}
+          className="mx-3 mb-3 -mt-1 flex items-center justify-center gap-2 py-1.5 text-[13.5px] font-medium text-dim"
+        >
+          <Laptop size={15} strokeWidth={1.9} /> Pair another Mac
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/** The Macs this phone is paired with; one is talked to at a time. */
+function MacSwitcher(props: { macs: Mac[]; current: string | null; onSwitch: (id: string) => void }): React.JSX.Element {
+  return (
+    <div data-testid="mac-switcher" className="w-full">
+      <p className="pb-1.5 text-[11.5px] font-medium tracking-wide text-subtle uppercase">Mac</p>
+      <div className="flex flex-col overflow-hidden rounded-xl border border-line">
+        {props.macs.map((m) => {
+          const on = m.id === props.current;
+          return (
+            <button
+              key={m.id}
+              type="button"
+              data-testid="mac-option"
+              aria-pressed={on}
+              onClick={() => !on && props.onSwitch(m.id)}
+              className="flex items-center gap-2.5 border-b border-line px-3 py-2.5 text-left text-[14.5px] last:border-b-0 active:bg-raised"
+            >
+              <Laptop size={16} strokeWidth={1.8} className={on ? "text-accent" : "text-subtle"} />
+              <span className={`min-w-0 flex-1 truncate ${on ? "font-semibold" : ""}`}>{m.name}</span>
+              {on && <Check size={16} strokeWidth={2.2} className="text-accent" />}
+            </button>
+          );
+        })}
       </div>
     </div>
   );
@@ -614,7 +780,13 @@ function LinkBanner({ link, macName, onRetry }: { link: Link; macName: string; o
 }
 
 /** Full screen when there is nothing to show yet because the Mac isn't there. */
-function LinkScreen(props: { link: Link; macName: string; onRetry: () => void; onPairAgain: () => void }): React.JSX.Element {
+function LinkScreen(props: {
+  link: Link;
+  macName: string;
+  onRetry: () => void;
+  onPairAgain: () => void;
+  children?: React.ReactNode;
+}): React.JSX.Element {
   const { link, macName, onRetry } = props;
   const d = describe(link, macName);
   return (
@@ -647,6 +819,7 @@ function LinkScreen(props: { link: Link; macName: string; onRetry: () => void; o
           Pathfinder is open but this won't connect? Pair again
         </button>
       )}
+      {props.children && <div className="mt-2 w-full max-w-xs text-left">{props.children}</div>}
     </div>
   );
 }
