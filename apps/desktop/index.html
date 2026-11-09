@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="light dark" />
+    <script>
+      // Before first paint, so the window never flashes the wrong theme.
+      // The last theme Settings applied, else the system's.
+      (function () {
+        var t = null;
+        try { t = localStorage.getItem("pf.theme"); } catch (e) {}
+        if (t !== "light" && t !== "dark") t = matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+        document.documentElement.dataset.theme = t;
+      })();
+    </script>
+    <!-- Filled in by `pf serve`; unused inside the desktop app. -->
+    <meta name="pf-token" content="">
+    <title>Pathfinder</title>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

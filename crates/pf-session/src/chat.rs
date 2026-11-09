@@ -1,0 +1,546 @@
+//! Chat items: the transport-neutral shape of a conversation, built from
+//! `claude -p --output-format stream-json` lines (live) or from the session
+//! transcript Claude Code keeps on disk (history after a mode switch).
+
+use std::fs;
+use std::io::{BufRead, BufReader};
+use std::path::{Path, PathBuf};
+use std::time::UNIX_EPOCH;
+
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum ChatItem {
+    User {
+        text: String,
+    },
+    Text {
+        text: String,
+    },
+    ToolUse {
+        id: String,
+        name: String,
+        input: Value,
+    },
+    ToolResult {
+        tool_use_id: String,
+        content: String,
+        is_error: bool,
+    },
+    /// End of a turn.
+    Done {
+        is_error: bool,
+        result: Option<String>,
+        /// Prompt tokens, including cached ones.
+        input_tokens: Option<u64>,
+        output_tokens: Option<u64>,
+        duration_ms: Option<u64>,
+        /// Tools that were refused this turn.
+        denied: Vec<String>,
+    },
+    /// Claude asks to use a tool that needs approval. Answered with
+    /// [`crate::Manager::respond`]; `decision` is set once answered.
+    Permission {
+        request_id: String,
+        tool_use_id: Option<String>,
+        tool_name: String,
+        /// Claude Code's one-line summary, e.g. the file name.
+        description: Option<String>,
+        input: Value,
+        /// Rules Claude Code suggests for "allow for this session".
+        suggestions: Vec<Value>,
+        decision: Option<Decision>,
+    },
+    /// Something the app says, not Claude (process exited, failed to start).
+    Notice {
+        text: String,
+    },
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Decision {
+    Allow,
+    /// Allow, and apply Claude Code's suggested rules for the rest of the session.
+    AllowSession,
+    Deny,
+}
+
+/// The control response for a permission request (stream-json control protocol).
+pub fn permission_response(
+    request_id: &str,
+    decision: Decision,
+    input: &Value,
+    suggestions: &[Value],
+) -> Value {
+    let answer = match decision {
+        Decision::Allow => serde_json::json!({"behavior": "allow", "updatedInput": input}),
+        Decision::AllowSession => {
+            serde_json::json!({"behavior": "allow", "updatedInput": input, "updatedPermissions": suggestions})
+        }
+        Decision::Deny => {
+            serde_json::json!({"behavior": "deny", "message": "The user declined this in Pathfinder."})
+        }
+    };
+    serde_json::json!({
+        "type": "control_response",
+        "response": {"subtype": "success", "request_id": request_id, "response": answer},
+    })
+}
+
+/// What one stream-json line means for the session.
+#[derive(Debug, Default, PartialEq)]
+pub struct Parsed {
+    pub items: Vec<ChatItem>,
+    /// `system/init`: the process is up and reading input.
+    pub ready: bool,
+    /// `result`: the turn ended.
+    pub turn_done: bool,
+    /// A permission request: the turn waits for an answer.
+    pub awaiting: bool,
+}
+
+/// Parse one stdout line. Non-JSON lines (login-shell noise) are ignored.
+pub fn parse_stream_line(line: &str) -> Parsed {
+    let mut out = Parsed::default();
+    let Ok(v) = serde_json::from_str::<Value>(line) else {
+        return out;
+    };
+    match v["type"].as_str() {
+        Some("system") if v["subtype"] == "init" => out.ready = true,
+        Some("assistant") => out.items = assistant_items(&v["message"]["content"]),
+        // Our own messages are not echoed; only tool results arrive as `user`.
+        Some("user") => out.items = tool_results(&v["message"]["content"]),
+        Some("control_request") if v["request"]["subtype"] == "can_use_tool" => {
+            let r = &v["request"];
+            out.awaiting = true;
+            out.items.push(ChatItem::Permission {
+                request_id: v["request_id"].as_str().unwrap_or_default().to_string(),
+                tool_use_id: r["tool_use_id"].as_str().map(String::from),
+                tool_name: r["tool_name"].as_str().unwrap_or("a tool").to_string(),
+                description: r["description"].as_str().map(String::from),
+                input: r["input"].clone(),
+                suggestions: r["permission_suggestions"]
+                    .as_array()
+                    .cloned()
+                    .unwrap_or_default(),
+                decision: None,
+            });
+        }
+        Some("result") => {
+            out.turn_done = true;
+            let denied = v["permission_denials"]
+                .as_array()
+                .map(|a| {
+                    a.iter()
+                        .filter_map(|d| d["tool_name"].as_str().map(String::from))
+                        .collect()
+                })
+                .unwrap_or_default();
+            out.items.push(ChatItem::Done {
+                is_error: v["is_error"].as_bool().unwrap_or(false),
+                result: v["result"].as_str().map(String::from),
+                input_tokens: input_tokens(&v["usage"]),
+                output_tokens: v["usage"]["output_tokens"].as_u64(),
+                duration_ms: v["duration_ms"].as_u64(),
+                denied,
+            });
+        }
+        _ => {}
+    }
+    out
+}
+
+/// Everything the model read this turn: fresh, cache-written and cache-read.
+fn input_tokens(usage: &Value) -> Option<u64> {
+    let parts = [
+        "input_tokens",
+        "cache_creation_input_tokens",
+        "cache_read_input_tokens",
+    ]
+    .map(|k| usage[k].as_u64());
+    parts
+        .iter()
+        .any(Option::is_some)
+        .then(|| parts.iter().flatten().sum())
+}
+
+fn assistant_items(content: &Value) -> Vec<ChatItem> {
+    let Some(blocks) = content.as_array() else {
+        return Vec::new();
+    };
+    blocks
+        .iter()
+        .filter_map(|b| match b["type"].as_str()? {
+            "text" => {
+                let text = b["text"].as_str()?;
+                (!text.trim().is_empty()).then(|| ChatItem::Text {
+                    text: text.to_string(),
+                })
+            }
+            "tool_use" => Some(ChatItem::ToolUse {
+                id: b["id"].as_str()?.to_string(),
+                name: b["name"].as_str()?.to_string(),
+                input: b["input"].clone(),
+            }),
+            _ => None, // thinking, redacted blocks
+        })
+        .collect()
+}
+
+fn tool_results(content: &Value) -> Vec<ChatItem> {
+    let Some(blocks) = content.as_array() else {
+        return Vec::new();
+    };
+    blocks
+        .iter()
+        .filter(|b| b["type"] == "tool_result")
+        .map(|b| ChatItem::ToolResult {
+            tool_use_id: b["tool_use_id"].as_str().unwrap_or_default().to_string(),
+            content: result_text(&b["content"]),
+            is_error: b["is_error"].as_bool().unwrap_or(false),
+        })
+        .collect()
+}
+
+/// Tool result content is a string or a list of blocks; keep the text parts.
+fn result_text(content: &Value) -> String {
+    match content {
+        Value::String(s) => s.clone(),
+        Value::Array(blocks) => blocks
+            .iter()
+            .filter_map(|b| match b["type"].as_str() {
+                Some("text") => b["text"].as_str().map(String::from),
+                Some("image") => Some("[image]".to_string()),
+                _ => None,
+            })
+            .collect::<Vec<_>>()
+            .join("\n"),
+        _ => String::new(),
+    }
+}
+
+/// Text the interactive CLI stores as a user turn but the person never typed:
+/// slash-command wrappers, caveats, system reminders.
+fn is_synthetic(text: &str) -> bool {
+    let t = text.trim_start();
+    t.is_empty() || t.starts_with('<') || t.starts_with("Caveat:")
+}
+
+/// Rebuild the visible conversation from a transcript file.
+pub fn parse_transcript(text: &str) -> Vec<ChatItem> {
+    let mut items = Vec::new();
+    for line in text.lines() {
+        let Ok(v) = serde_json::from_str::<Value>(line) else {
+            continue;
+        };
+        if v["isSidechain"] == true || v["isMeta"] == true {
+            continue;
+        }
+        let content = &v["message"]["content"];
+        match v["type"].as_str() {
+            Some("user") => match content {
+                Value::String(s) if !is_synthetic(s) => items.push(user_item(s)),
+                Value::Array(blocks) => {
+                    for b in blocks {
+                        if b["type"] == "text"
+                            && let Some(s) = b["text"].as_str()
+                            && !is_synthetic(s)
+                        {
+                            items.push(user_item(s));
+                        }
+                    }
+                    items.extend(tool_results(content));
+                }
+                _ => {}
+            },
+            Some("assistant") => items.extend(assistant_items(content)),
+            _ => {}
+        }
+    }
+    items
+}
+
+fn claude_config_dir() -> Option<PathBuf> {
+    if let Some(dir) = std::env::var_os("CLAUDE_CONFIG_DIR") {
+        return Some(PathBuf::from(dir));
+    }
+    std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".claude"))
+}
+
+/// Find `<config>/projects/<cwd-slug>/<session>.jsonl`. The slug scheme is
+/// Claude Code's business, so search every project folder for the file name.
+pub fn transcript_path(session_id: &str) -> Option<PathBuf> {
+    transcript_path_in(&claude_config_dir()?.join("projects"), session_id)
+}
+
+fn transcript_path_in(projects: &Path, session_id: &str) -> Option<PathBuf> {
+    let name = format!("{session_id}.jsonl");
+    fs::read_dir(projects)
+        .ok()?
+        .flatten()
+        .map(|e| e.path().join(&name))
+        .find(|p| p.is_file())
+}
+
+/// What the person sent, except Claude Code's note that they stopped a turn,
+/// which reads better as a notice than as something they said.
+fn user_item(text: &str) -> ChatItem {
+    if text.starts_with("[Request interrupted by user") {
+        ChatItem::Notice {
+            text: "Stopped.".into(),
+        }
+    } else {
+        ChatItem::User {
+            text: text.to_string(),
+        }
+    }
+}
+
+/// Conversation so far, or empty if the session has not been used yet.
+pub fn load_history(session_id: &str) -> Vec<ChatItem> {
+    transcript_path(session_id)
+        .and_then(|p| fs::read_to_string(p).ok())
+        .map(|t| parse_transcript(&t))
+        .unwrap_or_default()
+}
+
+/// The first thing the person asked, for session lists. Stops reading at it.
+pub fn first_prompt(session_id: &str) -> Option<String> {
+    let file = fs::File::open(transcript_path(session_id)?).ok()?;
+    for line in BufReader::new(file).lines().map_while(Result::ok) {
+        if !line.contains("\"user\"") {
+            continue;
+        }
+        if let Some(ChatItem::User { text }) = parse_transcript(&line).into_iter().next() {
+            let one_line = text.split_whitespace().collect::<Vec<_>>().join(" ");
+            let mut short: String = one_line.chars().take(160).collect();
+            if short.len() < one_line.len() {
+                short.push('…');
+            }
+            return Some(short);
+        }
+    }
+    None
+}
+
+/// When the conversation last changed (Unix seconds).
+pub fn last_active(session_id: &str) -> Option<u64> {
+    let modified = fs::metadata(transcript_path(session_id)?)
+        .ok()?
+        .modified()
+        .ok()?;
+    modified
+        .duration_since(UNIX_EPOCH)
+        .ok()
+        .map(|d| d.as_secs())
+}
+
+/// Whether `--resume` will find a conversation (a file with no turns does not count).
+pub fn has_conversation(session_id: &str) -> bool {
+    let Some(text) = transcript_path(session_id).and_then(|p| fs::read_to_string(p).ok()) else {
+        return false;
+    };
+    text.lines().any(|l| {
+        serde_json::from_str::<Value>(l)
+            .is_ok_and(|v| matches!(v["type"].as_str(), Some("user" | "assistant")))
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn init_marks_ready() {
+        let p = parse_stream_line(r#"{"type":"system","subtype":"init","session_id":"x"}"#);
+        assert!(p.ready && p.items.is_empty());
+    }
+
+    #[test]
+    fn assistant_text_and_tool_use_skip_thinking() {
+        let line = json!({"type":"assistant","message":{"content":[
+            {"type":"thinking","thinking":"","signature":"s"},
+            {"type":"text","text":"Running it"},
+            {"type":"tool_use","id":"t1","name":"Bash","input":{"command":"echo hi"}}
+        ]}})
+        .to_string();
+        assert_eq!(
+            parse_stream_line(&line).items,
+            vec![
+                ChatItem::Text {
+                    text: "Running it".into()
+                },
+                ChatItem::ToolUse {
+                    id: "t1".into(),
+                    name: "Bash".into(),
+                    input: json!({"command":"echo hi"})
+                },
+            ]
+        );
+    }
+
+    #[test]
+    fn tool_result_string_and_blocks() {
+        let line = json!({"type":"user","message":{"content":[
+            {"type":"tool_result","tool_use_id":"t1","content":"hi","is_error":false},
+            {"type":"tool_result","tool_use_id":"t2","content":[{"type":"text","text":"a"},{"type":"image"}],"is_error":true}
+        ]}})
+        .to_string();
+        assert_eq!(
+            parse_stream_line(&line).items,
+            vec![
+                ChatItem::ToolResult {
+                    tool_use_id: "t1".into(),
+                    content: "hi".into(),
+                    is_error: false
+                },
+                ChatItem::ToolResult {
+                    tool_use_id: "t2".into(),
+                    content: "a\n[image]".into(),
+                    is_error: true
+                },
+            ]
+        );
+    }
+
+    #[test]
+    fn result_ends_turn_with_denials() {
+        let line = json!({"type":"result","subtype":"success","is_error":false,"result":"TWO",
+            "total_cost_usd":0.01,"duration_ms":900,"permission_denials":[{"tool_name":"Write"}],
+            "usage":{"input_tokens":2,"cache_creation_input_tokens":100,"cache_read_input_tokens":900,"output_tokens":5}})
+        .to_string();
+        let p = parse_stream_line(&line);
+        assert!(p.turn_done);
+        assert_eq!(
+            p.items,
+            vec![ChatItem::Done {
+                is_error: false,
+                result: Some("TWO".into()),
+                input_tokens: Some(1002),
+                output_tokens: Some(5),
+                duration_ms: Some(900),
+                denied: vec!["Write".into()],
+            }]
+        );
+    }
+
+    #[test]
+    fn permission_requests_and_responses() {
+        let line = json!({"type":"control_request","request_id":"r1","request":{"subtype":"can_use_tool",
+            "tool_name":"Write","input":{"file_path":"/a/b.txt","content":"x"},"description":"b.txt",
+            "permission_suggestions":[{"type":"setMode","mode":"acceptEdits","destination":"session"}],
+            "tool_use_id":"t1"}})
+        .to_string();
+        let p = parse_stream_line(&line);
+        assert!(p.awaiting);
+        let ChatItem::Permission {
+            request_id,
+            tool_name,
+            suggestions,
+            decision,
+            ..
+        } = &p.items[0]
+        else {
+            panic!()
+        };
+        assert_eq!(
+            (
+                request_id.as_str(),
+                tool_name.as_str(),
+                suggestions.len(),
+                *decision
+            ),
+            ("r1", "Write", 1, None)
+        );
+
+        let input = json!({"file_path":"/a/b.txt"});
+        let allow = permission_response("r1", Decision::AllowSession, &input, suggestions);
+        assert_eq!(allow["type"], "control_response");
+        assert_eq!(allow["response"]["request_id"], "r1");
+        assert_eq!(allow["response"]["response"]["behavior"], "allow");
+        assert_eq!(
+            allow["response"]["response"]["updatedPermissions"][0]["mode"],
+            "acceptEdits"
+        );
+        let deny = permission_response("r1", Decision::Deny, &input, &[]);
+        assert_eq!(deny["response"]["response"]["behavior"], "deny");
+        // Other control requests are not ours to show.
+        assert_eq!(
+            parse_stream_line(
+                r#"{"type":"control_request","request_id":"x","request":{"subtype":"other"}}"#
+            ),
+            Parsed::default()
+        );
+    }
+
+    #[test]
+    fn noise_is_ignored() {
+        assert_eq!(
+            parse_stream_line("Last login: Sat Nov 8"),
+            Parsed::default()
+        );
+        assert_eq!(
+            parse_stream_line(r#"{"type":"rate_limit_event"}"#),
+            Parsed::default()
+        );
+    }
+
+    #[test]
+    fn a_stopped_turn_reads_as_a_notice() {
+        let line = r#"{"type":"user","message":{"role":"user","content":[{"type":"text","text":"[Request interrupted by user]"}]}}"#;
+        assert!(
+            matches!(&parse_transcript(line)[..], [ChatItem::Notice { text }] if text == "Stopped.")
+        );
+    }
+
+    #[test]
+    fn transcript_keeps_real_turns_only() {
+        let t = [
+            json!({"type":"queue-operation"}),
+            json!({"type":"user","isSidechain":false,"message":{"content":"Say PONG"}}),
+            json!({"type":"user","isMeta":true,"message":{"content":"Caveat: hidden"}}),
+            json!({"type":"user","message":{"content":"<command-name>/clear</command-name>"}}),
+            json!({"type":"attachment"}),
+            json!({"type":"assistant","isSidechain":false,"message":{"content":[{"type":"text","text":"PONG"}]}}),
+            json!({"type":"assistant","isSidechain":true,"message":{"content":[{"type":"text","text":"subagent"}]}}),
+            json!({"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"t","content":"ok"}]}}),
+        ]
+        .iter()
+        .map(|v| v.to_string())
+        .collect::<Vec<_>>()
+        .join("\n");
+        assert_eq!(
+            parse_transcript(&t),
+            vec![
+                ChatItem::User {
+                    text: "Say PONG".into()
+                },
+                ChatItem::Text {
+                    text: "PONG".into()
+                },
+                ChatItem::ToolResult {
+                    tool_use_id: "t".into(),
+                    content: "ok".into(),
+                    is_error: false
+                },
+            ]
+        );
+    }
+
+    #[test]
+    fn finds_transcript_in_any_project_folder() {
+        let dir = tempfile::tempdir().unwrap();
+        fs::create_dir_all(dir.path().join("-a-b")).unwrap();
+        fs::create_dir_all(dir.path().join("-c-d")).unwrap();
+        fs::write(dir.path().join("-c-d/abc.jsonl"), "{}").unwrap();
+        assert_eq!(
+            transcript_path_in(dir.path(), "abc"),
+            Some(dir.path().join("-c-d/abc.jsonl"))
+        );
+        assert_eq!(transcript_path_in(dir.path(), "zzz"), None);
+    }
+}

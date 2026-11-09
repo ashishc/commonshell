@@ -1,0 +1,173 @@
+# Pathfinder (working name)
+
+A local-first task agent that learns from past work. One native binary, no runtime to install.
+
+## Status
+
+Steps 1–6 of 7 done: task model, planner and CLI; MCP server; learning loop;
+web testing; desktop app; peer-to-peer sync. Step 7 (iOS/Android builds) needs
+Xcode and the Android SDK on the build machine.
+
+## Layout
+
+```
+crates/
+  pf-core/              library: everything except UI and networking
+    src/model.rs        goals -> tasks -> subtasks, statuses, attempts
+    src/graph.rs        hierarchy + dependency validation (cycle check over leaf tasks)
+    src/store.rs        SQLite store, next-task selection, completion rules
+    src/llm/            Router (hybrid local/Claude), Ollama client, Claude client
+    src/planner.rs      goal -> plan via structured JSON, validated before insert
+    src/learn/          episodes, reflector, scored patterns, vector search
+    src/embed.rs        all-MiniLM-L6-v2 embeddings, compiled into the binary
+    src/webtest/        WebDriver client, .side runner, test generation, visual check
+    src/replica.rs      Automerge document mirroring the synced tables
+    src/api.rs          JSON command API shared by the desktop app and `pf serve`
+  pf-sync/              iroh transport: pairing, sync sessions, device registry
+  pf-session/           agent tabs: runs `claude` in a PTY or as stream-json chat
+  pf-cli/               the `pf` binary (CLI, MCP server, `pf serve`)
+apps/desktop/           Tauri 2 app; React + Tailwind UI in src/, Rust shell in src-tauri/
+specs/                  specs handed to the local model (see docs/local-llm.md)
+```
+
+## Usage
+
+```
+pf add "Add dark mode to settings" --plan
+pf next -n 3
+pf start <id>
+pf done <id> --result pass --notes "toggle persists"
+pf done <id> --result fail --notes "flicker on load"
+pf block <id> / pf unblock <id> / pf cancel <id>
+pf list [--all]
+pf show <id>
+pf feedback <id> up|down
+
+pf learn "when writing SQL migrations, always add a down migration" [--scope repo:myapp]
+pf patterns inbox | list | edit | approve | reject | delete | search
+pf reflect                       # reflect on episodes that haven't been yet
+pf episodes
+
+pf test https://localhost:3000 "checkout shows the total"   # generate, run, save a .side test
+pf test --side tests/pathfinder/checkout.side               # re-run a saved test
+pf runs [id]
+
+pf sync pair                     # show a QR code / pairing code, wait for the other device
+pf sync join <code>              # pair with a device showing a code
+pf sync now | devices | revoke <id> | listen
+
+pf auth set-key | clear-key | status
+pf llm                           # backends, routing, token usage
+pf mcp                           # MCP server on stdio, for coding agents
+pf serve [--static apps/desktop/dist]   # the app UI in a browser, on 127.0.0.1
+```
+
+## Agent sessions (desktop app)
+
+The desktop app opens on session tabs across the top, like Warp. Each tab runs
+the installed `claude` CLI (Claude Code) in a folder, and starts it as soon as
+the tab opens.
+
+- **⌘T** new session (in the default folder; **▾** next to **+** picks a folder),
+  **⌘W** close, **⌘1–8** jump to a tab, **⌘9** last tab, **⌘⇧[ / ⌘⇧]** previous / next,
+  double-click a tab to rename it, **⌘,** Settings.
+- **Mode** (Settings, applies to every tab):
+  - *Terminal*: the full interactive Claude Code UI in a pseudo-terminal (xterm.js).
+  - *Chat*: `claude -p --input-format stream-json --output-format stream-json`,
+    shown as a chat with collapsible tool calls. Chat mode cannot answer
+    permission prompts, so tools that need approval are refused and listed at
+    the end of the turn; pick a permission mode in Settings, or use Terminal mode.
+  Switching mode restarts each running tab with `--resume <session id>`, so the
+  conversation carries over; chat history is rebuilt from Claude Code's own
+  transcript (`~/.claude/projects/*/<id>.jsonl`).
+- Tabs, titles and settings are kept in `~/.pathfinder/sessions.json`. After a
+  restart, tabs come back and resume their conversation when first shown.
+- `claude` is looked up on your login shell's PATH (apps started from Finder
+  don't get it otherwise), or set its path in Settings.
+- The task screens (Today, Patterns, Tests, Devices) are under **Tasks**.
+
+Chat items are plain JSON (`crates/pf-session/src/chat.rs`) with sequence numbers,
+so a phone can later show chat mode by relaying them from the desktop over sync.
+
+## LLM routing
+
+`llm.mode` in `~/.pathfinder/config.toml`:
+
+- `hybrid` (default): each purpose (plan, reflect, classify, ...) has a starting
+  preference. Output that is not valid JSON, does not match the schema, or fails
+  validation (e.g. a dependency cycle in a plan) escalates to the next backend.
+  Every attempt is logged in `llm_calls`; if the local model succeeds on less than
+  60% of its last 20 calls for a purpose, Claude is tried first, with the local
+  model re-probed every 10th call.
+- `local`: never calls the Claude API.
+- `claude`: Claude only.
+
+```toml
+[llm]
+mode = "hybrid"
+ollama_host = "http://127.0.0.1:11434"
+local_model = "qwen3:30b-a3b"
+claude_model = "claude-sonnet-5-5"
+claude_fast_model = "claude-haiku-5-5"
+```
+
+## Web tests
+
+Tests are Selenium IDE `.side` files, so they open in the Selenium IDE extension
+and run on anything that speaks W3C WebDriver. By default `pf test` downloads a
+matching chromedriver and runs headless Chrome. To use Selenium Grid, Appium
+(mobile apps) or safaridriver instead:
+
+```toml
+[test]
+webdriver_url = "http://127.0.0.1:4723"
+capabilities = { platformName = "iOS", "appium:automationName" = "XCUITest", "appium:app" = "/path/My.app" }
+```
+
+## Sync
+
+Devices sync directly with each other over [iroh](https://iroh.computer) (QUIC,
+encrypted end to end, authenticated by device keys). No server stores your data.
+
+- **Pairing**: one device shows a code (`pf sync pair`, or Devices → Show pairing
+  code in the app). The other enters it. The code holds the first device's
+  address and a one-time token, valid for 10 minutes.
+- **What syncs**: goals, tasks, attempts, patterns, episodes and test run results.
+  Not synced: LLM call logs, the API key, the device key, screenshots.
+- **Conflicts**: data is merged as an Automerge document, field by field. SQLite is
+  rebuilt from it after every sync, including the vector search indexes.
+- **Revoking** a device (`pf sync revoke`, or Remove in the app) reaches the other
+  devices on their next sync; all of them then refuse it. It keeps the data it
+  already had.
+- **Reachability**: by default devices use public relay and address-lookup servers
+  run by n0 (iroh's authors) to find each other across networks; those servers
+  only see encrypted traffic and device ids. Set `relay = false` to only use
+  direct addresses (same network):
+
+```toml
+[sync]
+device_name = "Work laptop"
+relay = true
+```
+
+The desktop app and `pf serve` sync with paired devices every minute while open.
+
+## Data
+
+Everything lives in `~/.pathfinder/` (override with `PATHFINDER_HOME`); on phones,
+in the app sandbox. No telemetry. The Anthropic API key is read from
+`ANTHROPIC_API_KEY` or the OS keychain, is never written to disk or logged, and
+is never synced.
+
+## Development
+
+```
+cargo test                                  # unit + end-to-end tests (needs Chrome)
+cargo test -p pf-session --test real_claude -- --ignored   # drives the real claude CLI
+cargo build --release                       # target/release/pf
+cd apps/desktop && npm install && npm run build && npx tauri build
+```
+
+License: MIT. Dependencies are permissively licensed, except three MPL-2.0 crates
+that Tauri itself depends on (`cssparser`, `selectors`, `option-ext`), which are
+only in the desktop app.

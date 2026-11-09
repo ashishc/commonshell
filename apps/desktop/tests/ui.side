@@ -1,0 +1,339 @@
+{
+  "id": "4430d418-e46c-43d8-9c82-3eb805352a8f",
+  "version": "2.0",
+  "name": "Pathfinder UI",
+  "url": "http://127.0.0.1:4870",
+  "tests": [
+    {
+      "id": "13c56bad-8c24-47b0-b358-dca674b91c07",
+      "name": "today: complete and block",
+      "commands": [
+        {
+          "id": "d9fd762b-fefc-45e1-a397-64361dc5acfe",
+          "comment": "",
+          "command": "setWindowSize",
+          "target": "390x844",
+          "targets": [],
+          "value": ""
+        },
+        {
+          "id": "0afd07d4-04f1-4cf2-8057-e1edce76db6c",
+          "comment": "",
+          "command": "open",
+          "target": "/",
+          "targets": [],
+          "value": ""
+        },
+        {
+          "id": "c65bb59b-8dc7-44a3-b76d-1349ef35e231",
+          "comment": "",
+          "command": "waitForElementVisible",
+          "target": "css=[data-testid=today-list]",
+          "targets": [],
+          "value": ""
+        },
+        {
+          "id": "e370c3c3-0d1c-469d-9e23-c8ea56aae4bf",
+          "comment": "",
+          "command": "assertText",
+          "target": "css=[data-testid=task-title]",
+          "targets": [],
+          "value": "Do setup"
+        },
+        {
+          "id": "579737bd-9b13-49a0-801c-ecc36dfb8459",
+          "comment": "",
+          "command": "click",
+          "target": "css=[data-testid=done-button]",
+          "targets": [],
+          "value": ""
+        },
+        {
+          "id": "6ae815ec-72c3-4fd7-851f-2aba0859b326",
+          "comment": "",
+          "command": "waitForText",
+          "target": "css=[data-testid=task-title]",
+          "targets": [],
+          "value": "Do ui_a"
+        },
+        {
+          "id": "fb8e6b2c-8550-4fc8-8319-daf4fa64cfe0",
+          "comment": "",
+          "command": "swipeLeft",
+          "target": "css=[data-testid=task-row]",
+          "targets": [],
+          "value": ""
+        },
+        {
+          "id": "653b5a83-9a6e-4130-ba20-d6fcff356c95",
+          "comment": "",
+          "command": "waitForElementVisible",
+          "target": "css=[data-testid=empty-today]",
+          "targets": [],
+          "value": ""
+        }
+      ]
+    },
+    {
+      "id": "b3bb7774-a56f-47c5-b39c-a7c23b46ac96",
+      "name": "quick add plans in the background",
+      "commands": [
+        {
+          "id": "8ce6fa1b-ae9b-47c3-90f6-fc01a62bbe93",
+          "comment": "",
+          "command": "type",
+          "target": "css=[data-testid=quick-add-input]",
+          "targets": [],
+          "value": "Write release notes"
+        },
+        {
+          "id": "e7954834-e2d6-4661-ad02-c7715f5a2cbd",
+          "comment": "",
+          "command": "click",
+          "target": "css=[data-testid=quick-add-submit]",
+          "targets": [],
+          "value": ""
+        },
+        {
+          "id": "cbe603b9-1195-40f5-8389-072e21b6a624",
+          "comment": "",
+          "command": "assertValue",
+          "target": "css=[data-testid=quick-add-input]",
+          "targets": [],
+          "value": ""
+        },
+        {
+          "id": "d7632506-c85b-4aed-b5d2-6731288eb964",
+          "comment": "",
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=plan-status]",
+          "targets": [],
+          "value": ""
+        },
+        {
+          "id": "f46eac04-b7c0-4fcb-894c-72c9cec9e7cc",
+          "comment": "",
+          "command": "waitForText",
+          "target": "css=[data-testid=task-title]",
+          "targets": [],
+          "value": "Do setup"
+        },
+        {
+          "id": "91db31fe-6c6b-4104-aa85-fded47e8d133",
+          "comment": "",
+          "command": "swipeRight",
+          "target": "css=[data-testid=task-row]",
+          "targets": [],
+          "value": ""
+        },
+        {
+          "id": "f5876b7a-f6a1-483e-b440-13ca6fdd1123",
+          "comment": "",
+          "command": "waitForText",
+          "target": "css=[data-testid=task-title]",
+          "targets": [],
+          "value": "Do ui_a"
+        }
+      ]
+    },
+    {
+      "id": "1bec930a-59b6-41a7-b256-8804691c00a9",
+      "name": "pattern inbox: edit approves",
+      "commands": [
+        {
+          "id": "79c3578a-bafa-4b5b-8c49-79bf2232809a",
+          "comment": "",
+          "command": "click",
+          "target": "css=[data-testid=tab-patterns]",
+          "targets": [],
+          "value": ""
+        },
+        {
+          "id": "94c4d0b0-3cb4-49bd-b944-d88cc25996e3",
+          "comment": "",
+          "command": "assertElementPresent",
+          "target": "css=[data-testid=pending-badge]",
+          "targets": [],
+          "value": ""
+        },
+        {
+          "id": "f3933708-017b-42f0-98db-fbde1c4e03df",
+          "comment": "",
+          "command": "waitForElementVisible",
+          "target": "css=[data-testid=pattern-card]",
+          "targets": [],
+          "value": ""
+        },
+        {
+          "id": "9e55e9fa-3b7d-41b8-ab5c-f3d635c82878",
+          "comment": "",
+          "command": "assertText",
+          "target": "css=[data-testid=pattern-trigger]",
+          "targets": [],
+          "value": "When asserting totals on the shop"
+        },
+        {
+          "id": "91d7fee1-9bba-4651-af28-f1cdc9f2b069",
+          "comment": "",
+          "command": "click",
+          "target": "css=[data-testid=pattern-edit]",
+          "targets": [],
+          "value": ""
+        },
+        {
+          "id": "2ee2f968-8723-4926-85be-7b933aa242f1",
+          "comment": "",
+          "command": "type",
+          "target": "css=[data-testid=edit-guidance]",
+          "targets": [],
+          "value": "wait for #app[data-ready] first"
+        },
+        {
+          "id": "e27f67f4-af80-4523-94ba-c144f96a6754",
+          "comment": "",
+          "command": "click",
+          "target": "css=[data-testid=edit-save]",
+          "targets": [],
+          "value": ""
+        },
+        {
+          "id": "dd2d1e8c-340d-4654-b49f-afd3d29268b9",
+          "comment": "",
+          "command": "waitForElementVisible",
+          "target": "css=[data-testid=inbox-empty]",
+          "targets": [],
+          "value": ""
+        },
+        {
+          "id": "d24fd66a-e217-4243-826e-0588f65177df",
+          "comment": "",
+          "command": "assertElementPresent",
+          "target": "xpath=//li[@data-testid='approved-pattern'][contains(., 'wait for #app[data-ready] first')]",
+          "targets": [],
+          "value": ""
+        },
+        {
+          "id": "168fa782-72a2-42b3-a446-958527e9bd37",
+          "comment": "",
+          "command": "assertElementNotPresent",
+          "target": "css=[data-testid=pending-badge]",
+          "targets": [],
+          "value": ""
+        }
+      ]
+    },
+    {
+      "id": "8da85155-9616-4520-a7e6-efa9764e5c49",
+      "name": "test results with screenshots",
+      "commands": [
+        {
+          "id": "58b0fe1a-f899-4ebd-a17d-44248eef6f0b",
+          "comment": "",
+          "command": "click",
+          "target": "css=[data-testid=tab-tests]",
+          "targets": [],
+          "value": ""
+        },
+        {
+          "id": "3f603035-0c82-47e9-bf0f-8fcf66c91da1",
+          "comment": "",
+          "command": "waitForElementVisible",
+          "target": "css=[data-testid=run-card]",
+          "targets": [],
+          "value": ""
+        },
+        {
+          "id": "cf41afe3-8009-41a9-91ad-eb9aa033023b",
+          "comment": "",
+          "command": "assertText",
+          "target": "css=[data-testid=run-status]",
+          "targets": [],
+          "value": "FAIL"
+        },
+        {
+          "id": "6aa997a1-622c-4122-9bae-05d71832791d",
+          "comment": "",
+          "command": "assertElementPresent",
+          "target": "css=[data-testid=run-error]",
+          "targets": [],
+          "value": ""
+        },
+        {
+          "id": "941066e8-a073-438a-8f8b-64ef76df3a63",
+          "comment": "",
+          "command": "waitForElementVisible",
+          "target": "css=[data-testid=run-thumb]",
+          "targets": [],
+          "value": ""
+        },
+        {
+          "id": "4498be55-3b00-4da7-a48c-73fb6f36045b",
+          "comment": "",
+          "command": "click",
+          "target": "css=[data-testid=run-thumb]",
+          "targets": [],
+          "value": ""
+        },
+        {
+          "id": "2019bea3-46d7-49c9-ab3d-bbecc41419ac",
+          "comment": "",
+          "command": "waitForElementVisible",
+          "target": "css=[data-testid=thumb-viewer]",
+          "targets": [],
+          "value": ""
+        },
+        {
+          "id": "42365a07-0f0f-4a16-94a6-7a1b26cf1823",
+          "comment": "",
+          "command": "click",
+          "target": "css=[data-testid=thumb-viewer]",
+          "targets": [],
+          "value": ""
+        },
+        {
+          "id": "0afb1538-f799-487e-b37d-4ad6d3b9b7d7",
+          "comment": "",
+          "command": "waitForElementNotPresent",
+          "target": "css=[data-testid=thumb-viewer]",
+          "targets": [],
+          "value": ""
+        },
+        {
+          "id": "37990f3c-b304-4a2e-81ca-27b97957838d",
+          "comment": "",
+          "command": "click",
+          "target": "css=[data-testid=tab-today]",
+          "targets": [],
+          "value": ""
+        },
+        {
+          "id": "d3c10d8b-e591-4203-aefa-cc5279010502",
+          "comment": "",
+          "command": "waitForElementVisible",
+          "target": "css=[data-testid=today-list]",
+          "targets": [],
+          "value": ""
+        }
+      ]
+    }
+  ],
+  "suites": [
+    {
+      "id": "3663d521-75bd-4f35-9276-6abf98f6ea9e",
+      "name": "UI",
+      "persistSession": true,
+      "parallel": false,
+      "timeout": 300,
+      "tests": [
+        "13c56bad-8c24-47b0-b358-dca674b91c07",
+        "b3bb7774-a56f-47c5-b39c-a7c23b46ac96",
+        "1bec930a-59b6-41a7-b256-8804691c00a9",
+        "8da85155-9616-4520-a7e6-efa9764e5c49"
+      ]
+    }
+  ],
+  "urls": [
+    "http://127.0.0.1:4870"
+  ],
+  "plugins": []
+}

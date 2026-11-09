@@ -1,0 +1,233 @@
+//! Locating and launching the `claude` CLI in either mode.
+
+use std::ffi::OsString;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+use std::sync::OnceLock;
+
+use anyhow::{Context, Result, anyhow};
+
+use crate::{Mode, Settings, chat};
+
+/// Variables a running Claude Code session sets for its own children. If
+/// Pathfinder is started from inside one, they would leak into every tab and
+/// make each agent think it is a nested child (which, for one, turns off
+/// transcript saving, breaking `--resume`). User configuration such as
+/// `CLAUDE_CONFIG_DIR` or `ANTHROPIC_*` is passed through.
+pub const PARENT_SESSION_VARS: &[&str] = &[
+    "CLAUDECODE",
+    "CLAUDE_CODE_ENTRYPOINT",
+    "CLAUDE_CODE_CHILD_SESSION",
+    "CLAUDE_CODE_SESSION_ID",
+    "CLAUDE_CODE_SESSION_ATTENDED",
+    "CLAUDE_CODE_MESSAGING_SOCKET",
+    "CLAUDE_CODE_MESSAGING_TOKEN",
+    "CLAUDE_CODE_EXECPATH",
+    "CLAUDE_PID",
+    "CLAUDE_EFFORT",
+];
+
+/// PATH as the user's login shell sets it. Apps launched from Finder get a
+/// bare PATH without Homebrew, nvm, or ~/.local/bin, where `claude` lives.
+pub fn login_path() -> &'static OsString {
+    static PATH: OnceLock<OsString> = OnceLock::new();
+    PATH.get_or_init(|| {
+        let mut dirs: Vec<PathBuf> = Vec::new();
+        let shell = std::env::var("SHELL").unwrap_or_else(|_| "/bin/zsh".into());
+        if let Ok(out) = Command::new(&shell)
+            .args(["-l", "-c", "printf '%s' \"$PATH\""])
+            .output()
+            && out.status.success()
+        {
+            // Login shells may print banners first; PATH is the last line.
+            let text = String::from_utf8_lossy(&out.stdout);
+            dirs.extend(std::env::split_paths(
+                text.lines().last().unwrap_or_default(),
+            ));
+        }
+        if let Some(cur) = std::env::var_os("PATH") {
+            dirs.extend(std::env::split_paths(&cur));
+        }
+        let home = std::env::var_os("HOME")
+            .map(PathBuf::from)
+            .unwrap_or_default();
+        dirs.extend([
+            PathBuf::from("/opt/homebrew/bin"),
+            PathBuf::from("/usr/local/bin"),
+            home.join(".local/bin"),
+            home.join(".claude/local"),
+        ]);
+        let mut seen = std::collections::HashSet::new();
+        dirs.retain(|d| !d.as_os_str().is_empty() && seen.insert(d.clone()));
+        std::env::join_paths(dirs).unwrap_or_default()
+    })
+}
+
+/// The `claude` executable: the configured path, or the first one on PATH.
+pub fn claude_bin(settings: &Settings) -> Result<PathBuf> {
+    if let Some(p) = settings
+        .claude_path
+        .as_deref()
+        .filter(|p| !p.trim().is_empty())
+    {
+        let p = PathBuf::from(p);
+        return if p.is_file() {
+            Ok(p)
+        } else {
+            Err(anyhow!("claude not found at {}", p.display()))
+        };
+    }
+    std::env::split_paths(login_path())
+        .map(|d| d.join("claude"))
+        .find(|p| p.is_file())
+        .context("could not find the `claude` CLI on PATH; install Claude Code or set its path in Settings")
+}
+
+/// Arguments for one launch. The first launch names the session; later ones
+/// (mode switches, app restarts) resume it so the conversation carries over.
+pub fn claude_args(mode: Mode, session_id: &str, resume: bool, settings: &Settings) -> Vec<String> {
+    claude_args_with(mode, session_id, resume, settings, None)
+}
+
+/// Like [`claude_args`], with a note from the app appended to Claude's system
+/// prompt (e.g. how to run tests the user watches in the microbrowser).
+pub fn claude_args_with(
+    mode: Mode,
+    session_id: &str,
+    resume: bool,
+    settings: &Settings,
+    note: Option<&str>,
+) -> Vec<String> {
+    let mut args: Vec<String> = Vec::new();
+    if mode == Mode::Chat {
+        args.extend(
+            [
+                "-p",
+                "--input-format",
+                "stream-json",
+                "--output-format",
+                "stream-json",
+                "--verbose",
+                // Permission prompts come to us as control requests (see chat::Decision).
+                "--permission-prompt-tool",
+                "stdio",
+            ]
+            .map(String::from),
+        );
+    }
+    args.push(if resume { "--resume" } else { "--session-id" }.into());
+    args.push(session_id.into());
+    if let Some(m) = settings.model.as_deref().filter(|m| !m.trim().is_empty()) {
+        args.extend(["--model".into(), m.trim().into()]);
+    }
+    if let Some(p) = settings
+        .permission_mode
+        .as_deref()
+        .filter(|p| !p.trim().is_empty())
+    {
+        args.extend(["--permission-mode".into(), p.trim().into()]);
+    }
+    if let Some(n) = note.filter(|n| !n.trim().is_empty()) {
+        args.extend(["--append-system-prompt".into(), n.into()]);
+    }
+    args
+}
+
+pub fn should_resume(session_id: &str) -> bool {
+    chat::has_conversation(session_id)
+}
+
+/// Fall back to the home folder when a saved working directory is gone.
+pub fn usable_cwd(cwd: &str) -> PathBuf {
+    let p = Path::new(cwd);
+    if p.is_dir() {
+        p.to_path_buf()
+    } else {
+        std::env::var_os("HOME")
+            .map(PathBuf::from)
+            .unwrap_or_else(|| PathBuf::from("/"))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn chat_args_start_new_session() {
+        let a = claude_args(Mode::Chat, "s1", false, &Settings::default());
+        assert_eq!(
+            a,
+            [
+                "-p",
+                "--input-format",
+                "stream-json",
+                "--output-format",
+                "stream-json",
+                "--verbose",
+                "--permission-prompt-tool",
+                "stdio",
+                "--session-id",
+                "s1"
+            ]
+        );
+    }
+
+    #[test]
+    fn terminal_args_resume_with_options() {
+        let s = Settings {
+            model: Some("opus".into()),
+            permission_mode: Some("acceptEdits".into()),
+            ..Settings::default()
+        };
+        assert_eq!(
+            claude_args(Mode::Terminal, "s1", true, &s),
+            [
+                "--resume",
+                "s1",
+                "--model",
+                "opus",
+                "--permission-mode",
+                "acceptEdits"
+            ]
+        );
+    }
+
+    #[test]
+    fn blank_options_are_omitted() {
+        let s = Settings {
+            model: Some(" ".into()),
+            permission_mode: Some(String::new()),
+            ..Settings::default()
+        };
+        assert_eq!(
+            claude_args(Mode::Terminal, "s1", false, &s),
+            ["--session-id", "s1"]
+        );
+    }
+
+    #[test]
+    fn app_note_is_appended_to_the_system_prompt() {
+        let a = claude_args_with(
+            Mode::Terminal,
+            "s1",
+            false,
+            &Settings::default(),
+            Some("Use pf test"),
+        );
+        assert_eq!(a[a.len() - 2..], ["--append-system-prompt", "Use pf test"]);
+        let b = claude_args_with(
+            Mode::Terminal,
+            "s1",
+            false,
+            &Settings::default(),
+            Some("  "),
+        );
+        assert!(!b.contains(&"--append-system-prompt".to_string()));
+    }
+
+    #[test]
+    fn missing_cwd_falls_back() {
+        assert!(usable_cwd("/definitely/not/here").is_dir());
+    }
+}

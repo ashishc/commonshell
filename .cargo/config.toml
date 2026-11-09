@@ -1,0 +1,4 @@
+# Android phones: candle's half-precision kernels (pf-core embeddings) need the
+# ARMv8.2 fp16 extension, which every 64-bit Android phone since ~2018 has.
+[target.aarch64-linux-android]
+rustflags = ["-C", "target-feature=+fp16"]

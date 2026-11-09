@@ -1,0 +1,82 @@
+//! Continue sessions from a paired phone: a session protocol on the same iroh
+//! endpoint as sync (`pf_sync::Node`), so it is peer to peer, end-to-end
+//! encrypted, works across networks via hole punching or the encrypted relay
+//! fallback, and only paired devices get in.
+//!
+//! One bidirectional stream per connection, length-prefixed JSON frames:
+//! - phone → desktop: `{"id": 7, "name": "send", "args": {...}}`
+//! - desktop → phone: `{"id": 7, "ok": true, "value": {...}}` or
+//!   `{"id": 7, "ok": false, "error": "..."}`, and pushed
+//!   `{"event": <pf_session::SessionEvent>}` (chat events only), and
+//!   `{"event": {"type": "microbrowser", "event": {...}}}` for web tests
+//!   running on the desktop (see `LiveFeed`).
+//!
+//! The phone gets chat mode: it can list and reopen sessions, read their
+//! history, send messages and answer permission requests, in chat and
+//! terminal tabs alike (a terminal tab's menus are answered by option, see
+//! `Manager::answer`). It can't type keys into a terminal or change the
+//! desktop's settings, except the Terminal/Chat mode.
+
+use anyhow::{Context, Result, bail};
+use iroh::endpoint::{RecvStream, SendStream};
+use serde_json::Value;
+
+mod client;
+#[cfg(feature = "server")]
+mod server;
+pub mod wake;
+
+pub use client::RemoteClient;
+#[cfg(feature = "server")]
+pub use server::{History, LiveFeed, SessionServer};
+
+pub const ALPN_SESSION: &[u8] = b"pathfinder/session/1";
+
+/// Commands a paired phone may run. Everything else is refused.
+pub const PHONE_COMMANDS: &[&str] = &[
+    "list",
+    "history",
+    "chat_log",
+    "send",
+    "respond",
+    "answer",
+    "interrupt",
+    "reopen",
+    "create",
+    "ensure",
+    "restart",
+    "rename",
+    "close",
+    "set_mode",
+    "wake_info",
+    "microbrowser_replay",
+    "test_runs",
+    "screenshot",
+    "browse",
+];
+
+const MAX_FRAME: usize = 16 << 20;
+
+async fn write_frame(send: &mut SendStream, value: &Value) -> Result<()> {
+    let bytes = serde_json::to_vec(value)?;
+    send.write_all(&(bytes.len() as u32).to_be_bytes()).await?;
+    send.write_all(&bytes).await?;
+    Ok(())
+}
+
+/// The next frame, or `None` when the other side finished the stream.
+async fn read_frame(recv: &mut RecvStream) -> Result<Option<Value>> {
+    let mut len = [0u8; 4];
+    match recv.read_exact(&mut len).await {
+        Ok(()) => {}
+        Err(iroh::endpoint::ReadExactError::FinishedEarly(0)) => return Ok(None),
+        Err(e) => return Err(e).context("connection lost"),
+    }
+    let len = u32::from_be_bytes(len) as usize;
+    if len > MAX_FRAME {
+        bail!("frame too large ({len} bytes)");
+    }
+    let mut buf = vec![0u8; len];
+    recv.read_exact(&mut buf).await.context("connection lost")?;
+    Ok(Some(serde_json::from_slice(&buf)?))
+}

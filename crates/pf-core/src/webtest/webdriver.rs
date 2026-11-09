@@ -1,0 +1,260 @@
+//! Minimal W3C WebDriver client (works with chromedriver, safaridriver,
+//! geckodriver, Selenium Grid and Appium).
+
+use std::time::Duration;
+
+use anyhow::{Context, Result, anyhow, bail};
+use base64::Engine;
+use serde_json::{Value, json};
+
+const ELEMENT_KEY: &str = "element-6066-11e4-a52e-4f735466cecf";
+
+/// A WebDriver error with its W3C error code, e.g. "no such element".
+#[derive(Debug)]
+pub struct WdError {
+    pub code: String,
+    pub message: String,
+}
+
+impl std::fmt::Display for WdError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{}: {}", self.code, self.message.lines().next().unwrap_or_default())
+    }
+}
+
+impl std::error::Error for WdError {}
+
+/// Errors worth retrying while a page is still settling.
+pub fn is_transient(e: &anyhow::Error) -> bool {
+    e.downcast_ref::<WdError>().is_some_and(|w| {
+        matches!(
+            w.code.as_str(),
+            "no such element" | "stale element reference" | "element click intercepted" | "element not interactable"
+        )
+    })
+}
+
+#[derive(Debug, Clone)]
+pub struct Element(pub String);
+
+pub struct Session {
+    http: reqwest::Client,
+    base: String,
+    pub server: String,
+    pub id: String,
+}
+
+impl Session {
+    pub async fn new(server: &str, capabilities: Value) -> Result<Self> {
+        let http = reqwest::Client::builder().timeout(Duration::from_secs(120)).build()?;
+        let server = server.trim_end_matches('/').to_string();
+        let resp = http
+            .post(format!("{server}/session"))
+            .json(&json!({"capabilities": {"alwaysMatch": capabilities}}))
+            .send()
+            .await
+            .with_context(|| format!("cannot reach WebDriver at {server}"))?;
+        let value = unwrap_response(resp).await?;
+        let id = value["sessionId"].as_str().context("WebDriver returned no sessionId")?;
+        Ok(Self { http, base: format!("{server}/session/{id}"), id: id.to_string(), server })
+    }
+
+    /// Join a session someone else started (the Pathfinder app's shared browser).
+    pub fn attach(server: &str, id: &str) -> Result<Self> {
+        let http = reqwest::Client::builder().timeout(Duration::from_secs(120)).build()?;
+        let server = server.trim_end_matches('/').to_string();
+        Ok(Self { http, base: format!("{server}/session/{id}"), id: id.to_string(), server })
+    }
+
+    /// A Chrome DevTools Protocol command (chromedriver only).
+    pub async fn cdp(&self, cmd: &str, params: Value) -> Result<Value> {
+        self.post("/goog/cdp/execute", json!({"cmd": cmd, "params": params})).await
+    }
+
+    async fn cmd(&self, method: reqwest::Method, path: &str, body: Option<Value>) -> Result<Value> {
+        let mut req = self.http.request(method, format!("{}{path}", self.base));
+        if let Some(b) = body {
+            req = req.json(&b);
+        }
+        unwrap_response(req.send().await.context("WebDriver request failed")?).await
+    }
+
+    async fn get(&self, path: &str) -> Result<Value> {
+        self.cmd(reqwest::Method::GET, path, None).await
+    }
+
+    async fn post(&self, path: &str, body: Value) -> Result<Value> {
+        self.cmd(reqwest::Method::POST, path, Some(body)).await
+    }
+
+    pub async fn close(&self) -> Result<()> {
+        self.cmd(reqwest::Method::DELETE, "", None).await.map(|_| ())
+    }
+
+    pub async fn goto(&self, url: &str) -> Result<()> {
+        self.post("/url", json!({"url": url})).await.map(|_| ())
+    }
+
+    pub async fn current_url(&self) -> Result<String> {
+        Ok(self.get("/url").await?.as_str().unwrap_or_default().to_string())
+    }
+
+    pub async fn title(&self) -> Result<String> {
+        Ok(self.get("/title").await?.as_str().unwrap_or_default().to_string())
+    }
+
+    pub async fn find(&self, using: &str, value: &str) -> Result<Element> {
+        element_id(&self.post("/element", json!({"using": using, "value": value})).await?)
+    }
+
+    pub async fn find_all(&self, using: &str, value: &str) -> Result<Vec<Element>> {
+        let v = self.post("/elements", json!({"using": using, "value": value})).await?;
+        v.as_array().into_iter().flatten().map(element_id).collect()
+    }
+
+    pub async fn find_in(&self, parent: &Element, using: &str, value: &str) -> Result<Element> {
+        element_id(
+            &self.post(&format!("/element/{}/element", parent.0), json!({"using": using, "value": value})).await?,
+        )
+    }
+
+    pub async fn click(&self, el: &Element) -> Result<()> {
+        self.post(&format!("/element/{}/click", el.0), json!({})).await.map(|_| ())
+    }
+
+    pub async fn clear(&self, el: &Element) -> Result<()> {
+        self.post(&format!("/element/{}/clear", el.0), json!({})).await.map(|_| ())
+    }
+
+    pub async fn send_keys(&self, el: &Element, text: &str) -> Result<()> {
+        self.post(&format!("/element/{}/value", el.0), json!({"text": text})).await.map(|_| ())
+    }
+
+    pub async fn text(&self, el: &Element) -> Result<String> {
+        Ok(self.get(&format!("/element/{}/text", el.0)).await?.as_str().unwrap_or_default().to_string())
+    }
+
+    pub async fn property(&self, el: &Element, name: &str) -> Result<Value> {
+        self.get(&format!("/element/{}/property/{name}", el.0)).await
+    }
+
+    pub async fn attribute(&self, el: &Element, name: &str) -> Result<Option<String>> {
+        Ok(self.get(&format!("/element/{}/attribute/{name}", el.0)).await?.as_str().map(String::from))
+    }
+
+    pub async fn is_displayed(&self, el: &Element) -> Result<bool> {
+        Ok(self.get(&format!("/element/{}/displayed", el.0)).await?.as_bool().unwrap_or(false))
+    }
+
+    pub async fn is_enabled(&self, el: &Element) -> Result<bool> {
+        Ok(self.get(&format!("/element/{}/enabled", el.0)).await?.as_bool().unwrap_or(false))
+    }
+
+    pub async fn is_selected(&self, el: &Element) -> Result<bool> {
+        Ok(self.get(&format!("/element/{}/selected", el.0)).await?.as_bool().unwrap_or(false))
+    }
+
+    /// Run a script as a function body (`return` allowed), like Selenium IDE does.
+    pub async fn execute(&self, script: &str, args: Vec<Value>) -> Result<Value> {
+        self.post("/execute/sync", json!({"script": script, "args": args})).await
+    }
+
+    pub fn element_arg(el: &Element) -> Value {
+        json!({ELEMENT_KEY: el.0})
+    }
+
+    pub async fn screenshot(&self) -> Result<Vec<u8>> {
+        let b64 = self.get("/screenshot").await?;
+        base64::engine::general_purpose::STANDARD
+            .decode(b64.as_str().context("screenshot was not a string")?)
+            .context("decoding screenshot")
+    }
+
+    pub async fn set_window_size(&self, width: u32, height: u32) -> Result<()> {
+        self.post("/window/rect", json!({"width": width, "height": height})).await.map(|_| ())
+    }
+
+    /// The focused element.
+    pub async fn active(&self) -> Result<Element> {
+        element_id(&self.get("/element/active").await?)
+    }
+
+    /// Tap (touch) or click (mouse) at a point of the viewport, in CSS pixels.
+    pub async fn tap_at(&self, x: i64, y: i64, touch: bool) -> Result<()> {
+        let (id, kind) = if touch { ("finger", "touch") } else { ("mouse", "mouse") };
+        let actions = [
+            json!({"type": "pointerMove", "duration": 0, "origin": "viewport", "x": x, "y": y}),
+            json!({"type": "pointerDown", "button": 0}),
+            json!({"type": "pointerUp", "button": 0}),
+        ];
+        self.post(
+            "/actions",
+            json!({"actions": [{"type": "pointer", "id": id, "parameters": {"pointerType": kind}, "actions": actions}]}),
+        )
+        .await?;
+        self.cmd(reqwest::Method::DELETE, "/actions", None).await.map(|_| ())
+    }
+
+    /// Move the mouse to an element, optionally double-clicking it.
+    pub async fn pointer(&self, el: &Element, double_click: bool) -> Result<()> {
+        let mut actions =
+            vec![json!({"type": "pointerMove", "duration": 0, "origin": {ELEMENT_KEY: el.0}, "x": 0, "y": 0})];
+        if double_click {
+            for _ in 0..2 {
+                actions.push(json!({"type": "pointerDown", "button": 0}));
+                actions.push(json!({"type": "pointerUp", "button": 0}));
+            }
+        }
+        self.post(
+            "/actions",
+            json!({"actions": [{"type": "pointer", "id": "mouse", "parameters": {"pointerType": "mouse"}, "actions": actions}]}),
+        )
+        .await
+        .map(|_| ())
+    }
+
+    /// Touch-drag horizontally from the element's center by `dx` pixels.
+    pub async fn swipe(&self, el: &Element, dx: i64) -> Result<()> {
+        let steps = 8;
+        let mut actions = vec![
+            json!({"type": "pointerMove", "duration": 0, "origin": {ELEMENT_KEY: el.0}, "x": 0, "y": 0}),
+            json!({"type": "pointerDown", "button": 0}),
+        ];
+        for _ in 0..steps {
+            actions.push(json!({"type": "pointerMove", "duration": 30, "origin": "pointer", "x": dx / steps, "y": 0}));
+        }
+        actions.push(json!({"type": "pointerUp", "button": 0}));
+        self.post(
+            "/actions",
+            json!({"actions": [{"type": "pointer", "id": "finger", "parameters": {"pointerType": "touch"}, "actions": actions}]}),
+        )
+        .await?;
+        self.cmd(reqwest::Method::DELETE, "/actions", None).await.map(|_| ())
+    }
+
+    /// Browser console entries (chromedriver's legacy log endpoint); empty if unsupported.
+    pub async fn browser_log(&self) -> Vec<Value> {
+        match self.post("/se/log", json!({"type": "browser"})).await {
+            Ok(Value::Array(a)) => a,
+            _ => Vec::new(),
+        }
+    }
+}
+
+fn element_id(v: &Value) -> Result<Element> {
+    v[ELEMENT_KEY].as_str().map(|s| Element(s.to_string())).ok_or_else(|| anyhow!("WebDriver returned no element"))
+}
+
+async fn unwrap_response(resp: reqwest::Response) -> Result<Value> {
+    let status = resp.status();
+    let body: Value = resp.json().await.unwrap_or(Value::Null);
+    let value = body.get("value").cloned().unwrap_or(Value::Null);
+    if let Some(code) = value.get("error").and_then(Value::as_str) {
+        let message = value["message"].as_str().unwrap_or_default().to_string();
+        return Err(WdError { code: code.to_string(), message }.into());
+    }
+    if !status.is_success() {
+        bail!("WebDriver returned HTTP {status}");
+    }
+    Ok(value)
+}

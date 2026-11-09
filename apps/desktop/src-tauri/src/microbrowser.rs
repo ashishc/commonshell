@@ -1,0 +1,193 @@
+//! The microbrowser: watch web integration tests run, live. `pf test` (run by
+//! Claude in a session, or by hand) streams each step and a screenshot per
+//! step to this app over a Unix socket in the data directory; the window shows
+//! them as a small phone-sized browser, docked or popped out on top, and a
+//! paired phone gets them too (`pf_remote::LiveFeed`).
+
+use std::io::{BufRead, BufReader};
+use std::os::unix::fs::PermissionsExt;
+use std::os::unix::net::UnixListener;
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::thread;
+
+use anyhow::Result;
+use pf_remote::LiveFeed;
+use pf_session::Manager;
+use serde_json::Value;
+use tauri::{AppHandle, Emitter, WebviewUrl, WebviewWindowBuilder};
+
+pub const POPOUT: &str = "microbrowser";
+
+/// Listen for live test progress and forward it to every window and to
+/// `feed`, for phones.
+pub fn start(app: &tauri::App, feed: Arc<LiveFeed>) -> Result<()> {
+    let path = pf_core::webtest::live_socket_path()?;
+    let _ = std::fs::remove_file(&path); // a stale socket from a previous run
+    let listener = UnixListener::bind(&path)?;
+    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600))?;
+    let handle = app.handle().clone();
+    thread::spawn(move || {
+        for stream in listener.incoming().flatten() {
+            let (handle, feed) = (handle.clone(), feed.clone());
+            thread::spawn(move || {
+                for line in BufReader::new(stream).lines().map_while(Result::ok) {
+                    if let Ok(mut event) = serde_json::from_str::<Value>(&line) {
+                        // `pf test --shared-browser` with no browser open yet.
+                        if event["type"] == "open_browser" {
+                            open_for_test(&handle, event["url"].as_str().unwrap_or_default());
+                            continue;
+                        }
+                        // The main window opens its docked view unless the floating one is up.
+                        if event["type"] == "run_start" {
+                            event["popped"] = tauri::Manager::get_webview_window(&handle, POPOUT)
+                                .is_some()
+                                .into();
+                        }
+                        let _ = handle.emit("microbrowser", &event);
+                        feed.publish(event);
+                    }
+                }
+            });
+        }
+    });
+    Ok(())
+}
+
+/// Open the shared browser on `url` (unless it's open already) and show it.
+fn open_for_test(app: &AppHandle, url: &str) {
+    let (app, url) = (app.clone(), url.to_string());
+    tauri::async_runtime::spawn(async move {
+        let slot = tauri::Manager::state::<Browser>(&app).inner().clone();
+        let open = slot.lock().await.is_some();
+        if !open {
+            let _ = browse(&app, &serde_json::json!({"action": "open", "url": url})).await;
+        }
+        // The floating window shows it already; otherwise dock it in the main window.
+        if tauri::Manager::get_webview_window(&app, POPOUT).is_none() {
+            let _ = app.emit("microbrowser-dock", ());
+            crate::sessions::show_main(&app);
+        }
+    });
+}
+
+/// The `pf` CLI that runs tests: next to this app's binary when built
+/// together, otherwise the one on PATH.
+fn pf_command() -> String {
+    std::env::current_exe()
+        .ok()
+        .and_then(|exe| exe.parent().map(|d| d.join("pf")))
+        .filter(|p| p.is_file())
+        .unwrap_or_else(|| PathBuf::from("pf"))
+        .to_string_lossy()
+        .into_owned()
+}
+
+/// For a paired phone: past test runs from this app's store, and the
+/// hands-on browser.
+pub fn history(app: AppHandle) -> pf_remote::History {
+    Arc::new(move |name, args| {
+        let app = app.clone();
+        Box::pin(async move {
+            if name == "browse" {
+                return browse(&app, &args).await;
+            }
+            let state = tauri::Manager::state::<crate::AppState>(&app);
+            pf_core::api::dispatch(&mut *state.store.lock().await, &state.router, &name, &args)
+                .await
+        })
+    })
+}
+
+/// The browser the user drives by hand, from here or a phone.
+pub type Browser = Arc<pf_core::webtest::browse::Slot>;
+
+/// One action in the shared browser. Every view of it (both windows, the
+/// phone) refreshes on its own, so what one does shows on the others.
+async fn browse(app: &AppHandle, args: &Value) -> Result<Value> {
+    let cfg = pf_core::config::Config::load()?.test;
+    let slot = tauri::Manager::state::<Browser>(app).inner().clone();
+    pf_core::webtest::browse::dispatch(&slot, &cfg, args).await
+}
+
+/// Quit Chrome when Pathfinder quits.
+pub fn shutdown(app: &AppHandle) {
+    if let Some(slot) = tauri::Manager::try_state::<Browser>(app) {
+        let slot = slot.inner().clone();
+        tauri::async_runtime::block_on(async move {
+            if let Some(b) = slot.lock().await.take() {
+                b.close().await;
+            }
+        });
+    }
+}
+
+#[tauri::command]
+pub async fn microbrowser_browse(app: AppHandle, args: Value) -> Result<Value, String> {
+    browse(&app, &args).await.map_err(|e| format!("{e:#}"))
+}
+
+/// Tell Claude, in every session, how to write tests the user can watch.
+pub fn brief_claude(manager: &Manager) {
+    let pf = pf_command();
+    manager.set_note(Some(format!(
+        "Pathfinder microbrowser: the user watches web integration tests run live in Pathfinder, in a desktop browser. \
+When asked to write, run or fix integration tests for a web app, write Selenium IDE .side files (JSON, \"version\": \"2.0\", \
+with \"url\" and \"tests\": [{{\"name\", \"commands\": [{{\"command\", \"target\", \"value\"}}]}}]) under tests/pathfinder/ \
+in the project, then run `{pf} test --side <file> --shared-browser --no-visual --no-reflect` (add --test <name> to run one test); \
+`{pf} runs` lists past runs. \
+Always add --shared-browser: your .side file then runs in the browser shown in Pathfinder (opened for you on the \
+test's site if it isn't open), so the user watches every step and can take over; if they are already on a page there, it \
+runs from that page. What the user did by hand in that browser is recorded as a .side file at {recording}; read it when \
+they refer to what they just did or ask to turn it into a test. \
+Commands: open, click, type, sendKeys (${{KEY_ENTER}} etc.), select, check, uncheck, submit, pause (milliseconds in target), \
+setWindowSize, executeScript, store, storeText, echo, \
+assert/verify(Text|Title|Value|ElementPresent|ElementNotPresent|Checked|Editable), \
+waitFor(ElementPresent|ElementNotPresent|ElementVisible|ElementNotVisible|Text). Locators: css=, xpath=, id=, name=, \
+linkText=. Asserts take the element in target and the expected text in value, except assertTitle/verifyTitle, whose \
+expected title goes in target. Read the page first (curl it) so selectors are real, not guessed. When a run fails, read \
+the failing step's error, fix the test or the app, and run it again.",
+        recording = pf_core::webtest::browse::recording_path()
+            .map(|p| p.display().to_string())
+            .unwrap_or_else(|_| "~/.pathfinder/browser-recording.side".into()),
+    )));
+}
+
+/// Open (or bring forward) the floating microbrowser window, always on top.
+#[tauri::command]
+pub fn microbrowser_popout(app: AppHandle) -> Result<(), String> {
+    if let Some(w) = tauri::Manager::get_webview_window(&app, POPOUT) {
+        let _ = w.show();
+        let _ = w.set_focus();
+        return Ok(());
+    }
+    WebviewWindowBuilder::new(
+        &app,
+        POPOUT,
+        WebviewUrl::App("index.html#microbrowser".into()),
+    )
+    .title("Microbrowser")
+    .inner_size(400.0, 800.0)
+    .min_inner_size(320.0, 520.0)
+    .always_on_top(true)
+    .build()
+    .map(|_| ())
+    .map_err(|e| e.to_string())
+}
+
+/// The current batch so far, for a view that opened mid-run.
+#[tauri::command]
+pub fn microbrowser_replay(feed: tauri::State<'_, Arc<LiveFeed>>) -> Value {
+    serde_json::json!({ "events": feed.replay() })
+}
+
+/// Close the floating window and show the microbrowser docked again.
+#[tauri::command]
+pub fn microbrowser_dock(app: AppHandle) -> Result<(), String> {
+    if let Some(w) = tauri::Manager::get_webview_window(&app, POPOUT) {
+        let _ = w.destroy();
+    }
+    let _ = app.emit("microbrowser-dock", ());
+    crate::sessions::show_main(&app);
+    Ok(())
+}

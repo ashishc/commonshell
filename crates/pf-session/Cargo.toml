@@ -1,0 +1,23 @@
+[package]
+name = "pf-session"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+anyhow = "1.0.104"
+base64 = "0.23.1"
+portable-pty = "0.9.0"
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.154"
+uuid = { version = "1.29.1", features = ["v4"] }
+vt100 = "0.18.1"
+
+[dev-dependencies]
+tempfile = "3"
+# The test bridge (examples/bridge.rs) also serves test history and the
+# microbrowser's live socket, like the desktop app.
+pf-core = { path = "../pf-core" }
+# ...and answers what the phone app asks its Mac, so phone UI tests run here too.
+pf-remote = { path = "../pf-remote", features = ["server"] }
+tokio = { version = "1.54.1", features = ["rt", "rt-multi-thread"] }

@@ -1,0 +1,42 @@
+//! Sync commands for the app UI, alongside `pf_core::api`.
+
+use anyhow::{Context, Result};
+use serde_json::{Value, json};
+
+use crate::{Invite, Node, results_json};
+
+/// Handle `name` if it is a sync command; `None` means "not mine".
+pub async fn dispatch(node: Option<&Node>, name: &str, args: &Value) -> Option<Result<Value>> {
+    if !name.starts_with("sync_") {
+        return None;
+    }
+    let Some(node) = node else {
+        return Some(Err(anyhow::anyhow!("sync is not running")));
+    };
+    let s = |k: &str| {
+        args.get(k)
+            .and_then(Value::as_str)
+            .with_context(|| format!("missing argument {k:?}"))
+    };
+    Some(
+        async {
+            Ok(match name {
+                "sync_status" => {
+                    json!({"id": node.id(), "name": node.name(), "devices": node.devices().await?})
+                }
+                "sync_invite" => {
+                    let invite = node.invite().await?;
+                    json!({"code": invite.encode(), "svg": invite.qr_svg()?})
+                }
+                "sync_join" => json!({"report": node.join(&Invite::decode(s("code")?)?).await?}),
+                "sync_now" => json!({"results": results_json(&node.sync_all().await?)}),
+                "sync_revoke" => {
+                    node.revoke(s("id")?).await?;
+                    json!({"revoked": s("id")?})
+                }
+                other => anyhow::bail!("unknown command {other:?}"),
+            })
+        }
+        .await,
+    )
+}

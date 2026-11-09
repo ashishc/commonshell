@@ -1,0 +1,929 @@
+{
+  "id": "49efee76-fa21-4ee0-9d52-63754281111b",
+  "version": "2.0",
+  "name": "Pathfinder sessions",
+  "url": "http://127.0.0.1:4871",
+  "tests": [
+    {
+      "id": "c9df6802-87f0-4383-b906-2d6fff6a49dc",
+      "name": "terminal: first session starts claude",
+      "commands": [
+        {
+          "id": "6171e5f1-5857-41ab-b143-13531e4d03d7",
+          "comment": "",
+          "command": "setWindowSize",
+          "target": "1100x760",
+          "targets": [],
+          "value": ""
+        },
+        {
+          "id": "18a58af7-6c3e-4d9f-8f12-48aa497fc49b",
+          "comment": "",
+          "command": "open",
+          "target": "/",
+          "targets": [],
+          "value": ""
+        },
+        {
+          "id": "b75e51a4-382e-41c9-bf17-d208064edd20",
+          "comment": "",
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=start-first]",
+          "targets": [],
+          "value": "90000"
+        },
+        {
+          "id": "f1728fc7-c372-4d4a-8655-aaa236f6a194",
+          "comment": "",
+          "command": "click",
+          "target": "css=[data-testid=start-first]",
+          "targets": [],
+          "value": ""
+        },
+        {
+          "id": "c15154fd-070a-42b4-a836-c252be9c4d09",
+          "comment": "",
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=session-tab-0]",
+          "targets": [],
+          "value": "90000"
+        },
+        {
+          "id": "53ce4179-4952-4051-b315-85f1923e80d7",
+          "comment": "",
+          "command": "assertText",
+          "target": "css=[data-testid=mode-badge]",
+          "targets": [],
+          "value": "Terminal"
+        },
+        {
+          "id": "a49b96a0-e877-4fd7-831c-b92f0f812eef",
+          "comment": "",
+          "command": "waitForElementPresent",
+          "target": "xpath=//div[contains(@class,'xterm-rows')][contains(., 'shift+tab')]",
+          "targets": [],
+          "value": "90000"
+        },
+        {
+          "id": "e9bb91a7-248e-417c-85cc-f7e9a8e56792",
+          "comment": "",
+          "command": "pause",
+          "target": "1000",
+          "targets": [],
+          "value": ""
+        },
+        {
+          "id": "72a37830-451d-437f-8ca1-4952e70887fc",
+          "comment": "",
+          "command": "sendKeys",
+          "target": "css=[data-testid=session-active] .xterm-helper-textarea",
+          "targets": [],
+          "value": "Reply with just the word PONG and nothing else."
+        },
+        {
+          "id": "d38d89cf-d0d4-45d2-a940-c4719e7a9f32",
+          "comment": "",
+          "command": "pause",
+          "target": "2500",
+          "targets": [],
+          "value": ""
+        },
+        {
+          "id": "9488d495-6e31-4097-be89-eabbd88d64b8",
+          "comment": "",
+          "command": "sendKeys",
+          "target": "css=[data-testid=session-active] .xterm-helper-textarea",
+          "targets": [],
+          "value": "${KEY_ENTER}"
+        },
+        {
+          "id": "dc53be6f-8bab-480e-a8d7-d9201c27c045",
+          "comment": "",
+          "command": "waitForElementPresent",
+          "target": "xpath=//div[contains(@class,'xterm-rows')][contains(., '\u23fa PONG')]",
+          "targets": [],
+          "value": "90000"
+        }
+      ]
+    },
+    {
+      "id": "06df7d0a-ef33-472e-9d7e-261c49fce13a",
+      "name": "settings: switch to chat keeps the conversation",
+      "commands": [
+        {
+          "id": "19ce8485-e5fb-43eb-988c-bfb369eefac5",
+          "comment": "",
+          "command": "open",
+          "target": "/",
+          "targets": [],
+          "value": ""
+        },
+        {
+          "id": "cfba73d1-d5f2-42cb-9f40-ecd4eb686649",
+          "comment": "",
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=session-tab-0]",
+          "targets": [],
+          "value": "90000"
+        },
+        {
+          "id": "8fa5336f-7670-4da0-aa5b-ed56aa65eb58",
+          "comment": "",
+          "command": "click",
+          "target": "css=[data-testid=view-settings]",
+          "targets": [],
+          "value": ""
+        },
+        {
+          "id": "ff96db00-b737-4301-b284-573904e7ae69",
+          "comment": "",
+          "command": "click",
+          "target": "css=[data-testid=mode-chat]",
+          "targets": [],
+          "value": ""
+        },
+        {
+          "id": "82f23e08-fe4a-40d4-893e-608bebce93cd",
+          "comment": "",
+          "command": "click",
+          "target": "css=[data-testid=settings-save]",
+          "targets": [],
+          "value": ""
+        },
+        {
+          "id": "98665f91-e61a-4285-96b8-dbb8db6cd15f",
+          "comment": "",
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=session-active] [data-testid=chat-input]",
+          "targets": [],
+          "value": "90000"
+        },
+        {
+          "id": "b34f0240-03dc-44bc-a2d0-b940914e0547",
+          "comment": "",
+          "command": "assertText",
+          "target": "css=[data-testid=mode-badge]",
+          "targets": [],
+          "value": "Chat"
+        },
+        {
+          "id": "27280d3d-a4db-4834-bf12-326b19b87850",
+          "comment": "",
+          "command": "waitForElementPresent",
+          "target": "xpath=//div[@data-testid='session-active']//div[@data-testid='chat-list']//div[contains(@class,'bg-blue-600')][contains(., 'PONG')]",
+          "targets": [],
+          "value": "90000"
+        },
+        {
+          "id": "455e513a-3b84-4e4b-81e0-b0a1f3bae8c7",
+          "comment": "",
+          "command": "type",
+          "target": "css=[data-testid=session-active] [data-testid=chat-input]",
+          "targets": [],
+          "value": "Which single word did you reply with earlier? Answer with that word only."
+        },
+        {
+          "id": "1319dfe9-549b-4591-b81e-5fc20b37476a",
+          "comment": "",
+          "command": "click",
+          "target": "css=[data-testid=session-active] [data-testid=chat-send]",
+          "targets": [],
+          "value": ""
+        },
+        {
+          "id": "452bc0d4-7185-496a-bdbe-8be9ed5cc86e",
+          "comment": "",
+          "command": "waitForElementPresent",
+          "target": "xpath=(//div[@data-testid='session-active']//div[@data-testid='chat-list']//div[contains(., 'Done')])[last()]",
+          "targets": [],
+          "value": "90000"
+        },
+        {
+          "id": "44fee9b1-2047-4cf0-8115-c5290f21a24d",
+          "comment": "",
+          "command": "waitForElementPresent",
+          "target": "xpath=(//div[@data-testid='session-active']//div[@data-testid='chat-list']//div[@data-testid='chat-reply'][contains(., 'PONG')])[last()]",
+          "targets": [],
+          "value": "90000"
+        }
+      ]
+    },
+    {
+      "id": "dc1b5826-db30-4b5e-973f-bc2517115b19",
+      "name": "tabs: new, switch, rename, close",
+      "commands": [
+        {
+          "id": "bee7397a-2635-444a-8957-ce8f4ac984a3",
+          "comment": "",
+          "command": "open",
+          "target": "/",
+          "targets": [],
+          "value": ""
+        },
+        {
+          "id": "833f1914-181b-4530-87ec-774949f37ac5",
+          "comment": "",
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=session-tab-0]",
+          "targets": [],
+          "value": "90000"
+        },
+        {
+          "id": "91376b91-26c1-4d5e-93b4-7598e97adc0f",
+          "comment": "",
+          "command": "executeScript",
+          "target": "window.__menu('session:new')",
+          "targets": [],
+          "value": ""
+        },
+        {
+          "id": "d2d3191b-b223-4bce-9f3a-8c104becda8c",
+          "comment": "",
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=session-tab-1]",
+          "targets": [],
+          "value": "90000"
+        },
+        {
+          "id": "8106b87c-f8ff-4fa2-abd7-c844cb9667f4",
+          "comment": "",
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=session-tab-1][aria-selected=true]",
+          "targets": [],
+          "value": "90000"
+        },
+        {
+          "id": "c7a796bc-d28e-44be-bb15-f31792e0bbf4",
+          "comment": "",
+          "command": "waitForElementPresent",
+          "target": "xpath=//div[@data-testid='session-active']//div[@data-testid='chat-list']//p[contains(., 'Ask Claude anything')]",
+          "targets": [],
+          "value": "90000"
+        },
+        {
+          "id": "7a19e5f6-1425-400e-885c-f2fd3c5a3d4b",
+          "comment": "",
+          "command": "doubleClick",
+          "target": "css=[data-testid=session-tab-1]",
+          "targets": [],
+          "value": ""
+        },
+        {
+          "id": "2cfcc5fb-a891-4591-8391-af3dc5fb3b6a",
+          "comment": "",
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=session-rename]",
+          "targets": [],
+          "value": "90000"
+        },
+        {
+          "id": "4f89761b-a130-4a67-962c-e528f0e25ff1",
+          "comment": "",
+          "command": "executeScript",
+          "target": "const i=document.querySelector('[data-testid=session-rename]'); const set=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set; set.call(i,'Second'); i.dispatchEvent(new Event('input',{bubbles:true}));",
+          "targets": [],
+          "value": ""
+        },
+        {
+          "id": "4f7649fd-d4e5-4857-ab94-3a2ae2c34474",
+          "comment": "",
+          "command": "sendKeys",
+          "target": "css=[data-testid=session-rename]",
+          "targets": [],
+          "value": "${KEY_ENTER}"
+        },
+        {
+          "id": "453f17a7-4fa2-49c5-b813-27223476a3e4",
+          "comment": "",
+          "command": "waitForElementPresent",
+          "target": "xpath=//div[@data-testid='session-tab-1'][contains(., 'Second')]",
+          "targets": [],
+          "value": "90000"
+        },
+        {
+          "id": "367a684b-89a4-4b71-a86e-6693725c23d2",
+          "comment": "",
+          "command": "executeScript",
+          "target": "window.__menu('session:goto:1')",
+          "targets": [],
+          "value": ""
+        },
+        {
+          "id": "a938e1f6-3b9c-4247-a2b1-2bdd557f5eb1",
+          "comment": "",
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=session-tab-0][aria-selected=true]",
+          "targets": [],
+          "value": "90000"
+        },
+        {
+          "id": "6d938b36-ad92-4471-8a65-4a9f421800b3",
+          "comment": "",
+          "command": "waitForElementPresent",
+          "target": "xpath=//div[@data-testid='session-active']//div[@data-testid='chat-list']//div[contains(., 'PONG')]",
+          "targets": [],
+          "value": "90000"
+        },
+        {
+          "id": "04bb5847-d156-4c89-b825-118e359bda9e",
+          "comment": "",
+          "command": "executeScript",
+          "target": "window.__menu('session:next')",
+          "targets": [],
+          "value": ""
+        },
+        {
+          "id": "fe4c4886-ff2f-4403-a4af-e6d5037070f5",
+          "comment": "",
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=session-tab-1][aria-selected=true]",
+          "targets": [],
+          "value": "90000"
+        },
+        {
+          "id": "247319dd-7a3c-4109-9d2b-d568012a08a0",
+          "comment": "",
+          "command": "open",
+          "target": "/",
+          "targets": [],
+          "value": ""
+        },
+        {
+          "id": "e8116562-e89d-4060-bc46-cb13c4f3b414",
+          "comment": "",
+          "command": "waitForElementPresent",
+          "target": "xpath=//div[@data-testid='session-tab-1'][contains(., 'Second')]",
+          "targets": [],
+          "value": "90000"
+        },
+        {
+          "id": "96189883-8f27-4bcd-80a3-69da7fd47610",
+          "comment": "",
+          "command": "click",
+          "target": "css=[data-testid=session-close-1]",
+          "targets": [],
+          "value": ""
+        },
+        {
+          "id": "3523d7dd-8579-4ec4-9f77-8ef538177dee",
+          "comment": "",
+          "command": "waitForElementNotPresent",
+          "target": "css=[data-testid=session-tab-1]",
+          "targets": [],
+          "value": "90000"
+        },
+        {
+          "id": "9c5f9a4a-b800-442e-9dfe-99255312f832",
+          "comment": "",
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=session-tab-0][aria-selected=true]",
+          "targets": [],
+          "value": "90000"
+        }
+      ]
+    },
+    {
+      "id": "9cd31675-1575-4a7f-9b61-f2041510de5a",
+      "name": "chat: replies render as markdown",
+      "commands": [
+        {
+          "id": "f95f9a3b-3e6f-4b51-a62e-5f82876be07e",
+          "comment": "",
+          "command": "setWindowSize",
+          "target": "1100x760",
+          "targets": [],
+          "value": ""
+        },
+        {
+          "id": "b6a46c94-f40a-4cbd-9372-2a0e42b53146",
+          "comment": "",
+          "command": "open",
+          "target": "/",
+          "targets": [],
+          "value": ""
+        },
+        {
+          "id": "283524ac-e474-439f-9b54-f104cdd1e3b9",
+          "comment": "",
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=session-active] [data-testid=chat-input]",
+          "targets": [],
+          "value": "90000"
+        },
+        {
+          "id": "1c7aab1e-ee35-427e-b946-4f25fe99d989",
+          "comment": "",
+          "command": "executeScript",
+          "target": "window.__menu('session:new')",
+          "targets": [],
+          "value": ""
+        },
+        {
+          "id": "fca83088-626d-4e31-84ef-2a1d70837dc1",
+          "comment": "",
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=session-tab-1][aria-selected=true]",
+          "targets": [],
+          "value": "90000"
+        },
+        {
+          "id": "1b6a561b-b057-418f-b390-642e98944df4",
+          "comment": "",
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=session-active] [data-testid=chat-input]",
+          "targets": [],
+          "value": "90000"
+        },
+        {
+          "id": "6ab8774f-5426-4330-b47d-82351c53fb25",
+          "comment": "",
+          "command": "executeScript",
+          "target": "const t=document.querySelector('[data-testid=session-active] [data-testid=chat-input]'); const set=Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set; set.call(t, 'Reply with exactly the Markdown between the BEGIN and END lines, verbatim, with no other text and no code fence around it.\\nBEGIN\\n## Cart totals\\n\\n| Item | Price |\\n|---|---|\\n| Cart | 12 |\\n\\n```ts\\nconst total: number = 12;\\n```\\n\\nSee [the docs](https://example.com) and <b>raw</b>.\\nEND'); t.dispatchEvent(new Event('input',{bubbles:true}));",
+          "targets": [],
+          "value": ""
+        },
+        {
+          "id": "4ccda0ef-4e9b-47a7-94a2-b5410d28681a",
+          "comment": "",
+          "command": "click",
+          "target": "css=[data-testid=session-active] [data-testid=chat-send]",
+          "targets": [],
+          "value": ""
+        },
+        {
+          "id": "250065c4-b9ef-4b92-90e6-73d37224725c",
+          "comment": "",
+          "command": "waitForElementPresent",
+          "target": "xpath=//div[@data-testid='session-active']//div[@data-testid='chat-reply']//h2[contains(., 'Cart totals')]",
+          "targets": [],
+          "value": "90000"
+        },
+        {
+          "id": "adda3790-7f9d-445d-b019-fcd4cb50a173",
+          "comment": "",
+          "command": "waitForElementPresent",
+          "target": "xpath=//div[@data-testid='session-active']//div[@data-testid='chat-reply']//table//td[contains(., 'Cart')]",
+          "targets": [],
+          "value": "90000"
+        },
+        {
+          "id": "6b0d9007-0ab1-4bc7-b23e-d28a1071d1cd",
+          "comment": "",
+          "command": "waitForElementPresent",
+          "target": "xpath=//div[@data-testid='session-active']//div[@data-testid='chat-reply']//a[starts-with(@href, 'https://example.com')][contains(., 'the docs')]",
+          "targets": [],
+          "value": "90000"
+        },
+        {
+          "id": "85fbdcaf-b6b6-4ba4-bb9b-ac585fd5c56a",
+          "comment": "",
+          "command": "waitForElementPresent",
+          "target": "xpath=//div[@data-testid='session-active']//div[@data-testid='chat-reply']//pre//span[@style][contains(., 'const')]",
+          "targets": [],
+          "value": "90000"
+        },
+        {
+          "id": "be191503-36bb-42be-ad65-3452da3dceb8",
+          "comment": "",
+          "command": "assertElementPresent",
+          "target": "xpath=//div[@data-testid='session-active']//div[@data-testid='chat-reply']//p[contains(., '<b>raw</b>')]",
+          "targets": [],
+          "value": ""
+        },
+        {
+          "id": "3e54060c-583c-4d8e-bfc4-42dd57485f58",
+          "comment": "",
+          "command": "assertElementNotPresent",
+          "target": "xpath=//div[@data-testid='session-active']//div[@data-testid='chat-reply']//b",
+          "targets": [],
+          "value": ""
+        },
+        {
+          "id": "22825b67-5334-4600-bec6-10dc8b6e0009",
+          "comment": "",
+          "command": "executeScript",
+          "target": "return getComputedStyle(document.querySelector('[data-testid=session-active] [data-testid=chat-reply] pre span[style]')).color",
+          "targets": [],
+          "value": "lightColor"
+        },
+        {
+          "id": "0ac32f5f-d56e-4205-97c5-e8705851e21a",
+          "comment": "",
+          "command": "click",
+          "target": "css=[data-testid=view-settings]",
+          "targets": [],
+          "value": ""
+        },
+        {
+          "id": "75668f32-0324-4751-9eb0-1347cf3620bb",
+          "comment": "",
+          "command": "click",
+          "target": "css=[data-testid=theme-dark]",
+          "targets": [],
+          "value": ""
+        },
+        {
+          "id": "f96e4799-3f04-493c-b2c8-d0ab5b3aa571",
+          "comment": "",
+          "command": "click",
+          "target": "css=[data-testid=settings-close]",
+          "targets": [],
+          "value": ""
+        },
+        {
+          "id": "e5e79344-c619-426f-bec5-02d8dbda3fb5",
+          "comment": "",
+          "command": "pause",
+          "target": "500",
+          "targets": [],
+          "value": ""
+        },
+        {
+          "id": "36f7c740-fe11-4aa0-8956-e4b5d0790194",
+          "comment": "",
+          "command": "executeScript",
+          "target": "const a=document.querySelector('[data-testid=session-active] [data-testid=chat-reply] pre span[style]'); return getComputedStyle(a).color !== '${lightColor}' ? 'changed' : 'same: ' + getComputedStyle(a).color",
+          "targets": [],
+          "value": "themed"
+        },
+        {
+          "id": "02eeaae1-d57c-4bdf-a648-0f2a76f999be",
+          "comment": "",
+          "command": "assert",
+          "target": "themed",
+          "targets": [],
+          "value": "changed"
+        },
+        {
+          "id": "627430ff-78a3-4b11-b755-beda017c2c2a",
+          "comment": "",
+          "command": "click",
+          "target": "css=[data-testid=view-settings]",
+          "targets": [],
+          "value": ""
+        },
+        {
+          "id": "ab98c13b-52c9-47a2-92bc-3142c62fb054",
+          "comment": "",
+          "command": "click",
+          "target": "css=[data-testid=theme-system]",
+          "targets": [],
+          "value": ""
+        },
+        {
+          "id": "f1f3920a-214c-4635-a28e-55c8007d9d33",
+          "comment": "",
+          "command": "click",
+          "target": "css=[data-testid=settings-close]",
+          "targets": [],
+          "value": ""
+        },
+        {
+          "id": "bf132f72-88a9-4fce-876f-e472c7693933",
+          "comment": "",
+          "command": "executeScript",
+          "target": "window.__menu('session:close')",
+          "targets": [],
+          "value": ""
+        },
+        {
+          "id": "81a9feb0-ffc5-47a3-b6b8-8a346dff9b0f",
+          "comment": "",
+          "command": "waitForElementNotPresent",
+          "target": "css=[data-testid=session-tab-1]",
+          "targets": [],
+          "value": "90000"
+        }
+      ]
+    },
+    {
+      "id": "ee67745b-a91d-44ad-9b63-2d4addd76319",
+      "name": "settings: switch back to terminal resumes",
+      "commands": [
+        {
+          "id": "9ba75a5a-8857-43af-a26e-9ccc179497a7",
+          "comment": "",
+          "command": "open",
+          "target": "/",
+          "targets": [],
+          "value": ""
+        },
+        {
+          "id": "c4718b2a-8a39-4699-a0a8-d815e69ae7b9",
+          "comment": "",
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=session-tab-0]",
+          "targets": [],
+          "value": "90000"
+        },
+        {
+          "id": "20cd3730-93e6-4167-8999-deccc3fa5406",
+          "comment": "",
+          "command": "click",
+          "target": "css=[data-testid=view-settings]",
+          "targets": [],
+          "value": ""
+        },
+        {
+          "id": "b0ad382f-690c-4f32-8bb3-9a7b46ab1a5b",
+          "comment": "",
+          "command": "click",
+          "target": "css=[data-testid=mode-terminal]",
+          "targets": [],
+          "value": ""
+        },
+        {
+          "id": "a68a09e5-fe96-4212-93e6-e6962d6c7b5c",
+          "comment": "",
+          "command": "click",
+          "target": "css=[data-testid=settings-save]",
+          "targets": [],
+          "value": ""
+        },
+        {
+          "id": "92bec3e9-c312-4db8-a692-2558bf29b795",
+          "comment": "",
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=session-active] [data-testid=terminal]",
+          "targets": [],
+          "value": "90000"
+        },
+        {
+          "id": "5327e56c-350a-467c-a6d3-2c4faf712496",
+          "comment": "",
+          "command": "assertText",
+          "target": "css=[data-testid=mode-badge]",
+          "targets": [],
+          "value": "Terminal"
+        },
+        {
+          "id": "2e778523-552d-4396-ae3f-b3cfdda3ee28",
+          "comment": "",
+          "command": "waitForElementPresent",
+          "target": "xpath=//div[contains(@class,'xterm-rows')][contains(., '\u23fa PONG')]",
+          "targets": [],
+          "value": "90000"
+        }
+      ]
+    },
+    {
+      "id": "d4371438-45d5-490d-9817-f8be89ad71c4",
+      "name": "appearance: dark and light, saved across reloads",
+      "commands": [
+        {
+          "id": "91dc4398-c7a5-457d-9fa8-06e70a99fbe1",
+          "comment": "",
+          "command": "setWindowSize",
+          "target": "1100x760",
+          "targets": [],
+          "value": ""
+        },
+        {
+          "id": "5a6d9252-eb30-414b-b409-7cca5d416828",
+          "comment": "",
+          "command": "open",
+          "target": "/",
+          "targets": [],
+          "value": ""
+        },
+        {
+          "id": "58eb3237-3267-4006-a1ce-7182edeb8043",
+          "comment": "",
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=session-tab-0]",
+          "targets": [],
+          "value": "90000"
+        },
+        {
+          "id": "c29f4bdf-57ec-4745-8501-cd37bc92e42c",
+          "comment": "",
+          "command": "click",
+          "target": "css=[data-testid=view-settings]",
+          "targets": [],
+          "value": ""
+        },
+        {
+          "id": "de8dec83-0c26-4601-a5c6-d2065ad3706c",
+          "comment": "",
+          "command": "click",
+          "target": "css=[data-testid=theme-dark]",
+          "targets": [],
+          "value": ""
+        },
+        {
+          "id": "bfa30ceb-70e5-433c-9a74-15c1d68f7ef3",
+          "comment": "",
+          "command": "waitForElementPresent",
+          "target": "css=html[data-theme=dark]",
+          "targets": [],
+          "value": "90000"
+        },
+        {
+          "id": "f7d3cee0-c5a4-4a3c-b792-5038bff2a82c",
+          "comment": "",
+          "command": "assertElementPresent",
+          "target": "css=[data-testid=theme-dark][aria-checked=true]",
+          "targets": [],
+          "value": ""
+        },
+        {
+          "id": "936102ae-a837-4099-a7e5-13a167ac64b8",
+          "comment": "",
+          "command": "click",
+          "target": "css=[data-testid=settings-close]",
+          "targets": [],
+          "value": ""
+        },
+        {
+          "id": "34453284-5228-4fce-87e2-dd5073ae91c0",
+          "comment": "",
+          "command": "pause",
+          "target": "500",
+          "targets": [],
+          "value": ""
+        },
+        {
+          "id": "ac6ce6a5-2a77-4715-b5aa-415327aafaa3",
+          "comment": "",
+          "command": "open",
+          "target": "/",
+          "targets": [],
+          "value": ""
+        },
+        {
+          "id": "859e31f8-f7f8-4876-adca-870285d8cc95",
+          "comment": "",
+          "command": "waitForElementPresent",
+          "target": "css=html[data-theme=dark]",
+          "targets": [],
+          "value": "90000"
+        },
+        {
+          "id": "e7d5d6d2-879d-4ac0-b542-f4d0da67dd1c",
+          "comment": "",
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=session-active] .xterm",
+          "targets": [],
+          "value": "90000"
+        },
+        {
+          "id": "fd784a8d-7c6a-4753-85ef-f33017df8412",
+          "comment": "",
+          "command": "pause",
+          "target": "500",
+          "targets": [],
+          "value": ""
+        },
+        {
+          "id": "48ada299-9e52-4d90-9bda-d9bcccad5de3",
+          "comment": "",
+          "command": "executeScript",
+          "target": "return getComputedStyle(document.querySelector('[data-testid=session-active] .xterm-viewport')).backgroundColor",
+          "targets": [],
+          "value": "termBg"
+        },
+        {
+          "id": "15271f54-23ec-4518-83c6-aa09ebc4c433",
+          "comment": "",
+          "command": "assert",
+          "target": "termBg",
+          "targets": [],
+          "value": "rgb(9, 9, 11)"
+        },
+        {
+          "id": "29baa046-d17a-47c8-a665-fb2bb935c24c",
+          "comment": "",
+          "command": "click",
+          "target": "css=[data-testid=view-settings]",
+          "targets": [],
+          "value": ""
+        },
+        {
+          "id": "86fc264b-1f4d-4237-b147-57d9618579ea",
+          "comment": "",
+          "command": "click",
+          "target": "css=[data-testid=theme-light]",
+          "targets": [],
+          "value": ""
+        },
+        {
+          "id": "ce6b30ce-290d-4e73-a209-824d3562393d",
+          "comment": "",
+          "command": "waitForElementPresent",
+          "target": "css=html[data-theme=light]",
+          "targets": [],
+          "value": "90000"
+        },
+        {
+          "id": "bf0b4b2c-ea62-4f77-8ded-e11d14634f1d",
+          "comment": "",
+          "command": "click",
+          "target": "css=[data-testid=settings-close]",
+          "targets": [],
+          "value": ""
+        },
+        {
+          "id": "14676e85-63b7-4740-9a7b-f5dd73c914ac",
+          "comment": "",
+          "command": "pause",
+          "target": "500",
+          "targets": [],
+          "value": ""
+        },
+        {
+          "id": "63fb9587-9ddf-41d6-965c-34d62930d684",
+          "comment": "",
+          "command": "executeScript",
+          "target": "return getComputedStyle(document.querySelector('[data-testid=session-active] .xterm-viewport')).backgroundColor",
+          "targets": [],
+          "value": "termBg"
+        },
+        {
+          "id": "023760ea-d170-43fe-9f5a-8d297ab084b3",
+          "comment": "",
+          "command": "assert",
+          "target": "termBg",
+          "targets": [],
+          "value": "rgb(255, 255, 255)"
+        },
+        {
+          "id": "a3da15ab-c7cf-4708-a41c-50ea8bd0dd12",
+          "comment": "",
+          "command": "click",
+          "target": "css=[data-testid=view-settings]",
+          "targets": [],
+          "value": ""
+        },
+        {
+          "id": "b287c6d9-7c34-498f-8d20-6e2e11fb12ad",
+          "comment": "",
+          "command": "click",
+          "target": "css=[data-testid=theme-system]",
+          "targets": [],
+          "value": ""
+        },
+        {
+          "id": "f703e8cf-d048-4fc9-8ffa-4bb8b72aa9c7",
+          "comment": "",
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=theme-system][aria-checked=true]",
+          "targets": [],
+          "value": "90000"
+        },
+        {
+          "id": "2f9fc000-d046-4f16-9b43-89696d84db67",
+          "comment": "",
+          "command": "pause",
+          "target": "1000",
+          "targets": [],
+          "value": ""
+        },
+        {
+          "id": "c3557903-30e2-45f8-b729-a74759ea9fbb",
+          "comment": "",
+          "command": "open",
+          "target": "/",
+          "targets": [],
+          "value": ""
+        },
+        {
+          "id": "ce4e6900-cefa-431d-b386-108eafbb1163",
+          "comment": "",
+          "command": "click",
+          "target": "css=[data-testid=view-settings]",
+          "targets": [],
+          "value": ""
+        },
+        {
+          "id": "0104ceb3-d3e0-4b68-ba3a-3321325e1a1b",
+          "comment": "",
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=theme-system][aria-checked=true]",
+          "targets": [],
+          "value": "90000"
+        }
+      ]
+    }
+  ],
+  "suites": [
+    {
+      "id": "f99c8ec2-3b72-49f3-8c6a-fd06acd4ad0b",
+      "name": "sessions",
+      "persistSession": false,
+      "parallel": false,
+      "timeout": 600,
+      "tests": [
+        "c9df6802-87f0-4383-b906-2d6fff6a49dc",
+        "06df7d0a-ef33-472e-9d7e-261c49fce13a",
+        "dc1b5826-db30-4b5e-973f-bc2517115b19",
+        "9cd31675-1575-4a7f-9b61-f2041510de5a",
+        "ee67745b-a91d-44ad-9b63-2d4addd76319",
+        "d4371438-45d5-490d-9817-f8be89ad71c4"
+      ]
+    }
+  ],
+  "urls": [
+    "http://127.0.0.1:4871"
+  ],
+  "plugins": []
+}

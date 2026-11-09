@@ -1,0 +1,56 @@
+// Backend calls. Inside the desktop app this goes through Tauri IPC; in a
+// browser (`pf serve`) it posts to /api/<name> with the page's token.
+import type { Device, Goal, Pattern, PatternScope, Task, TaskStatus, TestRun, TodayTask, SyncResult } from "./types";
+
+const inTauri = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
+
+async function call<T>(name: string, args: Record<string, unknown> = {}): Promise<T> {
+  if (inTauri) {
+    const { invoke } = await import("@tauri-apps/api/core");
+    return invoke<T>("api", { name, args });
+  }
+  const token = document.querySelector<HTMLMetaElement>('meta[name="pf-token"]')?.content ?? "";
+  const res = await fetch(`/api/${name}`, {
+    method: "POST",
+    headers: { "content-type": "application/json", "x-pf-token": token },
+    body: JSON.stringify(args),
+  });
+  const body = (await res.json()) as { ok: boolean; value?: T; error?: string };
+  if (!body.ok) throw new Error(body.error ?? `request failed (${res.status})`);
+  return body.value as T;
+}
+
+export const api = {
+  status: () => call<{ claude: boolean; pending_patterns: number }>("status"),
+  today: (count = 20) => call<{ tasks: TodayTask[] }>("today", { count }).then((r) => r.tasks),
+  goals: (includeDone = false) =>
+    call<{ goals: { goal: Goal; tasks: Task[] }[] }>("goals", { include_done: includeDone }).then((r) => r.goals),
+  /** First line is the title, the rest the description. Does not plan. */
+  addGoal: (text: string) => call<{ goal: Goal }>("add_goal", { text }).then((r) => r.goal),
+  /** Slow (an LLM call). Rejects with an Error if no model is available. */
+  planGoal: (goalId: string) =>
+    call<{ backend: "local" | "claude"; model: string; tasks: Task[]; patterns_used: string[] }>("plan_goal", {
+      goal_id: goalId,
+    }),
+  completeTask: (taskId: string, result: "pass" | "fail", notes = "") =>
+    call<{ task: Task; goal_closed: boolean; learned: Pattern[] }>("complete_task", { task_id: taskId, result, notes }),
+  setStatus: (taskId: string, status: Exclude<TaskStatus, "done">) =>
+    call<{ task: Task }>("set_status", { task_id: taskId, status }).then((r) => r.task),
+  patterns: (statuses: Pattern["status"][] = ["pending", "approved"]) =>
+    call<{ patterns: Pattern[] }>("patterns", { statuses }).then((r) => r.patterns),
+  patternAction: (id: string, action: "approve" | "reject" | "delete") => call<unknown>("pattern_action", { id, action }),
+  editPattern: (id: string, edit: { trigger?: string; guidance?: string; scope?: PatternScope; scope_value?: string }) =>
+    call<{ pattern: Pattern }>("edit_pattern", { id, ...edit }).then((r) => r.pattern),
+  testRuns: (count = 20) => call<{ runs: TestRun[] }>("test_runs", { count }).then((r) => r.runs),
+  /** Returns a data: URL for an <img src>. */
+  screenshot: (path: string) => call<{ data_url: string }>("screenshot", { path }).then((r) => r.data_url),
+
+  // Sync. These reject with "sync is not running" if the device's sync endpoint is off.
+  syncStatus: () => call<{ id: string; name: string; devices: Device[] }>("sync_status"),
+  /** A one-time pairing code (valid 10 minutes) and its QR code as an SVG document string. */
+  syncInvite: () => call<{ code: string; svg: string }>("sync_invite"),
+  /** Pair with the device showing `code`, then sync with it. Can take up to 30 s. */
+  syncJoin: (code: string) => call<unknown>("sync_join", { code }),
+  syncNow: () => call<{ results: SyncResult[] }>("sync_now").then((r) => r.results),
+  syncRevoke: (id: string) => call<unknown>("sync_revoke", { id }),
+};

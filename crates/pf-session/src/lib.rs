@@ -1,0 +1,2153 @@
+//! Agent sessions: each tab runs the `claude` CLI, either interactively in a
+//! pseudo-terminal or headless with stream-json I/O for the chat view.
+//!
+//! One global mode applies to every tab. Switching it stops each running
+//! process and resumes the same Claude session in the other mode, so the
+//! conversation carries over. Nothing here knows about Tauri: events go to a
+//! sink, so a phone relay can drive chat mode through the same manager.
+
+pub mod api;
+pub mod chat;
+pub mod power;
+pub mod spawn;
+pub mod terminal;
+pub mod titles;
+
+use terminal::{Screen, TerminalPrompt};
+
+use std::collections::{HashMap, VecDeque};
+use std::fs;
+use std::io::{BufRead, BufReader, Read, Write};
+use std::path::{Path, PathBuf};
+use std::process::{Child, ChildStdin, Command, Stdio};
+use std::sync::{Arc, Mutex, MutexGuard};
+use std::thread;
+use std::time::Duration;
+
+use anyhow::{Context, Result, anyhow, bail};
+use base64::Engine;
+use portable_pty::{ChildKiller, CommandBuilder, MasterPty, PtySize, native_pty_system};
+use serde::{Deserialize, Serialize};
+use serde_json::json;
+
+pub use chat::{ChatItem, Decision};
+pub use titles::TitleSource;
+
+/// Closed sessions remembered for the Sessions list.
+const RECENT_LIMIT: usize = 200;
+
+/// Terminal output kept per session for a view that attaches late.
+const SCROLLBACK: usize = 512 * 1024;
+/// stderr kept to explain why a chat process died.
+const STDERR_TAIL: usize = 4 * 1024;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Mode {
+    #[default]
+    Terminal,
+    Chat,
+}
+
+/// Window appearance. `System` follows macOS light/dark as it changes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Theme {
+    #[default]
+    System,
+    Light,
+    Dark,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Settings {
+    pub mode: Mode,
+    pub theme: Theme,
+    /// Where new sessions start; home when unset.
+    pub default_cwd: Option<String>,
+    /// Explicit `claude` path; searched on the login PATH when unset.
+    pub claude_path: Option<String>,
+    /// Passed as `--model`.
+    pub model: Option<String>,
+    /// Passed as `--permission-mode`. Chat mode cannot answer permission
+    /// prompts, so denied tools are reported at the end of the turn.
+    pub permission_mode: Option<String>,
+    /// Name tabs from what they're about (see `titles`).
+    pub auto_titles: bool,
+    /// While on mains power, keep the Mac from sleeping so a paired phone can
+    /// reach it (see `power`). Applies once `enable_power` is called.
+    pub keep_awake: bool,
+    /// Start Pathfinder in the background at login, so a paired phone can
+    /// reach sessions after a restart. Applied by the desktop app, and only
+    /// while a phone is paired.
+    pub open_at_login: bool,
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Self {
+            mode: Mode::default(),
+            theme: Theme::default(),
+            default_cwd: None,
+            claude_path: None,
+            model: None,
+            permission_mode: None,
+            auto_titles: true,
+            keep_awake: true,
+            open_at_login: true,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Status {
+    /// Restored from a previous run; starts when its tab is first shown.
+    Stopped,
+    Starting,
+    /// Running and waiting for input.
+    Ready,
+    /// Chat mode: a turn is in progress.
+    Busy,
+    /// Claude is waiting for a permission answer (in terminal mode: a menu
+    /// is on screen, see `SessionInfo::prompt`).
+    Waiting,
+    Exited,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct SessionInfo {
+    /// Also the Claude Code session id, so `--resume <id>` finds it.
+    pub id: String,
+    pub title: String,
+    pub title_source: TitleSource,
+    pub cwd: String,
+    /// Mode of the current (or last) process.
+    pub mode: Mode,
+    pub status: Status,
+    /// Terminal mode: the menu Claude Code is showing, for answering from a phone.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub prompt: Option<TerminalPrompt>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum SessionEvent {
+    /// Terminal bytes (base64). `offset` counts bytes since the last reset, so
+    /// a view that loaded the scrollback can drop chunks it already has.
+    Pty {
+        id: String,
+        offset: u64,
+        data: String,
+    },
+    /// The terminal process was replaced; clear the screen.
+    PtyReset { id: String },
+    /// Chat item number `seq` in the session's log.
+    Chat {
+        id: String,
+        seq: usize,
+        item: ChatItem,
+    },
+    /// Chat item number `seq` changed (a permission request was answered).
+    ChatUpdate {
+        id: String,
+        seq: usize,
+        item: ChatItem,
+    },
+    /// The chat log was rebuilt (mode switch, restart); fetch it again.
+    ChatReset { id: String },
+    /// A session was opened, closed or reopened (here or from a phone);
+    /// refresh the tab list.
+    SessionsChanged,
+    /// The session was renamed (automatically or by the person).
+    Title {
+        id: String,
+        title: String,
+        title_source: TitleSource,
+    },
+    Status {
+        id: String,
+        status: Status,
+        mode: Mode,
+    },
+    /// Terminal mode: a menu appeared on screen (or went away).
+    Prompt {
+        id: String,
+        prompt: Option<TerminalPrompt>,
+    },
+}
+
+pub type Sink = Arc<dyn Fn(SessionEvent) + Send + Sync>;
+
+/// A row in the Sessions list: an open tab or a closed session that can be reopened.
+#[derive(Debug, Clone, Serialize)]
+pub struct HistoryEntry {
+    pub id: String,
+    pub title: String,
+    pub cwd: String,
+    /// Open in a tab right now.
+    pub open: bool,
+    /// Tab status, for open sessions.
+    pub status: Option<Status>,
+    /// Unix seconds of the last change to the conversation (or of closing).
+    pub last_active: Option<u64>,
+    /// The first prompt, as a preview.
+    pub preview: Option<String>,
+}
+
+#[derive(Serialize)]
+pub struct PtySnapshot {
+    pub data: String,
+    pub offset: u64,
+}
+
+#[derive(Serialize, Deserialize, Default)]
+struct SavedState {
+    #[serde(default)]
+    settings: Settings,
+    #[serde(default)]
+    sessions: Vec<SavedSession>,
+    /// Closed sessions, most recently closed first.
+    #[serde(default)]
+    recent: Vec<RecentSession>,
+    /// The tab that was in front.
+    #[serde(default)]
+    active: Option<String>,
+}
+
+#[derive(Serialize, Deserialize)]
+struct SavedSession {
+    id: String,
+    title: String,
+    #[serde(default)]
+    title_source: TitleSource,
+    cwd: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+struct RecentSession {
+    id: String,
+    title: String,
+    #[serde(default)]
+    title_source: TitleSource,
+    cwd: String,
+    closed_at: u64,
+}
+
+enum Proc {
+    Pty {
+        master: Box<dyn MasterPty + Send>,
+        writer: Box<dyn Write + Send>,
+        killer: Box<dyn ChildKiller + Send + Sync>,
+    },
+    Chat {
+        stdin: Option<ChildStdin>,
+        child: Arc<Mutex<Child>>,
+    },
+}
+
+struct Session {
+    info: SessionInfo,
+    /// A title request is in flight.
+    naming: bool,
+    proc: Option<Proc>,
+    /// Bumped on every (re)start; output from an older process is dropped.
+    generation: u64,
+    log: Vec<ChatItem>,
+    scrollback: VecDeque<u8>,
+    pty_total: u64,
+    size: PtySize,
+    /// The terminal as drawn, to see prompts without a view open.
+    screen: Screen,
+}
+
+struct Inner {
+    /// Appended to Claude's system prompt in every session (set by the app).
+    note: Option<String>,
+    settings: Settings,
+    sessions: Vec<Session>,
+    recent: Vec<RecentSession>,
+    active: Option<String>,
+}
+
+impl Inner {
+    fn get(&mut self, id: &str) -> Result<&mut Session> {
+        self.sessions
+            .iter_mut()
+            .find(|s| s.info.id == id)
+            .ok_or_else(|| anyhow!("no session {id}"))
+    }
+}
+
+#[derive(Clone)]
+pub struct Manager {
+    inner: Arc<Mutex<Inner>>,
+    sink: Sink,
+    state_file: PathBuf,
+    /// Only the desktop app manages power (see `enable_power`).
+    power: Arc<Mutex<Option<power::KeepAwake>>>,
+    has_phone: Arc<std::sync::atomic::AtomicBool>,
+}
+
+impl Manager {
+    /// Load settings and saved tabs from `state_dir`. Saved tabs come back
+    /// stopped; [`Manager::ensure`] starts one when it is shown.
+    pub fn open(state_dir: PathBuf, sink: Sink) -> Result<Self> {
+        let state_file = state_dir.join("sessions.json");
+        let saved = load_state(&state_file);
+        let mode = saved.settings.mode;
+        let sessions = saved
+            .sessions
+            .into_iter()
+            .map(|s| {
+                new_session(SessionInfo {
+                    id: s.id,
+                    title: s.title,
+                    title_source: s.title_source,
+                    cwd: s.cwd,
+                    mode,
+                    status: Status::Stopped,
+                    prompt: None,
+                })
+            })
+            .collect();
+        Ok(Self {
+            inner: Arc::new(Mutex::new(Inner {
+                note: None,
+                settings: saved.settings,
+                sessions,
+                recent: saved.recent,
+                active: saved.active,
+            })),
+            sink,
+            state_file,
+            power: Arc::default(),
+            has_phone: Arc::default(),
+        })
+        .inspect(Manager::spawn_title_watcher)
+        .inspect(Manager::spawn_terminal_watcher)
+    }
+
+    fn lock(&self) -> MutexGuard<'_, Inner> {
+        self.inner.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    fn save(&self, inner: &Inner) {
+        let state = json!({
+            "settings": inner.settings,
+            "sessions": inner.sessions.iter().map(|s| json!({
+                "id": s.info.id, "title": s.info.title, "title_source": s.info.title_source, "cwd": s.info.cwd,
+            })).collect::<Vec<_>>(),
+            "recent": inner.recent,
+            "active": inner.active,
+        });
+        if let Err(e) = save_state(
+            &self.state_file,
+            &serde_json::to_vec_pretty(&state).unwrap_or_default(),
+        ) {
+            eprintln!("could not save sessions: {e}");
+        }
+    }
+
+    /// The tab in front, as last recorded.
+    pub fn active(&self) -> Option<String> {
+        let inner = self.lock();
+        inner
+            .active
+            .clone()
+            .filter(|id| inner.sessions.iter().any(|s| &s.info.id == id))
+    }
+
+    /// Remember which tab is in front, so it is in front after a restart.
+    pub fn set_active(&self, id: &str) -> Result<()> {
+        let mut inner = self.lock();
+        inner.get(id)?;
+        if inner.active.as_deref() != Some(id) {
+            inner.active = Some(id.to_string());
+            self.save(&inner);
+        }
+        Ok(())
+    }
+
+    pub fn list(&self) -> Vec<SessionInfo> {
+        self.lock()
+            .sessions
+            .iter()
+            .map(|s| s.info.clone())
+            .collect()
+    }
+
+    pub fn settings(&self) -> Settings {
+        self.lock().settings.clone()
+    }
+
+    /// Open a new tab and start the agent in it right away.
+    pub fn create(&self, cwd: Option<String>) -> Result<SessionInfo> {
+        let info = {
+            let mut inner = self.lock();
+            let cwd = cwd
+                .or_else(|| inner.settings.default_cwd.clone())
+                .filter(|c| !c.trim().is_empty())
+                .or_else(|| std::env::var("HOME").ok())
+                .unwrap_or_else(|| "/".into());
+            let cwd = expand_home(cwd.trim());
+            if !PathBuf::from(&cwd).is_dir() {
+                bail!("folder does not exist: {cwd}");
+            }
+            let id = uuid::Uuid::new_v4().to_string();
+            let info = SessionInfo {
+                title: folder_name(&cwd),
+                title_source: TitleSource::Folder,
+                id,
+                cwd,
+                mode: inner.settings.mode,
+                status: Status::Starting,
+                prompt: None,
+            };
+            inner.sessions.push(new_session(info.clone()));
+            self.save(&inner);
+            info
+        };
+        // A failed start is shown inside the tab (and can be retried there).
+        let _ = self.start(&info.id);
+        (self.sink)(SessionEvent::SessionsChanged);
+        Ok(self.info(&info.id).unwrap_or(info))
+    }
+
+    fn info(&self, id: &str) -> Option<SessionInfo> {
+        self.lock()
+            .sessions
+            .iter()
+            .find(|s| s.info.id == id)
+            .map(|s| s.info.clone())
+    }
+
+    /// Start a restored tab's agent if it has not run yet.
+    pub fn ensure(&self, id: &str) -> Result<()> {
+        let stopped = self.lock().get(id)?.info.status == Status::Stopped;
+        if stopped { self.start(id) } else { Ok(()) }
+    }
+
+    pub fn close(&self, id: &str) -> Result<()> {
+        let proc = {
+            let mut inner = self.lock();
+            let i = inner
+                .sessions
+                .iter()
+                .position(|s| s.info.id == id)
+                .ok_or_else(|| anyhow!("no session {id}"))?;
+            let s = inner.sessions.remove(i);
+            inner.recent.retain(|r| r.id != id);
+            inner.recent.insert(
+                0,
+                RecentSession {
+                    id: s.info.id.clone(),
+                    title: s.info.title.clone(),
+                    title_source: s.info.title_source,
+                    cwd: s.info.cwd.clone(),
+                    closed_at: now_secs(),
+                },
+            );
+            inner.recent.truncate(RECENT_LIMIT);
+            self.save(&inner);
+            s.proc
+        };
+        (self.sink)(SessionEvent::SessionsChanged);
+        stop(proc);
+        Ok(())
+    }
+
+    /// Open tabs (in tab order), then closed sessions that have a
+    /// conversation, most recently active first.
+    pub fn history(&self) -> Vec<HistoryEntry> {
+        let (open, recent) = {
+            let inner = self.lock();
+            let open: Vec<SessionInfo> = inner.sessions.iter().map(|s| s.info.clone()).collect();
+            (open, inner.recent.clone())
+        };
+        // Transcript reads happen outside the lock.
+        let mut rows: Vec<HistoryEntry> = open
+            .into_iter()
+            .map(|s| HistoryEntry {
+                last_active: chat::last_active(&s.id),
+                preview: chat::first_prompt(&s.id),
+                status: Some(s.status),
+                open: true,
+                id: s.id,
+                title: s.title,
+                cwd: s.cwd,
+            })
+            .collect();
+        let mut closed: Vec<HistoryEntry> = recent
+            .into_iter()
+            .filter_map(|r| {
+                let preview = chat::first_prompt(&r.id)?; // nothing to resume
+                Some(HistoryEntry {
+                    last_active: chat::last_active(&r.id).or(Some(r.closed_at)),
+                    preview: Some(preview),
+                    status: None,
+                    open: false,
+                    id: r.id,
+                    title: r.title,
+                    cwd: r.cwd,
+                })
+            })
+            .collect();
+        closed.sort_by_key(|e| std::cmp::Reverse(e.last_active));
+        rows.extend(closed);
+        rows
+    }
+
+    /// Bring a closed session back as a tab and resume its conversation.
+    /// An already open session is returned as is.
+    pub fn reopen(&self, id: &str) -> Result<SessionInfo> {
+        let info = {
+            let mut inner = self.lock();
+            if let Ok(s) = inner.get(id) {
+                return Ok(s.info.clone());
+            }
+            let i = inner
+                .recent
+                .iter()
+                .position(|r| r.id == id)
+                .ok_or_else(|| anyhow!("no session {id}"))?;
+            let r = inner.recent.remove(i);
+            let info = SessionInfo {
+                id: r.id,
+                title: r.title,
+                title_source: r.title_source,
+                cwd: r.cwd,
+                mode: inner.settings.mode,
+                status: Status::Starting,
+                prompt: None,
+            };
+            inner.sessions.push(new_session(info.clone()));
+            self.save(&inner);
+            info
+        };
+        let _ = self.start(&info.id);
+        (self.sink)(SessionEvent::SessionsChanged);
+        Ok(self.info(&info.id).unwrap_or(info))
+    }
+
+    /// Remove a closed session from the list. Claude Code's transcript stays.
+    pub fn forget(&self, id: &str) -> Result<()> {
+        let mut inner = self.lock();
+        let before = inner.recent.len();
+        inner.recent.retain(|r| r.id != id);
+        if inner.recent.len() == before {
+            bail!("no closed session {id}");
+        }
+        self.save(&inner);
+        Ok(())
+    }
+
+    pub fn rename(&self, id: &str, title: &str) -> Result<()> {
+        let mut inner = self.lock();
+        let title = title.trim();
+        if title.is_empty() {
+            bail!("title is empty");
+        }
+        let s = inner.get(id)?;
+        s.info.title = title.to_string();
+        s.info.title_source = TitleSource::Manual;
+        self.save(&inner);
+        drop(inner);
+        (self.sink)(SessionEvent::Title {
+            id: id.into(),
+            title: title.into(),
+            title_source: TitleSource::Manual,
+        });
+        Ok(())
+    }
+
+    /// Apply an automatic name, unless the session has a final one by now.
+    fn auto_title(&self, id: &str, title: String, source: TitleSource) {
+        let mut inner = self.lock();
+        if !inner.settings.auto_titles {
+            return;
+        }
+        let Ok(s) = inner.get(id) else { return };
+        let allowed = match source {
+            TitleSource::Prompt => s.info.title_source == TitleSource::Folder,
+            TitleSource::Generated => s.info.title_source.replaceable(),
+            _ => false,
+        };
+        if !allowed || s.info.title == title {
+            return;
+        }
+        s.info.title = title.clone();
+        s.info.title_source = source;
+        self.save(&inner);
+        drop(inner);
+        (self.sink)(SessionEvent::Title {
+            id: id.into(),
+            title,
+            title_source: source,
+        });
+    }
+
+    /// A chat session's first prompt: name it from the prompt now, and ask
+    /// Haiku for a proper title in the background.
+    fn name_from_prompt(&self, id: &str, prompt: &str) {
+        let claude = {
+            let mut inner = self.lock();
+            let settings = inner.settings.clone();
+            let Ok(s) = inner.get(id) else { return };
+            if !settings.auto_titles || !s.info.title_source.replaceable() || s.naming {
+                return;
+            }
+            s.naming = true;
+            spawn::claude_bin(&settings).ok()
+        };
+        if let Some(t) = titles::quick_title(prompt) {
+            self.auto_title(id, t, TitleSource::Prompt);
+        }
+        let (me, id, prompt) = (self.clone(), id.to_string(), prompt.to_string());
+        thread::spawn(move || {
+            if let Some(t) = claude.and_then(|bin| titles::generate(&bin, &prompt)) {
+                me.auto_title(&id, t, TitleSource::Generated);
+            }
+            if let Ok(s) = me.lock().get(&id) {
+                s.naming = false;
+            }
+        });
+    }
+
+    /// Background naming for sessions the chat path doesn't see: terminal tabs
+    /// take the title Claude Code writes into the transcript; restored chat
+    /// tabs with a conversation get one generated.
+    fn spawn_title_watcher(&self) {
+        let (weak, sink, state_file, power, has_phone) = (
+            Arc::downgrade(&self.inner),
+            self.sink.clone(),
+            self.state_file.clone(),
+            self.power.clone(),
+            self.has_phone.clone(),
+        );
+        thread::spawn(move || {
+            loop {
+                thread::sleep(Duration::from_secs(3));
+                let Some(inner) = weak.upgrade() else { return };
+                let me = Manager {
+                    inner,
+                    sink: sink.clone(),
+                    state_file: state_file.clone(),
+                    power: power.clone(),
+                    has_phone: has_phone.clone(),
+                };
+                let pending: Vec<(String, Mode)> = {
+                    let inner = me.lock();
+                    if !inner.settings.auto_titles {
+                        continue;
+                    }
+                    inner
+                        .sessions
+                        .iter()
+                        .filter(|s| {
+                            s.info.title_source.replaceable() && !s.naming && s.proc.is_some()
+                        })
+                        .map(|s| (s.info.id.clone(), s.info.mode))
+                        .collect()
+                };
+                for (id, mode) in pending {
+                    match mode {
+                        Mode::Terminal => {
+                            if let Some(t) = titles::transcript_title(&id) {
+                                me.auto_title(&id, t, TitleSource::Generated);
+                            } else if let Some(t) = chat::first_prompt(&id)
+                                .as_deref()
+                                .and_then(titles::quick_title)
+                            {
+                                me.auto_title(&id, t, TitleSource::Prompt);
+                            }
+                        }
+                        Mode::Chat => {
+                            if let Some(p) = chat::first_prompt(&id) {
+                                me.name_from_prompt(&id, &p);
+                            }
+                        }
+                    }
+                }
+            }
+        });
+    }
+
+    /// Terminal tabs, for viewers who read them as chat (a phone): when a menu
+    /// appears or goes away on screen, and when the transcript grows.
+    fn spawn_terminal_watcher(&self) {
+        let weak = Arc::downgrade(&self.inner);
+        let sink = self.sink.clone();
+        thread::spawn(move || {
+            // Each tab's transcript and how long it was last time.
+            let mut transcripts: HashMap<String, (PathBuf, u64)> = HashMap::new();
+            loop {
+                thread::sleep(Duration::from_millis(300));
+                let Some(inner) = weak.upgrade() else { return };
+                let mut events = Vec::new();
+                let running: Vec<String> = {
+                    let mut inner = inner.lock().unwrap_or_else(|e| e.into_inner());
+                    let mut running = Vec::new();
+                    for s in inner.sessions.iter_mut() {
+                        if !matches!(s.proc, Some(Proc::Pty { .. })) {
+                            continue;
+                        }
+                        running.push(s.info.id.clone());
+                        let prompt = s.screen.prompt();
+                        // Claude Code shows "esc to interrupt" while it works.
+                        let status = if prompt.is_some() {
+                            Status::Waiting
+                        } else if s.screen.text().contains("esc to interrupt") {
+                            Status::Busy
+                        } else {
+                            Status::Ready
+                        };
+                        let id = s.info.id.clone();
+                        if prompt != s.info.prompt {
+                            s.info.prompt = prompt.clone();
+                            events.push(SessionEvent::Prompt {
+                                id: id.clone(),
+                                prompt,
+                            });
+                        }
+                        if status != s.info.status {
+                            s.info.status = status;
+                            events.push(SessionEvent::Status {
+                                id,
+                                status,
+                                mode: s.info.mode,
+                            });
+                        }
+                    }
+                    running
+                };
+                drop(inner);
+                transcripts.retain(|id, _| running.contains(id));
+                for id in running {
+                    let known = transcripts.get(&id).map(|(p, _)| p.clone());
+                    let Some(path) = known.or_else(|| chat::transcript_path(&id)) else {
+                        continue;
+                    };
+                    let len = fs::metadata(&path).map(|m| m.len()).unwrap_or(0);
+                    let before = transcripts.insert(id.clone(), (path, len)).map(|(_, l)| l);
+                    if before.is_some_and(|b| b != len) {
+                        events.push(SessionEvent::ChatReset { id });
+                    }
+                }
+                for e in events {
+                    sink(e);
+                }
+            }
+        });
+    }
+
+    /// Stop the agent (if running) and start it again in the current mode.
+    pub fn restart(&self, id: &str) -> Result<()> {
+        self.start(id)
+    }
+
+    /// Save settings. A mode change restarts every running tab in the new mode.
+    /// A note appended to Claude's system prompt in sessions started from now
+    /// on (the app uses it to explain the microbrowser and `pf test`).
+    pub fn set_note(&self, note: Option<String>) {
+        self.lock().note = note;
+    }
+
+    /// Start applying `keep_awake` (the desktop app calls this once).
+    pub fn enable_power(&self) {
+        let on = self.wants_awake();
+        let mut slot = self.power.lock().unwrap_or_else(|e| e.into_inner());
+        slot.get_or_insert_with(power::KeepAwake::default).set(on);
+    }
+
+    /// Whether a phone is paired. Keeping the Mac awake is only for phones,
+    /// so with none paired the Mac sleeps as usual.
+    pub fn set_has_phone(&self, paired: bool) {
+        if self
+            .has_phone
+            .swap(paired, std::sync::atomic::Ordering::SeqCst)
+            != paired
+        {
+            self.apply_power();
+        }
+    }
+
+    fn wants_awake(&self) -> bool {
+        self.settings().keep_awake && self.has_phone.load(std::sync::atomic::Ordering::SeqCst)
+    }
+
+    /// Whether this Mac is being kept awake right now.
+    pub fn keeping_awake(&self) -> bool {
+        self.power
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .as_ref()
+            .is_some_and(|k| k.is_on())
+    }
+
+    fn apply_power(&self) {
+        let on = self.wants_awake();
+        if let Some(k) = self
+            .power
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .as_ref()
+        {
+            k.set(on);
+        }
+    }
+
+    pub fn set_settings(&self, settings: Settings) -> Result<()> {
+        let result = self.set_settings_inner(settings);
+        self.apply_power();
+        result
+    }
+
+    fn set_settings_inner(&self, settings: Settings) -> Result<()> {
+        let to_restart: Vec<String> = {
+            let mut inner = self.lock();
+            let mode_changed = inner.settings.mode != settings.mode;
+            inner.settings = settings;
+            self.save(&inner);
+            if !mode_changed {
+                return Ok(());
+            }
+            inner
+                .sessions
+                .iter()
+                .filter(|s| {
+                    matches!(
+                        s.info.status,
+                        Status::Starting | Status::Ready | Status::Busy | Status::Waiting
+                    )
+                })
+                .map(|s| s.info.id.clone())
+                .collect()
+        };
+        let mut first_err = None;
+        for id in to_restart {
+            if let Err(e) = self.start(&id) {
+                first_err.get_or_insert(e);
+            }
+        }
+        first_err.map_or(Ok(()), Err)
+    }
+
+    /// Terminal mode: keystrokes from the view.
+    pub fn write(&self, id: &str, data: &[u8]) -> Result<()> {
+        let mut inner = self.lock();
+        match &mut inner.get(id)?.proc {
+            Some(Proc::Pty { writer, .. }) => {
+                writer.write_all(data)?;
+                writer.flush()?;
+                Ok(())
+            }
+            _ => bail!("session is not running in terminal mode"),
+        }
+    }
+
+    pub fn resize(&self, id: &str, cols: u16, rows: u16) -> Result<()> {
+        let mut inner = self.lock();
+        let s = inner.get(id)?;
+        s.size = PtySize {
+            rows: rows.max(2),
+            cols: cols.max(2),
+            pixel_width: 0,
+            pixel_height: 0,
+        };
+        s.screen.resize(s.size.rows, s.size.cols);
+        if let Some(Proc::Pty { master, .. }) = &s.proc {
+            master.resize(s.size).map_err(|e| anyhow!("{e}"))?;
+        }
+        Ok(())
+    }
+
+    pub fn pty_snapshot(&self, id: &str) -> Result<PtySnapshot> {
+        let mut inner = self.lock();
+        let s = inner.get(id)?;
+        let (a, b) = s.scrollback.as_slices();
+        let data = base64::engine::general_purpose::STANDARD.encode([a, b].concat());
+        Ok(PtySnapshot {
+            data,
+            offset: s.pty_total,
+        })
+    }
+
+    /// Chat mode: send a user message.
+    pub fn send(&self, id: &str, text: &str) -> Result<()> {
+        let text = text.trim();
+        if text.is_empty() {
+            bail!("message is empty");
+        }
+        let line =
+            json!({"type": "user", "message": {"role": "user", "content": text}}).to_string();
+        let mut inner = self.lock();
+        let s = inner.get(id)?;
+        if matches!(s.proc, Some(Proc::Pty { .. })) && s.info.prompt.is_some() {
+            // Enter would pick whatever the menu has selected.
+            bail!("Claude is asking something on screen; answer that first");
+        }
+        if let Some(Proc::Pty { writer, .. }) = &mut s.proc {
+            // Terminal mode (from a phone): type it in as a paste, then Enter
+            // a moment later, so the text arrives whole and is sent.
+            writer.write_all(format!("\x1b[200~{text}\x1b[201~").as_bytes())?;
+            writer.flush()?;
+            drop(inner);
+            let me = self.clone();
+            let id = id.to_string();
+            thread::spawn(move || {
+                thread::sleep(Duration::from_millis(150));
+                let _ = me.write(&id, b"\r");
+            });
+            return Ok(());
+        }
+        let Some(Proc::Chat {
+            stdin: Some(stdin), ..
+        }) = &mut s.proc
+        else {
+            bail!("session is not running in chat mode");
+        };
+        writeln!(stdin, "{line}")
+            .and_then(|_| stdin.flush())
+            .context("claude is not reading input")?;
+        let item = ChatItem::User {
+            text: text.to_string(),
+        };
+        s.log.push(item.clone());
+        s.info.status = Status::Busy;
+        let (seq, mode) = (s.log.len() - 1, s.info.mode);
+        (self.sink)(SessionEvent::Chat {
+            id: id.into(),
+            seq,
+            item,
+        });
+        (self.sink)(SessionEvent::Status {
+            id: id.into(),
+            status: Status::Busy,
+            mode,
+        });
+        drop(inner);
+        self.name_from_prompt(id, text);
+        Ok(())
+    }
+
+    /// Answer a permission request shown in chat mode.
+    pub fn respond(&self, id: &str, request_id: &str, decision: Decision) -> Result<()> {
+        let mut inner = self.lock();
+        let s = inner.get(id)?;
+        let seq = s
+            .log
+            .iter()
+            .position(|i| matches!(i, ChatItem::Permission { request_id: r, decision: None, .. } if r == request_id))
+            .ok_or_else(|| anyhow!("no open permission request {request_id}"))?;
+        let ChatItem::Permission {
+            input, suggestions, ..
+        } = &s.log[seq]
+        else {
+            unreachable!()
+        };
+        let reply = chat::permission_response(request_id, decision, input, suggestions).to_string();
+        let Some(Proc::Chat {
+            stdin: Some(stdin), ..
+        }) = &mut s.proc
+        else {
+            bail!("session is not running in chat mode");
+        };
+        writeln!(stdin, "{reply}")
+            .and_then(|_| stdin.flush())
+            .context("claude is not reading input")?;
+        if let ChatItem::Permission { decision: d, .. } = &mut s.log[seq] {
+            *d = Some(decision);
+        }
+        let item = s.log[seq].clone();
+        let still_waiting = s
+            .log
+            .iter()
+            .any(|i| matches!(i, ChatItem::Permission { decision: None, .. }));
+        if !still_waiting {
+            s.info.status = Status::Busy;
+        }
+        let (status, mode) = (s.info.status, s.info.mode);
+        (self.sink)(SessionEvent::ChatUpdate {
+            id: id.into(),
+            seq,
+            item,
+        });
+        (self.sink)(SessionEvent::Status {
+            id: id.into(),
+            status,
+            mode,
+        });
+        Ok(())
+    }
+
+    /// Stop what Claude is doing (what it did so far stays); a new message
+    /// can follow right away. Chat mode sends Claude Code's interrupt
+    /// request; terminal mode presses Esc, as a person would.
+    pub fn interrupt(&self, id: &str) -> Result<()> {
+        let mut inner = self.lock();
+        let s = inner.get(id)?;
+        let busy = matches!(s.info.status, Status::Busy | Status::Waiting);
+        match &mut s.proc {
+            Some(Proc::Pty { writer, .. }) => {
+                writer.write_all(b"\x1b")?;
+                writer.flush()?;
+                return Ok(());
+            }
+            Some(Proc::Chat {
+                stdin: Some(stdin), ..
+            }) => {
+                if !busy {
+                    return Ok(());
+                }
+                let request = json!({
+                    "type": "control_request",
+                    "request_id": uuid::Uuid::new_v4().to_string(),
+                    "request": {"subtype": "interrupt"},
+                });
+                writeln!(stdin, "{request}")
+                    .and_then(|_| stdin.flush())
+                    .context("claude is not reading input")?;
+            }
+            _ => bail!("session is not running"),
+        }
+        // Questions it was waiting on no longer apply.
+        let open: Vec<usize> = s
+            .log
+            .iter()
+            .enumerate()
+            .filter(|(_, i)| matches!(i, ChatItem::Permission { decision: None, .. }))
+            .map(|(n, _)| n)
+            .collect();
+        for seq in open {
+            if let ChatItem::Permission { decision, .. } = &mut s.log[seq] {
+                *decision = Some(Decision::Deny);
+            }
+            let item = s.log[seq].clone();
+            (self.sink)(SessionEvent::ChatUpdate {
+                id: id.into(),
+                seq,
+                item,
+            });
+        }
+        push_item(
+            &self.sink,
+            s,
+            ChatItem::Notice {
+                text: "Stopped.".into(),
+            },
+        );
+        Ok(())
+    }
+
+    /// Terminal mode: pick option `key` ("1", "2", …) of the menu on screen
+    /// the way a person would, moving with the arrow keys and pressing Enter;
+    /// "esc" dismisses it. Only menus can be answered this way, not typed into.
+    pub fn answer(&self, id: &str, key: &str) -> Result<()> {
+        let keys: Vec<&[u8]> = {
+            let mut inner = self.lock();
+            let s = inner.get(id)?;
+            let prompt = s
+                .info
+                .prompt
+                .as_ref()
+                .ok_or_else(|| anyhow!("nothing to answer"))?;
+            if key == "esc" {
+                vec![b"\x1b"]
+            } else {
+                let target = prompt
+                    .options
+                    .iter()
+                    .position(|o| o.key == key)
+                    .ok_or_else(|| anyhow!("no option {key:?}"))?;
+                let step: &[u8] = if target > prompt.selected {
+                    b"\x1b[B"
+                } else {
+                    b"\x1b[A"
+                };
+                let mut keys = vec![step; target.abs_diff(prompt.selected)];
+                keys.push(b"\r");
+                keys
+            }
+        };
+        for (n, k) in keys.iter().enumerate() {
+            if n > 0 {
+                // One keypress at a time, as typed.
+                thread::sleep(Duration::from_millis(60));
+            }
+            self.write(id, k)?;
+        }
+        Ok(())
+    }
+
+    /// The conversation as chat items. In terminal mode (or before a chat
+    /// process has run) it comes from Claude Code's transcript, so a phone can
+    /// read any session.
+    pub fn chat_log(&self, id: &str) -> Result<Vec<ChatItem>> {
+        let log = {
+            let mut inner = self.lock();
+            let s = inner.get(id)?;
+            let never_ran = s.log.is_empty() && s.info.status == Status::Stopped;
+            (s.info.mode == Mode::Chat && !never_ran).then(|| s.log.clone())
+        };
+        Ok(log.unwrap_or_else(|| chat::load_history(id)))
+    }
+
+    /// Stop every agent (app shutdown).
+    pub fn shutdown(&self) {
+        if let Some(k) = self.power.lock().unwrap_or_else(|e| e.into_inner()).take() {
+            k.set(false);
+        }
+        let procs: Vec<Proc> = {
+            let mut inner = self.lock();
+            inner
+                .sessions
+                .iter_mut()
+                .filter_map(|s| {
+                    s.generation += 1;
+                    s.proc.take()
+                })
+                .collect()
+        };
+        for p in procs {
+            stop(Some(p));
+        }
+    }
+
+    /// (Re)start a session's agent in the current global mode.
+    fn start(&self, id: &str) -> Result<()> {
+        let old = {
+            let mut inner = self.lock();
+            let s = inner.get(id)?;
+            s.generation += 1;
+            s.proc.take()
+        };
+        stop(old);
+
+        let (settings, cwd, size, generation) = {
+            let mut inner = self.lock();
+            let settings = inner.settings.clone();
+            let s = inner.get(id)?;
+            s.info.mode = settings.mode;
+            s.info.status = Status::Starting;
+            (settings, s.info.cwd.clone(), s.size, s.generation)
+        };
+        self.emit_status(id);
+
+        let resume = spawn::should_resume(id);
+        let note = self.lock().note.clone();
+        let launched = spawn::claude_bin(&settings).and_then(|bin| {
+            let args =
+                spawn::claude_args_with(settings.mode, id, resume, &settings, note.as_deref());
+            let cwd = spawn::usable_cwd(&cwd);
+            match settings.mode {
+                Mode::Terminal => self.launch_pty(id, generation, &bin, &args, &cwd, size),
+                Mode::Chat => self.launch_chat(id, generation, &bin, &args, &cwd),
+            }
+        });
+        if let Err(e) = &launched {
+            let mut inner = self.lock();
+            if let Ok(s) = inner.get(id) {
+                s.info.status = Status::Exited;
+                let msg = format!("Could not start claude: {e:#}");
+                match settings.mode {
+                    Mode::Chat => push_item(&self.sink, s, ChatItem::Notice { text: msg }),
+                    Mode::Terminal => push_pty(
+                        &self.sink,
+                        s,
+                        format!("\x1b[31m{msg}\x1b[0m\r\n").as_bytes(),
+                    ),
+                }
+            }
+            drop(inner);
+            self.emit_status(id);
+        }
+        launched
+    }
+
+    fn launch_pty(
+        &self,
+        id: &str,
+        generation: u64,
+        bin: &std::path::Path,
+        args: &[String],
+        cwd: &std::path::Path,
+        size: PtySize,
+    ) -> Result<()> {
+        let pair = native_pty_system()
+            .openpty(size)
+            .map_err(|e| anyhow!("{e}"))?;
+        let mut cmd = CommandBuilder::new(bin);
+        cmd.args(args);
+        cmd.cwd(cwd);
+        cmd.env("PATH", spawn::login_path());
+        cmd.env("TERM", "xterm-256color");
+        cmd.env("COLORTERM", "truecolor");
+        for var in spawn::PARENT_SESSION_VARS {
+            cmd.env_remove(var);
+        }
+        let mut child = pair.slave.spawn_command(cmd).map_err(|e| anyhow!("{e}"))?;
+        drop(pair.slave);
+        let reader = pair.master.try_clone_reader().map_err(|e| anyhow!("{e}"))?;
+        let writer = pair.master.take_writer().map_err(|e| anyhow!("{e}"))?;
+        let killer = child.clone_killer();
+
+        {
+            let mut inner = self.lock();
+            let s = inner.get(id)?;
+            if s.generation != generation {
+                // Restarted again while launching; this process is already stale.
+                let mut killer = killer;
+                let _ = killer.kill();
+                return Ok(());
+            }
+            s.scrollback.clear();
+            s.pty_total = 0;
+            s.screen = Screen::new(s.size.rows, s.size.cols);
+            s.info.prompt = None;
+            s.info.status = Status::Ready;
+            s.proc = Some(Proc::Pty {
+                master: pair.master,
+                writer,
+                killer,
+            });
+        }
+        (self.sink)(SessionEvent::PtyReset { id: id.into() });
+        self.emit_status(id);
+
+        let me = self.clone();
+        let sid = id.to_string();
+        thread::spawn(move || {
+            let mut reader = reader;
+            let mut buf = [0u8; 16 * 1024];
+            loop {
+                match reader.read(&mut buf) {
+                    Ok(0) | Err(_) => break,
+                    Ok(n) => {
+                        let mut inner = me.lock();
+                        match inner.get(&sid) {
+                            Ok(s) if s.generation == generation => push_pty(&me.sink, s, &buf[..n]),
+                            _ => break,
+                        }
+                    }
+                }
+            }
+        });
+
+        let me = self.clone();
+        let sid = id.to_string();
+        thread::spawn(move || {
+            let code = child.wait().map(|s| s.exit_code()).ok();
+            let mut inner = me.lock();
+            if let Ok(s) = inner.get(&sid)
+                && s.generation == generation
+            {
+                s.proc = None;
+                s.info.status = Status::Exited;
+                let msg = match code {
+                    Some(c) => format!("\r\n\x1b[2m[claude exited with code {c}]\x1b[0m\r\n"),
+                    None => "\r\n\x1b[2m[claude exited]\x1b[0m\r\n".to_string(),
+                };
+                push_pty(&me.sink, s, msg.as_bytes());
+                drop(inner);
+                me.emit_status(&sid);
+            }
+        });
+        Ok(())
+    }
+
+    fn launch_chat(
+        &self,
+        id: &str,
+        generation: u64,
+        bin: &std::path::Path,
+        args: &[String],
+        cwd: &std::path::Path,
+    ) -> Result<()> {
+        let history = chat::load_history(id);
+        let mut command = Command::new(bin);
+        for var in spawn::PARENT_SESSION_VARS {
+            command.env_remove(var);
+        }
+        let mut child = command
+            .args(args)
+            .current_dir(cwd)
+            .env("PATH", spawn::login_path())
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .with_context(|| format!("running {}", bin.display()))?;
+        let stdout = child.stdout.take().context("no stdout")?;
+        let stderr = child.stderr.take().context("no stderr")?;
+        let stdin = child.stdin.take();
+        let child = Arc::new(Mutex::new(child));
+
+        {
+            let mut inner = self.lock();
+            let s = inner.get(id)?;
+            if s.generation != generation {
+                stop(Some(Proc::Chat { stdin, child }));
+                return Ok(());
+            }
+            s.log = history;
+            // `system/init` only arrives with the first message, so the
+            // process counts as ready as soon as it is reading stdin.
+            s.info.status = Status::Ready;
+            s.proc = Some(Proc::Chat {
+                stdin,
+                child: child.clone(),
+            });
+        }
+        (self.sink)(SessionEvent::ChatReset { id: id.into() });
+        self.emit_status(id);
+
+        let err_tail = Arc::new(Mutex::new(String::new()));
+        {
+            let err_tail = err_tail.clone();
+            thread::spawn(move || {
+                for line in BufReader::new(stderr).lines().map_while(Result::ok) {
+                    let mut t = err_tail.lock().unwrap_or_else(|e| e.into_inner());
+                    t.push_str(&line);
+                    t.push('\n');
+                    if t.len() > STDERR_TAIL {
+                        let cut = t.len() - STDERR_TAIL;
+                        let cut = (cut..t.len())
+                            .find(|&i| t.is_char_boundary(i))
+                            .unwrap_or(t.len());
+                        t.drain(..cut);
+                    }
+                }
+            });
+        }
+
+        let me = self.clone();
+        let sid = id.to_string();
+        thread::spawn(move || {
+            for line in BufReader::new(stdout).lines().map_while(Result::ok) {
+                let parsed = chat::parse_stream_line(&line);
+                if parsed == chat::Parsed::default() {
+                    continue;
+                }
+                let mut inner = me.lock();
+                let Ok(s) = inner.get(&sid) else { return };
+                if s.generation != generation {
+                    return;
+                }
+                for item in parsed.items {
+                    push_item(&me.sink, s, item);
+                }
+                let next = if parsed.awaiting {
+                    Some(Status::Waiting)
+                } else if parsed.turn_done
+                    && matches!(s.info.status, Status::Busy | Status::Waiting)
+                {
+                    Some(Status::Ready)
+                } else {
+                    None
+                };
+                if let Some(status) = next {
+                    s.info.status = status;
+                    drop(inner);
+                    me.emit_status(&sid);
+                }
+            }
+            // stdout closed: the process is exiting.
+            let code = child
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .wait()
+                .ok()
+                .and_then(|s| s.code());
+            thread::sleep(Duration::from_millis(50)); // let stderr drain
+            let mut inner = me.lock();
+            if let Ok(s) = inner.get(&sid)
+                && s.generation == generation
+            {
+                s.proc = None;
+                s.info.status = Status::Exited;
+                let mut text = match code {
+                    Some(c) => format!("Claude exited with code {c}."),
+                    None => "Claude exited.".to_string(),
+                };
+                let tail = err_tail
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .trim()
+                    .to_string();
+                if !tail.is_empty() {
+                    text.push_str("\n\n");
+                    text.push_str(&tail);
+                }
+                push_item(&me.sink, s, ChatItem::Notice { text });
+                drop(inner);
+                me.emit_status(&sid);
+            }
+        });
+        Ok(())
+    }
+
+    fn emit_status(&self, id: &str) {
+        if let Some(info) = self.info(id) {
+            (self.sink)(SessionEvent::Status {
+                id: info.id,
+                status: info.status,
+                mode: info.mode,
+            });
+        }
+    }
+}
+
+fn new_session(info: SessionInfo) -> Session {
+    Session {
+        info,
+        naming: false,
+        proc: None,
+        generation: 0,
+        log: Vec::new(),
+        scrollback: VecDeque::new(),
+        pty_total: 0,
+        screen: Screen::new(30, 100),
+        size: PtySize {
+            rows: 30,
+            cols: 100,
+            pixel_width: 0,
+            pixel_height: 0,
+        },
+    }
+}
+
+fn push_pty(sink: &Sink, s: &mut Session, bytes: &[u8]) {
+    let offset = s.pty_total;
+    s.pty_total += bytes.len() as u64;
+    s.scrollback.extend(bytes);
+    s.screen.feed(bytes);
+    if s.scrollback.len() > SCROLLBACK {
+        let excess = s.scrollback.len() - SCROLLBACK;
+        s.scrollback.drain(..excess);
+    }
+    let data = base64::engine::general_purpose::STANDARD.encode(bytes);
+    sink(SessionEvent::Pty {
+        id: s.info.id.clone(),
+        offset,
+        data,
+    });
+}
+
+fn push_item(sink: &Sink, s: &mut Session, item: ChatItem) {
+    s.log.push(item.clone());
+    sink(SessionEvent::Chat {
+        id: s.info.id.clone(),
+        seq: s.log.len() - 1,
+        item,
+    });
+}
+
+/// Stop a process: terminal processes get a hangup; chat processes get EOF
+/// and a moment to exit before being killed.
+fn stop(proc: Option<Proc>) {
+    match proc {
+        None => {}
+        Some(Proc::Pty {
+            mut killer,
+            master,
+            writer,
+        }) => {
+            let _ = killer.kill();
+            drop(writer);
+            drop(master);
+        }
+        Some(Proc::Chat { stdin, child }) => {
+            drop(stdin);
+            let mut child = child.lock().unwrap_or_else(|e| e.into_inner());
+            for _ in 0..10 {
+                if matches!(child.try_wait(), Ok(Some(_))) {
+                    return;
+                }
+                thread::sleep(Duration::from_millis(100));
+            }
+            let _ = child.kill();
+            let _ = child.wait();
+        }
+    }
+}
+
+/// Read saved state. A damaged file (a crash mid-write on an older version,
+/// a bad edit) is kept aside and the last good copy is used, so tabs and
+/// settings are never silently reset.
+fn load_state(path: &Path) -> SavedState {
+    let backup = path.with_extension("json.bak");
+    let parse =
+        |p: &Path| -> Option<SavedState> { serde_json::from_slice(&fs::read(p).ok()?).ok() };
+    if let Some(s) = parse(path) {
+        return s;
+    }
+    if path.exists() {
+        let aside = path.with_extension(format!("json.damaged-{}", now_secs()));
+        let _ = fs::copy(path, &aside);
+        eprintln!(
+            "sessions file was damaged; kept it as {} and used the backup",
+            aside.display()
+        );
+    }
+    parse(&backup).unwrap_or_default()
+}
+
+/// Write state so that a crash at any moment leaves a readable file: write a
+/// temporary file, flush it to disk, keep the previous file as a backup, then
+/// swap the new one in.
+fn save_state(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    if let Some(dir) = path.parent() {
+        fs::create_dir_all(dir)?;
+    }
+    let tmp = path.with_extension("json.tmp");
+    {
+        let mut f = fs::File::create(&tmp)?;
+        f.write_all(bytes)?;
+        f.sync_all()?;
+    }
+    if path.exists() {
+        let _ = fs::copy(path, path.with_extension("json.bak"));
+    }
+    fs::rename(&tmp, path)
+}
+
+fn now_secs() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0)
+}
+
+fn expand_home(path: &str) -> String {
+    match (path.strip_prefix('~'), std::env::var("HOME")) {
+        (Some(rest), Ok(home)) if rest.is_empty() || rest.starts_with('/') => {
+            format!("{home}{rest}")
+        }
+        _ => path.to_string(),
+    }
+}
+
+fn folder_name(cwd: &str) -> String {
+    let home = std::env::var("HOME").unwrap_or_default();
+    if !home.is_empty() && cwd.trim_end_matches('/') == home.trim_end_matches('/') {
+        return "~".into();
+    }
+    PathBuf::from(cwd)
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_else(|| cwd.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn manager(dir: &std::path::Path) -> (Manager, Arc<Mutex<Vec<SessionEvent>>>) {
+        let events = Arc::new(Mutex::new(Vec::new()));
+        let e = events.clone();
+        let sink: Sink = Arc::new(move |ev| e.lock().unwrap().push(ev));
+        (Manager::open(dir.to_path_buf(), sink).unwrap(), events)
+    }
+
+    /// A stand-in `claude`: echoes its args, then acts per mode.
+    fn fake_claude(dir: &std::path::Path) -> String {
+        let path = dir.join("claude");
+        fs::write(
+            &path,
+            r#"#!/bin/sh
+case "$*" in
+  *--no-session-persistence*) sleep 0.3; echo "Cart review"; exit 0 ;;
+esac
+case "$1" in
+  -p)
+    while IFS= read -r line; do
+      echo '{"type":"system","subtype":"init"}'
+      case "$line" in
+        *needs-permission*)
+          echo '{"type":"control_request","request_id":"r1","request":{"subtype":"can_use_tool","tool_name":"Write","input":{"file_path":"/x"},"description":"x","permission_suggestions":[],"tool_use_id":"t1"}}'
+          IFS= read -r answer
+          case "$answer" in *'"behavior":"deny"'*) verdict=denied ;; *) verdict=allowed ;; esac
+          echo "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"text\",\"text\":\"write $verdict\"}]}}" ;;
+        *)
+          echo '{"type":"assistant","message":{"content":[{"type":"text","text":"hello back"}]}}' ;;
+      esac
+      echo '{"type":"result","is_error":false,"result":"ok","permission_denials":[]}'
+    done ;;
+  *)
+    echo "TERMINAL $* child=${CLAUDE_CODE_CHILD_SESSION:-none}"
+    read -r line
+    echo "GOT $line" ;;
+esac
+"#,
+        )
+        .unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).unwrap();
+        }
+        path.to_string_lossy().into_owned()
+    }
+
+    fn wait_for(mut check: impl FnMut() -> bool) {
+        for _ in 0..100 {
+            if check() {
+                return;
+            }
+            thread::sleep(Duration::from_millis(50));
+        }
+        panic!("timed out");
+    }
+
+    fn pty_text(m: &Manager, id: &str) -> String {
+        let snap = m.pty_snapshot(id).unwrap();
+        String::from_utf8_lossy(
+            &base64::engine::general_purpose::STANDARD
+                .decode(snap.data)
+                .unwrap(),
+        )
+        .into_owned()
+    }
+
+    #[test]
+    fn terminal_session_runs_and_takes_input() {
+        let dir = tempfile::tempdir().unwrap();
+        let (m, _) = manager(dir.path());
+        let claude = fake_claude(dir.path());
+        m.set_settings(Settings {
+            claude_path: Some(claude),
+            ..Settings::default()
+        })
+        .unwrap();
+        let s = m.create(Some(dir.path().to_string_lossy().into())).unwrap();
+        assert_eq!(s.mode, Mode::Terminal);
+        wait_for(|| pty_text(&m, &s.id).contains("TERMINAL --session-id"));
+        // Set by `parent_session_markers_are_not_inherited` in this process too;
+        // either way a child must never see it.
+        assert!(!pty_text(&m, &s.id).contains("child=1"));
+        m.write(&s.id, b"ping\r").unwrap();
+        wait_for(|| pty_text(&m, &s.id).contains("GOT ping"));
+        wait_for(|| m.list()[0].status == Status::Exited);
+    }
+
+    #[test]
+    fn parent_session_markers_are_not_inherited() {
+        // SAFETY: tests in this module don't read this variable concurrently
+        // except through children, which is what is being checked.
+        unsafe { std::env::set_var("CLAUDE_CODE_CHILD_SESSION", "1") };
+        let dir = tempfile::tempdir().unwrap();
+        let (m, _) = manager(dir.path());
+        let claude = fake_claude(dir.path());
+        m.set_settings(Settings {
+            claude_path: Some(claude),
+            ..Settings::default()
+        })
+        .unwrap();
+        let s = m.create(Some(dir.path().to_string_lossy().into())).unwrap();
+        wait_for(|| pty_text(&m, &s.id).contains("TERMINAL"));
+        assert!(
+            pty_text(&m, &s.id).contains("child=none"),
+            "{}",
+            pty_text(&m, &s.id)
+        );
+    }
+
+    #[test]
+    fn chat_session_round_trip() {
+        let dir = tempfile::tempdir().unwrap();
+        let (m, events) = manager(dir.path());
+        let claude = fake_claude(dir.path());
+        m.set_settings(Settings {
+            mode: Mode::Chat,
+            claude_path: Some(claude),
+            ..Settings::default()
+        })
+        .unwrap();
+        let s = m.create(Some(dir.path().to_string_lossy().into())).unwrap();
+        assert_eq!((s.mode, s.status), (Mode::Chat, Status::Ready));
+        m.send(&s.id, "hello").unwrap();
+        wait_for(|| m.chat_log(&s.id).unwrap().len() == 3);
+        let log = m.chat_log(&s.id).unwrap();
+        assert_eq!(
+            log[0],
+            ChatItem::User {
+                text: "hello".into()
+            }
+        );
+        assert_eq!(
+            log[1],
+            ChatItem::Text {
+                text: "hello back".into()
+            }
+        );
+        assert!(matches!(
+            log[2],
+            ChatItem::Done {
+                is_error: false,
+                ..
+            }
+        ));
+        wait_for(|| m.list()[0].status == Status::Ready);
+        let seqs: Vec<usize> = events
+            .lock()
+            .unwrap()
+            .iter()
+            .filter_map(|e| match e {
+                SessionEvent::Chat { seq, .. } => Some(*seq),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(seqs, [0, 1, 2]);
+    }
+
+    #[test]
+    fn mode_switch_restarts_running_sessions() {
+        let dir = tempfile::tempdir().unwrap();
+        let (m, _) = manager(dir.path());
+        let claude = fake_claude(dir.path());
+        let mut settings = Settings {
+            mode: Mode::Chat,
+            claude_path: Some(claude),
+            ..Settings::default()
+        };
+        m.set_settings(settings.clone()).unwrap();
+        let s = m.create(Some(dir.path().to_string_lossy().into())).unwrap();
+        settings.mode = Mode::Terminal;
+        m.set_settings(settings).unwrap();
+        let info = &m.list()[0];
+        assert_eq!(info.mode, Mode::Terminal);
+        wait_for(|| pty_text(&m, &s.id).contains("TERMINAL"));
+        // A message (from a phone) is typed into the terminal and sent.
+        m.send(&s.id, "from my phone").unwrap();
+        wait_for(|| {
+            let t = pty_text(&m, &s.id);
+            t.contains("GOT") && t.contains("from my phone")
+        });
+    }
+
+    #[test]
+    fn terminal_menus_are_seen_and_answered_by_option() {
+        let dir = tempfile::tempdir().unwrap();
+        let (m, events) = manager(dir.path());
+        // Draws a permission menu, takes keys up to Enter, then clears it and says
+        // which option the arrows landed on.
+        let claude = dir.path().join("menu-claude");
+        fs::write(
+            &claude,
+            concat!(
+                "#!/bin/sh\n",
+                "printf 'Bash command\\r\\n  rm -rf build\\r\\n\\r\\nDo you want to proceed?\\r\\n",
+                "\\342\\235\\257 1. Yes\\r\\n  2. No\\r\\n'\n",
+                "stty raw -echo\n",
+                "keys=''\n",
+                "while :; do c=$(dd bs=1 count=1 2>/dev/null); [ \"$c\" = \"$(printf '\\r')\" ] && break; keys=\"$keys$c\"; done\n",
+                "stty sane\n",
+                "downs=$(printf %s \"$keys\" | tr -cd B | wc -c | tr -d ' ')\n",
+                "printf '\\033[2J\\033[HCHOSE %s\\r\\n' $((downs + 1))\n",
+                "sleep 5\n",
+            ),
+        )
+        .unwrap();
+        {
+            use std::os::unix::fs::PermissionsExt;
+            fs::set_permissions(&claude, fs::Permissions::from_mode(0o755)).unwrap();
+        }
+        m.set_settings(Settings {
+            mode: Mode::Terminal,
+            claude_path: Some(claude.to_string_lossy().into()),
+            auto_titles: false,
+            ..Settings::default()
+        })
+        .unwrap();
+        let s = m.create(Some(dir.path().to_string_lossy().into())).unwrap();
+        wait_for(|| m.list()[0].prompt.is_some());
+        let info = &m.list()[0];
+        assert_eq!(info.status, Status::Waiting);
+        let p = info.prompt.clone().unwrap();
+        assert_eq!(p.question, "Do you want to proceed?");
+        assert_eq!(p.detail, ["Bash command", "rm -rf build"]);
+        assert_eq!(p.options.len(), 2);
+        wait_for(|| {
+            events.lock().unwrap().iter().any(|e| {
+                matches!(
+                    e,
+                    SessionEvent::Prompt {
+                        prompt: Some(_),
+                        ..
+                    }
+                )
+            })
+        });
+
+        // Only menu keys: not text, not a missing option.
+        assert!(m.answer(&s.id, "rm -rf /").is_err());
+        assert!(m.answer(&s.id, "7").is_err());
+        // A message would land in the menu, so it waits for an answer.
+        assert!(m.send(&s.id, "hello").is_err());
+        m.answer(&s.id, "2").unwrap();
+        wait_for(|| pty_text(&m, &s.id).contains("CHOSE 2"));
+        wait_for(|| m.list()[0].prompt.is_none());
+        assert_eq!(m.list()[0].status, Status::Ready);
+        assert!(m.answer(&s.id, "1").is_err(), "nothing left to answer");
+    }
+
+    #[test]
+    fn tabs_and_settings_persist_and_restore_stopped() {
+        let dir = tempfile::tempdir().unwrap();
+        let claude = fake_claude(dir.path());
+        let id = {
+            let (m, _) = manager(dir.path());
+            m.set_settings(Settings {
+                mode: Mode::Chat,
+                claude_path: Some(claude),
+                ..Settings::default()
+            })
+            .unwrap();
+            let s = m.create(Some(dir.path().to_string_lossy().into())).unwrap();
+            m.rename(&s.id, "Backend").unwrap();
+            m.shutdown();
+            s.id
+        };
+        let (m, _) = manager(dir.path());
+        let list = m.list();
+        assert_eq!(list.len(), 1);
+        assert_eq!(
+            (list[0].id.as_str(), list[0].title.as_str()),
+            (id.as_str(), "Backend")
+        );
+        assert_eq!(
+            (list[0].status, list[0].mode),
+            (Status::Stopped, Mode::Chat)
+        );
+        m.ensure(&id).unwrap();
+        assert_eq!(m.list()[0].status, Status::Ready);
+        m.close(&id).unwrap();
+        assert!(m.list().is_empty());
+        let (m, _) = manager(dir.path());
+        assert!(m.list().is_empty());
+    }
+
+    #[test]
+    fn missing_claude_reports_instead_of_panicking() {
+        let dir = tempfile::tempdir().unwrap();
+        let (m, _) = manager(dir.path());
+        m.set_settings(Settings {
+            mode: Mode::Chat,
+            claude_path: Some("/nope/claude".into()),
+            ..Settings::default()
+        })
+        .unwrap();
+        let s = m.create(Some(dir.path().to_string_lossy().into())).unwrap();
+        assert_eq!(s.status, Status::Exited);
+        assert!(
+            matches!(&m.chat_log(&s.id).unwrap()[0], ChatItem::Notice { text } if text.contains("not found"))
+        );
+    }
+
+    #[test]
+    fn theme_change_does_not_restart_sessions() {
+        let dir = tempfile::tempdir().unwrap();
+        let (m, events) = manager(dir.path());
+        let claude = fake_claude(dir.path());
+        let mut settings = Settings {
+            mode: Mode::Chat,
+            claude_path: Some(claude),
+            ..Settings::default()
+        };
+        m.set_settings(settings.clone()).unwrap();
+        m.create(Some(dir.path().to_string_lossy().into())).unwrap();
+        let before = events.lock().unwrap().len();
+        settings.theme = Theme::Dark;
+        m.set_settings(settings).unwrap();
+        assert_eq!(events.lock().unwrap().len(), before, "no restart events");
+        let (m2, _) = manager(dir.path());
+        assert_eq!(m2.settings().theme, Theme::Dark, "theme is saved");
+    }
+
+    #[test]
+    fn old_state_files_without_theme_still_load() {
+        let s: Settings = serde_json::from_str(r#"{"mode":"chat"}"#).unwrap();
+        assert_eq!((s.mode, s.theme), (Mode::Chat, Theme::System));
+    }
+
+    #[test]
+    fn closed_sessions_are_listed_and_can_be_reopened() {
+        let dir = tempfile::tempdir().unwrap();
+        let (m, _) = manager(dir.path());
+        let claude = fake_claude(dir.path());
+        m.set_settings(Settings {
+            mode: Mode::Chat,
+            claude_path: Some(claude),
+            ..Settings::default()
+        })
+        .unwrap();
+        let a = m.create(Some(dir.path().to_string_lossy().into())).unwrap();
+        let b = m.create(Some(dir.path().to_string_lossy().into())).unwrap();
+        m.close(&a.id).unwrap();
+        // History rows come from Claude's transcripts, which the fake never
+        // writes: open tabs still show, closed ones without a conversation don't.
+        let h = m.history();
+        assert_eq!(
+            h.iter()
+                .map(|e| (e.id.as_str(), e.open))
+                .collect::<Vec<_>>(),
+            [(b.id.as_str(), true)]
+        );
+        // Reopen works from the saved list regardless, and survives a restart.
+        let (m2, _) = manager(dir.path());
+        assert!(m2.list().iter().all(|s| s.id != a.id));
+        let back = m2.reopen(&a.id).unwrap();
+        assert_eq!(back.id, a.id);
+        assert!(m2.list().iter().any(|s| s.id == a.id));
+        assert!(
+            m2.reopen(&a.id).is_ok(),
+            "reopening an open session returns it"
+        );
+        m2.close(&a.id).unwrap();
+        m2.forget(&a.id).unwrap();
+        assert!(m2.forget(&a.id).is_err());
+        assert!(m2.reopen(&a.id).is_err());
+        m.shutdown();
+        m2.shutdown();
+    }
+
+    #[test]
+    fn chat_sessions_name_themselves_and_manual_names_stick() {
+        let dir = tempfile::tempdir().unwrap();
+        let (m, events) = manager(dir.path());
+        let claude = fake_claude(dir.path());
+        m.set_settings(Settings {
+            mode: Mode::Chat,
+            claude_path: Some(claude),
+            ..Settings::default()
+        })
+        .unwrap();
+        let s = m.create(Some(dir.path().to_string_lossy().into())).unwrap();
+        assert_eq!(s.title_source, TitleSource::Folder);
+        m.send(&s.id, "Can you review the cart totals code? Thanks")
+            .unwrap();
+        // Quick name at once, then the generated one.
+        assert_eq!(m.list()[0].title, "Review the cart totals code");
+        wait_for(|| m.list()[0].title == "Cart review");
+        assert_eq!(m.list()[0].title_source, TitleSource::Generated);
+        assert!(
+            events
+                .lock()
+                .unwrap()
+                .iter()
+                .any(|e| matches!(e, SessionEvent::Title { title, .. } if title == "Cart review"))
+        );
+        // Saved, and a manual name is never replaced.
+        m.rename(&s.id, "Mine").unwrap();
+        let s2 = m.create(Some(dir.path().to_string_lossy().into())).unwrap();
+        m.rename(&s2.id, "Also mine").unwrap();
+        m.send(&s2.id, "Fix the login bug").unwrap();
+        thread::sleep(Duration::from_millis(800));
+        let titles: Vec<String> = m.list().into_iter().map(|s| s.title).collect();
+        assert_eq!(titles, ["Mine", "Also mine"]);
+        let (m3, _) = manager(dir.path());
+        assert_eq!(m3.list()[0].title_source, TitleSource::Manual);
+        m.shutdown();
+    }
+
+    #[test]
+    fn chat_permission_requests_wait_for_an_answer() {
+        let dir = tempfile::tempdir().unwrap();
+        let (m, events) = manager(dir.path());
+        let claude = fake_claude(dir.path());
+        m.set_settings(Settings {
+            mode: Mode::Chat,
+            claude_path: Some(claude),
+            auto_titles: false,
+            ..Settings::default()
+        })
+        .unwrap();
+        let s = m.create(Some(dir.path().to_string_lossy().into())).unwrap();
+        m.send(&s.id, "needs-permission").unwrap();
+        wait_for(|| m.list()[0].status == Status::Waiting);
+        let log = m.chat_log(&s.id).unwrap();
+        assert!(
+            matches!(&log[1], ChatItem::Permission { request_id, decision: None, .. } if request_id == "r1")
+        );
+        assert!(m.respond(&s.id, "nope", Decision::Allow).is_err());
+        m.respond(&s.id, "r1", Decision::Deny).unwrap();
+        wait_for(|| {
+            m.chat_log(&s.id)
+                .unwrap()
+                .iter()
+                .any(|i| matches!(i, ChatItem::Text { text } if text == "write denied"))
+        });
+        assert!(matches!(
+            &m.chat_log(&s.id).unwrap()[1],
+            ChatItem::Permission {
+                decision: Some(Decision::Deny),
+                ..
+            }
+        ));
+        assert!(
+            m.respond(&s.id, "r1", Decision::Allow).is_err(),
+            "answered once"
+        );
+        wait_for(|| m.list()[0].status == Status::Ready);
+        assert!(
+            events
+                .lock()
+                .unwrap()
+                .iter()
+                .any(|e| matches!(e, SessionEvent::ChatUpdate { seq: 1, .. }))
+        );
+
+        m.send(&s.id, "needs-permission again").unwrap();
+        wait_for(|| m.list()[0].status == Status::Waiting);
+        m.respond(&s.id, "r1", Decision::AllowSession).unwrap();
+        wait_for(|| {
+            m.chat_log(&s.id)
+                .unwrap()
+                .iter()
+                .any(|i| matches!(i, ChatItem::Text { text } if text == "write allowed"))
+        });
+        m.shutdown();
+    }
+
+    #[test]
+    fn naming_can_be_turned_off() {
+        let dir = tempfile::tempdir().unwrap();
+        let (m, _) = manager(dir.path());
+        let claude = fake_claude(dir.path());
+        m.set_settings(Settings {
+            mode: Mode::Chat,
+            claude_path: Some(claude),
+            auto_titles: false,
+            ..Settings::default()
+        })
+        .unwrap();
+        let s = m.create(Some(dir.path().to_string_lossy().into())).unwrap();
+        m.send(&s.id, "Fix the login bug").unwrap();
+        thread::sleep(Duration::from_millis(800));
+        assert_eq!(
+            (m.list()[0].title.clone(), m.list()[0].title_source),
+            (s.title, TitleSource::Folder)
+        );
+        m.shutdown();
+    }
+
+    #[test]
+    fn saved_state_survives_damage_and_remembers_the_front_tab() {
+        let dir = tempfile::tempdir().unwrap();
+        let claude = fake_claude(dir.path());
+        let (a, b) = {
+            let (m, _) = manager(dir.path());
+            m.set_settings(Settings {
+                mode: Mode::Chat,
+                theme: Theme::Dark,
+                claude_path: Some(claude),
+                ..Settings::default()
+            })
+            .unwrap();
+            let a = m.create(Some(dir.path().to_string_lossy().into())).unwrap();
+            let b = m.create(Some(dir.path().to_string_lossy().into())).unwrap();
+            m.set_active(&a.id).unwrap();
+            assert!(m.set_active("nope").is_err());
+            m.rename(&b.id, "Second").unwrap(); // one more save, so the backup is current too
+            m.shutdown();
+            (a.id, b.id)
+        };
+        let state = dir.path().join("sessions.json");
+        let check = |why: &str| {
+            let (m, _) = manager(dir.path());
+            let ids: Vec<String> = m.list().into_iter().map(|s| s.id).collect();
+            assert_eq!(ids, [a.clone(), b.clone()], "{why}: tabs kept");
+            assert_eq!(m.settings().theme, Theme::Dark, "{why}: theme kept");
+            assert_eq!(
+                m.active().as_deref(),
+                Some(a.as_str()),
+                "{why}: front tab kept"
+            );
+        };
+        check("normal restart");
+        // A torn write (half a file) falls back to the backup and is kept aside.
+        let good = fs::read(&state).unwrap();
+        fs::write(&state, &good[..good.len() / 2]).unwrap();
+        check("damaged file");
+        assert!(
+            fs::read_dir(dir.path())
+                .unwrap()
+                .flatten()
+                .any(|e| e.file_name().to_string_lossy().contains("damaged"))
+        );
+        // A crash between the backup and the swap leaves no main file.
+        fs::remove_file(&state).unwrap();
+        check("missing file");
+    }
+
+    #[test]
+    fn keeps_awake_only_with_a_paired_phone() {
+        let dir = tempfile::tempdir().unwrap();
+        let (m, _) = manager(dir.path());
+        m.enable_power();
+        assert!(!m.keeping_awake(), "no phone, no keep-awake");
+        m.set_has_phone(true);
+        assert_eq!(m.keeping_awake(), cfg!(target_os = "macos"));
+        m.set_settings(Settings {
+            keep_awake: false,
+            ..m.settings()
+        })
+        .unwrap();
+        assert!(!m.keeping_awake(), "turned off in Settings");
+        m.set_settings(Settings {
+            keep_awake: true,
+            ..m.settings()
+        })
+        .unwrap();
+        m.set_has_phone(false);
+        assert!(!m.keeping_awake(), "phone removed");
+        m.shutdown();
+    }
+
+    #[test]
+    fn list_changes_are_announced() {
+        let dir = tempfile::tempdir().unwrap();
+        let (m, events) = manager(dir.path());
+        let claude = fake_claude(dir.path());
+        m.set_settings(Settings {
+            mode: Mode::Chat,
+            claude_path: Some(claude),
+            ..Settings::default()
+        })
+        .unwrap();
+        let count = || {
+            events
+                .lock()
+                .unwrap()
+                .iter()
+                .filter(|e| matches!(e, SessionEvent::SessionsChanged))
+                .count()
+        };
+        let s = m.create(Some(dir.path().to_string_lossy().into())).unwrap();
+        assert_eq!(count(), 1);
+        m.close(&s.id).unwrap();
+        assert_eq!(count(), 2);
+        m.reopen(&s.id).unwrap();
+        assert_eq!(count(), 3);
+        m.shutdown();
+    }
+
+    #[test]
+    fn create_rejects_missing_folder() {
+        let dir = tempfile::tempdir().unwrap();
+        let (m, _) = manager(dir.path());
+        assert!(m.create(Some("/definitely/not/here".into())).is_err());
+        assert!(m.list().is_empty());
+    }
+
+    #[test]
+    fn home_names() {
+        let home = std::env::var("HOME").unwrap();
+        assert_eq!(folder_name(&home), "~");
+        assert_eq!(folder_name("/a/b/proj"), "proj");
+        assert_eq!(expand_home("~/x"), format!("{home}/x"));
+        assert_eq!(expand_home("~user"), "~user");
+    }
+}

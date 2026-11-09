@@ -1,0 +1,357 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Plus, FolderOpen, X } from "lucide-react";
+import { ChatView } from "./components/ChatView";
+import { Logo } from "./components/Logo";
+import { Microbrowser, useLiveRun } from "./components/Microbrowser";
+import { PhoneApp } from "./components/PhoneApp";
+import { SessionRow, SessionsPanel, useHistory } from "./components/SessionsPanel";
+import { SettingsPanel } from "./components/SettingsPanel";
+import { TitleBar } from "./components/TitleBar";
+import { TasksApp } from "./components/TasksApp";
+import { TerminalView } from "./components/TerminalView";
+import { onSessionEvent, sessions, sessionsAvailable, type SessionInfo, type Settings } from "./sessions";
+import { applyTheme } from "./theme";
+
+export default function App(): React.JSX.Element {
+  // Under `pf serve` (a browser) there is no agent to run; show the task screens.
+  // On a phone, sessions run on the paired Mac.
+  if (!sessionsAvailable) return <TasksApp />;
+  return isPhone ? <PhoneApp /> : <SessionsShell />;
+}
+
+type View = "session" | "settings" | "tasks";
+
+const isPhone = /Android|iPhone|iPad/i.test(navigator.userAgent);
+
+const ACTIVE_KEY = "pf.activeSession";
+
+function readActive(): string | null {
+  try {
+    return localStorage.getItem(ACTIVE_KEY);
+  } catch {
+    return null;
+  }
+}
+
+function SessionsShell(): React.JSX.Element {
+  const [list, setList] = useState<SessionInfo[]>([]);
+  const [settings, setSettings] = useState<Settings | null>(null);
+  const [activeId, setActiveId] = useState<string | null>(readActive);
+  const [view, setView] = useState<View>("session");
+  const [error, setError] = useState<string | null>(null);
+  const [switching, setSwitching] = useState(false);
+  const [sessionsOpen, setSessionsOpen] = useState(false);
+  const [microbrowser, setMicrobrowser] = useState(false);
+  // A run starting opens the docked view, unless the floating window shows it.
+  const live = useLiveRun((popped) => {
+    if (!popped) setMicrobrowser(true);
+  });
+  useEffect(() => {
+    let off: (() => void) | undefined;
+    let alive = true;
+    void import("@tauri-apps/api/event").then(({ listen }) =>
+      listen("microbrowser-dock", () => setMicrobrowser(true)).then((u) => (alive ? (off = u) : u())),
+    );
+    return () => {
+      alive = false;
+      off?.();
+    };
+  }, []);
+
+  // Menu handlers need the latest state without re-subscribing.
+  const state = useRef({ list, activeId });
+  state.current = { list, activeId };
+
+  useEffect(() => {
+    sessions
+      .list()
+      .then((r) => {
+        setList(r.sessions);
+        setSettings(r.settings);
+        // The tab that was in front last time (saved with the sessions).
+        setActiveId((id) => {
+          const saved = r.active ?? id;
+          return r.sessions.some((s) => s.id === saved) ? saved : (r.sessions[0]?.id ?? null);
+        });
+      })
+      .catch((e) => setError(String(e)));
+    return onSessionEvent((e) => {
+      if (e.type === "status") {
+        setList((prev) => prev.map((s) => (s.id === e.id ? { ...s, status: e.status, mode: e.mode } : s)));
+      } else if (e.type === "title") {
+        setList((prev) => prev.map((s) => (s.id === e.id ? { ...s, title: e.title, title_source: e.title_source } : s)));
+      } else if (e.type === "sessions_changed") {
+        // Opened, closed or reopened here or from a paired phone.
+        sessions
+          .list()
+          .then((r) => {
+            setList(r.sessions);
+            setActiveId((id) => (r.sessions.some((s) => s.id === id) ? id : (r.sessions[0]?.id ?? null)));
+          })
+          .catch(() => {});
+      }
+    });
+  }, []);
+
+  useEffect(() => {
+    if (activeId) sessions.setActive(activeId).catch(() => {});
+  }, [activeId]);
+
+  // Tabs restored from the last run start when first shown.
+  useEffect(() => {
+    if (activeId && view === "session") sessions.ensure(activeId).catch((e) => setError(String(e)));
+  }, [activeId, view]);
+
+  const create = useCallback(async (cwd?: string) => {
+    setError(null);
+    try {
+      const s = await sessions.create(cwd);
+      setList((prev) => [...prev, s]);
+      setActiveId(s.id);
+      setView("session");
+    } catch (e) {
+      setError(String(e));
+    }
+  }, []);
+
+  const close = useCallback(async (id: string) => {
+    const { list: current } = state.current;
+    const i = current.findIndex((s) => s.id === id);
+    const rest = current.filter((s) => s.id !== id);
+    setList(rest);
+    setActiveId((active) => (active === id ? (rest[Math.min(i, rest.length - 1)]?.id ?? null) : active));
+    try {
+      await sessions.close(id);
+    } catch (e) {
+      setError(String(e));
+    }
+  }, []);
+
+  const select = useCallback((id: string) => {
+    setActiveId(id);
+    setView("session");
+    setSessionsOpen(false);
+  }, []);
+
+  const reopen = useCallback(async (id: string) => {
+    setSessionsOpen(false);
+    setError(null);
+    try {
+      const s = await sessions.reopen(id);
+      setList((prev) => (prev.some((p) => p.id === s.id) ? prev : [...prev, s]));
+      setActiveId(s.id);
+      setView("session");
+    } catch (e) {
+      setError(String(e));
+    }
+  }, []);
+
+  const rename = useCallback((id: string, title: string) => {
+    setList((prev) => prev.map((s) => (s.id === id ? { ...s, title } : s)));
+    sessions.rename(id, title).catch((e) => setError(String(e)));
+  }, []);
+
+  const saveSettings = useCallback(async (next: Settings) => {
+    setSwitching(true);
+    try {
+      const r = await sessions.setSettings(next);
+      setSettings(r.settings);
+      setList(r.sessions);
+      setView("session");
+    } finally {
+      setSwitching(false);
+    }
+  }, []);
+
+  // Native menu: ⌘T, ⌘W, ⌘O, ⌘1–9, ⌘⇧[ ], ⌘,
+  useEffect(() => {
+    let unlisten: (() => void) | undefined;
+    let alive = true;
+    void import("@tauri-apps/api/event").then(({ listen }) =>
+      listen<string>("menu", ({ payload }) => {
+        const { list: current, activeId: active } = state.current;
+        const at = current.findIndex((s) => s.id === active);
+        if (payload === "session:new") void create();
+        else if (payload === "session:list") setSessionsOpen((v) => !v);
+        else if (payload === "session:close") {
+          if (active) void close(active);
+        } else if (payload === "session:settings") setView("settings");
+        else if (payload === "session:next" || payload === "session:prev") {
+          if (current.length === 0) return;
+          const step = payload === "session:next" ? 1 : -1;
+          select(current[(at + step + current.length) % current.length].id);
+        } else if (payload.startsWith("session:goto:")) {
+          const n = Number(payload.slice("session:goto:".length));
+          // ⌘9 is the last tab, as in browsers and Warp.
+          const target = n === 9 ? current[current.length - 1] : current[n - 1];
+          if (target) select(target.id);
+        }
+      }).then((off) => (alive ? (unlisten = off) : off())),
+    );
+    return () => {
+      alive = false;
+      unlisten?.();
+    };
+  }, [create, close, select]);
+
+  useEffect(() => {
+    if (settings) applyTheme(settings.theme);
+  }, [settings]);
+
+  const settingsRef = useRef(settings);
+  settingsRef.current = settings;
+  // Settings that apply at once (theme, keep awake), outside the Save button.
+  const savePatch = useCallback(async (patch: Partial<Settings>) => {
+    if (patch.theme) applyTheme(patch.theme); // show it now; saving only persists it
+    const current = settingsRef.current;
+    if (!current) return;
+    try {
+      const saved = await sessions.setSettings({ ...current, ...patch });
+      setSettings(saved.settings);
+    } catch (e) {
+      setError(String(e));
+    }
+  }, []);
+
+  return (
+    <div className="relative flex h-full flex-col bg-canvas text-fg">
+      <TitleBar
+        sessions={list}
+        activeId={activeId}
+        view={view}
+        sessionsOpen={sessionsOpen}
+        onSessions={() => setSessionsOpen((v) => !v)}
+        onSelect={select}
+        onNew={(cwd) => void create(cwd)}
+        onClose={(id) => void close(id)}
+        onRename={rename}
+        onView={(v) => setView((cur) => (cur === v ? "session" : v))}
+        microbrowserOpen={microbrowser}
+        onMicrobrowser={() => setMicrobrowser((v) => !v)}
+      />
+      {sessionsOpen && (
+        <SessionsPanel
+          onSelect={select}
+          onReopen={(id) => void reopen(id)}
+          onNew={() => {
+            setSessionsOpen(false);
+            void create();
+          }}
+          onClose={() => setSessionsOpen(false)}
+        />
+      )}
+      {error && (
+        <div
+          role="alert"
+          className="flex items-center justify-between gap-3 border-b border-line bg-danger-soft px-4 py-2 text-[12.5px] text-danger"
+        >
+          <span>{error}</span>
+          <button type="button" onClick={() => setError(null)} aria-label="Dismiss" className="rounded p-0.5 hover:bg-danger-soft">
+            <X size={14} strokeWidth={2} />
+          </button>
+        </div>
+      )}
+      {switching && (
+        <div className="flex items-center gap-2 border-b border-line bg-accent-soft px-4 py-2 text-[12.5px] text-fg">
+          <span className="size-1.5 rounded-full bg-accent pf-pulse" /> Restarting open sessions in the new mode…
+        </div>
+      )}
+
+      <div className="flex min-h-0 flex-1">
+      <main className="relative min-h-0 min-w-0 flex-1 bg-surface">
+        {list.map((s) => {
+          const shown = view === "session" && s.id === activeId;
+          return (
+            <div key={s.id} data-testid={shown ? "session-active" : undefined} className={shown ? "absolute inset-0" : "hidden"}>
+              {s.mode === "terminal" ? <TerminalView session={s} active={shown} /> : <ChatView session={s} />}
+            </div>
+          );
+        })}
+
+        {view === "session" && list.length === 0 && (
+          <Welcome onNew={() => void create()} onFolder={(cwd) => void create(cwd)} onReopen={(id) => void reopen(id)} />
+        )}
+
+        {view === "settings" && settings && (
+          <div className="absolute inset-0 overflow-y-auto bg-canvas">
+            <SettingsPanel
+              settings={settings}
+              onSave={saveSettings}
+              onPatch={(p) => void savePatch(p)}
+              onClose={() => setView("session")}
+            />
+          </div>
+        )}
+
+        {view === "tasks" && (
+          <div className="absolute inset-0 overflow-hidden">
+            <TasksApp />
+          </div>
+        )}
+      </main>
+      {microbrowser && (
+        <div className="w-[380px] shrink-0 border-l border-line">
+          <Microbrowser mode="docked" suggestUrl={live.runs.at(-1)?.base_url} onClose={() => setMicrobrowser(false)} />
+        </div>
+      )}
+      </div>
+    </div>
+  );
+}
+
+/** Shown when no session is open: start one, or pick up a recent one. */
+function Welcome(props: { onNew: () => void; onFolder: (cwd: string) => void; onReopen: (id: string) => void }): React.JSX.Element {
+  const { entries } = useHistory();
+  const recent = (entries ?? []).filter((e) => !e.open).slice(0, 5);
+  const [folder, setFolder] = useState("");
+  return (
+    <div className="h-full overflow-y-auto">
+      <div className="mx-auto flex max-w-xl flex-col gap-8 px-6 pt-[14vh] pb-12">
+        <div className="flex flex-col items-start gap-4">
+          <Logo size={40} />
+          <div>
+            <h1 className="text-[22px] font-semibold tracking-tight text-balance">Start a Claude session</h1>
+            <p className="mt-1 text-[13.5px] text-dim">Each tab runs Claude Code in a folder. Switch tabs any time with ⌘1–9.</p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              data-testid="start-first"
+              onClick={props.onNew}
+              className="flex items-center gap-1.5 rounded-lg bg-ink px-3.5 py-2 text-[13px] font-medium text-ink-fg hover:opacity-90"
+            >
+              <Plus size={15} strokeWidth={2} /> New session <kbd className="ml-1 border-transparent bg-white/15 text-ink-fg">⌘T</kbd>
+            </button>
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (folder.trim()) props.onFolder(folder.trim());
+              }}
+              className="flex items-center gap-1.5 rounded-lg border border-line bg-canvas pl-2.5 focus-within:border-accent"
+            >
+              <FolderOpen size={14} strokeWidth={1.8} className="text-subtle" />
+              <input
+                aria-label="Start in folder"
+                value={folder}
+                onChange={(e) => setFolder(e.target.value)}
+                placeholder="or a folder: ~/code/app"
+                className="w-52 bg-transparent py-2 pr-2.5 font-mono text-[12px] outline-none placeholder:text-subtle"
+              />
+            </form>
+          </div>
+        </div>
+
+        {recent.length > 0 && (
+          <section>
+            <h2 className="mb-1 px-3 text-[11px] font-semibold tracking-[0.08em] text-subtle uppercase">Recent sessions</h2>
+            <div className="-mx-0">
+              {recent.map((e) => (
+                <SessionRow key={e.id} entry={e} onOpen={() => props.onReopen(e.id)} />
+              ))}
+            </div>
+          </section>
+        )}
+      </div>
+    </div>
+  );
+}

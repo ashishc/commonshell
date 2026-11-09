@@ -1,0 +1,372 @@
+//! A desktop and a phone as two real iroh endpoints on this machine (relays
+//! off, so they talk over the direct addresses in the invite): pair, then
+//! continue a session from the phone. `claude` is a stand-in script.
+
+use std::path::Path;
+use std::sync::{Arc, Mutex as StdMutex};
+use std::time::{Duration, Instant};
+
+use pf_core::config::SyncConfig;
+use pf_core::store::Store;
+use pf_remote::{ALPN_SESSION, History, LiveFeed, RemoteClient, SessionServer};
+use pf_session::{Manager, SessionEvent, Settings, Sink};
+use pf_sync::{Node, SharedStore};
+use serde_json::{Value, json};
+use tokio::sync::{Mutex, broadcast};
+
+struct Desktop {
+    node: Node,
+    manager: Manager,
+    feed: Arc<LiveFeed>,
+}
+
+fn fake_claude(dir: &Path) -> String {
+    let path = dir.join("claude");
+    std::fs::write(
+        &path,
+        r#"#!/bin/sh
+case "$*" in *--no-session-persistence*) exit 0 ;; esac
+while IFS= read -r line; do
+  echo '{"type":"system","subtype":"init"}'
+  case "$line" in
+    *needs-permission*)
+      echo '{"type":"control_request","request_id":"r1","request":{"subtype":"can_use_tool","tool_name":"Write","input":{"file_path":"/x"},"description":"x","permission_suggestions":[],"tool_use_id":"t1"}}'
+      IFS= read -r answer
+      case "$answer" in *'"behavior":"allow"'*) v=allowed ;; *) v=denied ;; esac
+      echo "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"text\",\"text\":\"write $v\"}]}}" ;;
+    *)
+      echo '{"type":"assistant","message":{"content":[{"type":"text","text":"hello from the desk"}]}}' ;;
+  esac
+  echo '{"type":"result","is_error":false,"result":"ok","permission_denials":[]}'
+done
+"#,
+    )
+    .unwrap();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+    }
+    path.to_string_lossy().into_owned()
+}
+
+fn store() -> SharedStore {
+    Arc::new(Mutex::new(Store::open_in_memory().unwrap()))
+}
+
+fn cfg(name: &str) -> SyncConfig {
+    SyncConfig {
+        device_name: Some(name.into()),
+        relay: false,
+    }
+}
+
+async fn desktop(dir: &Path) -> Desktop {
+    let (tx, _) = broadcast::channel::<SessionEvent>(1024);
+    let fanout = tx.clone();
+    let sink: Sink = Arc::new(move |e| {
+        let _ = fanout.send(e);
+    });
+    let manager = Manager::open(dir.join("sessions"), sink).unwrap();
+    manager
+        .set_settings(Settings {
+            mode: pf_session::Mode::Chat,
+            claude_path: Some(fake_claude(dir)),
+            auto_titles: false,
+            ..Settings::default()
+        })
+        .unwrap();
+    let m = manager.clone();
+    let feed = LiveFeed::new();
+    // Stands in for the desktop's test run store.
+    let history: History = Arc::new(|name, args| {
+        Box::pin(async move {
+            match name.as_str() {
+                "test_runs" => {
+                    Ok(json!({"runs": [{"id": "r1", "name": "sign in", "count": args["count"]}]}))
+                }
+                _ => anyhow::bail!("not a screenshot"),
+            }
+        })
+    });
+    let f = feed.clone();
+    let node = Node::start_with(
+        store(),
+        &dir.join("desk"),
+        &cfg("desk"),
+        move |router, trust| {
+            router.accept(
+                ALPN_SESSION,
+                SessionServer::new(m, tx, trust).with_microbrowser(f, history),
+            )
+        },
+    )
+    .await
+    .unwrap();
+    Desktop {
+        node,
+        manager,
+        feed,
+    }
+}
+
+async fn until(what: &str, mut ok: impl FnMut() -> bool) {
+    let start = Instant::now();
+    while !ok() {
+        assert!(
+            start.elapsed() < Duration::from_secs(20),
+            "timed out waiting for {what}"
+        );
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+}
+
+fn texts(log: &Value) -> Vec<String> {
+    log["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|i| i["kind"] == "text")
+        .map(|i| i["text"].as_str().unwrap().to_string())
+        .collect()
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn phone_continues_a_session_over_the_p2p_link() {
+    let dir = tempfile::tempdir().unwrap();
+    let desk = desktop(dir.path()).await;
+    let phone = Node::start(store(), &dir.path().join("phone"), &cfg("phone"))
+        .await
+        .unwrap();
+    let stranger = Node::start(store(), &dir.path().join("stranger"), &cfg("stranger"))
+        .await
+        .unwrap();
+
+    // A session already running on the desktop.
+    let s = desk
+        .manager
+        .create(Some(dir.path().to_string_lossy().into()))
+        .unwrap();
+    desk.manager.send(&s.id, "hi").unwrap();
+    until("first reply", || {
+        desk.manager.chat_log(&s.id).unwrap().len() == 3
+    })
+    .await;
+
+    // Pair the phone with the desktop's invite (what the QR code holds).
+    let invite = desk.node.invite().await.unwrap();
+    phone.join(&invite).await.unwrap();
+    let desk_id = desk.node.id().to_string();
+
+    let events = Arc::new(StdMutex::new(Vec::<Value>::new()));
+    let seen = events.clone();
+    let client = RemoteClient::connect(&phone, &desk_id, move |e| seen.lock().unwrap().push(e))
+        .await
+        .unwrap();
+
+    // The phone sees the session and its history.
+    let list = client.call("list", json!({})).await.unwrap();
+    assert_eq!(list["sessions"][0]["id"], s.id.as_str());
+    let log = client.call("chat_log", json!({"id": s.id})).await.unwrap();
+    assert_eq!(texts(&log), ["hello from the desk"]);
+
+    // Continue it: send from the phone, the reply streams back as events.
+    client
+        .call("send", json!({"id": s.id, "text": "and from the phone"}))
+        .await
+        .unwrap();
+    until("reply event", || {
+        events
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|e| e["type"] == "chat" && e["item"]["kind"] == "done" && e["seq"] == 5)
+    })
+    .await;
+    assert_eq!(
+        desk.manager.chat_log(&s.id).unwrap().len(),
+        6,
+        "the desktop has the phone's turn too"
+    );
+
+    // Answer a permission request from the phone.
+    client
+        .call("send", json!({"id": s.id, "text": "needs-permission"}))
+        .await
+        .unwrap();
+    until("permission event", || {
+        events
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|e| e["type"] == "chat" && e["item"]["kind"] == "permission")
+    })
+    .await;
+    client
+        .call(
+            "respond",
+            json!({"id": s.id, "request_id": "r1", "decision": "allow"}),
+        )
+        .await
+        .unwrap();
+    until("allowed write", || {
+        texts(
+            &serde_json::to_value(json!({"items": desk.manager.chat_log(&s.id).unwrap()})).unwrap(),
+        )
+        .contains(&"write allowed".to_string())
+    })
+    .await;
+
+    // Rename and close from the phone: the desktop changes, and both sides
+    // hear about it (title and sessions-changed events).
+    client
+        .call("rename", json!({"id": s.id, "title": "From my phone"}))
+        .await
+        .unwrap();
+    assert_eq!(desk.manager.list()[0].title, "From my phone");
+    assert_eq!(
+        desk.manager.list()[0].title_source,
+        pf_session::TitleSource::Manual
+    );
+    until("title event", || {
+        events
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|e| e["type"] == "title" && e["title"] == "From my phone")
+    })
+    .await;
+    let spare = client
+        .call("create", json!({"cwd": dir.path().to_string_lossy()}))
+        .await
+        .unwrap();
+    let spare_id = spare["session"]["id"].as_str().unwrap().to_string();
+    client.call("close", json!({"id": spare_id})).await.unwrap();
+    assert!(
+        desk.manager.list().iter().all(|x| x.id != spare_id),
+        "closed on the desktop"
+    );
+    until("sessions changed", || {
+        events
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|e| e["type"] == "sessions_changed")
+            .count()
+            >= 2
+    })
+    .await;
+
+    // The phone learns how to wake this Mac (stored for when it sleeps).
+    let wake = client.call("wake_info", json!({})).await.unwrap();
+    assert!(wake["targets"].is_array());
+
+    // Terminal keystrokes and settings are not for phones; no pty events leak.
+    let err = client
+        .call("write", json!({"id": s.id, "data": "x"}))
+        .await
+        .unwrap_err();
+    assert!(format!("{err:#}").contains("not available from a phone"));
+    assert!(client.call("set_settings", json!({})).await.is_err());
+    assert!(events.lock().unwrap().iter().all(|e| e["type"] != "pty"));
+
+    // A device that never paired is turned away.
+    assert!(
+        stranger.connect(&desk_id, ALPN_SESSION).await.is_err(),
+        "the stranger has no pairing to dial with"
+    );
+
+    // Revoking the phone cuts it off, and the phone can tell it was refused
+    // (so it asks to pair again instead of retrying forever).
+    desk.node.revoke(phone.id()).await.unwrap();
+    let after = client.call("list", json!({})).await;
+    assert!(after.is_err(), "revoked phone was still served: {after:?}");
+    assert!(client.was_refused(), "close reason says revoked");
+
+    desk.manager.shutdown();
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn phone_watches_web_tests_running_on_the_desktop() {
+    let dir = tempfile::tempdir().unwrap();
+    let desk = desktop(dir.path()).await;
+    let phone = Node::start(store(), &dir.path().join("phone"), &cfg("phone"))
+        .await
+        .unwrap();
+    phone
+        .join(&desk.node.invite().await.unwrap())
+        .await
+        .unwrap();
+
+    // A suite is already part-way through when the phone connects.
+    desk.feed.publish(json!({"type": "run_start", "run_id": "a", "name": "sign in", "base_url": "http://x", "steps": []}));
+    desk.feed
+        .publish(json!({"type": "frame", "run_id": "a", "png": "old", "url": "http://x"}));
+    desk.feed
+        .publish(json!({"type": "frame", "run_id": "a", "png": "new", "url": "http://x/home"}));
+
+    let events = Arc::new(StdMutex::new(Vec::<Value>::new()));
+    let seen = events.clone();
+    let client = RemoteClient::connect(&phone, desk.node.id(), move |e| {
+        seen.lock().unwrap().push(e)
+    })
+    .await
+    .unwrap();
+
+    // Catch up: the batch so far, with only the latest screenshot.
+    let replay = client.call("microbrowser_replay", json!({})).await.unwrap();
+    let kinds: Vec<&str> = replay["events"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|e| e["type"].as_str().unwrap())
+        .collect();
+    assert_eq!(kinds, ["run_start", "frame"]);
+    assert_eq!(replay["events"][1]["png"], "new");
+
+    // Then live: each step and screenshot arrives as it happens.
+    desk.feed.publish(
+        json!({"type": "step", "run_id": "a", "index": 0, "state": "fail", "error": "no #email"}),
+    );
+    desk.feed.publish(
+        json!({"type": "run_end", "run_id": "a", "passed": false, "final_url": "http://x"}),
+    );
+    desk.feed.publish(json!({"type": "saved", "ok": true}));
+    until("live microbrowser events", || {
+        events
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|e| e["type"] == "microbrowser" && e["event"]["type"] == "saved")
+    })
+    .await;
+    let live: Vec<Value> = events
+        .lock()
+        .unwrap()
+        .iter()
+        .filter(|e| e["type"] == "microbrowser")
+        .map(|e| e["event"].clone())
+        .collect();
+    assert_eq!(
+        live.len(),
+        3,
+        "only what happened after connecting: {live:?}"
+    );
+    assert_eq!(live[0]["error"], "no #email");
+
+    // Past runs come from the desktop's store; other files stay out of reach.
+    let runs = client
+        .call("test_runs", json!({"count": 40}))
+        .await
+        .unwrap();
+    assert_eq!(runs["runs"][0]["name"], "sign in");
+    assert_eq!(runs["runs"][0]["count"], 40);
+    assert!(
+        client
+            .call("screenshot", json!({"path": "/etc/passwd"}))
+            .await
+            .is_err()
+    );
+
+    desk.manager.shutdown();
+}
