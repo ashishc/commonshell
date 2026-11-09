@@ -3,6 +3,7 @@ mod memory;
 mod serve;
 mod sync;
 mod team;
+mod usage;
 
 use std::io::{IsTerminal, Read};
 use std::path::PathBuf;
@@ -200,6 +201,8 @@ enum Command {
         #[command(subcommand)]
         action: team::LibraryAction,
     },
+    /// Where your Claude Code tokens go: billed totals and the sources filling the context
+    Usage(usage::UsageArgs),
 }
 
 #[derive(Subcommand)]
@@ -539,6 +542,7 @@ async fn main() -> Result<()> {
         Command::Memory { action } => memory::run(action).await?,
         Command::Team { action } => team::team(action).await?,
         Command::Library { action } => team::library(action).await?,
+        Command::Usage(args) => usage::run(args)?,
     }
     Ok(())
 }
