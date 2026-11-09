@@ -62,3 +62,13 @@ pub fn ensure_stack() {
         }
     });
 }
+
+/// Team settings, members and the team library, for the Team screen
+/// (`pf_library::api`). Network calls are time-bounded; this runs off the IPC thread.
+#[tauri::command]
+pub async fn team(name: String, args: serde_json::Value) -> Result<serde_json::Value, String> {
+    tauri::async_runtime::spawn_blocking(move || pf_library::api::dispatch(&name, &args))
+        .await
+        .map_err(|e| e.to_string())?
+        .map_err(|e| format!("{e:#}"))
+}

@@ -30,12 +30,45 @@ pub fn with_retry_after<T>(
 ) -> Result<T> {
     match op() {
         Ok(v) => Ok(v),
+        // A refusal (bad request, forbidden, not found…) won't change on retry.
+        Err(first)
+            if first
+                .downcast_ref::<HttpStatus>()
+                .is_some_and(HttpStatus::is_final) =>
+        {
+            Err(first)
+        }
         Err(first) => {
             std::thread::sleep(backoff);
             op().map_err(|second| anyhow!("{what} failed twice: {second:#} (first: {first:#})"))
         }
     }
 }
+
+/// A non-2xx response.
+#[derive(Debug)]
+pub struct HttpStatus {
+    pub what: String,
+    pub status: reqwest::StatusCode,
+    pub body: String,
+}
+
+impl HttpStatus {
+    /// 4xx other than timeout / rate limit: retrying cannot help.
+    pub fn is_final(&self) -> bool {
+        self.status.is_client_error()
+            && self.status != reqwest::StatusCode::REQUEST_TIMEOUT
+            && self.status != reqwest::StatusCode::TOO_MANY_REQUESTS
+    }
+}
+
+impl std::fmt::Display for HttpStatus {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{}: HTTP {}: {}", self.what, self.status, self.body)
+    }
+}
+
+impl std::error::Error for HttpStatus {}
 
 /// Turn a non-2xx response into an error that names the status.
 pub fn check(resp: reqwest::blocking::Response, what: &str) -> Result<reqwest::blocking::Response> {
@@ -44,10 +77,12 @@ pub fn check(resp: reqwest::blocking::Response, what: &str) -> Result<reqwest::b
         return Ok(resp);
     }
     let body = resp.text().unwrap_or_default();
-    Err(anyhow!(
-        "{what}: HTTP {status}: {}",
-        body.chars().take(300).collect::<String>()
-    ))
+    Err(HttpStatus {
+        what: what.to_string(),
+        status,
+        body: body.chars().take(300).collect(),
+    }
+    .into())
 }
 
 #[cfg(test)]
@@ -75,6 +110,27 @@ mod tests {
             }
         });
         assert_eq!(r.unwrap(), 7);
+    }
+
+    #[test]
+    fn refusals_are_not_retried() {
+        let err = |code: u16| -> anyhow::Error {
+            HttpStatus {
+                what: "w".into(),
+                status: reqwest::StatusCode::from_u16(code).unwrap(),
+                body: String::new(),
+            }
+            .into()
+        };
+        for (code, calls_expected) in [(403, 1), (404, 1), (429, 2), (500, 2), (503, 2)] {
+            let mut calls = 0;
+            let r: Result<()> = with_retry_after("x", Duration::from_millis(1), &mut || {
+                calls += 1;
+                Err(err(code))
+            });
+            assert!(r.is_err());
+            assert_eq!(calls, calls_expected, "HTTP {code}");
+        }
     }
 
     #[test]

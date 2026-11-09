@@ -27,6 +27,7 @@ crates/
   pf-session/           agent tabs: runs `claude` in a PTY or as stream-json chat
   pf-memory/            learning memory: ledger, Graphiti MCP client, recall, write-back,
     src/sync/           team episode log in R2: push, pull, snapshots (via Worker URLs)
+  pf-library/           team library: walk + index files, push/sync/read via the Worker, search
   pf-cli/               the `pf` binary (CLI, MCP server, `pf serve`, `pf memory`)
 memory/                 Docker Compose stack, Graphiti config, .env.example, hook wrapper
   worker/               Cloudflare Worker that issues scoped presigned URLs
@@ -162,6 +163,40 @@ has never synced, the pull downloads the newest snapshot (one object with every
 team episode and the list of batches it covers), then only the batches newer
 than it. Snapshots are written at session end when the newest one is older than
 `PF_MEMORY_SNAPSHOT_DAYS` (default 7); `pf memory snapshot` writes one now.
+
+## Team and team library
+
+**Settings → Team** (or `pf team …`) holds everything team-related: team ID,
+your ID, the team's Worker URL and your member token, and the LLM settings.
+They are written to `~/.pathfinder/memory/.env`; keys and tokens are never shown
+again, only whether they are set. Admins add and remove members there (`pf team
+add-member <id> [--admin]` / `remove-member`); a new member's token is shown
+once, to send them privately. Deploying the Worker: `memory/worker/README.md`.
+
+The **team library** is where the team keeps files, folders and whole codebases
+for each other and for Claude:
+
+```
+pf library add ~/code/payments --title "Payments service"   # honours .gitignore
+pf library search "where do we refund a charge"              # meaning and text, no download
+pf library read payments src/refund.rs --lines 1:80          # downloads that one file, then cached
+pf library pull payments ~/tmp/payments [--subdir src]       # whole collection or a folder
+pf library sync | list | remove <id>
+```
+
+- Adding indexes every text file locally (chunked, embedded with the built-in
+  model, plus full-text) and uploads files the team does not have yet:
+  storage is content-addressed (`library/blobs/<sha256>`), so a file shared by
+  ten collections or ten people is stored once.
+- Each collection version is a manifest under the uploader's prefix; the
+  newest one wins, and removing a collection uploads a tombstone version.
+- Syncing (at session start, in the background, or `pf library sync`) pulls
+  manifests and indexes only, so search works straight away; file contents
+  stay in R2 until something reads them, are checked against their sha256 and
+  cached in `~/.pathfinder/library/`.
+- Claude uses the same library through `library_search`, `library_read` and
+  `library_list` in Pathfinder agent sessions.
+- Offline, additions stay queued and upload on the next sync.
 
 ## LLM routing
 

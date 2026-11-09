@@ -1,0 +1,55 @@
+{
+  "version": "2.0",
+  "name": "Team panel",
+  "url": "http://127.0.0.1:1420",
+  "tests": [
+    {
+      "name": "team settings, members and library",
+      "commands": [
+        { "command": "open", "target": "/tests/harness/team.html", "value": "" },
+        { "command": "setWindowSize", "target": "900x1400", "value": "" },
+        { "command": "waitForElementPresent", "target": "css=[data-testid=team-id]", "value": "30000" },
+        { "command": "verifyValue", "target": "css=[data-testid=team-id]", "value": "acme" },
+        { "command": "verifyValue", "target": "css=[data-testid=team-user]", "value": "alice" },
+        { "command": "verifyValue", "target": "css=[data-testid=team-token]", "value": "" },
+        { "command": "assertElementPresent", "target": "xpath=//*[contains(., 'Saved. Leave blank to keep it.')]", "value": "" },
+
+        { "command": "waitForElementPresent", "target": "css=[data-testid=member-alice]", "value": "30000" },
+        { "command": "assertElementPresent", "target": "css=[data-testid=member-remove-bob]", "value": "" },
+        { "command": "assertElementNotPresent", "target": "css=[data-testid=member-remove-alice]", "value": "" },
+        { "command": "type", "target": "css=[data-testid=member-new]", "value": "dave" },
+        { "command": "click", "target": "css=[data-testid=member-add]", "value": "" },
+        { "command": "waitForElementPresent", "target": "xpath=//*[@data-testid='member-token' and contains(., 'Token for dave')]", "value": "30000" },
+        { "command": "waitForElementPresent", "target": "css=[data-testid=member-dave]", "value": "30000" },
+
+        { "command": "waitForElementPresent", "target": "css=[data-testid=collection-runbook]", "value": "30000" },
+        { "command": "type", "target": "css=[data-testid=library-search]", "value": "the payments consumer is stuck" },
+        { "command": "sendKeys", "target": "css=[data-testid=library-search]", "value": "${KEY_ENTER}" },
+        { "command": "waitForElementPresent", "target": "xpath=//*[@data-testid='library-hit-0' and contains(., 'runbook/oncall.md')]", "value": "60000" },
+
+        { "command": "type", "target": "css=[data-testid=library-path]", "value": "~/.pathfinder-e2e/ui-notes" },
+        { "command": "click", "target": "css=[data-testid=library-add]", "value": "" },
+        { "command": "waitForElementPresent", "target": "xpath=//*[@data-testid='library-status' and contains(., 'Added ui-notes: 1 files')]", "value": "120000" },
+        { "command": "waitForElementPresent", "target": "css=[data-testid=collection-ui-notes]", "value": "10000" },
+        { "command": "verifyValue", "target": "css=[data-testid=library-path]", "value": "" },
+        { "command": "click", "target": "css=[data-testid=library-sync]", "value": "" },
+        { "command": "waitForElementPresent", "target": "xpath=//*[@data-testid='library-status' and contains(., 'Synced')]", "value": "60000" },
+        { "command": "type", "target": "css=[data-testid=library-search]", "value": "how do we publish a release" },
+        { "command": "sendKeys", "target": "css=[data-testid=library-search]", "value": "${KEY_ENTER}" },
+        { "command": "waitForElementPresent", "target": "xpath=//*[@data-testid='library-hit-0' and contains(., 'ui-notes/release.md')]", "value": "60000" },
+
+        { "command": "executeScript", "target": "window.confirm = () => true", "value": "" },
+        { "command": "click", "target": "css=[data-testid=member-remove-dave]", "value": "" },
+        { "command": "waitForElementNotPresent", "target": "css=[data-testid=member-dave]", "value": "30000" },
+        { "command": "click", "target": "css=[data-testid=collection-remove-ui-notes]", "value": "" },
+        { "command": "waitForElementNotPresent", "target": "css=[data-testid=collection-ui-notes]", "value": "60000" },
+        { "command": "assertElementNotPresent", "target": "xpath=//*[starts-with(@data-testid,'library-hit-') and contains(., 'ui-notes/')]", "value": "" },
+        { "command": "assertElementNotPresent", "target": "css=[data-testid=member-token]", "value": "" },
+
+        { "command": "click", "target": "css=[data-testid=team-save]", "value": "" },
+        { "command": "waitForElementPresent", "target": "xpath=//span[normalize-space(.)='Saved']", "value": "30000" },
+        { "command": "assertElementNotPresent", "target": "css=[data-testid=team-error]", "value": "" }
+      ]
+    }
+  ]
+}

@@ -2,6 +2,7 @@ mod mcp;
 mod memory;
 mod serve;
 mod sync;
+mod team;
 
 use std::io::{IsTerminal, Read};
 use std::path::PathBuf;
@@ -188,6 +189,16 @@ enum Command {
     Memory {
         #[command(subcommand)]
         action: memory::MemoryAction,
+    },
+    /// Team settings and members
+    Team {
+        #[command(subcommand)]
+        action: team::TeamAction,
+    },
+    /// Team library: files and codebases shared with your team, indexed for search
+    Library {
+        #[command(subcommand)]
+        action: team::LibraryAction,
     },
 }
 
@@ -526,6 +537,8 @@ async fn main() -> Result<()> {
         }
         Command::Sync { action } => sync::run(open_store()?, action).await?,
         Command::Memory { action } => memory::run(action).await?,
+        Command::Team { action } => team::team(action).await?,
+        Command::Library { action } => team::library(action).await?,
     }
     Ok(())
 }

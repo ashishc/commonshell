@@ -158,6 +158,98 @@ pub fn memory_home() -> Result<PathBuf> {
     Ok(base.join("memory"))
 }
 
+/// Settings the Team screen reads and writes (all live in the `.env` file).
+pub const TEAM_KEYS: &[&str] = &[
+    "PF_TEAM_ID",
+    "PF_USER_ID",
+    "PF_MEMORY_WORKER_URL",
+    "PF_MEMORY_TOKEN",
+    "LLM_PROVIDER",
+    "LLM_MODEL",
+    "LLM_API_KEY",
+    "LLM_BASE_URL",
+    "EMBEDDER_PROVIDER",
+    "EMBEDDER_MODEL",
+    "EMBEDDER_API_KEY",
+    "EMBEDDER_BASE_URL",
+];
+
+/// Never sent back to the UI: only whether each is set.
+pub const SECRET_KEYS: &[&str] = &["PF_MEMORY_TOKEN", "LLM_API_KEY", "EMBEDDER_API_KEY"];
+
+/// The team settings as stored, secrets replaced by whether they are set.
+pub fn team_settings(env_file: &Path) -> serde_json::Value {
+    let vars = read_env_file(env_file).unwrap_or_default();
+    let mut out = serde_json::Map::new();
+    for k in TEAM_KEYS {
+        let v = vars.get(*k).cloned().unwrap_or_default();
+        let value = if SECRET_KEYS.contains(k) {
+            serde_json::json!({ "set": !v.trim().is_empty() })
+        } else {
+            serde_json::Value::String(v)
+        };
+        out.insert((*k).to_string(), value);
+    }
+    serde_json::Value::Object(out)
+}
+
+/// Set keys in an env file in place: existing lines are replaced, comments,
+/// order and every other line are kept, new keys are appended. Only
+/// [`TEAM_KEYS`] may be written this way. The file stays owner-only.
+pub fn update_env_file(path: &Path, updates: &[(String, String)]) -> Result<()> {
+    for (k, v) in updates {
+        anyhow::ensure!(
+            TEAM_KEYS.contains(&k.as_str()),
+            "`{k}` is not a team setting"
+        );
+        anyhow::ensure!(!v.contains(['\n', '\r']), "`{k}` must be one line");
+    }
+    let text = std::fs::read_to_string(path).unwrap_or_default();
+    let mut pending: Vec<&(String, String)> = updates.iter().collect();
+    let mut lines: Vec<String> = Vec::new();
+    for line in text.lines() {
+        let key = line
+            .trim_start()
+            .strip_prefix("export ")
+            .unwrap_or(line.trim_start())
+            .split_once('=')
+            .map(|(k, _)| k.trim());
+        match key.and_then(|k| pending.iter().position(|(pk, _)| pk == k)) {
+            Some(i) if !line.trim_start().starts_with('#') => {
+                let (k, v) = pending.remove(i);
+                lines.push(format!("{k}={}", quote_env(v)));
+            }
+            _ => lines.push(line.to_string()),
+        }
+    }
+    for (k, v) in pending {
+        lines.push(format!("{k}={}", quote_env(v)));
+    }
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir)?;
+    }
+    let tmp = path.with_extension("tmp");
+    std::fs::write(&tmp, lines.join("\n") + "\n")?;
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&tmp, std::fs::Permissions::from_mode(0o600))?;
+    }
+    std::fs::rename(&tmp, path)?;
+    Ok(())
+}
+
+fn quote_env(v: &str) -> String {
+    let v = v.trim();
+    if v.is_empty()
+        || v.chars()
+            .all(|c| c.is_ascii_alphanumeric() || "-_./:@+,=".contains(c))
+    {
+        v.to_string()
+    } else {
+        format!("\"{}\"", v.replace('"', ""))
+    }
+}
+
 /// IDs end up in object keys and graph names: keep them to `[a-z0-9_-]`.
 pub fn sanitize_id(s: &str) -> String {
     s.trim()
@@ -225,6 +317,43 @@ mod tests {
         assert!(!c.sync_enabled());
         assert_eq!(c.graphiti_url, "http://127.0.0.1:8000/mcp");
         assert_eq!(c.llm.provider, "anthropic");
+    }
+
+    #[test]
+    fn env_files_are_updated_in_place() {
+        let dir = tempfile::tempdir().unwrap();
+        let p = dir.path().join(".env");
+        std::fs::write(
+            &p,
+            "# who\nPF_TEAM_ID=old\n# PF_USER_ID=commented\nOTHER=keep # note\n",
+        )
+        .unwrap();
+        update_env_file(
+            &p,
+            &[
+                ("PF_TEAM_ID".into(), "acme".into()),
+                ("PF_USER_ID".into(), "alice".into()),
+                ("LLM_API_KEY".into(), "sk-abc 123".into()),
+            ],
+        )
+        .unwrap();
+        let text = std::fs::read_to_string(&p).unwrap();
+        assert_eq!(
+            text,
+            "# who\nPF_TEAM_ID=acme\n# PF_USER_ID=commented\nOTHER=keep # note\nPF_USER_ID=alice\nLLM_API_KEY=\"sk-abc 123\"\n"
+        );
+        assert_eq!(parse_env(&text)["LLM_API_KEY"], "sk-abc 123");
+        let shown = team_settings(&p);
+        assert_eq!(shown["PF_TEAM_ID"], "acme");
+        assert_eq!(shown["LLM_API_KEY"], serde_json::json!({"set": true}));
+        assert_eq!(shown["PF_MEMORY_TOKEN"], serde_json::json!({"set": false}));
+        assert!(update_env_file(&p, &[("PATH".into(), "x".into())]).is_err());
+        assert!(update_env_file(&p, &[("PF_TEAM_ID".into(), "a\nb".into())]).is_err());
+        use std::os::unix::fs::PermissionsExt;
+        assert_eq!(
+            std::fs::metadata(&p).unwrap().permissions().mode() & 0o777,
+            0o600
+        );
     }
 
     #[test]
