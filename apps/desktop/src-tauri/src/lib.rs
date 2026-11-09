@@ -15,6 +15,8 @@ use tauri::Manager;
 use tokio::sync::Mutex;
 
 #[cfg(desktop)]
+mod memory;
+#[cfg(desktop)]
 mod microbrowser;
 #[cfg(mobile)]
 mod phone;
@@ -84,6 +86,7 @@ pub fn run() {
                 app.manage(feed.clone());
                 app.manage(microbrowser::Browser::default());
                 microbrowser::brief_claude(&manager);
+                memory::brief_agent(&manager);
                 if let Err(e) = microbrowser::start(app, feed.clone()) {
                     eprintln!("microbrowser is off: {e:#}");
                 }

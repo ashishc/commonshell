@@ -1,0 +1,237 @@
+//! The local stack (FalkorDB + Graphiti MCP in Docker Compose) and the
+//! Claude Code wiring for agent sessions. The compose file, Graphiti config
+//! and env template are compiled into the binary and written to
+//! `~/.pathfinder/memory/`, so Pathfinder stays one download.
+
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+use anyhow::{Context, Result, bail};
+use serde_json::json;
+
+use crate::Config;
+
+pub const COMPOSE: &str = include_str!("../../../memory/docker-compose.yml");
+pub const GRAPHITI_CONFIG: &str = include_str!("../../../memory/graphiti-config.yaml");
+pub const ENV_EXAMPLE: &str = include_str!("../../../memory/.env.example");
+
+/// The rule every agent session follows (also in the project's CLAUDE.md).
+pub const RULE: &str = "Learning memory. At the start of every session, load relevant learnings from the memory graph \
+before acting. Before ending a session, record what worked and what didn't as new episodes — approach taken, outcome, \
+and why — in the correct space: private by default, team only for learnings the whole team should reuse.";
+
+/// How the rule is carried out in a Pathfinder agent session.
+pub const AGENT_NOTE: &str = "Pathfinder learning memory is on for this session. Learnings recalled for this project \
+arrive as context when the session starts and with your first prompt; search for more with the graphiti \
+search_memory_facts and search_nodes tools. Record a learning with the pathfinder memory_record tool (kind: worked, \
+failed, decision or environment; space: private unless the whole team should reuse it). Do not call graphiti \
+add_memory directly: memory_record dedupes, logs and syncs episodes.";
+
+/// Write the stack files (refreshed from this binary each time) and, the
+/// first time only, `.env` from the template.
+pub fn install(cfg: &Config) -> Result<()> {
+    std::fs::create_dir_all(&cfg.home)?;
+    std::fs::write(cfg.home.join("docker-compose.yml"), COMPOSE)?;
+    std::fs::write(cfg.home.join("graphiti-config.yaml"), GRAPHITI_CONFIG)?;
+    if !cfg.env_file.exists() {
+        std::fs::write(&cfg.env_file, ENV_EXAMPLE)?;
+        restrict(&cfg.env_file)?;
+    }
+    Ok(())
+}
+
+/// `.env` holds keys: owner-only.
+fn restrict(path: &Path) -> Result<()> {
+    use std::os::unix::fs::PermissionsExt;
+    std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600))?;
+    Ok(())
+}
+
+fn compose(cfg: &Config) -> Command {
+    let mut c = compose_command();
+    c.arg("-p")
+        .arg(&cfg.stack_name)
+        .arg("-f")
+        .arg(cfg.home.join("docker-compose.yml"))
+        .arg("--env-file")
+        .arg(&cfg.env_file)
+        .current_dir(&cfg.home);
+    c
+}
+
+/// `docker compose` when the plugin is installed (Docker Desktop), else the
+/// standalone `docker-compose` (Homebrew + Colima).
+fn compose_command() -> Command {
+    let docker = find_bin("docker");
+    let has_plugin = Command::new(&docker)
+        .args(["compose", "version"])
+        .output()
+        .is_ok_and(|o| o.status.success());
+    if has_plugin {
+        let mut c = Command::new(docker);
+        c.arg("compose");
+        c
+    } else {
+        Command::new(find_bin("docker-compose"))
+    }
+}
+
+/// A tool on the login PATH (apps started from Finder lack Homebrew's).
+fn find_bin(name: &str) -> PathBuf {
+    [
+        "/opt/homebrew/bin",
+        "/usr/local/bin",
+        "/Applications/Docker.app/Contents/Resources/bin",
+    ]
+    .iter()
+    .map(|d| PathBuf::from(d).join(name))
+    .find(|p| p.is_file())
+    .unwrap_or_else(|| PathBuf::from(name))
+}
+
+/// Start the stack and wait (bounded) for both healthchecks.
+pub fn up(cfg: &Config) -> Result<()> {
+    install(cfg)?;
+    let status = compose(cfg)
+        .args(["up", "-d", "--wait", "--wait-timeout", "180"])
+        .status()
+        .context("could not run `docker compose` (is Docker or Colima installed and running?)")?;
+    if !status.success() {
+        bail!("docker compose up failed ({status})");
+    }
+    Ok(())
+}
+
+pub fn down(cfg: &Config) -> Result<()> {
+    let status = compose(cfg)
+        .arg("down")
+        .status()
+        .context("could not run `docker compose`")?;
+    if !status.success() {
+        bail!("docker compose down failed ({status})");
+    }
+    Ok(())
+}
+
+pub fn ps(cfg: &Config) -> Result<String> {
+    let out = compose(cfg)
+        .args([
+            "ps",
+            "--format",
+            "table {{.Service}}\t{{.Status}}\t{{.Ports}}",
+        ])
+        .output()?;
+    Ok(String::from_utf8_lossy(&out.stdout).into_owned())
+}
+
+/// MCP servers for an agent session: the local Graphiti server (localhost,
+/// no auth) and Pathfinder's own server, which has `memory_record`.
+pub fn mcp_config(cfg: &Config, pf_bin: &Path) -> serde_json::Value {
+    json!({
+        "mcpServers": {
+            "graphiti": {"type": "http", "url": cfg.graphiti_url},
+            "pathfinder": {"type": "stdio", "command": pf_bin, "args": ["mcp"]},
+        }
+    })
+}
+
+fn quote(p: &Path) -> String {
+    format!("'{}'", p.display().to_string().replace('\'', r"'\''"))
+}
+
+/// Claude Code settings for an agent session: the recall and write-back
+/// hooks, and permissions so memory works without prompts in chat mode
+/// (and so episodes are not added to the graph behind the ledger's back).
+pub fn claude_settings(pf_bin: &Path) -> serde_json::Value {
+    let pf = quote(pf_bin);
+    let hook = |event: &str, timeout: u32| json!([{"hooks": [{"type": "command", "command": format!("{pf} memory hook {event}"), "timeout": timeout}]}]);
+    json!({
+        "hooks": {
+            "SessionStart": hook("session-start", 20),
+            "UserPromptSubmit": hook("prompt", 15),
+            "SessionEnd": hook("session-end", 10),
+        },
+        "permissions": {
+            "allow": [
+                "mcp__pathfinder__memory_record",
+                "mcp__graphiti__search_memory_facts",
+                "mcp__graphiti__search_nodes",
+                "mcp__graphiti__get_episodes",
+                "mcp__graphiti__get_status",
+            ],
+            "deny": [
+                "mcp__graphiti__add_memory",
+                "mcp__graphiti__delete_episode",
+                "mcp__graphiti__delete_entity_edge",
+                "mcp__graphiti__clear_graph",
+            ],
+        },
+    })
+}
+
+/// Files and arguments that turn a `claude` launch into a Pathfinder agent session.
+pub struct AgentLaunch {
+    pub args: Vec<String>,
+    pub note: String,
+}
+
+/// Write the session config next to the stack and return the `claude` arguments.
+pub fn agent_launch(cfg: &Config, pf_bin: &Path) -> Result<AgentLaunch> {
+    install(cfg)?;
+    let mcp = cfg.home.join("claude-mcp.json");
+    let settings = cfg.home.join("claude-settings.json");
+    std::fs::write(
+        &mcp,
+        serde_json::to_string_pretty(&mcp_config(cfg, pf_bin))?,
+    )?;
+    std::fs::write(
+        &settings,
+        serde_json::to_string_pretty(&claude_settings(pf_bin))?,
+    )?;
+    Ok(AgentLaunch {
+        args: vec![
+            "--mcp-config".into(),
+            mcp.display().to_string(),
+            "--settings".into(),
+            settings.display().to_string(),
+        ],
+        note: format!("{RULE}\n\n{AGENT_NOTE}"),
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn stack_binds_to_localhost_only() {
+        for line in COMPOSE
+            .lines()
+            .map(str::trim)
+            .filter(|l| l.starts_with("- \"") && l.contains(':'))
+        {
+            if line.contains("${") && line.contains("_PORT") {
+                assert!(
+                    line.starts_with("- \"127.0.0.1:"),
+                    "port not bound to localhost: {line}"
+                );
+            }
+        }
+        assert!(!COMPOSE.contains("0.0.0.0:"));
+    }
+
+    #[test]
+    fn settings_quote_the_binary_and_deny_raw_writes() {
+        let s = claude_settings(Path::new("/Apps/It's here/pf"));
+        let cmd = s["hooks"]["SessionStart"][0]["hooks"][0]["command"]
+            .as_str()
+            .unwrap();
+        assert_eq!(cmd, r"'/Apps/It'\''s here/pf' memory hook session-start");
+        assert!(
+            s["permissions"]["deny"]
+                .as_array()
+                .unwrap()
+                .contains(&json!("mcp__graphiti__add_memory"))
+        );
+    }
+}

@@ -1,5 +1,5 @@
-import { FolderOpen, History, MonitorSmartphone, Plus, Settings, X } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { History, MonitorSmartphone, Play, Plus, Settings, Sparkles, X } from "lucide-react";
+import { useRef, useState } from "react";
 import { macWindow, prettyPath } from "../format";
 import type { SessionInfo, SessionStatus } from "../sessions";
 import { Logo } from "./Logo";
@@ -37,6 +37,7 @@ export function TitleBar(props: {
   onSessions: () => void;
   onSelect: (id: string) => void;
   onNew: (cwd?: string) => void;
+  onAgent: () => void;
   onClose: (id: string) => void;
   onRename: (id: string, title: string) => void;
   onView: (view: "settings" | "tasks") => void;
@@ -44,8 +45,6 @@ export function TitleBar(props: {
   onMicrobrowser: () => void;
 }): React.JSX.Element {
   const [editing, setEditing] = useState<string | null>(null);
-  const [askFolder, setAskFolder] = useState(false);
-  const showingSession = props.view === "session";
 
   return (
     <header
@@ -76,14 +75,14 @@ export function TitleBar(props: {
 
       <div role="tablist" className="flex min-w-0 items-center gap-1 overflow-x-auto py-1 [scrollbar-width:none]">
         {props.sessions.map((s, i) => {
-          const active = showingSession && s.id === props.activeId;
+          const active = props.view === "session" && s.id === props.activeId;
           return (
             <div
               key={s.id}
               role="tab"
               aria-selected={active}
               data-testid={`session-tab-${i}`}
-              title={`${prettyPath(s.cwd)} · ${STATUS_LABEL[s.status]}${i < 9 ? ` · ⌘${i + 1}` : ""}`}
+              title={`${prettyPath(s.cwd)}${s.agent ? " · Pathfinder agent" : ""} · ${STATUS_LABEL[s.status]}${i < 9 ? ` · ⌘${i + 1}` : ""}`}
               onClick={() => props.onSelect(s.id)}
               onDoubleClick={() => setEditing(s.id)}
               onAuxClick={(e) => e.button === 1 && props.onClose(s.id)}
@@ -95,6 +94,9 @@ export function TitleBar(props: {
             >
               {active && <span className="absolute inset-x-2.5 -bottom-[5px] h-[2px] rounded-full bg-accent" />}
               <span className={`size-1.5 shrink-0 rounded-full ${STATUS_DOT[s.status]}`} aria-label={STATUS_LABEL[s.status]} />
+              {s.agent && (
+                <Sparkles size={11} strokeWidth={2} className="shrink-0 text-accent" aria-label="Pathfinder agent" />
+              )}
               {editing === s.id ? (
                 <RenameInput
                   initial={s.title}
@@ -134,21 +136,12 @@ export function TitleBar(props: {
           icon={<Plus size={16} strokeWidth={1.8} />}
         />
         <ToolbarButton
-          testid="session-new-folder"
-          label="New session in folder…"
-          pressed={askFolder}
-          onClick={() => setAskFolder((v) => !v)}
-          icon={<FolderOpen size={15} strokeWidth={1.8} />}
+          testid="agent-start"
+          label="Start Pathfinder agent"
+          hint="Claude with learning memory"
+          onClick={props.onAgent}
+          icon={<Play size={14} strokeWidth={2} className="fill-current" />}
         />
-        {askFolder && (
-          <FolderPrompt
-            onCancel={() => setAskFolder(false)}
-            onStart={(cwd) => {
-              setAskFolder(false);
-              props.onNew(cwd);
-            }}
-          />
-        )}
       </div>
 
       <div data-tauri-drag-region className="h-full min-w-4 flex-1" />
@@ -223,46 +216,5 @@ function RenameInput({ initial, onDone }: { initial: string; onDone: (title: str
       onClick={(e) => e.stopPropagation()}
       className="min-w-0 flex-1 rounded bg-raised px-1 text-fg outline-none ring-1 ring-accent"
     />
-  );
-}
-
-function FolderPrompt({ onStart, onCancel }: { onStart: (cwd: string) => void; onCancel: () => void }): React.JSX.Element {
-  const [cwd, setCwd] = useState("");
-  const ref = useRef<HTMLFormElement>(null);
-  useEffect(() => {
-    const close = (e: MouseEvent) => {
-      if (ref.current && !ref.current.contains(e.target as Node)) onCancel();
-    };
-    document.addEventListener("mousedown", close);
-    return () => document.removeEventListener("mousedown", close);
-  }, [onCancel]);
-  return (
-    <form
-      ref={ref}
-      onSubmit={(e) => {
-        e.preventDefault();
-        if (cwd.trim()) onStart(cwd.trim());
-      }}
-      className="absolute top-full left-0 z-30 mt-2 w-96 rounded-xl border border-line bg-surface p-3 shadow-pop"
-    >
-      <label htmlFor="session-folder" className="mb-2 block text-[12px] font-medium text-dim">
-        Start a session in
-      </label>
-      <div className="flex gap-2">
-        <input
-          id="session-folder"
-          autoFocus
-          data-testid="session-folder"
-          value={cwd}
-          onChange={(e) => setCwd(e.target.value)}
-          onKeyDown={(e) => e.key === "Escape" && onCancel()}
-          placeholder="~/code/my-project"
-          className="min-w-0 flex-1 rounded-lg border border-line bg-canvas px-2.5 py-1.5 font-mono text-[12px] outline-none focus:border-accent"
-        />
-        <button type="submit" className="rounded-lg bg-ink px-3 text-[12.5px] font-medium text-ink-fg hover:opacity-90">
-          Start
-        </button>
-      </div>
-    </form>
   );
 }

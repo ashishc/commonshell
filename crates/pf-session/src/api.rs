@@ -21,6 +21,7 @@ pub fn dispatch(m: &Manager, name: &str, args: &Value) -> Result<Value> {
             json!({})
         }
         "create" => json!({ "session": m.create(arg(args, "cwd")?)? }),
+        "create_agent" => json!({ "session": m.create_agent(arg(args, "cwd")?)? }),
         "ensure" => {
             m.ensure(&id()?)?;
             json!({})

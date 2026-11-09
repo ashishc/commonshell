@@ -1,0 +1,16 @@
+name = "pathfinder-memory"
+main = "src/index.ts"
+compatibility_date = "2026-10-01"
+
+[vars]
+# https://<ACCOUNT_ID>.r2.cloudflarestorage.com
+R2_ENDPOINT = "https://ACCOUNT_ID.r2.cloudflarestorage.com"
+R2_BUCKET = "pathfinder-memory"
+R2_REGION = "auto"
+# Lifetime of every presigned URL.
+URL_TTL_SECONDS = "300"
+
+# Secrets (never in this file):
+#   wrangler secret put R2_ACCESS_KEY_ID
+#   wrangler secret put R2_SECRET_ACCESS_KEY
+#   wrangler secret put MEMBERS     # JSON: {"<sha256 of token>": {"team": "...", "user": "..."}}

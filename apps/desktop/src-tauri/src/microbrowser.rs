@@ -73,7 +73,7 @@ fn open_for_test(app: &AppHandle, url: &str) {
 
 /// The `pf` CLI that runs tests: next to this app's binary when built
 /// together, otherwise the one on PATH.
-fn pf_command() -> String {
+pub fn pf_command() -> String {
     std::env::current_exe()
         .ok()
         .and_then(|exe| exe.parent().map(|d| d.join("pf")))

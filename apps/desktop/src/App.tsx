@@ -102,10 +102,10 @@ function SessionsShell(): React.JSX.Element {
     if (activeId && view === "session") sessions.ensure(activeId).catch((e) => setError(String(e)));
   }, [activeId, view]);
 
-  const create = useCallback(async (cwd?: string) => {
+  const create = useCallback(async (cwd?: string, agent = false) => {
     setError(null);
     try {
-      const s = await sessions.create(cwd);
+      const s = await (agent ? sessions.createAgent(cwd) : sessions.create(cwd));
       setList((prev) => [...prev, s]);
       setActiveId(s.id);
       setView("session");
@@ -223,6 +223,7 @@ function SessionsShell(): React.JSX.Element {
         onSessions={() => setSessionsOpen((v) => !v)}
         onSelect={select}
         onNew={(cwd) => void create(cwd)}
+        onAgent={() => void create(undefined, true)}
         onClose={(id) => void close(id)}
         onRename={rename}
         onView={(v) => setView((cur) => (cur === v ? "session" : v))}

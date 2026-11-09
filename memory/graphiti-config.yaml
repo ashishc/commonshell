@@ -1,0 +1,79 @@
+# Graphiti MCP server config for Pathfinder learning memory. Values come from
+# the environment set in docker-compose.yml (which reads ~/.pathfinder/memory/.env).
+
+server:
+  transport: "http"
+  host: "0.0.0.0"   # inside the container; the host port is bound to 127.0.0.1
+  port: 8000
+
+llm:
+  provider: ${LLM_PROVIDER:anthropic}   # anthropic | openai | groq | gemini | azure_openai (Ollama: openai + LLM_BASE_URL)
+  model: ${LLM_MODEL:claude-haiku-5-5}
+  max_tokens: 4096
+  structured_output_mode: ${LLM_STRUCTURED_OUTPUT_MODE:json_schema}
+  providers:
+    openai:
+      api_key: ${LLM_API_KEY:}
+      api_url: ${LLM_BASE_URL:https://api.openai.com/v1}
+      organization_id: ""
+    anthropic:
+      api_key: ${LLM_API_KEY:}
+      api_url: ${LLM_BASE_URL:https://api.anthropic.com}
+      max_retries: 1
+    gemini:
+      api_key: ${LLM_API_KEY:}
+      project_id: ""
+      location: "us-central1"
+    groq:
+      api_key: ${LLM_API_KEY:}
+      api_url: ${LLM_BASE_URL:https://api.groq.com/openai/v1}
+    azure_openai:
+      api_key: ${LLM_API_KEY:}
+      api_url: ${LLM_BASE_URL:}
+      api_version: "2024-10-21"
+      deployment_name: ${LLM_MODEL:}
+      use_azure_ad: false
+
+embedder:
+  provider: ${EMBEDDER_PROVIDER:openai}   # openai (any OpenAI-compatible endpoint) | gemini | voyage | azure_openai
+  model: ${EMBEDDER_MODEL:text-embedding-3-small}
+  dimensions: ${EMBEDDER_DIMENSIONS:1536}
+  providers:
+    openai:
+      api_key: ${EMBEDDER_API_KEY:}
+      api_url: ${EMBEDDER_BASE_URL:https://api.openai.com/v1}
+      organization_id: ""
+    gemini:
+      api_key: ${EMBEDDER_API_KEY:}
+      project_id: ""
+      location: "us-central1"
+    voyage:
+      api_key: ${EMBEDDER_API_KEY:}
+      api_url: ${EMBEDDER_BASE_URL:https://api.voyageai.com/v1}
+      model: ${EMBEDDER_MODEL:voyage-3}
+
+database:
+  provider: "falkordb"
+  providers:
+    falkordb:
+      uri: ${FALKORDB_URI:redis://falkordb:6379}
+      password: ${FALKORDB_PASSWORD:}
+      database: ${FALKORDB_DATABASE:private}
+
+graphiti:
+  # Two spaces, one graph each: "private" (default) and "team".
+  group_id: ${GRAPHITI_GROUP_ID:private}
+  user_id: pathfinder
+  entity_types:
+    - name: "Procedure"
+      description: "An approach, command sequence or way of doing something, and whether it worked"
+    - name: "Requirement"
+      description: "A constraint or rule the work must follow"
+    - name: "Preference"
+      description: "A choice or convention the user or team prefers"
+    - name: "Document"
+      description: "A file, spec, page or other piece of content"
+    - name: "Object"
+      description: "A tool, library, service, version or other technical thing (use as last resort)"
+    - name: "Topic"
+      description: "Subject or area of work (use as last resort)"

@@ -25,6 +25,7 @@ tokio = { version = "1.54.1", features = ["sync"] }
 # phone will reach chat mode through the desktop over sync instead.
 [target.'cfg(not(any(target_os = "ios", target_os = "android")))'.dependencies]
 pf-session = { version = "0.1.0", path = "../../../crates/pf-session" }
+pf-memory = { version = "0.1.0", path = "../../../crates/pf-memory" }
 pf-remote = { path = "../../../crates/pf-remote", features = ["server"] }
 tauri-plugin-window-state = "=2.5.0"
 tauri-plugin-autostart = "=2.7.0"
