@@ -14,6 +14,8 @@ use serde_json::Value;
 use tauri::Manager;
 use tokio::sync::Mutex;
 
+#[cfg(all(desktop, dev))]
+mod devui;
 #[cfg(desktop)]
 mod memory;
 #[cfg(desktop)]
@@ -92,6 +94,8 @@ pub fn run() {
             {
                 app.manage(feed.clone());
                 app.manage(microbrowser::Browser::default());
+                #[cfg(dev)]
+                devui::start(app.handle());
                 microbrowser::brief_claude(&manager);
                 memory::brief_agent(&manager);
                 memory::watch_features(manager.clone());
