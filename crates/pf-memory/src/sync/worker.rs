@@ -60,13 +60,69 @@ impl Worker {
         })
     }
 
+    fn call(&self, method: reqwest::Method, path: &str, body: Option<Value>) -> Result<Value> {
+        net::with_retry(&format!("worker {path}"), || {
+            let mut req = self
+                .http
+                .request(method.clone(), format!("{}{path}", self.base))
+                .bearer_auth(&self.token);
+            if let Some(b) = &body {
+                req = req.json(b);
+            }
+            let resp = req.send().context("worker unreachable")?;
+            Ok(net::check(resp, &format!("worker {path}"))?.json::<Value>()?)
+        })
+    }
+
+    /// Who the token belongs to: `{team, user, role}`.
+    pub fn whoami(&self) -> Result<Value> {
+        self.call(reqwest::Method::GET, "/v1/whoami", None)
+    }
+
+    /// The team's members (any member may list them).
+    pub fn members(&self) -> Result<Value> {
+        self.call(reqwest::Method::GET, "/v1/team/members", None)
+    }
+
+    /// Add a member, or issue a new token for an existing one (admins only).
+    /// The token in the reply is shown once.
+    pub fn add_member(&self, user: &str, admin: bool) -> Result<Value> {
+        let role = if admin { "admin" } else { "member" };
+        self.call(
+            reqwest::Method::POST,
+            "/v1/team/members",
+            Some(json!({ "user": user, "role": role })),
+        )
+    }
+
+    /// Revoke a member's token (admins only).
+    pub fn remove_member(&self, user: &str) -> Result<Value> {
+        self.call(
+            reqwest::Method::DELETE,
+            &format!("/v1/team/members/{user}"),
+            None,
+        )
+    }
+
     /// Every object under the team prefix (episode batches and snapshots).
     /// One LIST request per page (a Class A operation), so call this once per session.
     pub fn list_team(&self) -> Result<Vec<RemoteObject>> {
+        self.list(None)
+    }
+
+    /// Collection versions in the team library.
+    pub fn list_library(&self) -> Result<Vec<RemoteObject>> {
+        self.list(Some("library"))
+    }
+
+    fn list(&self, area: Option<&str>) -> Result<Vec<RemoteObject>> {
         let mut out = Vec::new();
         let mut token: Option<String> = None;
         loop {
-            let v = self.post("/v1/list", json!({ "continuation_token": token }))?;
+            let v = self.post(
+                "/v1/list",
+                json!({ "continuation_token": token, "area": area }),
+            )?;
             let url = v["url"]
                 .as_str()
                 .ok_or_else(|| anyhow!("worker gave no list url"))?
@@ -87,8 +143,17 @@ impl Worker {
         }
     }
 
-    /// Download objects under the team prefix.
+    /// Download objects under the team prefix as text.
     pub fn get(&self, keys: &[String]) -> Result<Vec<(String, Result<String>)>> {
+        Ok(self
+            .get_bytes(keys)?
+            .into_iter()
+            .map(|(k, b)| (k, b.and_then(|b| Ok(String::from_utf8(b)?))))
+            .collect())
+    }
+
+    /// Download objects under the team prefix.
+    pub fn get_bytes(&self, keys: &[String]) -> Result<Vec<(String, Result<Vec<u8>>)>> {
         let mut out = Vec::new();
         for chunk in keys.chunks(50) {
             let v = self.post("/v1/get", json!({ "keys": chunk }))?;
@@ -99,7 +164,8 @@ impl Worker {
                             self.http.get(url).send().context("storage unreachable")?,
                             "download",
                         )?
-                        .text()?)
+                        .bytes()?
+                        .to_vec())
                     }),
                     None => Err(anyhow!("worker refused {key}")),
                 };
@@ -109,15 +175,53 @@ impl Worker {
         Ok(out)
     }
 
+    /// Which of these keys already exist (one HEAD each, no download).
+    pub fn existing(&self, keys: &[String]) -> Result<std::collections::HashSet<String>> {
+        let mut out = std::collections::HashSet::new();
+        for chunk in keys.chunks(50) {
+            let v = self.post("/v1/get", json!({ "keys": chunk, "method": "HEAD" }))?;
+            for key in chunk {
+                let Some(url) = v["urls"][key].as_str() else {
+                    continue;
+                };
+                let found = net::with_retry("head", || {
+                    let resp = self.http.head(url).send().context("storage unreachable")?;
+                    match resp.status() {
+                        s if s.is_success() => Ok(true),
+                        reqwest::StatusCode::NOT_FOUND => Ok(false),
+                        s => Err(anyhow!("head {key}: HTTP {s}")),
+                    }
+                })?;
+                if found {
+                    out.insert(key.clone());
+                }
+            }
+        }
+        Ok(out)
+    }
+
     /// Upload a new object under this member's own prefix. Objects are never
     /// overwritten: if it already exists (an earlier attempt landed but its
     /// response was lost), that counts as done.
     pub fn put(&self, kind: &str, name: &str, body: &str) -> Result<String> {
-        let p: PutUrl =
-            serde_json::from_value(self.post("/v1/put", json!({ "kind": kind, "name": name }))?)?;
+        self.put_object(
+            json!({ "kind": kind, "name": name, "size": body.len() }),
+            body.as_bytes().to_vec(),
+        )
+    }
+
+    /// Upload any object the Worker allows (`params` are its `/v1/put` fields).
+    /// Create-only: an object that already exists counts as uploaded.
+    pub fn put_object(&self, params: Value, body: Vec<u8>) -> Result<String> {
+        let p: PutUrl = serde_json::from_value(self.post("/v1/put", params)?)?;
         net::with_retry("upload", || {
-            let mut req = self.http.put(&p.url).body(body.to_string());
-            for (k, v) in &p.headers {
+            let mut req = self.http.put(&p.url).body(body.clone());
+            // reqwest sets Content-Length from the body itself.
+            for (k, v) in p
+                .headers
+                .iter()
+                .filter(|(k, _)| !k.eq_ignore_ascii_case("content-length"))
+            {
                 req = req.header(k, v);
             }
             let resp = req.send().context("storage unreachable")?;

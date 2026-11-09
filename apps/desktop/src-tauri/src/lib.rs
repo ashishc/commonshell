@@ -162,6 +162,7 @@ fn handlers() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static {
     tauri::generate_handler![
         api,
         sessions::session,
+        memory::team,
         microbrowser::microbrowser_popout,
         microbrowser::microbrowser_dock,
         microbrowser::microbrowser_replay,

@@ -25,7 +25,8 @@ pub const AGENT_NOTE: &str = "Pathfinder learning memory is on for this session.
 arrive as context when the session starts and with your first prompt; search for more with the graphiti \
 search_memory_facts and search_nodes tools. Record a learning with the pathfinder memory_record tool (kind: worked, \
 failed, decision or environment; space: private unless the whole team should reuse it). Do not call graphiti \
-add_memory directly: memory_record dedupes, logs and syncs episodes.";
+add_memory directly: memory_record dedupes, logs and syncs episodes. The team library holds files and codebases \
+your team shared: find things with library_search and open them with library_read (files download on first read).";
 
 /// Write the stack files (refreshed from this binary each time) and, the
 /// first time only, `.env` from the template.
@@ -154,6 +155,9 @@ pub fn claude_settings(pf_bin: &Path) -> serde_json::Value {
         "permissions": {
             "allow": [
                 "mcp__pathfinder__memory_record",
+                "mcp__pathfinder__library_search",
+                "mcp__pathfinder__library_read",
+                "mcp__pathfinder__library_list",
                 "mcp__graphiti__search_memory_facts",
                 "mcp__graphiti__search_nodes",
                 "mcp__graphiti__get_episodes",

@@ -12,6 +12,7 @@ clap = { version = "4.6.7", features = ["derive"] }
 pf-core = { version = "0.1.0", path = "../pf-core" }
 pf-sync = { version = "0.1.0", path = "../pf-sync" }
 pf-memory = { version = "0.1.0", path = "../pf-memory" }
+pf-library = { version = "0.1.0", path = "../pf-library" }
 rand = "0.10.3"
 rpassword = "7.5.4"
 serde_json = "1.0.154"

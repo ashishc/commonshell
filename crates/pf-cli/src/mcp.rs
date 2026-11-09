@@ -268,6 +268,13 @@ impl McpServer {
                     .await
                     .map_err(anyhow::Error::from)??
             }
+            "library_search" | "library_read" | "library_list" => {
+                let args = Value::Object(args.clone());
+                let name = name.to_string();
+                tokio::task::spawn_blocking(move || pf_library::api::dispatch(&name, &args))
+                    .await
+                    .map_err(anyhow::Error::from)??
+            }
             _ => return Err(CallError::UnknownTool(name.to_string())),
         };
         Ok(value)
@@ -501,6 +508,35 @@ a decision, or an environment fact. Use space=private by default; team only for 
             }),
             &["text", "kind"],
         ),
+        tool(
+            "library_search",
+            "Search the team library: files and codebases your team shared, indexed by meaning and by text. \
+Returns collection, path, line range and a snippet. Nothing is downloaded; use library_read for the file.",
+            json!({
+                "query": {"type": "string", "description": "What you are looking for, in words or identifiers"},
+                "limit": {"type": "integer", "minimum": 1, "maximum": 50, "default": 10},
+                "collection": {"type": "string", "description": "Only this collection"},
+            }),
+            &["query"],
+        ),
+        tool(
+            "library_read",
+            "Read a file from the team library (downloaded on first read, verified, then cached). \
+At most 2000 lines per call; use start_line/end_line for long files.",
+            json!({
+                "collection": {"type": "string"},
+                "path": {"type": "string"},
+                "start_line": {"type": "integer", "minimum": 1},
+                "end_line": {"type": "integer", "minimum": 1},
+            }),
+            &["collection", "path"],
+        ),
+        tool(
+            "library_list",
+            "List the collections in the team library (id, title, author, file count).",
+            json!({}),
+            &[],
+        ),
     ]
 }
 
@@ -625,7 +661,10 @@ mod tests {
                 "add_pattern",
                 "run_web_test",
                 "search_patterns",
-                "memory_record"
+                "memory_record",
+                "library_search",
+                "library_read",
+                "library_list"
             ]
         );
     }

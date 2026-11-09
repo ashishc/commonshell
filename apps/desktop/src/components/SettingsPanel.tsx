@@ -2,6 +2,7 @@ import { MessageSquare, Monitor, Moon, SquareTerminal, Sun, X } from "lucide-rea
 import { useState } from "react";
 import type { Mode, Settings } from "../sessions";
 import { PhonePairing } from "./PhonePairing";
+import { TeamPanel } from "./TeamPanel";
 
 const THEMES: { value: Settings["theme"]; label: string; icon: typeof Sun }[] = [
   { value: "light", label: "Light", icon: Sun },
@@ -31,10 +32,10 @@ const PERMISSIONS: { value: string; label: string }[] = [
   { value: "bypassPermissions", label: "Allow everything" },
 ];
 
-const inputClass =
+export const inputClass =
   "w-72 max-w-full rounded-lg border border-line bg-canvas px-2.5 py-1.5 text-[13px] text-fg outline-none placeholder:text-subtle focus:border-accent";
 
-function Card({ title, children }: { title: string; children: React.ReactNode }): React.JSX.Element {
+export function Card({ title, children }: { title: string; children: React.ReactNode }): React.JSX.Element {
   return (
     <section className="flex flex-col gap-2">
       <h3 className="px-1 text-[11px] font-semibold tracking-[0.08em] text-subtle uppercase">{title}</h3>
@@ -43,7 +44,7 @@ function Card({ title, children }: { title: string; children: React.ReactNode })
   );
 }
 
-function Row(props: { label: string; hint?: string; htmlFor?: string; children: React.ReactNode }): React.JSX.Element {
+export function Row(props: { label: string; hint?: string; htmlFor?: string; children: React.ReactNode }): React.JSX.Element {
   return (
     <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 px-4 py-3">
       <div className="min-w-0">
@@ -261,6 +262,8 @@ export function SettingsPanel(props: {
           </>
         )}
       </div>
+
+      <TeamPanel />
     </div>
   );
 }

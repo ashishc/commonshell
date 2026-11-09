@@ -230,7 +230,17 @@ fn run_blocking(action: MemoryAction) -> Result<()> {
         }
         MemoryAction::Hook { event } => hook(&cfg, event),
         MemoryAction::Worker { phase } => {
-            hooks::run_worker(&cfg, phase.into())?;
+            let result = hooks::run_worker(&cfg, phase.into());
+            // Team library: upload what is queued; at session start also pull
+            // new manifests and indexes (file contents stay remote until read).
+            if cfg.sync_enabled() {
+                let note = match library_step(matches!(phase, PhaseArg::Start)) {
+                    Ok(n) => n,
+                    Err(e) => format!("library: offline, queued ({e:#})"),
+                };
+                hooks::log(&cfg, &note);
+            }
+            result?;
         }
         MemoryAction::ClaudeConfig => {
             let l = stack::agent_launch(&cfg, &pf_bin())?;
@@ -241,6 +251,24 @@ fn run_blocking(action: MemoryAction) -> Result<()> {
         }
     }
     Ok(())
+}
+
+fn library_step(pull: bool) -> Result<String> {
+    let mut lib = pf_library::Library::open()?;
+    let pushed = pf_library::remote::push(&mut lib)?;
+    let mut note = format!(
+        "library: pushed {:?}, {} queued",
+        pushed.collections,
+        pushed.queued.len()
+    );
+    if pull {
+        let s = pf_library::remote::sync(&mut lib)?;
+        note.push_str(&format!(
+            "; synced {} version(s), updated {:?}, {} index(es)",
+            s.versions_seen, s.collections_updated, s.indexes_downloaded
+        ));
+    }
+    Ok(note)
 }
 
 /// Hooks never fail the session: errors go to the memory log and the hook
