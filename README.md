@@ -198,6 +198,23 @@ pf library sync | list | remove <id>
   `library_list` in Pathfinder agent sessions.
 - Offline, additions stay queued and upload on the next sync.
 
+## Token usage
+
+`pf usage` shows where a project's Claude Code tokens go, from the session logs
+in `~/.claude/projects/` (run it in the project, or pass `--project DIR`; `--all`
+for every project, `--days N`, `--session ID`, `--json`).
+
+- Billed totals (input, cache writes, cache reads, output) are exact: they are
+  the usage Claude reports with each request, counted once per request, with
+  subagents included.
+- Each source of context (Claude's own replies and tool calls, the base context,
+  each tool, each shell program, prompts, injected reminders and files) gets an
+  estimate of the tokens it added and the tokens re-read because of it: every
+  later request reads it again until the conversation is compacted. The report
+  says what share of the billed context the estimates account for.
+- The largest single items are listed, so the outputs worth trimming are easy
+  to find.
+
 ## LLM routing
 
 `llm.mode` in `~/.pathfinder/config.toml`:
