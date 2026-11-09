@@ -71,6 +71,8 @@ async fn node(slot: &Arc<OnceLock<Arc<Node>>>) -> Result<Arc<Node>> {
 }
 
 const SELECTED_FILE: &str = "phone-mac";
+/// Where the only Mac's wake details were kept before several Macs.
+const LEGACY_WAKE_FILE: &str = "mac-wake.json";
 
 /// Paired Macs, most recently paired first.
 async fn macs(node: &Node) -> Result<Vec<(String, String)>> {
@@ -146,6 +148,16 @@ impl Phone {
         }
     }
 
+    fn any_wake_file(&self) -> bool {
+        std::fs::read_dir(&self.dir).is_ok_and(|entries| {
+            entries.flatten().any(|e| {
+                let name = e.file_name();
+                let name = name.to_string_lossy();
+                name.starts_with("mac-wake-") && name.ends_with(".json")
+            })
+        })
+    }
+
     /// Drop the connection (another Mac was picked).
     async fn disconnect(&self) {
         if let Some(c) = self.client.lock().await.take() {
@@ -165,9 +177,15 @@ impl Phone {
 
     /// What a Mac said about itself last time: `{"targets": [...], "addrs": [...]}`.
     fn mac_info(&self, id: &str) -> Value {
-        // Before several Macs, there was one file for the only Mac.
+        // Before several Macs, there was one file for the only Mac; it is
+        // used only until any Mac has its own file (see `remember`).
         let saved: Value = std::fs::read(self.wake_file(id))
-            .or_else(|_| std::fs::read(self.dir.join("mac-wake.json")))
+            .or_else(|e| {
+                if self.any_wake_file() {
+                    return Err(e);
+                }
+                std::fs::read(self.dir.join(LEGACY_WAKE_FILE))
+            })
             .ok()
             .and_then(|b| serde_json::from_slice(&b).ok())
             .unwrap_or_default();
@@ -249,10 +267,15 @@ impl Phone {
             }
             Err(e) => return Err(e),
         }
-        if self.mac(node).await?.is_none_or(|(m, _)| m != id) {
-            // Another Mac was picked meanwhile.
-            client.close();
-            return Err(anyhow!("another Mac was picked"));
+        match self.mac(node).await {
+            Ok(Some((m, _))) if m == id => {}
+            // Another Mac was picked meanwhile (or the list can't be read):
+            // don't keep a connection nothing tracks.
+            other => {
+                client.close();
+                other?;
+                return Err(anyhow!("another Mac was picked"));
+            }
         }
         *slot = Some(client.clone());
         drop(slot);
@@ -479,9 +502,8 @@ async fn run(
                     anyhow!("Pairing didn't work: {text}")
                 }
             })?;
-            // Talk to the Mac just paired.
-            let newest = macs(&node).await?.into_iter().next().map(|(id, _)| id);
-            phone.pick(newest.as_deref());
+            // Talk to the Mac just paired: the one the code came from.
+            phone.pick(Some(&invite.addr.id.to_string()));
             phone.disconnect().await;
             phone.client(app, &node).await?;
             Ok(json!({}))

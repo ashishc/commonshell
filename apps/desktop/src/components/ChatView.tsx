@@ -131,11 +131,19 @@ function TurnFooter({ item }: { item: Extract<ChatItem, { kind: "done" }> }): Re
 
 type ChatEvent = { type: "chat" | "chat_update"; seq: number; item: ChatItem };
 
-/** Apply a live chat event; `offset` maps event seqs to indexes (see `sessions.chatLog`). */
-function applyChat(prev: ChatItem[], e: ChatEvent, offset: number): { items: ChatItem[]; gap: boolean } {
-  const i = e.seq - offset;
+/** Where a log's live events land: event seq s is item s - offset. A trimmed
+ * log starts with a notice (item 0) that no event may replace. */
+type Place = { offset: number; first: number };
+
+function placeOf(trimmed: number | undefined): Place {
+  return trimmed ? { offset: trimmed - 1, first: 1 } : { offset: 0, first: 0 };
+}
+
+/** Apply a live chat event (see `sessions.chatLog`). */
+function applyChat(prev: ChatItem[], e: ChatEvent, at: Place): { items: ChatItem[]; gap: boolean } {
+  const i = e.seq - at.offset;
   if (e.type === "chat_update") {
-    return { items: i >= 0 && i < prev.length ? prev.map((it, j) => (j === i ? e.item : it)) : prev, gap: false };
+    return { items: i >= at.first && i < prev.length ? prev.map((it, j) => (j === i ? e.item : it)) : prev, gap: false };
   }
   if (i === prev.length) return { items: [...prev, e.item], gap: false };
   return { items: prev, gap: i > prev.length }; // behind: already have it; ahead: missed some
@@ -147,18 +155,18 @@ const CACHE_PREFIX = "pf.chat.";
 const CACHE_MAX_CHARS = 1_500_000;
 const CACHE_SESSIONS = 6;
 
-function readCache(id: string): { items: ChatItem[]; offset: number } | null {
+function readCache(id: string): { items: ChatItem[]; at: Place } | null {
   try {
     const raw = localStorage.getItem(CACHE_PREFIX + id);
-    return raw ? (JSON.parse(raw) as { items: ChatItem[]; offset: number }) : null;
+    return raw ? (JSON.parse(raw) as { items: ChatItem[]; at: Place }) : null;
   } catch {
     return null;
   }
 }
 
-function writeCache(id: string, items: ChatItem[], offset: number): void {
+function writeCache(id: string, items: ChatItem[], at: Place): void {
   try {
-    const raw = JSON.stringify({ items, offset });
+    const raw = JSON.stringify({ items, at });
     const index = (JSON.parse(localStorage.getItem(`${CACHE_PREFIX}index`) ?? "[]") as string[]).filter((x) => x !== id);
     if (raw.length > CACHE_MAX_CHARS) localStorage.removeItem(CACHE_PREFIX + id);
     else {
@@ -203,7 +211,7 @@ export function ChatView({
   const listRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const loadedRef = useRef(initial !== null);
-  const offset = useRef(initial?.offset ?? 0);
+  const place = useRef<Place>(initial?.at ?? placeOf(undefined));
   const reload = useRef<() => void>(() => {});
 
   useEffect(() => {
@@ -218,16 +226,16 @@ export function ChatView({
       try {
         const r = await sessions.chatLog(session.id);
         if (!alive || mine !== generation) return;
-        const off = r.trimmed ? r.trimmed - 1 : 0;
+        const at = placeOf(r.trimmed);
         let next = r.items;
         let gap = false;
         for (const e of pending) {
-          const step = applyChat(next, e, off);
+          const step = applyChat(next, e, at);
           next = step.items;
           gap ||= step.gap;
         }
         pending = null;
-        offset.current = off;
+        place.current = at;
         setItems(next);
         loadedRef.current = true;
         setLoaded(true);
@@ -237,7 +245,7 @@ export function ChatView({
         if (!alive || mine !== generation) return;
         const missed = pending ?? [];
         pending = null;
-        setItems((prev) => missed.reduce((acc, e) => applyChat(acc, e, offset.current).items, prev));
+        setItems((prev) => missed.reduce((acc, e) => applyChat(acc, e, place.current).items, prev));
         // While the Mac is away the phone's link banner says so; keep showing the last log.
         if (!loadedRef.current) setError(String(err));
       }
@@ -252,7 +260,7 @@ export function ChatView({
           return;
         }
         setItems((prev) => {
-          const step = applyChat(prev, e, offset.current);
+          const step = applyChat(prev, e, place.current);
           if (step.gap) queueMicrotask(() => void load()); // reload outside the updater
           return step.items;
         });
@@ -265,15 +273,17 @@ export function ChatView({
     };
   }, [session.id]);
 
-  // Reload in place when asked (never on the first render: the effect above loads).
+  // Reload in place when asked, not for the value it was mounted with (the
+  // effect above loads then).
+  const mountedRefresh = useRef(refresh);
   useEffect(() => {
-    if (refresh > 0) reload.current();
+    if (refresh !== mountedRefresh.current) reload.current();
   }, [refresh]);
 
   // Keep the cache current, at most once a second.
   useEffect(() => {
     if (!cached || !loaded) return;
-    const t = setTimeout(() => writeCache(session.id, items, offset.current), 1000);
+    const t = setTimeout(() => writeCache(session.id, items, place.current), 1000);
     return () => clearTimeout(t);
   }, [cached, loaded, items, session.id]);
 

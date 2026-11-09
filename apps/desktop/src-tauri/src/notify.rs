@@ -67,10 +67,7 @@ impl Notifier {
 
     fn session(&self, id: &str) -> Option<(Manager, SessionInfo)> {
         let manager = self.manager.get()?.clone();
-        let info = manager
-            .list()
-            .into_iter()
-            .find(|s| s.id == id)?;
+        let info = manager.list().into_iter().find(|s| s.id == id)?;
         Some((manager, info))
     }
 
@@ -120,19 +117,23 @@ impl Notifier {
             .filter(|t| !t.is_empty())
             .unwrap_or(&info.title)
             .to_string();
-        self.send(&info, &title, message, "asked");
+        if !self.send(&info, &title, message, "asked") {
+            return Err("the same notification was just sent".into());
+        }
         Ok(())
     }
 
-    fn send(&self, info: &SessionInfo, title: &str, body: &str, reason: &str) {
+    /// Whether it was sent. A session blocked on a question always is (unless
+    /// it is the same question again); requests are also kept `BURST` apart.
+    fn send(&self, info: &SessionInfo, title: &str, body: &str, reason: &str) -> bool {
         let body = shorten(body);
         {
             let mut last = self.last.lock().unwrap_or_else(|e| e.into_inner());
             let now = Instant::now();
             if let Some((at, said)) = last.get(&info.id) {
                 let since = now.duration_since(*at);
-                if since < BURST || (since < REPEAT && *said == body) {
-                    return;
+                if (since < REPEAT && *said == body) || (reason == "asked" && since < BURST) {
+                    return false;
                 }
             }
             last.insert(info.id.clone(), (now, body.clone()));
@@ -149,7 +150,9 @@ impl Notifier {
         };
         let _ = self.app.emit("session", &event);
         let _ = self.events.send(event); // the paired phones, if any are connected
-        if !focused {
+        // Blocked sessions show in the window when it's in front; something
+        // the person asked to be told is shown either way.
+        if !focused || reason == "asked" {
             let _ = self
                 .app
                 .notification()
@@ -158,6 +161,7 @@ impl Notifier {
                 .body(&body)
                 .show();
         }
+        true
     }
 }
 

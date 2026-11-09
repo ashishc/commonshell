@@ -129,6 +129,11 @@ export function PhoneApp(): React.JSX.Element {
     <div className="flex h-full flex-col bg-surface pt-[env(safe-area-inset-top)] text-fg">
       {status === null && !error && <Centered>Starting…</Centered>}
       {status === null && error && <Centered>{error}</Centered>}
+      {status !== null && error && (
+        <p data-testid="phone-error" className="border-b border-line px-4 py-2 text-[13px] text-danger">
+          {error}
+        </p>
+      )}
       {status && (!status.paired || pairAnyway) && (
         <PairScreen
           notice={pairNotice}
@@ -325,6 +330,15 @@ function PhoneSessions(props: {
   /** Reloads are coalesced: one runs at a time, and a request made while one
    * runs is served by one more run after it. */
   const loading = useRef({ busy: false, again: false });
+  /** A load that ends after this Mac's screen is gone (another Mac picked)
+   * would show, and cache, the other Mac's sessions here. */
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
   const load = useCallback(async () => {
     const l = loading.current;
     if (l.busy) {
@@ -334,6 +348,7 @@ function PhoneSessions(props: {
     l.busy = true;
     try {
       const r = await sessions.list();
+      if (!mounted.current) return;
       // Reaching the Mac is proof of the link, whatever event we missed.
       setLink((l) => ({ ...l, state: "connected", error: null }));
       writeJson(listKey, r.sessions);
@@ -348,11 +363,11 @@ function PhoneSessions(props: {
       });
       setError(null);
     } catch (e) {
-      setError(String(e));
+      if (mounted.current) setError(String(e));
     } finally {
       const again = loading.current.again;
       loading.current = { busy: false, again: false };
-      if (again) void load();
+      if (again && mounted.current) void load();
     }
   }, [listKey]);
 

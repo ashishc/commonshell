@@ -297,7 +297,14 @@ impl McpServer {
                     .await
                     .map_err(anyhow::Error::from)??
             }
-            "notify_user" => notify_user(opt_str(args, "title")?, &req_str(args, "message")?)?,
+            "notify_user" => {
+                let title = opt_str(args, "title")?.map(str::to_string);
+                let message = req_str(args, "message")?;
+                // Socket I/O with a timeout: keep it off the async runtime.
+                tokio::task::spawn_blocking(move || notify_user(title.as_deref(), &message))
+                    .await
+                    .map_err(anyhow::Error::from)??
+            }
             "memory_search" => {
                 let query = req_str(args, "query")?;
                 let space = opt_str(args, "space")?

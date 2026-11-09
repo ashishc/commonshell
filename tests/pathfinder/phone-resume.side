@@ -250,6 +250,21 @@
           "command": "executeScript",
           "target": "if (!(window.fake.chatLogCalls === window.before)) throw new Error(\"each new message reloaded the whole chat\");",
           "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "fake.emit('session', {type: 'chat_update', id: 's1', seq: 299, item: {kind: 'text', text: 'Overwrote the notice'}});",
+          "value": ""
+        },
+        {
+          "command": "pause",
+          "target": "300",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "if (!(document.body.textContent.includes('300 earlier messages are on your Mac.') && !document.body.textContent.includes('Overwrote the notice'))) throw new Error(\"an update for a trimmed message replaced the notice\");",
+          "value": ""
         }
       ]
     },
