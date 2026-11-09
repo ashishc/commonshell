@@ -272,7 +272,7 @@ fn mcp_session_over_stdio() {
     );
     assert_eq!(init["result"]["serverInfo"]["name"], "pathfinder");
     let tools = send("tools/list", json!({}));
-    assert_eq!(tools["result"]["tools"].as_array().unwrap().len(), 14);
+    assert_eq!(tools["result"]["tools"].as_array().unwrap().len(), 15);
 
     let created = send(
         "tools/call",

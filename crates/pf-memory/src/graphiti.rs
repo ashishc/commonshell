@@ -156,6 +156,30 @@ impl Graphiti {
             .unwrap_or_default())
     }
 
+    /// Entities relevant to `query` (name and summary) across the given spaces.
+    pub fn search_nodes(
+        &mut self,
+        query: &str,
+        groups: &[&str],
+        max: usize,
+    ) -> Result<Vec<(String, String)>> {
+        let v = self.call(
+            "search_nodes",
+            json!({"query": query, "group_ids": groups, "max_nodes": max}),
+        )?;
+        Ok(v["nodes"]
+            .as_array()
+            .map(|a| {
+                a.iter()
+                    .filter_map(|n| {
+                        let name = n["name"].as_str()?.to_string();
+                        Some((name, n["summary"].as_str().unwrap_or_default().to_string()))
+                    })
+                    .collect()
+            })
+            .unwrap_or_default())
+    }
+
     /// Names of episodes in a group (most recent first).
     pub fn episode_names(&mut self, group: &str, max: usize) -> Result<Vec<String>> {
         Ok(self

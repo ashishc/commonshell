@@ -105,8 +105,9 @@ session, and team learnings are shared through Cloudflare R2.
 ```
 session start ─ SessionStart hook ─▶ recall digest into context (cached if the graph is slow)
                                  └─▶ background: pull team log, push queued batches, ingest
-first prompt ── UserPromptSubmit ──▶ digest for the task itself
+first prompt ── UserPromptSubmit ──▶ facts for the task itself not already in context
 during ──────── memory_record tool ─▶ ledger (dedupe on UUID) ─▶ graph
+                memory_search tool ─▶ search the graph
 session end ─── SessionEnd hook ───▶ background: summarise transcript → private episodes,
                                      ingest, push this session's team batch, snapshot if due
 ```
@@ -126,6 +127,11 @@ session end ─── SessionEnd hook ───▶ background: summarise transcr
 6. In the app, press **▶**. Outside the app, use this repo's `.mcp.json` and
    `.claude/settings.json` (put `pf` on your PATH or set `PF_BIN`), or run
    `pf memory claude-config` for the arguments to pass to `claude`.
+
+Sessions reach the graph only through Pathfinder's MCP server (`memory_search`,
+`memory_record`), not through a Graphiti MCP server of their own: that keeps
+Graphiti's instructions and tool list (about 1.2k tokens) out of every request,
+and its write and delete tools out of reach. Digests list each fact once.
 
 ### Two spaces
 

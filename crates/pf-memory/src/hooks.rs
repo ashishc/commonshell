@@ -14,6 +14,7 @@ use std::fs::OpenOptions;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::time::Duration;
 
 use anyhow::Result;
 use serde::Deserialize;
@@ -115,7 +116,7 @@ pub fn session_start(cfg: &Config, input: &HookInput, pf_bin: &Path) -> Result<S
     let query = format!(
         "{project}: how to build, test and work in this project; what worked and what failed"
     );
-    let d = recall::digest(cfg, &ledger, &project, &query, "session")?;
+    let d = recall::digest(cfg, &ledger, &project, &query, "session", &[])?;
     log(
         cfg,
         &format!(
@@ -123,7 +124,52 @@ pub fn session_start(cfg: &Config, input: &HookInput, pf_bin: &Path) -> Result<S
             input.session_id, d.source
         ),
     );
+    save_shown(cfg, &input.session_id, &d.shown);
     Ok(context_output("SessionStart", &d.text))
+}
+
+/// What a session's start digest listed, so the first prompt's digest only
+/// adds what is new.
+fn shown_path(cfg: &Config, session_id: &str) -> PathBuf {
+    cfg.cache_dir()
+        .join("shown")
+        .join(format!("{}.json", crate::config::sanitize_id(session_id)))
+}
+
+/// How long a session's shown list is kept (it is only read by the first prompt).
+const SHOWN_TTL: Duration = Duration::from_secs(2 * 86_400);
+
+fn save_shown(cfg: &Config, session_id: &str, shown: &[String]) {
+    if session_id.is_empty() {
+        return;
+    }
+    let path = shown_path(cfg, session_id);
+    let Some(dir) = path.parent() else { return };
+    if let Ok(entries) = std::fs::read_dir(dir) {
+        for e in entries.flatten() {
+            let old = e
+                .metadata()
+                .and_then(|m| m.modified())
+                .ok()
+                .and_then(|t| t.elapsed().ok())
+                .is_some_and(|age| age > SHOWN_TTL);
+            if old {
+                let _ = std::fs::remove_file(e.path());
+            }
+        }
+    }
+    let r =
+        std::fs::create_dir_all(dir).and_then(|_| std::fs::write(&path, json!(shown).to_string()));
+    if let Err(e) = r {
+        log(cfg, &format!("could not save recall for {session_id}: {e}"));
+    }
+}
+
+fn load_shown(cfg: &Config, session_id: &str) -> Vec<String> {
+    std::fs::read_to_string(shown_path(cfg, session_id))
+        .ok()
+        .and_then(|s| serde_json::from_str(&s).ok())
+        .unwrap_or_default()
 }
 
 /// Only the first prompt of a session gets a digest.
@@ -145,20 +191,29 @@ pub fn prompt_submit(cfg: &Config, input: &HookInput) -> Result<Option<String>> 
         return Ok(None);
     }
     let project = crate::project_name(&input.cwd());
+    // Without a start digest (it failed, or the session predates this), the
+    // first prompt gets a full one.
+    let seen = load_shown(cfg, &input.session_id);
     let d = recall::digest(
         cfg,
         &ledger,
         &project,
         &format!("{project}: {prompt}"),
         "task",
+        &seen,
     )?;
     log(
         cfg,
         &format!(
-            "recall task {} project {project}: {:?}",
-            input.session_id, d.source
+            "recall task {} project {project}: {:?}, {} new",
+            input.session_id,
+            d.source,
+            d.shown.len()
         ),
     );
+    if d.text.is_empty() {
+        return Ok(None);
+    }
     Ok(Some(context_output("UserPromptSubmit", &d.text)))
 }
 

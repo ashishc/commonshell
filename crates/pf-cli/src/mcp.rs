@@ -268,6 +268,22 @@ impl McpServer {
                     .await
                     .map_err(anyhow::Error::from)??
             }
+            "memory_search" => {
+                let query = req_str(args, "query")?;
+                let space = opt_str(args, "space")?.map(pf_memory::Space::parse).transpose()?;
+                let limit = match args.get("limit") {
+                    None => 10,
+                    Some(v) => v
+                        .as_u64()
+                        .filter(|n| *n >= 1)
+                        .context("limit must be a positive integer")?
+                        .min(MAX_MEMORY_RESULTS),
+                } as usize;
+                let entities = args.get("entities").and_then(Value::as_bool).unwrap_or(false);
+                tokio::task::spawn_blocking(move || search_memory(&query, space, limit, entities))
+                    .await
+                    .map_err(anyhow::Error::from)??
+            }
             "library_search" | "library_read" | "library_list" => {
                 let args = Value::Object(args.clone());
                 let name = name.to_string();
@@ -343,6 +359,36 @@ fn opt_bool(args: &Map<String, Value>, key: &str) -> Result<Option<bool>> {
 
 /// Store a learning in the memory ledger and hand it to the graph right away
 /// (queued for the next sync if the graph is down).
+const MAX_MEMORY_RESULTS: u64 = 30;
+
+/// Search the memory graph through Pathfinder, so agent sessions need no
+/// Graphiti MCP server of their own (its instructions and tool list would be
+/// in every request) and never see its write or delete tools.
+fn search_memory(
+    query: &str,
+    space: Option<pf_memory::Space>,
+    limit: usize,
+    entities: bool,
+) -> Result<Value> {
+    let cfg = pf_memory::Config::load()?;
+    let groups = match space {
+        Some(s) => vec![s.as_str()],
+        None => vec!["private", "team"],
+    };
+    let mut g = pf_memory::graphiti::Graphiti::connect(&cfg)
+        .context("memory graph unreachable (is the memory stack running? `pf memory up`)")?;
+    let facts = pf_memory::recall::distinct(g.search_facts(query, &groups, limit)?, &[]);
+    let mut out = json!({"facts": facts});
+    if entities {
+        let nodes = g.search_nodes(query, &groups, limit.min(5))?;
+        out["entities"] = nodes
+            .into_iter()
+            .map(|(name, summary)| json!({"name": name, "summary": summary}))
+            .collect();
+    }
+    Ok(out)
+}
+
 fn record_learning(
     space: pf_memory::Space,
     kind: pf_memory::Kind,
@@ -509,6 +555,18 @@ a decision, or an environment fact. Use space=private by default; team only for 
             &["text", "kind"],
         ),
         tool(
+            "memory_search",
+            "Search Pathfinder's learning memory (the knowledge graph of what worked and what didn't, in this and \
+other projects) for facts relevant to a question. entities=true also returns summaries of the matching entities.",
+            json!({
+                "query": {"type": "string", "description": "What you want to know, e.g. 'how to run the tests in demo-app'"},
+                "space": {"type": "string", "enum": ["private", "team"], "description": "Only this space (default: both)"},
+                "limit": {"type": "integer", "minimum": 1, "maximum": MAX_MEMORY_RESULTS, "default": 10},
+                "entities": {"type": "boolean", "default": false},
+            }),
+            &["query"],
+        ),
+        tool(
             "library_search",
             "Search the team library: files and codebases your team shared, indexed by meaning and by text. \
 Returns collection, path, line range and a snippet. Nothing is downloaded; use library_read for the file.",
@@ -662,6 +720,7 @@ mod tests {
                 "run_web_test",
                 "search_patterns",
                 "memory_record",
+                "memory_search",
                 "library_search",
                 "library_read",
                 "library_list"
