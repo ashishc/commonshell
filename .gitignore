@@ -3,3 +3,9 @@ target/
 .delegate/
 node_modules/
 apps/desktop/dist/
+
+# learning memory
+memory/worker/node_modules/
+memory/worker/.dev.vars
+memory/worker/.wrangler/
+.env

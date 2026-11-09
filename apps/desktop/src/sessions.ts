@@ -17,6 +17,8 @@ export interface SessionInfo {
   cwd: string;
   mode: Mode;
   status: SessionStatus;
+  /** A Pathfinder agent session (▶): Claude with learning memory. */
+  agent: boolean;
   /** Terminal mode: the menu Claude Code is showing (answer with `sessions.answer`). */
   prompt?: TerminalPrompt;
 }
@@ -113,6 +115,9 @@ export const sessions = {
   list: () => call<ListResult>("list"),
   /** Opens a tab and starts claude in it. `cwd` defaults to Settings → default folder. */
   create: (cwd?: string) => call<{ session: SessionInfo }>("create", { cwd: cwd ?? null }).then((r) => r.session),
+  /** Opens a Pathfinder agent tab: recall at start, write-back at end, team sync. */
+  createAgent: (cwd?: string) =>
+    call<{ session: SessionInfo }>("create_agent", { cwd: cwd ?? null }).then((r) => r.session),
   /** Remembers the tab in front, so it is in front after a restart. */
   setActive: (id: string) => call<object>("set_active", { id }),
   /** Starts a tab restored from the last run, if it has not started yet. */

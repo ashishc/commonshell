@@ -1,5 +1,5 @@
 [workspace]
-members = ["crates/pf-core", "crates/pf-cli", "apps/desktop/src-tauri", "crates/pf-sync", "crates/pf-session", "crates/pf-remote"]
+members = ["crates/pf-core", "crates/pf-cli", "apps/desktop/src-tauri", "crates/pf-sync", "crates/pf-session", "crates/pf-remote", "crates/pf-memory"]
 resolver = "3"
 
 [workspace.package]

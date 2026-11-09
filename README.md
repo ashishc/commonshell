@@ -25,7 +25,11 @@ crates/
     src/api.rs          JSON command API shared by the desktop app and `pf serve`
   pf-sync/              iroh transport: pairing, sync sessions, device registry
   pf-session/           agent tabs: runs `claude` in a PTY or as stream-json chat
-  pf-cli/               the `pf` binary (CLI, MCP server, `pf serve`)
+  pf-memory/            learning memory: ledger, Graphiti MCP client, recall, write-back,
+    src/sync/           team episode log in R2: push, pull, snapshots (via Worker URLs)
+  pf-cli/               the `pf` binary (CLI, MCP server, `pf serve`, `pf memory`)
+memory/                 Docker Compose stack, Graphiti config, .env.example, hook wrapper
+  worker/               Cloudflare Worker that issues scoped presigned URLs
 apps/desktop/           Tauri 2 app; React + Tailwind UI in src/, Rust shell in src-tauri/
 specs/                  specs handed to the local model (see docs/local-llm.md)
 ```
@@ -68,7 +72,8 @@ The desktop app opens on session tabs across the top, like Warp. Each tab runs
 the installed `claude` CLI (Claude Code) in a folder, and starts it as soon as
 the tab opens.
 
-- **⌘T** new session (in the default folder; **▾** next to **+** picks a folder),
+- **⌘T** new session (in the default folder), **▶** next to **+** starts a
+  Pathfinder agent session (Claude with learning memory, see below),
   **⌘W** close, **⌘1–8** jump to a tab, **⌘9** last tab, **⌘⇧[ / ⌘⇧]** previous / next,
   double-click a tab to rename it, **⌘,** Settings.
 - **Mode** (Settings, applies to every tab):
@@ -88,6 +93,75 @@ the tab opens.
 
 Chat items are plain JSON (`crates/pf-session/src/chat.rs`) with sequence numbers,
 so a phone can later show chat mode by relaying them from the desktop over sync.
+
+## Learning memory
+
+Pathfinder agent sessions (**▶**) remember what worked and what didn't. Each
+learning is an *episode*; episodes go into a local temporal knowledge graph
+(Graphiti on FalkorDB, in Docker), are recalled at the start of the next
+session, and team learnings are shared through Cloudflare R2.
+
+```
+session start ─ SessionStart hook ─▶ recall digest into context (cached if the graph is slow)
+                                 └─▶ background: pull team log, push queued batches, ingest
+first prompt ── UserPromptSubmit ──▶ digest for the task itself
+during ──────── memory_record tool ─▶ ledger (dedupe on UUID) ─▶ graph
+session end ─── SessionEnd hook ───▶ background: summarise transcript → private episodes,
+                                     ingest, push this session's team batch, snapshot if due
+```
+
+### Set up (one machine)
+
+1. Install Docker (Docker Desktop, or `brew install colima docker docker-compose && colima start`).
+2. `pf memory up` — writes `~/.pathfinder/memory/` (compose file, Graphiti config,
+   `.env` from `memory/.env.example`) and starts FalkorDB + Graphiti MCP.
+3. Edit `~/.pathfinder/memory/.env`: `PF_TEAM_ID`, `PF_USER_ID`, and your LLM
+   (`LLM_PROVIDER`, `LLM_MODEL`, `LLM_API_KEY`; default a Haiku-class model) and
+   embedder key. No keys at all: use the Ollama block in the file.
+4. `pf memory up` again to apply the settings, then `pf memory status`.
+5. For team sync, set `PF_MEMORY_WORKER_URL` and `PF_MEMORY_TOKEN` from your team
+   admin (deploying the Worker: `memory/worker/README.md`). Without them,
+   everything works locally and team episodes wait in the outbox.
+6. In the app, press **▶**. Outside the app, use this repo's `.mcp.json` and
+   `.claude/settings.json` (put `pf` on your PATH or set `PF_BIN`), or run
+   `pf memory claude-config` for the arguments to pass to `claude`.
+
+### Two spaces
+
+| | `private` (default) | `team` |
+|---|---|---|
+| Graph | its own FalkorDB graph (`group_id=private`) | its own graph (`group_id=team`) |
+| Leaves the machine | never | as an append-only log in R2 |
+| Written by | `memory_record`, `pf memory record`, end-of-session summaries | only an explicit `space: team` |
+
+Session summaries are always private; promoting a learning to the team is a
+deliberate act. Uploads are built from a query that selects `team` episodes
+only, and the encoder refuses anything else.
+
+### Sync
+
+Object keys: `team/{team}/episodes/{user}/{date}-{batch-uuid}.jsonl` (one per
+session batch, never rewritten: uploads are create-only) and
+`team/{team}/snapshots/{user}/{date}-{uuid}.jsonl`. The app only talks to the
+Worker, which returns presigned URLs valid for 5 minutes: read anything under
+the team prefix, write only under your own user prefix.
+
+- Pull happens at session start only (one LIST), downloads unseen batches, and
+  skips episodes whose UUID is already in the ledger.
+- Push uploads the session's team episodes as one object at session end.
+- Every network call has a timeout and one retry; on failure the work stays
+  queued in `~/.pathfinder/memory/ledger.db` / `outbox/` and resumes next time.
+  Hooks return immediately; the network work runs in a detached `pf memory worker`.
+- `pf memory sync` runs it all now; `pf memory graph --space team` lists graph
+  episodes with a duplicate check.
+
+### A new team member
+
+Set up steps 1–5, then start a session (or `pf memory sync`). On a machine that
+has never synced, the pull downloads the newest snapshot (one object with every
+team episode and the list of batches it covers), then only the batches newer
+than it. Snapshots are written at session end when the newest one is older than
+`PF_MEMORY_SNAPSHOT_DAYS` (default 7); `pf memory snapshot` writes one now.
 
 ## LLM routing
 
@@ -157,7 +231,9 @@ The desktop app and `pf serve` sync with paired devices every minute while open.
 Everything lives in `~/.pathfinder/` (override with `PATHFINDER_HOME`); on phones,
 in the app sandbox. No telemetry. The Anthropic API key is read from
 `ANTHROPIC_API_KEY` or the OS keychain, is never written to disk or logged, and
-is never synced.
+is never synced. Learning memory keeps its ledger, outbox and settings in
+`~/.pathfinder/memory/`; only `team` episodes are uploaded, to your team's R2
+bucket.
 
 ## Development
 

@@ -216,6 +216,9 @@ pub async fn session(
     args: Value,
 ) -> Result<Value, String> {
     let m = manager.inner().clone();
+    if name == "create_agent" {
+        crate::memory::ensure_stack();
+    }
     // Starting and stopping processes blocks briefly; keep it off the IPC thread.
     tauri::async_runtime::spawn_blocking(move || pf_session::api::dispatch(&m, &name, &args))
         .await

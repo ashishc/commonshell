@@ -1,0 +1,13 @@
+{
+  "mcpServers": {
+    "graphiti": {
+      "type": "http",
+      "url": "http://127.0.0.1:${GRAPHITI_MCP_PORT:-8000}/mcp"
+    },
+    "pathfinder": {
+      "type": "stdio",
+      "command": "${PF_BIN:-pf}",
+      "args": ["mcp"]
+    }
+  }
+}

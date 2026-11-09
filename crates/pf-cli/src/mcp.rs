@@ -259,6 +259,15 @@ impl McpServer {
                     .collect();
                 json!({"patterns": hits})
             }
+            "memory_record" => {
+                let text = req_str(args, "text")?;
+                let space = pf_memory::Space::parse(opt_str(args, "space")?.unwrap_or("private"))?;
+                let kind = pf_memory::Kind::parse(opt_str(args, "kind")?.unwrap_or("note"));
+                let project = opt_str(args, "project")?.map(str::to_string);
+                tokio::task::spawn_blocking(move || record_learning(space, kind, project, &text))
+                    .await
+                    .map_err(anyhow::Error::from)??
+            }
             _ => return Err(CallError::UnknownTool(name.to_string())),
         };
         Ok(value)
@@ -323,6 +332,43 @@ fn opt_bool(args: &Map<String, Value>, key: &str) -> Result<Option<bool>> {
         Some(Value::Bool(b)) => Ok(Some(*b)),
         Some(_) => bail!("argument {key:?} must be a boolean"),
     }
+}
+
+/// Store a learning in the memory ledger and hand it to the graph right away
+/// (queued for the next sync if the graph is down).
+fn record_learning(
+    space: pf_memory::Space,
+    kind: pf_memory::Kind,
+    project: Option<String>,
+    text: &str,
+) -> Result<Value> {
+    let cfg = pf_memory::Config::load()?;
+    let ledger = pf_memory::Ledger::open(&cfg.ledger_path())?;
+    let project = project.or_else(|| {
+        std::env::current_dir()
+            .ok()
+            .map(|d| pf_memory::project_name(&d))
+    });
+    let session = std::env::var("CLAUDE_CODE_SESSION_ID").ok();
+    let e = pf_memory::writeback::record(
+        &cfg,
+        &ledger,
+        space,
+        kind,
+        project,
+        text,
+        session.as_deref(),
+    )?;
+    let graph = match pf_memory::graphiti::ingest_pending(&cfg, &ledger) {
+        Ok(_) => "added to the memory graph".to_string(),
+        Err(err) => format!("memory graph offline, queued: {err:#}"),
+    };
+    let sync = if space == pf_memory::Space::Team {
+        "shared with the team at session end"
+    } else {
+        "private: stays on this machine"
+    };
+    Ok(json!({"episode": e, "graph": graph, "sync": sync}))
 }
 
 fn tool(name: &str, description: &str, properties: Value, required: &[&str]) -> Value {
@@ -442,6 +488,19 @@ fn tools() -> Vec<Value> {
             }),
             &["query"],
         ),
+        tool(
+            "memory_record",
+            "Record a learning in Pathfinder's learning memory: an approach that worked, one that failed and why, \
+a decision, or an environment fact. Use space=private by default; team only for learnings the whole team should reuse \
+(team episodes are uploaded to the team log at session end).",
+            json!({
+                "text": {"type": "string", "description": "Self-contained: approach taken, outcome, and why"},
+                "kind": {"type": "string", "enum": ["worked", "failed", "decision", "environment", "note"]},
+                "space": {"type": "string", "enum": ["private", "team"], "default": "private"},
+                "project": {"type": "string", "description": "Defaults to the current repository"},
+            }),
+            &["text", "kind"],
+        ),
     ]
 }
 
@@ -510,6 +569,39 @@ mod tests {
         assert!(s.handle_line("   ").await.is_none());
     }
 
+    #[tokio::test(flavor = "multi_thread")]
+    async fn memory_record_stores_episodes_offline() {
+        let dir = tempfile::tempdir().unwrap();
+        // SAFETY: only this test reads these variables.
+        unsafe {
+            std::env::set_var("PF_MEMORY_HOME", dir.path());
+            std::env::set_var("PF_USER_ID", "tester");
+            // Nothing listens here: the graph is "down".
+            std::env::set_var("GRAPHITI_MCP_URL", "http://127.0.0.1:9/mcp");
+        }
+        let mut s = server(vec![]);
+        let r = call(
+            &mut s,
+            "memory_record",
+            json!({"text": "use rustfmt on touched files", "kind": "worked", "space": "team"}),
+        )
+        .await;
+        assert_eq!(r["isError"], false, "{r}");
+        let v = &r["structuredContent"];
+        assert_eq!(v["episode"]["space"], "team");
+        assert_eq!(v["episode"]["author"], "tester");
+        assert!(v["graph"].as_str().unwrap().contains("queued"));
+        let bad = call(
+            &mut s,
+            "memory_record",
+            json!({"text": "x", "kind": "note", "space": "public"}),
+        )
+        .await;
+        assert_eq!(bad["isError"], true);
+        let ledger = pf_memory::Ledger::open(&dir.path().join("ledger.db")).unwrap();
+        assert_eq!(ledger.count(Some(pf_memory::Space::Team)).unwrap(), 1);
+    }
+
     #[tokio::test]
     async fn lists_tools() {
         let mut s = server(vec![]);
@@ -532,7 +624,8 @@ mod tests {
                 "complete_task",
                 "add_pattern",
                 "run_web_test",
-                "search_patterns"
+                "search_patterns",
+                "memory_record"
             ]
         );
     }

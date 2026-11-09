@@ -1,0 +1,28 @@
+{
+  "hooks": {
+    "SessionStart": [
+      { "hooks": [{ "type": "command", "command": "\"$CLAUDE_PROJECT_DIR\"/memory/hooks/pf-hook.sh session-start", "timeout": 20 }] }
+    ],
+    "UserPromptSubmit": [
+      { "hooks": [{ "type": "command", "command": "\"$CLAUDE_PROJECT_DIR\"/memory/hooks/pf-hook.sh prompt", "timeout": 15 }] }
+    ],
+    "SessionEnd": [
+      { "hooks": [{ "type": "command", "command": "\"$CLAUDE_PROJECT_DIR\"/memory/hooks/pf-hook.sh session-end", "timeout": 10 }] }
+    ]
+  },
+  "permissions": {
+    "allow": [
+      "mcp__pathfinder__memory_record",
+      "mcp__graphiti__search_memory_facts",
+      "mcp__graphiti__search_nodes",
+      "mcp__graphiti__get_episodes",
+      "mcp__graphiti__get_status"
+    ],
+    "deny": [
+      "mcp__graphiti__add_memory",
+      "mcp__graphiti__delete_episode",
+      "mcp__graphiti__delete_entity_edge",
+      "mcp__graphiti__clear_graph"
+    ]
+  }
+}

@@ -4746,6 +4746,7 @@ dependencies = [
  "chrono",
  "clap",
  "pf-core",
+ "pf-memory",
  "pf-sync",
  "rand 0.10.3",
  "rpassword",
@@ -4787,6 +4788,7 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "pf-core",
+ "pf-memory",
  "pf-remote",
  "pf-session",
  "pf-sync",
@@ -4798,6 +4800,20 @@ dependencies = [
  "tauri-plugin-opener",
  "tauri-plugin-window-state",
  "tokio",
+]
+
+[[package]]
+name = "pf-memory"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "chrono",
+ "reqwest",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "uuid",
 ]
 
 [[package]]
@@ -5485,6 +5501,7 @@ checksum = "16a1cfa75cc186dd73d5818e510e042e40927bccc9c236b061cea97e1eb08029"
 dependencies = [
  "base64 0.23.1",
  "bytes",
+ "futures-channel",
  "futures-core",
  "futures-util",
  "http",

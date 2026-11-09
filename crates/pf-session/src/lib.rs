@@ -126,6 +126,8 @@ pub struct SessionInfo {
     /// Mode of the current (or last) process.
     pub mode: Mode,
     pub status: Status,
+    /// A Pathfinder agent session: learning memory is wired in (see [`Manager::set_agent`]).
+    pub agent: bool,
     /// Terminal mode: the menu Claude Code is showing, for answering from a phone.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub prompt: Option<TerminalPrompt>,
@@ -223,6 +225,8 @@ struct SavedSession {
     #[serde(default)]
     title_source: TitleSource,
     cwd: String,
+    #[serde(default)]
+    agent: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -233,6 +237,22 @@ struct RecentSession {
     title_source: TitleSource,
     cwd: String,
     closed_at: u64,
+    #[serde(default)]
+    agent: bool,
+}
+
+/// Called with (session id, cwd) after an agent tab is closed.
+pub type OnAgentClose = Arc<dyn Fn(&str, &str) + Send + Sync>;
+
+/// How agent sessions launch and what happens when one closes (set by the app).
+#[derive(Clone)]
+pub struct AgentSetup {
+    /// Extra `claude` arguments (MCP servers, hooks).
+    pub args: Vec<String>,
+    /// Appended to Claude's system prompt, after the app note.
+    pub note: String,
+    /// Called with (session id, cwd) after an agent tab is closed.
+    pub on_close: Option<OnAgentClose>,
 }
 
 enum Proc {
@@ -265,6 +285,8 @@ struct Session {
 struct Inner {
     /// Appended to Claude's system prompt in every session (set by the app).
     note: Option<String>,
+    /// Launch setup for agent sessions (set by the app).
+    agent: Option<AgentSetup>,
     settings: Settings,
     sessions: Vec<Session>,
     recent: Vec<RecentSession>,
@@ -308,6 +330,7 @@ impl Manager {
                     cwd: s.cwd,
                     mode,
                     status: Status::Stopped,
+                    agent: s.agent,
                     prompt: None,
                 })
             })
@@ -315,6 +338,7 @@ impl Manager {
         Ok(Self {
             inner: Arc::new(Mutex::new(Inner {
                 note: None,
+                agent: None,
                 settings: saved.settings,
                 sessions,
                 recent: saved.recent,
@@ -337,7 +361,7 @@ impl Manager {
         let state = json!({
             "settings": inner.settings,
             "sessions": inner.sessions.iter().map(|s| json!({
-                "id": s.info.id, "title": s.info.title, "title_source": s.info.title_source, "cwd": s.info.cwd,
+                "id": s.info.id, "title": s.info.title, "title_source": s.info.title_source, "cwd": s.info.cwd, "agent": s.info.agent,
             })).collect::<Vec<_>>(),
             "recent": inner.recent,
             "active": inner.active,
@@ -384,6 +408,16 @@ impl Manager {
 
     /// Open a new tab and start the agent in it right away.
     pub fn create(&self, cwd: Option<String>) -> Result<SessionInfo> {
+        self.create_with(cwd, false)
+    }
+
+    /// Open a Pathfinder agent tab: Claude with learning memory (recall at
+    /// start, write-back at end) wired in through [`Manager::set_agent`].
+    pub fn create_agent(&self, cwd: Option<String>) -> Result<SessionInfo> {
+        self.create_with(cwd, true)
+    }
+
+    fn create_with(&self, cwd: Option<String>, agent: bool) -> Result<SessionInfo> {
         let info = {
             let mut inner = self.lock();
             let cwd = cwd
@@ -403,6 +437,7 @@ impl Manager {
                 cwd,
                 mode: inner.settings.mode,
                 status: Status::Starting,
+                agent,
                 prompt: None,
             };
             inner.sessions.push(new_session(info.clone()));
@@ -430,7 +465,7 @@ impl Manager {
     }
 
     pub fn close(&self, id: &str) -> Result<()> {
-        let proc = {
+        let (proc, closed) = {
             let mut inner = self.lock();
             let i = inner
                 .sessions
@@ -447,14 +482,23 @@ impl Manager {
                     title_source: s.info.title_source,
                     cwd: s.info.cwd.clone(),
                     closed_at: now_secs(),
+                    agent: s.info.agent,
                 },
             );
             inner.recent.truncate(RECENT_LIMIT);
             self.save(&inner);
-            s.proc
+            let on_close = inner
+                .agent
+                .as_ref()
+                .and_then(|a| a.on_close.clone())
+                .filter(|_| s.info.agent);
+            (s.proc, on_close.map(|f| (f, s.info.cwd.clone())))
         };
         (self.sink)(SessionEvent::SessionsChanged);
         stop(proc);
+        if let Some((on_close, cwd)) = closed {
+            on_close(id, &cwd);
+        }
         Ok(())
     }
 
@@ -520,6 +564,7 @@ impl Manager {
                 cwd: r.cwd,
                 mode: inner.settings.mode,
                 status: Status::Starting,
+                agent: r.agent,
                 prompt: None,
             };
             inner.sessions.push(new_session(info.clone()));
@@ -752,6 +797,12 @@ impl Manager {
     /// on (the app uses it to explain the microbrowser and `pf test`).
     pub fn set_note(&self, note: Option<String>) {
         self.lock().note = note;
+    }
+
+    /// How agent sessions launch (see [`Manager::create_agent`]). Applies to
+    /// agent sessions started from now on.
+    pub fn set_agent(&self, setup: Option<AgentSetup>) {
+        self.lock().agent = setup;
     }
 
     /// Start applying `keep_awake` (the desktop app calls this once).
@@ -1136,10 +1187,22 @@ impl Manager {
         self.emit_status(id);
 
         let resume = spawn::should_resume(id);
-        let note = self.lock().note.clone();
+        let (note, agent) = {
+            let mut inner = self.lock();
+            let is_agent = inner.get(id)?.info.agent;
+            (inner.note.clone(), inner.agent.clone().filter(|_| is_agent))
+        };
+        let note = match (&note, &agent) {
+            (Some(n), Some(a)) => Some(format!("{n}\n\n{}", a.note)),
+            (None, Some(a)) => Some(a.note.clone()),
+            (n, None) => n.clone(),
+        };
         let launched = spawn::claude_bin(&settings).and_then(|bin| {
-            let args =
+            let mut args =
                 spawn::claude_args_with(settings.mode, id, resume, &settings, note.as_deref());
+            if let Some(a) = &agent {
+                args.extend(a.args.iter().cloned());
+            }
             let cwd = spawn::usable_cwd(&cwd);
             match settings.mode {
                 Mode::Terminal => self.launch_pty(id, generation, &bin, &args, &cwd, size),
@@ -1630,6 +1693,40 @@ esac
         m.write(&s.id, b"ping\r").unwrap();
         wait_for(|| pty_text(&m, &s.id).contains("GOT ping"));
         wait_for(|| m.list()[0].status == Status::Exited);
+    }
+
+    #[test]
+    fn agent_sessions_get_memory_wiring_and_report_closing() {
+        let dir = tempfile::tempdir().unwrap();
+        let (m, _) = manager(dir.path());
+        m.set_settings(Settings {
+            claude_path: Some(fake_claude(dir.path())),
+            ..Settings::default()
+        })
+        .unwrap();
+        let closed = Arc::new(Mutex::new(Vec::<String>::new()));
+        let c = closed.clone();
+        m.set_agent(Some(AgentSetup {
+            args: vec!["--mcp-config".into(), "/m.json".into()],
+            note: "MEMORY RULE".into(),
+            on_close: Some(Arc::new(move |id, _cwd| {
+                c.lock().unwrap().push(id.to_string())
+            })),
+        }));
+        let cwd = Some(dir.path().to_string_lossy().into_owned());
+        let plain = m.create(cwd.clone()).unwrap();
+        let agent = m.create_agent(cwd).unwrap();
+        assert!(agent.agent && !plain.agent);
+        wait_for(|| pty_text(&m, &agent.id).contains("--mcp-config /m.json"));
+        assert!(pty_text(&m, &agent.id).contains("MEMORY RULE"));
+        wait_for(|| pty_text(&m, &plain.id).contains("TERMINAL --session-id"));
+        assert!(!pty_text(&m, &plain.id).contains("--mcp-config"));
+
+        m.close(&plain.id).unwrap();
+        m.close(&agent.id).unwrap();
+        assert_eq!(*closed.lock().unwrap(), vec![agent.id.clone()]);
+        // Reopened agent sessions are still agent sessions.
+        assert!(m.reopen(&agent.id).unwrap().agent);
     }
 
     #[test]

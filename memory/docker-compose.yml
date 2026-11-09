@@ -1,0 +1,68 @@
+# Pathfinder learning memory: the local stack, one per machine.
+#
+#   FalkorDB      graph database (no host port: only Graphiti talks to it)
+#   graphiti-mcp  Graphiti temporal knowledge graph, as an MCP server on
+#                 http://127.0.0.1:${GRAPHITI_MCP_PORT}/mcp
+#
+# The MCP server has NO authentication. Its port is bound to 127.0.0.1 only;
+# never change that binding or expose the port beyond this machine.
+#
+# Usually started by `pf memory up` (or the ▶ button in the app), which copies
+# this file to ~/.pathfinder/memory/ and passes --env-file ~/.pathfinder/memory/.env.
+# By hand:  docker compose --env-file ../.env up -d --wait
+
+services:
+  falkordb:
+    image: falkordb/falkordb:${FALKORDB_TAG:-latest}
+    restart: unless-stopped
+    environment:
+      - FALKORDB_PASSWORD=${FALKORDB_PASSWORD:-}
+      - BROWSER=0
+    volumes:
+      - falkordb_data:/var/lib/falkordb/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "-p", "6379", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 10s
+
+  graphiti-mcp:
+    image: zepai/knowledge-graph-mcp:${GRAPHITI_TAG:-standalone}
+    restart: unless-stopped
+    depends_on:
+      falkordb:
+        condition: service_healthy
+    environment:
+      - CONFIG_PATH=/app/mcp/config/config.yaml
+      - FALKORDB_URI=redis://falkordb:6379
+      - FALKORDB_PASSWORD=${FALKORDB_PASSWORD:-}
+      - FALKORDB_DATABASE=private
+      - GRAPHITI_GROUP_ID=private
+      - SEMAPHORE_LIMIT=${SEMAPHORE_LIMIT:-4}
+      - LLM_PROVIDER=${LLM_PROVIDER:-anthropic}
+      - LLM_MODEL=${LLM_MODEL:-claude-haiku-5-5}
+      - LLM_API_KEY=${LLM_API_KEY:-}
+      - LLM_BASE_URL=${LLM_BASE_URL:-}
+      - LLM_STRUCTURED_OUTPUT_MODE=${LLM_STRUCTURED_OUTPUT_MODE:-json_schema}
+      - EMBEDDER_PROVIDER=${EMBEDDER_PROVIDER:-openai}
+      - EMBEDDER_MODEL=${EMBEDDER_MODEL:-text-embedding-3-small}
+      - EMBEDDER_DIMENSIONS=${EMBEDDER_DIMENSIONS:-1536}
+      - EMBEDDER_API_KEY=${EMBEDDER_API_KEY:-}
+      - EMBEDDER_BASE_URL=${EMBEDDER_BASE_URL:-https://api.openai.com/v1}
+    volumes:
+      - ./graphiti-config.yaml:/app/mcp/config/config.yaml:ro
+    # Lets the stack reach a model served on this machine (e.g. Ollama).
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    ports:
+      - "127.0.0.1:${GRAPHITI_MCP_PORT:-8000}:8000"
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8000/health >/dev/null 2>&1 || python3 -c \"import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=4)\""]
+      interval: 5s
+      timeout: 6s
+      retries: 24
+      start_period: 15s
+
+volumes:
+  falkordb_data:

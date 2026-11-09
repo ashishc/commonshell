@@ -1,4 +1,5 @@
 mod mcp;
+mod memory;
 mod serve;
 mod sync;
 
@@ -182,6 +183,11 @@ enum Command {
     Sync {
         #[command(subcommand)]
         action: sync::SyncAction,
+    },
+    /// Learning memory: what worked and what didn't, shared with your team
+    Memory {
+        #[command(subcommand)]
+        action: memory::MemoryAction,
     },
 }
 
@@ -519,6 +525,7 @@ async fn main() -> Result<()> {
             serve::serve(open_store()?, router()?, static_dir, port, !no_sync).await?;
         }
         Command::Sync { action } => sync::run(open_store()?, action).await?,
+        Command::Memory { action } => memory::run(action).await?,
     }
     Ok(())
 }
