@@ -1,3 +1,4 @@
+mod agent;
 mod mcp;
 mod memory;
 mod serve;
@@ -203,6 +204,11 @@ enum Command {
     },
     /// Where your Claude Code tokens go: billed totals and the sources filling the context
     Usage(usage::UsageArgs),
+    /// What agent sessions do: recall, write-back, memory graph, tools (`pf agent` lists them)
+    Agent {
+        #[command(subcommand)]
+        action: Option<agent::AgentAction>,
+    },
 }
 
 #[derive(Subcommand)]
@@ -565,6 +571,7 @@ async fn run(cli: Cli) -> Result<()> {
         Command::Team { action } => team::team(action).await?,
         Command::Library { action } => team::library(action).await?,
         Command::Usage(args) => usage::run(args)?,
+        Command::Agent { action } => agent::run(action)?,
     }
     Ok(())
 }

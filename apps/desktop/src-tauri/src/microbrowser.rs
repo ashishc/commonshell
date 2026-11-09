@@ -133,8 +133,15 @@ pub async fn microbrowser_browse(app: AppHandle, args: Value) -> Result<Value, S
     browse(&app, &args).await.map_err(|e| format!("{e:#}"))
 }
 
-/// Tell Claude, in every session, how to write tests the user can watch.
+/// Tell Claude, in every session, how to write tests the user can watch
+/// (nothing when web tests are turned off with `pf agent off web_tests`).
 pub fn brief_claude(manager: &Manager) {
+    let web_tests = pf_memory::Config::load()
+        .map(|c| c.features.on(pf_memory::Feature::WebTests))
+        .unwrap_or(true);
+    if !web_tests {
+        return manager.set_note(None);
+    }
     let pf = pf_command();
     manager.set_note(Some(format!(
         "Pathfinder microbrowser: the user watches web integration tests run live in Pathfinder, in a desktop browser. \

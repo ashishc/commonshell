@@ -285,7 +285,7 @@ fn hook(cfg: &Config, event: HookEvent) {
     let _ = std::io::stdin().read_to_string(&mut raw);
     let input: HookInput = serde_json::from_str(&raw).unwrap_or_default();
     let result = match event {
-        HookEvent::SessionStart => hooks::session_start(cfg, &input, &pf_bin()).map(Some),
+        HookEvent::SessionStart => hooks::session_start(cfg, &input, &pf_bin()),
         HookEvent::Prompt => hooks::prompt_submit(cfg, &input),
         HookEvent::SessionEnd => hooks::session_end(cfg, &input, &pf_bin()).map(|_| None),
     };

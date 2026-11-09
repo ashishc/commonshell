@@ -165,6 +165,8 @@ fn handlers() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static {
         api,
         sessions::session,
         memory::team,
+        memory::agent_features,
+        memory::agent_set_feature,
         setup::setup_status,
         setup::setup_install_claude,
         setup::setup_link_pf,

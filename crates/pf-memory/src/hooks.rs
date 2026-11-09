@@ -21,7 +21,7 @@ use serde::Deserialize;
 use serde_json::json;
 
 use crate::sync::{self, Phase};
-use crate::{Config, Ledger, graphiti, recall, writeback};
+use crate::{Config, Feature, Ledger, graphiti, recall, writeback};
 
 /// What Claude Code sends a hook on stdin (fields we use).
 #[derive(Debug, Default, Deserialize)]
@@ -105,11 +105,14 @@ fn context_output(event: &str, text: &str) -> String {
     json!({"hookSpecificOutput": {"hookEventName": event, "additionalContext": text}}).to_string()
 }
 
-pub fn session_start(cfg: &Config, input: &HookInput, pf_bin: &Path) -> Result<String> {
+pub fn session_start(cfg: &Config, input: &HookInput, pf_bin: &Path) -> Result<Option<String>> {
     // Sync (and its one LIST) only when a session really starts, not when one
     // is resumed (Pathfinder resumes on every mode switch) or compacted.
     if matches!(input.source.as_deref(), None | Some("startup")) {
         spawn_worker(cfg, pf_bin, Phase::Start);
+    }
+    if !cfg.features.on(Feature::Recall) {
+        return Ok(None);
     }
     let ledger = Ledger::open(&cfg.ledger_path())?;
     let project = crate::project_name(&input.cwd());
@@ -125,7 +128,7 @@ pub fn session_start(cfg: &Config, input: &HookInput, pf_bin: &Path) -> Result<S
         ),
     );
     save_shown(cfg, &input.session_id, &d.shown);
-    Ok(context_output("SessionStart", &d.text))
+    Ok(Some(context_output("SessionStart", &d.text)))
 }
 
 /// What a session's start digest listed, so the first prompt's digest only
@@ -174,6 +177,9 @@ fn load_shown(cfg: &Config, session_id: &str) -> Vec<String> {
 
 /// Only the first prompt of a session gets a digest.
 pub fn prompt_submit(cfg: &Config, input: &HookInput) -> Result<Option<String>> {
+    if !cfg.features.on(Feature::PromptRecall) {
+        return Ok(None);
+    }
     let ledger = Ledger::open(&cfg.ledger_path())?;
     if input.session_id.is_empty()
         || !ledger.first_time(&format!("prompted:{}", input.session_id))?
@@ -228,7 +234,7 @@ pub fn session_end(cfg: &Config, input: &HookInput, pf_bin: &Path) -> Result<()>
     Ok(())
 }
 
-/// Queue a session for write-back (also called by the app when a tab closes,
+/// Queue a session for write-back, unless write-back is off (also called by the app when a tab closes,
 /// in case Claude Code was stopped before its SessionEnd hook ran).
 pub fn queue_end(
     cfg: &Config,
@@ -236,7 +242,7 @@ pub fn queue_end(
     transcript: Option<&str>,
     cwd: &Path,
 ) -> Result<()> {
-    if session_id.is_empty() {
+    if session_id.is_empty() || !cfg.features.on(Feature::Writeback) {
         return Ok(());
     }
     let transcript = transcript
@@ -316,7 +322,10 @@ pub fn run_worker(cfg: &Config, phase: Phase) -> Result<String> {
         }
     }
 
-    ingest(&ledger, &mut notes);
+    // With the graph off, episodes stay in the ledger until it is turned on.
+    if cfg.features.on(Feature::MemoryGraph) {
+        ingest(&ledger, &mut notes);
+    }
 
     let line = format!("worker {phase:?}: {}", notes.join(" | "));
     log(cfg, &line);

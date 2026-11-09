@@ -22,6 +22,11 @@ const PROTOCOL: &str = "2025-06-18";
 impl Graphiti {
     /// Connect and run the MCP handshake (with the usual timeout and one retry).
     pub fn connect(cfg: &Config) -> Result<Self> {
+        anyhow::ensure!(
+            cfg.features.on(crate::Feature::MemoryGraph),
+            "the memory graph is turned off ({}=off)",
+            crate::Feature::MemoryGraph.key()
+        );
         Self::connect_with(&cfg.graphiti_url, cfg.net_timeout)
     }
 
