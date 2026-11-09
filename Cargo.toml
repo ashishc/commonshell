@@ -5,7 +5,8 @@ resolver = "3"
 [workspace.package]
 version = "0.1.0"
 edition = "2024"
-license = "MIT"
+license = "LicenseRef-Proprietary"
+publish = false
 
 # The built-in embedding model is very slow unoptimised; build its crates
 # optimised in dev and test builds too (our own code stays debuggable).

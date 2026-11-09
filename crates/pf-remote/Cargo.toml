@@ -3,6 +3,7 @@ name = "pf-remote"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+publish.workspace = true
 
 [features]
 # The desktop side, which runs sessions. The phone only needs the client.

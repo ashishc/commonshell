@@ -1,6 +1,7 @@
 {
   "name": "pathfinder-memory-worker",
   "private": true,
+  "license": "UNLICENSED",
   "type": "module",
   "scripts": {
     "dev": "wrangler dev",

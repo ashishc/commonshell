@@ -302,6 +302,7 @@ cargo build --release                       # target/release/pf
 cd apps/desktop && npm install && npm run build && npx tauri build
 ```
 
-License: MIT. Dependencies are permissively licensed, except three MPL-2.0 crates
-that Tauri itself depends on (`cssparser`, `selectors`, `option-ext`), which are
-only in the desktop app.
+License: proprietary, all rights reserved (see `LICENSE`). Dependencies are
+permissively licensed, except three MPL-2.0 crates that Tauri itself depends on
+(`cssparser`, `selectors`, `option-ext`), which are only in the desktop app and
+are used unmodified. Releases must ship the dependencies' licence notices.
