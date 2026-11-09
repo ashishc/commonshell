@@ -4841,6 +4841,7 @@ dependencies = [
  "tauri-plugin-barcode-scanner",
  "tauri-plugin-opener",
  "tauri-plugin-window-state",
+ "tempfile",
  "tokio",
 ]
 

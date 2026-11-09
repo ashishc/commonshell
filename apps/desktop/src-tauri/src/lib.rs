@@ -22,6 +22,8 @@ mod microbrowser;
 mod phone;
 #[cfg(desktop)]
 mod sessions;
+#[cfg(desktop)]
+mod setup;
 
 const AUTO_SYNC_EVERY: Duration = Duration::from_secs(60);
 
@@ -163,6 +165,9 @@ fn handlers() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static {
         api,
         sessions::session,
         memory::team,
+        setup::setup_status,
+        setup::setup_install_claude,
+        setup::setup_link_pf,
         microbrowser::microbrowser_popout,
         microbrowser::microbrowser_dock,
         microbrowser::microbrowser_replay,

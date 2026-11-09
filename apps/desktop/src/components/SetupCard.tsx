@@ -1,0 +1,223 @@
+import { CircleAlert, CircleCheck, CircleMinus, RefreshCw } from "lucide-react";
+import { useCallback, useEffect, useState } from "react";
+import { openUrl, setup, setupAvailable, type SetupStatus } from "../setup";
+import { Card, Row } from "./SettingsPanel";
+
+type Level = "ok" | "missing" | "optional";
+
+const LEVELS: Record<Level, { icon: typeof CircleCheck; className: string }> = {
+  ok: { icon: CircleCheck, className: "text-ok" },
+  missing: { icon: CircleAlert, className: "text-danger" },
+  optional: { icon: CircleMinus, className: "text-dim" },
+};
+
+const buttonClass =
+  "rounded-lg border border-line px-3 py-1 text-[12.5px] font-medium text-fg hover:bg-raised disabled:opacity-40";
+
+function Badge(props: { id: string; level: Level; label: string }): React.JSX.Element {
+  const { icon: Icon, className } = LEVELS[props.level];
+  return (
+    <span data-testid={`setup-${props.id}-status`} className={`flex items-center gap-1 text-[12.5px] ${className}`}>
+      <Icon size={14} strokeWidth={1.9} />
+      {props.label}
+    </span>
+  );
+}
+
+/** What Pathfinder needs on this Mac, and buttons to get what's missing. */
+export function SetupCard(props: { claudePath: string | null }): React.JSX.Element | null {
+  return setupAvailable ? <Setup claudePath={props.claudePath} /> : null;
+}
+
+function Setup(props: { claudePath: string | null }): React.JSX.Element {
+  const [status, setStatus] = useState<SetupStatus | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [busy, setBusy] = useState<"claude" | "pf" | null>(null);
+  const [message, setMessage] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const reload = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      setStatus(await setup.status(props.claudePath));
+    } catch (e) {
+      setError(String(e));
+    } finally {
+      setLoading(false);
+    }
+  }, [props.claudePath]);
+
+  useEffect(() => {
+    void reload();
+  }, [reload]);
+
+  const act = async (which: "claude" | "pf", run: () => Promise<string>) => {
+    setBusy(which);
+    setMessage(null);
+    setError(null);
+    try {
+      setMessage(await run());
+      await reload();
+    } catch (e) {
+      setError(String(e));
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const installClaude = () =>
+    act("claude", async () => `Claude Code installed. Open a new session to sign in.\n${await setup.installClaude()}`);
+
+  const linkPf = () =>
+    act("pf", async () => {
+      const r = await setup.linkPf();
+      return r.dir_on_path ? `Linked ${r.link}` : `Linked ${r.link}. Add ~/.local/bin to your PATH to use it in a terminal.`;
+    });
+
+  const footer = (
+    <div className="flex items-center justify-end gap-3 px-4 py-3">
+      {error ? (
+        <p data-testid="setup-error" className="mr-auto text-[12.5px] whitespace-pre-wrap text-danger">
+          {error}
+        </p>
+      ) : (
+        message && (
+          <p data-testid="setup-message" className="mr-auto text-[12.5px] whitespace-pre-wrap text-dim">
+            {message}
+          </p>
+        )
+      )}
+      <button
+        type="button"
+        data-testid="setup-refresh"
+        aria-label="Check again"
+        disabled={loading || busy !== null}
+        onClick={() => void reload()}
+        className="grid size-8 place-items-center rounded-lg text-dim hover:bg-raised hover:text-fg disabled:opacity-40"
+      >
+        <RefreshCw size={14} strokeWidth={1.8} className={loading ? "animate-spin" : ""} />
+      </button>
+    </div>
+  );
+
+  if (!status) {
+    return (
+      <Card title="Setup">
+        <Row label="Checking this Mac…">
+          <span />
+        </Row>
+        {footer}
+      </Card>
+    );
+  }
+
+  const { macos, claude, chrome, docker, memory_graph: graph, pf } = status;
+  const memory: [Level, string] = graph.up
+    ? ["ok", "Running"]
+    : docker.found && docker.running
+      ? ["optional", "Starting…"]
+      : docker.found
+        ? ["optional", "Docker isn't running"]
+        : ["optional", "Local only"];
+
+  return (
+    <Card title="Setup">
+      <Row label="macOS" hint={`Pathfinder and Claude Code need macOS ${macos.minimum} or later.`}>
+        <div className="flex items-center gap-2">
+          <Badge
+            id="macos"
+            level={macos.supported ? "ok" : "missing"}
+            label={macos.supported ? `macOS ${macos.version}` : `macOS ${macos.version}: please update`}
+          />
+        </div>
+      </Row>
+
+      <Row
+        label="Claude Code"
+        hint={
+          claude.found
+            ? claude.path
+            : "Pathfinder runs Claude Code. Install it with Anthropic's installer, then sign in with your own Claude account in a new session."
+        }
+      >
+        <div className="flex items-center gap-2">
+          <Badge
+            id="claude"
+            level={claude.found ? "ok" : "missing"}
+            label={claude.found ? claude.version || "Installed" : "Not installed"}
+          />
+          {!claude.found && (
+            <button
+              type="button"
+              data-testid="setup-claude-install"
+              disabled={busy !== null}
+              onClick={() => void installClaude()}
+              className={buttonClass}
+            >
+              {busy === "claude" ? "Installing…" : "Install Claude Code"}
+            </button>
+          )}
+        </div>
+      </Row>
+
+      <Row label="Google Chrome" hint="For web tests.">
+        <div className="flex items-center gap-2">
+          <Badge id="chrome" level={chrome.found ? "ok" : "optional"} label={chrome.found ? "Installed" : "Not installed"} />
+          {!chrome.found && (
+            <button
+              type="button"
+              data-testid="setup-chrome-get"
+              disabled={busy !== null}
+              onClick={() => void openUrl("https://www.google.com/chrome/")}
+              className={buttonClass}
+            >
+              Get Chrome
+            </button>
+          )}
+        </div>
+      </Row>
+
+      <Row
+        label="Learning memory"
+        hint="Remembers what worked across sessions. The memory graph runs in Docker; without it, learnings are kept locally."
+      >
+        <div className="flex items-center gap-2">
+          <Badge id="memory" level={memory[0]} label={memory[1]} />
+          {!docker.found && (
+            <button
+              type="button"
+              data-testid="setup-docker-get"
+              disabled={busy !== null}
+              onClick={() => void openUrl("https://docs.docker.com/desktop/setup/install/mac-install/")}
+              className={buttonClass}
+            >
+              Get Docker
+            </button>
+          )}
+        </div>
+      </Row>
+
+      {pf.bundled && (
+        <Row label="pf command" hint="Use Pathfinder from a terminal.">
+          <div className="flex items-center gap-2">
+            <Badge id="pf" level={pf.on_path ? "ok" : "optional"} label={pf.on_path ? "On your PATH" : "Not linked"} />
+            {!pf.on_path && (
+              <button
+                type="button"
+                data-testid="setup-pf-link"
+                disabled={busy !== null}
+                onClick={() => void linkPf()}
+                className={buttonClass}
+              >
+                {busy === "pf" ? "Adding…" : "Add to PATH"}
+              </button>
+            )}
+          </div>
+        </Row>
+      )}
+
+      {footer}
+    </Card>
+  );
+}

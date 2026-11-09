@@ -36,3 +36,6 @@ tauri-plugin-autostart = "=2.7.0"
 # The phone app: scan the Mac's pairing QR code.
 [target.'cfg(any(target_os = "ios", target_os = "android"))'.dependencies]
 tauri-plugin-barcode-scanner = "=2.5.3"
+
+[dev-dependencies]
+tempfile = "3.27.0"

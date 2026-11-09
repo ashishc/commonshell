@@ -49,7 +49,10 @@ ln -s /Applications/Pathfinder.app/Contents/Resources/bin/pf ~/.local/bin/pf
 
 Claude Code is not bundled: install it with Anthropic's installer and sign in
 with your own account. Web tests need Google Chrome; the learning-memory graph
-needs Docker (without it, memory works from the local ledger only).
+needs Docker (without it, memory works from the local ledger only). Settings →
+Setup checks all of this on the Mac it runs on (macOS 13 or later, as Claude
+Code requires), installs Claude Code with Anthropic's installer on request,
+links `pf` into `~/.local/bin`, and links to Chrome and Docker.
 
 ## Usage
 

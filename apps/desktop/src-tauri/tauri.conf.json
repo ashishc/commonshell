@@ -37,6 +37,9 @@
       "dmg"
     ],
     "category": "Productivity",
+    "macOS": {
+      "minimumSystemVersion": "13.0"
+    },
     "resources": {
       "resources/bin/pf": "bin/pf"
     },
