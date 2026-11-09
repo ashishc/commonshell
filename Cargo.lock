@@ -4827,6 +4827,7 @@ name = "pf-desktop"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "pf-cli",
  "pf-core",
  "pf-library",
  "pf-memory",

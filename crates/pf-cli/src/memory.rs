@@ -121,8 +121,15 @@ pub async fn run(action: MemoryAction) -> Result<()> {
     tokio::task::spawn_blocking(move || run_blocking(action)).await?
 }
 
+/// How hooks and MCP servers start this `pf` again. Inside the Pathfinder
+/// app, `pf` is a launcher script that runs the app binary in CLI mode and
+/// names itself in `PF_EXE`; the app binary alone would start the app.
 fn pf_bin() -> PathBuf {
-    std::env::current_exe().unwrap_or_else(|_| PathBuf::from("pf"))
+    std::env::var_os("PF_EXE")
+        .map(PathBuf::from)
+        .filter(|p| p.is_file())
+        .or_else(|| std::env::current_exe().ok())
+        .unwrap_or_else(|| PathBuf::from("pf"))
 }
 
 fn run_blocking(action: MemoryAction) -> Result<()> {

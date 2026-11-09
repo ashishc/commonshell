@@ -35,6 +35,22 @@ apps/desktop/           Tauri 2 app; React + Tailwind UI in src/, Rust shell in 
 specs/                  specs handed to the local model (see docs/local-llm.md)
 ```
 
+## Install (macOS)
+
+`Pathfinder.app` is the whole product: the app binary is also the `pf`
+command-line tool. `Contents/Resources/bin/pf` is a small launcher that runs
+the app binary in CLI mode (`<app binary> pf ...`), and the app points Claude's
+hooks, MCP servers and web tests at it, so nothing else needs installing for
+them. To use `pf` in a terminal, link the launcher onto your PATH:
+
+```
+ln -s /Applications/Pathfinder.app/Contents/Resources/bin/pf ~/.local/bin/pf
+```
+
+Claude Code is not bundled: install it with Anthropic's installer and sign in
+with your own account. Web tests need Google Chrome; the learning-memory graph
+needs Docker (without it, memory works from the local ledger only).
+
 ## Usage
 
 ```
