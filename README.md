@@ -356,11 +356,12 @@ cd apps/desktop && npm install && npm run build && npx tauri build
 
 **Live UI while you work on Pathfinder in Pathfinder.** Build the everyday app
 without the embedded UI: `cargo build -p pf-desktop`, then run
-`target/debug/pf-desktop`. It loads its UI from the Vite dev server on
-`127.0.0.1:1420`, starting it (and leaving it running, log in
-`~/.pathfinder/dev-ui.log`) if it isn't. UI edits then show up at once with no
-restart, so open sessions keep running. Rust changes still need a rebuild and a
-restart. `npx tauri build` builds embed the UI and never do this.
+`target/debug/pf-desktop`. It loads its UI from this checkout's Vite dev server
+on `127.0.0.1:1420`, starting it if it isn't running (and stopping it on quit;
+its log is `dev-ui.log` in Pathfinder's data folder, `~/.pathfinder`). UI edits
+then show up at once with no restart, so open sessions keep running. Rust
+changes still need a rebuild and a restart. `npx tauri build` builds embed the
+UI and never do this.
 
 License: MIT. Dependencies are permissively licensed, except three MPL-2.0 crates
 that Tauri itself depends on (`cssparser`, `selectors`, `option-ext`), which are

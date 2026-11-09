@@ -148,6 +148,8 @@ pub fn run() {
                 tauri::RunEvent::Exit => {
                     microbrowser::shutdown(_app);
                     sessions::shutdown(_app);
+                    #[cfg(dev)]
+                    devui::stop();
                 }
                 // Closing the main window keeps Pathfinder running for the
                 // phone; the floating microbrowser just closes.
