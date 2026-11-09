@@ -1,0 +1,1000 @@
+mod mcp;
+mod memory;
+mod serve;
+mod sync;
+mod team;
+mod usage;
+
+use std::io::{IsTerminal, Read};
+use std::path::PathBuf;
+
+use anyhow::{Context, Result, bail};
+use clap::{Parser, Subcommand, ValueEnum};
+use pf_core::config::{self, Config};
+use pf_core::learn::{self, AddOutcome, LearnReport, MatchContext, Pattern, PatternStatus, Scope};
+use pf_core::llm::{BackendKind, OllamaClient, Router};
+use pf_core::model::{Outcome, Task, TaskStatus};
+use pf_core::planner::{self, PlanResult};
+use pf_core::secrets::{self, KeySource};
+use pf_core::store::Store;
+use pf_core::webtest::{self, SaveTo, TestReport, TestRequest};
+
+#[derive(Parser)]
+#[command(
+    name = "pf",
+    version,
+    about = "Local-first task agent that learns from past work"
+)]
+struct Cli {
+    #[command(subcommand)]
+    command: Command,
+}
+
+#[derive(Subcommand)]
+enum Command {
+    /// Add a goal (and optionally plan it right away)
+    Add {
+        title: String,
+        #[arg(short, long, default_value = "")]
+        description: String,
+        /// Break it into tasks immediately
+        #[arg(long)]
+        plan: bool,
+    },
+    /// Break a goal into tasks with the planner
+    Plan {
+        goal_id: String,
+        /// Replace unfinished tasks of an already planned goal (counts as a correction)
+        #[arg(long)]
+        replace: bool,
+        /// Why the old plan was wrong; the learning loop uses it
+        #[arg(long, default_value = "", requires = "replace")]
+        reason: String,
+    },
+    /// Show the next actionable tasks
+    Next {
+        #[arg(short = 'n', long, default_value_t = 1)]
+        count: usize,
+        #[arg(long)]
+        goal: Option<String>,
+        #[arg(long)]
+        json: bool,
+    },
+    /// Record the result of working on a task
+    Done {
+        id: String,
+        #[arg(long, value_enum, default_value_t = ResultArg::Pass)]
+        result: ResultArg,
+        #[arg(long, default_value = "")]
+        notes: String,
+        /// Don't run the reflector now (it can run later with `pf reflect`)
+        #[arg(long)]
+        no_reflect: bool,
+    },
+    /// Mark a task as in progress
+    Start { id: String },
+    /// Mark a task as blocked
+    Block { id: String },
+    /// Move a blocked or cancelled task back to todo
+    Unblock { id: String },
+    /// Cancel a task
+    Cancel { id: String },
+    /// List goals and their tasks
+    List {
+        /// Include finished goals
+        #[arg(long)]
+        all: bool,
+    },
+    /// Show one task in detail
+    Show { id: String },
+    /// Thumbs up or down on a task or a goal's plan
+    Feedback {
+        id: String,
+        #[arg(value_enum)]
+        rating: Rating,
+        #[arg(long, default_value = "")]
+        notes: String,
+        #[arg(long)]
+        no_reflect: bool,
+    },
+    /// Teach a rule directly, e.g. `pf learn "When testing shop.example.com, wait for #app[data-ready]"`
+    Learn {
+        rule: String,
+        /// The situation it applies to (otherwise taken from "When X, Y" or the whole rule)
+        #[arg(long)]
+        when: Option<String>,
+        /// global, repo:<name>, language:<name> or site:<domain>
+        #[arg(long, default_value = "global")]
+        scope: String,
+    },
+    /// Review and manage learned patterns
+    Patterns {
+        #[command(subcommand)]
+        action: PatternAction,
+    },
+    /// Reflect on episodes that were not reflected on yet
+    Reflect,
+    /// Show recent episodes (what the learning loop saw)
+    Episodes {
+        #[arg(short = 'n', long, default_value_t = 10)]
+        count: usize,
+    },
+    /// Test a web page: `pf test <url> "<what to verify>"`, or run a Selenium IDE file with --side
+    Test {
+        url: Option<String>,
+        verify: Option<String>,
+        /// Run this .side file instead of writing a test (URL then overrides its base URL)
+        #[arg(long)]
+        side: Option<PathBuf>,
+        /// Only run the test with this name from the .side file
+        #[arg(long = "test", requires = "side")]
+        test_name: Option<String>,
+        /// Also record the result on this task
+        #[arg(long)]
+        task: Option<String>,
+        /// Skip the Claude screenshot check
+        #[arg(long)]
+        no_visual: bool,
+        /// Don't save a passing generated test
+        #[arg(long, conflicts_with = "save_to")]
+        no_save: bool,
+        /// Where to save a passing generated test (default: <repo>/tests/pathfinder/)
+        #[arg(long)]
+        save_to: Option<PathBuf>,
+        /// Show the browser window
+        #[arg(long)]
+        headed: bool,
+        #[arg(long)]
+        no_reflect: bool,
+        /// Test the mobile web: a phone-sized screen with touch and a mobile user agent
+        #[arg(long, conflicts_with = "shared_browser")]
+        mobile: bool,
+        /// Run in the browser open in the Pathfinder app (Microbrowser → Browse),
+        /// so the user watches it there and can take over
+        #[arg(long, conflicts_with = "headed")]
+        shared_browser: bool,
+    },
+    /// Recent web test runs, or one run in detail
+    Runs {
+        id: Option<String>,
+        #[arg(short = 'n', long, default_value_t = 10)]
+        count: usize,
+    },
+    /// Manage the Anthropic API key in the OS keychain
+    Auth {
+        #[command(subcommand)]
+        action: AuthAction,
+    },
+    /// Show LLM backends, routing and usage
+    Llm,
+    /// Run the MCP server on stdio (for coding agents)
+    Mcp,
+    /// Serve the app UI on localhost (browser alternative to the desktop app)
+    Serve {
+        /// Port to listen on (0 = any free port)
+        #[arg(long, default_value_t = 4870)]
+        port: u16,
+        /// Directory with the built UI (apps/desktop/dist)
+        #[arg(long = "static")]
+        static_dir: Option<PathBuf>,
+        /// Don't sync with paired devices while serving
+        #[arg(long)]
+        no_sync: bool,
+    },
+    /// Sync with your other devices (peer to peer, end-to-end encrypted)
+    Sync {
+        #[command(subcommand)]
+        action: sync::SyncAction,
+    },
+    /// Learning memory: what worked and what didn't, shared with your team
+    Memory {
+        #[command(subcommand)]
+        action: memory::MemoryAction,
+    },
+    /// Team settings and members
+    Team {
+        #[command(subcommand)]
+        action: team::TeamAction,
+    },
+    /// Team library: files and codebases shared with your team, indexed for search
+    Library {
+        #[command(subcommand)]
+        action: team::LibraryAction,
+    },
+    /// Where your Claude Code tokens go: billed totals and the sources filling the context
+    Usage(usage::UsageArgs),
+}
+
+#[derive(Subcommand)]
+enum PatternAction {
+    /// List patterns (rejected ones only with --all)
+    List {
+        #[arg(long)]
+        all: bool,
+    },
+    /// Newly learned patterns waiting for review
+    Inbox,
+    /// Edit a pattern (also approves it)
+    Edit {
+        id: String,
+        #[arg(long)]
+        when: Option<String>,
+        #[arg(long)]
+        then: Option<String>,
+        /// global, repo:<name>, language:<name> or site:<domain>
+        #[arg(long)]
+        scope: Option<String>,
+    },
+    Approve {
+        id: String,
+    },
+    Reject {
+        id: String,
+    },
+    Delete {
+        id: String,
+    },
+    /// Find patterns relevant to some text
+    Search {
+        query: String,
+        #[arg(short = 'n', long, default_value_t = 5)]
+        count: usize,
+    },
+}
+
+#[derive(Subcommand)]
+enum AuthAction {
+    /// Store a key (read from stdin, or prompted without echo)
+    SetKey,
+    /// Remove the stored key
+    ClearKey,
+    /// Show where the key comes from (never prints it)
+    Status,
+}
+
+#[derive(Clone, Copy, ValueEnum)]
+enum ResultArg {
+    Pass,
+    Fail,
+}
+
+#[derive(Clone, Copy, ValueEnum)]
+enum Rating {
+    Up,
+    Down,
+}
+
+fn open_store() -> Result<Store> {
+    Store::open(&config::data_dir()?.join("pathfinder.db"))
+}
+
+fn router() -> Result<Router> {
+    Router::from_config(&Config::load()?.llm)
+}
+
+/// Run `pf` with these arguments (the first is the program name) and
+/// return its exit code. The `pf` binary and the Pathfinder app, which is
+/// also `pf` when started as `<app> pf ...`, both start here.
+pub fn main_with_args<I, T>(args: I) -> std::process::ExitCode
+where
+    I: IntoIterator<Item = T>,
+    T: Into<std::ffi::OsString> + Clone,
+{
+    let cli = Cli::parse_from(args);
+    let runtime = tokio::runtime::Builder::new_multi_thread()
+        .enable_all()
+        .build();
+    match runtime
+        .map_err(anyhow::Error::from)
+        .and_then(|rt| rt.block_on(run(cli)))
+    {
+        Ok(()) => std::process::ExitCode::SUCCESS,
+        Err(e) => {
+            eprintln!("Error: {e:?}");
+            std::process::ExitCode::FAILURE
+        }
+    }
+}
+
+async fn run(cli: Cli) -> Result<()> {
+    match cli.command {
+        Command::Add {
+            title,
+            description,
+            plan,
+        } => {
+            let mut store = open_store()?;
+            let ctx = pf_core::context::detect(&std::env::current_dir()?);
+            let goal = store.create_goal(&title, &description, &ctx)?;
+            println!("Added goal {}  {}", goal.id, goal.title);
+            if plan {
+                eprintln!("Planning…");
+                let r = planner::plan_goal(&mut store, &router()?, &goal.id, false).await?;
+                print_plan(&r);
+            } else {
+                println!("Run `pf plan {}` to break it into tasks.", goal.id);
+            }
+        }
+        Command::Plan {
+            goal_id,
+            replace,
+            reason,
+        } => {
+            let mut store = open_store()?;
+            let router = router()?;
+            eprintln!("Planning…");
+            if replace {
+                let (r, report) =
+                    learn::replan(&mut store, &router, &goal_id, &reason, true).await?;
+                print_plan(&r);
+                print_learning(&report);
+            } else {
+                print_plan(&planner::plan_goal(&mut store, &router, &goal_id, false).await?);
+            }
+        }
+        Command::Next { count, goal, json } => {
+            let store = open_store()?;
+            let tasks = store.next_tasks(goal.as_deref(), count)?;
+            if json {
+                println!("{}", serde_json::to_string_pretty(&tasks)?);
+            } else if tasks.is_empty() {
+                println!("Nothing to do. Add a goal with `pf add \"...\" --plan`.");
+            } else {
+                for t in &tasks {
+                    print_task_detail(&store, t, false)?;
+                }
+            }
+        }
+        Command::Done {
+            id,
+            result,
+            notes,
+            no_reflect,
+        } => {
+            let mut store = open_store()?;
+            let outcome = match result {
+                ResultArg::Pass => Outcome::Pass,
+                ResultArg::Fail => Outcome::Fail,
+            };
+            let c = store.complete_task(&id, outcome, &notes)?;
+            match outcome {
+                Outcome::Pass => println!("✓ {}  {}", c.task.id, c.task.title),
+                Outcome::Fail => println!(
+                    "✗ {}  {}  (attempt {} failed; still in the queue)",
+                    c.task.id, c.task.title, c.attempt_number
+                ),
+            }
+            if let Some(p) = &c.parent_closed {
+                println!("✓ {}  {}  (all subtasks done)", p, store.task(p)?.title);
+            }
+            if c.goal_closed {
+                println!("Goal {} complete.", c.task.goal_id);
+            }
+            let report =
+                learn::after_task_result(&mut store, &router()?, &c, &notes, !no_reflect).await?;
+            print_learning(&report);
+            if let Some(next) = store.next_tasks(None, 1)?.first() {
+                println!("Next: {}  {}", next.id, next.title);
+            }
+        }
+        Command::Start { id } => set_status(&id, TaskStatus::InProgress)?,
+        Command::Block { id } => set_status(&id, TaskStatus::Blocked)?,
+        Command::Unblock { id } => set_status(&id, TaskStatus::Todo)?,
+        Command::Cancel { id } => set_status(&id, TaskStatus::Cancelled)?,
+        Command::List { all } => {
+            let store = open_store()?;
+            let goals = store.goals(all)?;
+            if goals.is_empty() {
+                println!("No goals yet. Add one with `pf add \"...\" --plan`.");
+            }
+            for g in goals {
+                println!("{}  {}  [{}]", g.id, g.title, g.status);
+                for t in store.tasks_for_goal(&g.id)? {
+                    let indent = if t.parent_id.is_some() {
+                        "      "
+                    } else {
+                        "  "
+                    };
+                    println!("{indent}{} {}  {}", glyph(t.status), t.id, t.title);
+                }
+            }
+        }
+        Command::Show { id } => {
+            let store = open_store()?;
+            let t = store.task(&id)?;
+            print_task_detail(&store, &t, true)?;
+        }
+        Command::Feedback {
+            id,
+            rating,
+            notes,
+            no_reflect,
+        } => {
+            let mut store = open_store()?;
+            let up = matches!(rating, Rating::Up);
+            let report =
+                learn::feedback(&mut store, &router()?, &id, up, &notes, !no_reflect).await?;
+            println!("Recorded {} for {id}.", if up { "👍" } else { "👎" });
+            print_learning(&report);
+        }
+        Command::Learn { rule, when, scope } => {
+            let mut store = open_store()?;
+            let (trigger, guidance) = match when {
+                Some(w) => (w, rule),
+                None => split_rule(&rule),
+            };
+            let (scope, value) = parse_scope(&scope)?;
+            match learn::learn_rule(&mut store, &trigger, &guidance, scope, &value)? {
+                AddOutcome::Added(p) => println!("Learned {}", describe(&p)),
+                AddOutcome::Merged(p) => println!("Updated existing pattern {}", describe(&p)),
+                AddOutcome::Rejected(p) => {
+                    println!("Matches a pattern you rejected earlier: {}", describe(&p))
+                }
+            }
+        }
+        Command::Patterns { action } => patterns(action)?,
+        Command::Reflect => {
+            let mut store = open_store()?;
+            let results = learn::reflect_pending(&mut store, &router()?).await?;
+            if results.is_empty() {
+                println!("Nothing to reflect on.");
+            }
+            for (episode, r) in results {
+                match r {
+                    Ok(changes) if changes.is_empty() => println!("episode {episode}: nothing new"),
+                    Ok(changes) => {
+                        for c in changes {
+                            println!("episode {episode}: {}", describe_change(&c));
+                        }
+                    }
+                    Err(e) => println!(
+                        "episode {episode}: failed: {}",
+                        first_line(&format!("{e:#}"))
+                    ),
+                }
+            }
+        }
+        Command::Episodes { count } => {
+            let store = open_store()?;
+            for e in store.episodes(count)? {
+                let state = if e.reflected_at.is_some() {
+                    "reflected"
+                } else {
+                    "pending"
+                };
+                println!(
+                    "#{} {} {} [{}] {}",
+                    e.id,
+                    e.created_at.format("%Y-%m-%d %H:%M"),
+                    e.kind,
+                    e.outcome,
+                    state
+                );
+                for line in e.summary.lines() {
+                    println!("    {line}");
+                }
+            }
+        }
+        Command::Test {
+            url,
+            verify,
+            side,
+            test_name,
+            task,
+            no_visual,
+            no_save,
+            save_to,
+            headed,
+            no_reflect,
+            mobile,
+            shared_browser,
+        } => {
+            let mut store = open_store()?;
+            let config = Config::load()?;
+            let router = Router::from_config(&config.llm)?;
+            let req = TestRequest {
+                url,
+                verify: verify.unwrap_or_default(),
+                side: side.map(|p| (p, test_name)),
+                task_id: task,
+                visual: !no_visual,
+                save: match (no_save, save_to) {
+                    (true, _) => SaveTo::Never,
+                    (_, Some(p)) => SaveTo::Path(p),
+                    _ => SaveTo::Auto,
+                },
+                headed,
+                reflect: !no_reflect,
+                cwd: std::env::current_dir()?,
+                mobile,
+                // Shown live in the Pathfinder app's microbrowser when it's open.
+                live: webtest::connect_live(),
+                shared: shared_browser,
+            };
+            if req.side.is_none() {
+                eprintln!("Reading the page and writing a test…");
+            }
+            let reports = webtest::run(&mut store, &router, &config.test, &req).await;
+            if let Some(live) = &req.live {
+                (live.0)(serde_json::json!({"type": "saved", "ok": reports.is_ok()}));
+            }
+            let reports = reports?;
+            let mut failed = false;
+            for r in &reports {
+                print_test_report(r);
+                failed |= r.run.status != "pass";
+            }
+            if failed {
+                std::process::exit(1);
+            }
+        }
+        Command::Runs { id, count } => {
+            let store = open_store()?;
+            match id {
+                Some(id) => {
+                    let run = store.test_run(&id)?;
+                    print_run(&run, true);
+                }
+                None => {
+                    let runs = store.test_runs(count)?;
+                    if runs.is_empty() {
+                        println!("No test runs yet. Try `pf test <url> \"<what to verify>\"`.");
+                    }
+                    for r in runs {
+                        print_run(&r, false);
+                    }
+                }
+            }
+        }
+        Command::Auth { action } => auth(action)?,
+        Command::Llm => llm_status().await?,
+        Command::Mcp => {
+            mcp::McpServer::new(open_store()?, router()?)
+                .serve_stdio()
+                .await?;
+        }
+        Command::Serve {
+            port,
+            static_dir,
+            no_sync,
+        } => {
+            serve::serve(open_store()?, router()?, static_dir, port, !no_sync).await?;
+        }
+        Command::Sync { action } => sync::run(open_store()?, action).await?,
+        Command::Memory { action } => memory::run(action).await?,
+        Command::Team { action } => team::team(action).await?,
+        Command::Library { action } => team::library(action).await?,
+        Command::Usage(args) => usage::run(args)?,
+    }
+    Ok(())
+}
+
+fn patterns(action: PatternAction) -> Result<()> {
+    let mut store = open_store()?;
+    match action {
+        PatternAction::List { all } => {
+            let mut statuses = vec![PatternStatus::Pending, PatternStatus::Approved];
+            if all {
+                statuses.push(PatternStatus::Rejected);
+            }
+            let list = store.patterns(&statuses)?;
+            if list.is_empty() {
+                println!(
+                    "No patterns yet. They are learned as you work, or teach one with `pf learn`."
+                );
+            }
+            for p in list {
+                println!("{}", describe(&p));
+            }
+        }
+        PatternAction::Inbox => {
+            let list = store.patterns(&[PatternStatus::Pending])?;
+            if list.is_empty() {
+                println!("Inbox empty.");
+            }
+            for p in list {
+                println!("{}", describe(&p));
+                if !p.source_episode_ids.is_empty() {
+                    let ids: Vec<String> = p
+                        .source_episode_ids
+                        .iter()
+                        .map(|i| format!("#{i}"))
+                        .collect();
+                    println!("    from episode {}", ids.join(", "));
+                }
+            }
+            println!("Approve, edit or reject with `pf patterns approve|edit|reject <id>`.");
+        }
+        PatternAction::Edit {
+            id,
+            when,
+            then,
+            scope,
+        } => {
+            let scope = scope.as_deref().map(parse_scope).transpose()?;
+            let p = store.edit_pattern(
+                &id,
+                when.as_deref(),
+                then.as_deref(),
+                scope.as_ref().map(|(s, v)| (*s, v.as_str())),
+            )?;
+            println!("Updated {}", describe(&p));
+        }
+        PatternAction::Approve { id } => println!(
+            "Approved {}",
+            describe(&store.set_pattern_status(&id, PatternStatus::Approved)?)
+        ),
+        PatternAction::Reject { id } => println!(
+            "Rejected {}",
+            describe(&store.set_pattern_status(&id, PatternStatus::Rejected)?)
+        ),
+        PatternAction::Delete { id } => {
+            store.delete_pattern(&id)?;
+            println!("Deleted pattern {id}.");
+        }
+        PatternAction::Search { query, count } => {
+            // Searching from a repo also matches that repo's and its languages' patterns.
+            let ctx = pf_core::context::detect(&std::env::current_dir()?);
+            let mc = MatchContext {
+                text: query.clone(),
+                repo: ctx.repo,
+                languages: ctx.languages,
+            };
+            for (p, sim) in store.search_patterns(&query, &mc, count)? {
+                println!("{sim:.2}  {}", describe(&p));
+            }
+        }
+    }
+    Ok(())
+}
+
+fn print_test_report(r: &TestReport) {
+    print_run(&r.run, true);
+    if let Some(b) = r.plan_backend {
+        for (backend, err) in &r.escalations {
+            eprintln!(
+                "  {} model failed, escalated: {}",
+                backend.as_str(),
+                first_line(err)
+            );
+        }
+        let by = if b == BackendKind::Local {
+            "local model"
+        } else {
+            "Claude"
+        };
+        let learned = match r.patterns_used.len() {
+            0 => String::new(),
+            n => format!(
+                ", using {n} learned pattern{}",
+                if n == 1 { "" } else { "s" }
+            ),
+        };
+        println!("  test written by {by}{learned}");
+    }
+    if let Some(why) = &r.visual_skipped {
+        println!("  visual check skipped: {why}");
+    }
+    print_learning(&r.learning);
+}
+
+fn print_run(r: &webtest::TestRun, detail: bool) {
+    let mark = if r.status == "pass" {
+        "✓ PASS"
+    } else {
+        "✗ FAIL"
+    };
+    println!(
+        "{mark}  {}  {}  [run {}, {}]",
+        r.name,
+        r.url,
+        r.id,
+        r.created_at.format("%Y-%m-%d %H:%M")
+    );
+    if !detail {
+        return;
+    }
+    println!("  verify: {}", r.verify);
+    for s in &r.outcome.steps {
+        let line = webtest::runner::describe_step(s);
+        match &s.error {
+            None => println!("  {:>2}. {line}  ok ({} ms)", s.index + 1, s.ms),
+            Some(e) => println!("  {:>2}. {line}  FAILED: {}", s.index + 1, first_line(e)),
+        }
+    }
+    for e in &r.outcome.console_errors {
+        println!("  console error: {e}");
+    }
+    for n in &r.outcome.network_failures {
+        println!("  failed request: {n}");
+    }
+    if let Some(v) = &r.visual {
+        let issues = if v.issues.is_empty() {
+            String::new()
+        } else {
+            format!(" — {}", v.issues.join("; "))
+        };
+        println!("  visual check: {}{issues}", v.verdict);
+    }
+    if let Some(dir) = r.outcome.screenshots.first().and_then(|p| p.parent()) {
+        println!("  screenshots: {}", dir.display());
+    }
+    if let Some(p) = &r.side_path {
+        println!("  test file: {}", p.display());
+    }
+}
+
+fn print_plan(r: &PlanResult) {
+    for (backend, err) in &r.escalations {
+        eprintln!(
+            "  {} model failed, escalated: {}",
+            backend.as_str(),
+            first_line(err)
+        );
+    }
+    let via = match r.backend {
+        BackendKind::Local => "local model",
+        BackendKind::Claude => "Claude",
+    };
+    let learned = match r.patterns_used.len() {
+        0 => String::new(),
+        n => format!(
+            ", using {n} learned pattern{}",
+            if n == 1 { "" } else { "s" }
+        ),
+    };
+    println!(
+        "Planned {} tasks with {via} ({}){learned}:",
+        r.tasks.len(),
+        r.model
+    );
+    for t in &r.tasks {
+        let indent = if t.parent_id.is_some() {
+            "      "
+        } else {
+            "  "
+        };
+        let deps = if t.depends_on.is_empty() {
+            String::new()
+        } else {
+            format!("  after {}", t.depends_on.join(", "))
+        };
+        println!("{indent}{} {}  {}{deps}", glyph(t.status), t.id, t.title);
+    }
+}
+
+fn print_learning(r: &LearnReport) {
+    for c in &r.changes {
+        println!("{}", describe_change(c));
+    }
+    if let Some(e) = &r.reflect_error {
+        eprintln!(
+            "Reflection deferred ({}); run `pf reflect` later.",
+            first_line(e)
+        );
+    }
+    if r.pruned > 0 {
+        println!(
+            "Pruned {} stale pattern{}.",
+            r.pruned,
+            if r.pruned == 1 { "" } else { "s" }
+        );
+    }
+}
+
+fn describe_change(c: &AddOutcome) -> String {
+    match c {
+        AddOutcome::Added(p) => {
+            format!("Learned (review with `pf patterns inbox`): {}", describe(p))
+        }
+        AddOutcome::Merged(p) => format!("Reinforced: {}", describe(p)),
+        AddOutcome::Rejected(p) => format!("Skipped (you rejected this before): {}", describe(p)),
+    }
+}
+
+fn describe(p: &Pattern) -> String {
+    let scope = match p.scope {
+        Scope::Global => String::new(),
+        s => format!(" [{s}: {}]", p.scope_value),
+    };
+    format!(
+        "{} ({}, {:.2}) When {}: {}{scope}",
+        p.id, p.status, p.confidence, p.trigger, p.guidance
+    )
+}
+
+/// "When X, Y" -> (X, Y); anything else is used as both trigger and guidance.
+fn split_rule(rule: &str) -> (String, String) {
+    let r = rule.trim();
+    if r.len() > 5
+        && r[..5].eq_ignore_ascii_case("when ")
+        && let Some((when, then)) = r[5..].split_once(',')
+        && !when.trim().is_empty()
+        && !then.trim().is_empty()
+    {
+        return (when.trim().to_string(), then.trim().to_string());
+    }
+    (r.to_string(), r.to_string())
+}
+
+fn parse_scope(s: &str) -> Result<(Scope, String)> {
+    let (kind, value) = s.split_once(':').unwrap_or((s, ""));
+    let scope: Scope = kind
+        .trim()
+        .parse()
+        .context("scope must be global, repo:<name>, language:<name> or site:<domain>")?;
+    if scope != Scope::Global && value.trim().is_empty() {
+        bail!("scope {scope} needs a value, e.g. {scope}:example");
+    }
+    Ok((scope, value.trim().to_string()))
+}
+
+fn set_status(id: &str, status: TaskStatus) -> Result<()> {
+    let mut store = open_store()?;
+    let t = store.set_task_status(id, status)?;
+    println!("{} {}  {}  [{}]", glyph(t.status), t.id, t.title, t.status);
+    Ok(())
+}
+
+fn print_task_detail(store: &Store, t: &Task, with_history: bool) -> Result<()> {
+    let goal = store.goal(&t.goal_id)?;
+    println!("{} {}  {}", glyph(t.status), t.id, t.title);
+    println!("    goal: {} ({})", goal.title, goal.id);
+    if let Some(p) = &t.parent_id {
+        println!("    part of: {}  {}", p, store.task(p)?.title);
+    }
+    if !t.description.is_empty() {
+        println!("    {}", t.description);
+    }
+    if let Some(m) = t.estimate_minutes {
+        println!("    estimate: {m} min");
+    }
+    if !t.depends_on.is_empty() {
+        println!("    after: {}", t.depends_on.join(", "));
+    }
+    for c in &t.criteria {
+        let mark = match c.met {
+            Some(true) => "☑",
+            Some(false) => "☒",
+            None => "☐",
+        };
+        println!("    {mark} {}", c.text);
+    }
+    if with_history {
+        for a in store.attempts(&t.id)? {
+            let notes = if a.notes.is_empty() {
+                String::new()
+            } else {
+                format!(" — {}", a.notes)
+            };
+            println!(
+                "    {} {}{notes}",
+                a.created_at.format("%Y-%m-%d %H:%M"),
+                a.outcome
+            );
+        }
+    }
+    Ok(())
+}
+
+fn auth(action: AuthAction) -> Result<()> {
+    match action {
+        AuthAction::SetKey => {
+            let key = if std::io::stdin().is_terminal() {
+                rpassword::prompt_password("Anthropic API key: ")?
+            } else {
+                let mut s = String::new();
+                std::io::stdin().read_to_string(&mut s)?;
+                s
+            };
+            let key = key.trim();
+            if !key.starts_with("sk-ant-") {
+                bail!("that doesn't look like an Anthropic API key (expected sk-ant-…)");
+            }
+            secrets::store_api_key(key)?;
+            println!("Saved to the OS keychain.");
+        }
+        AuthAction::ClearKey => {
+            if secrets::delete_api_key()? {
+                println!("Removed key from the OS keychain.");
+            } else {
+                println!("No key stored in the OS keychain.");
+            }
+        }
+        AuthAction::Status => match secrets::api_key() {
+            Some((_, KeySource::Env)) => println!("Using ANTHROPIC_API_KEY from the environment."),
+            Some((_, KeySource::Keychain)) => println!("Using key from the OS keychain."),
+            None => println!("No key. Claude is unavailable; set one with `pf auth set-key`."),
+        },
+    }
+    Ok(())
+}
+
+async fn llm_status() -> Result<()> {
+    let config = Config::load()?;
+    let llm = &config.llm;
+    println!("mode: {:?}", llm.mode);
+    let local = OllamaClient::new(&llm.ollama_host, &llm.local_model)?;
+    let ready = local.is_ready().await;
+    println!(
+        "local: {} at {} — {}",
+        local.model(),
+        llm.ollama_host,
+        if ready {
+            "ready"
+        } else {
+            "not available (start Ollama and `ollama pull` the model)"
+        }
+    );
+    let claude = match secrets::api_key() {
+        Some(_) => format!(
+            "{} / {} — key present",
+            llm.claude_model, llm.claude_fast_model
+        ),
+        None => "no API key".into(),
+    };
+    println!("claude: {claude}");
+
+    let usage = open_store()?.llm_usage().context("reading usage")?;
+    if !usage.is_empty() {
+        println!(
+            "\n{:<14}{:<8}{:>7}{:>8}{:>12}{:>12}",
+            "purpose", "backend", "calls", "ok", "in tokens", "out tokens"
+        );
+        for u in usage {
+            println!(
+                "{:<14}{:<8}{:>7}{:>8}{:>12}{:>12}",
+                u.purpose, u.backend, u.calls, u.ok, u.input_tokens, u.output_tokens
+            );
+        }
+    }
+    Ok(())
+}
+
+fn glyph(s: TaskStatus) -> &'static str {
+    match s {
+        TaskStatus::Todo => "○",
+        TaskStatus::InProgress => "◐",
+        TaskStatus::Blocked => "⊘",
+        TaskStatus::Done => "●",
+        TaskStatus::Cancelled => "✕",
+    }
+}
+
+fn first_line(s: &str) -> &str {
+    s.lines().next().unwrap_or(s)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn splits_when_rules() {
+        assert_eq!(
+            split_rule("When testing shop.example.com, wait for #app[data-ready]"),
+            (
+                "testing shop.example.com".into(),
+                "wait for #app[data-ready]".into()
+            )
+        );
+        assert_eq!(
+            split_rule("Always run cargo fmt"),
+            ("Always run cargo fmt".into(), "Always run cargo fmt".into())
+        );
+    }
+
+    #[test]
+    fn parses_scopes() {
+        assert_eq!(
+            parse_scope("site:shop.example.com").unwrap(),
+            (Scope::Site, "shop.example.com".into())
+        );
+        assert_eq!(
+            parse_scope("global").unwrap(),
+            (Scope::Global, String::new())
+        );
+        assert!(parse_scope("repo").is_err());
+        assert!(parse_scope("planet:mars").is_err());
+    }
+}

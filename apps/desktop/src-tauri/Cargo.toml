@@ -28,9 +28,14 @@ pf-session = { version = "0.1.0", path = "../../../crates/pf-session" }
 pf-memory = { version = "0.1.0", path = "../../../crates/pf-memory" }
 pf-library = { version = "0.1.0", path = "../../../crates/pf-library" }
 pf-remote = { path = "../../../crates/pf-remote", features = ["server"] }
+# The app binary is also the `pf` command-line tool (`<app> pf ...`).
+pf-cli = { version = "0.1.0", path = "../../../crates/pf-cli" }
 tauri-plugin-window-state = "=2.5.0"
 tauri-plugin-autostart = "=2.7.0"
 
 # The phone app: scan the Mac's pairing QR code.
 [target.'cfg(any(target_os = "ios", target_os = "android"))'.dependencies]
 tauri-plugin-barcode-scanner = "=2.5.3"
+
+[dev-dependencies]
+tempfile = "3.27.0"

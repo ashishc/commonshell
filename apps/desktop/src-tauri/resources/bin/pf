@@ -1,0 +1,17 @@
+#!/bin/sh
+# pf, Pathfinder's command-line tool, as installed inside Pathfinder.app
+# (Contents/Resources/bin/pf): the app binary run in CLI mode. Hooks, MCP servers
+# and tests call this; link it onto your PATH to use `pf` in a terminal.
+
+# Follow symlinks to the real file, so a link elsewhere still finds the app.
+self=$0
+while [ -L "$self" ]; do
+  link=$(readlink "$self")
+  case $link in
+    /*) self=$link ;;
+    *) self=$(dirname "$self")/$link ;;
+  esac
+done
+here=$(cd "$(dirname "$self")" && pwd -P)
+
+PF_EXE="$here/pf" exec "$here/../../MacOS/pf-desktop" pf "$@"

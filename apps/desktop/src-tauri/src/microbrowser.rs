@@ -7,7 +7,7 @@
 use std::io::{BufRead, BufReader};
 use std::os::unix::fs::PermissionsExt;
 use std::os::unix::net::UnixListener;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::thread;
 
@@ -71,13 +71,19 @@ fn open_for_test(app: &AppHandle, url: &str) {
     });
 }
 
-/// The `pf` CLI that runs tests: next to this app's binary when built
-/// together, otherwise the one on PATH.
+/// The `pf` CLI that runs tests, hooks and MCP servers: inside the app
+/// bundle (Contents/Resources/bin/pf, which runs this binary in CLI mode), or next
+/// to this binary in a development build, otherwise the one on PATH.
 pub fn pf_command() -> String {
     std::env::current_exe()
         .ok()
-        .and_then(|exe| exe.parent().map(|d| d.join("pf")))
-        .filter(|p| p.is_file())
+        .and_then(|exe| exe.parent().map(Path::to_path_buf))
+        .and_then(|dir| {
+            [dir.join("../Resources/bin/pf"), dir.join("pf")]
+                .into_iter()
+                .find(|p| p.is_file())
+        })
+        .and_then(|p| p.canonicalize().ok())
         .unwrap_or_else(|| PathBuf::from("pf"))
         .to_string_lossy()
         .into_owned()

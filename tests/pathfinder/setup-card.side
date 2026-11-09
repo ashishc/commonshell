@@ -1,0 +1,172 @@
+{
+  "version": "2.0",
+  "name": "Setup card",
+  "url": "http://127.0.0.1:1420",
+  "tests": [
+    {
+      "name": "fresh Mac: install Claude Code, link pf, open links",
+      "commands": [
+        {
+          "command": "open",
+          "target": "/tests/harness/setup.html",
+          "value": ""
+        },
+        {
+          "command": "setWindowSize",
+          "target": "900x1100",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=setup-claude-status]",
+          "value": "15000"
+        },
+        {
+          "command": "verifyText",
+          "target": "css=[data-testid=setup-macos-status]",
+          "value": "macOS 15.4"
+        },
+        {
+          "command": "verifyText",
+          "target": "css=[data-testid=setup-claude-status]",
+          "value": "Not installed"
+        },
+        {
+          "command": "verifyText",
+          "target": "css=[data-testid=setup-chrome-status]",
+          "value": "Not installed"
+        },
+        {
+          "command": "verifyText",
+          "target": "css=[data-testid=setup-memory-status]",
+          "value": "Local only"
+        },
+        {
+          "command": "verifyText",
+          "target": "css=[data-testid=setup-pf-status]",
+          "value": "Not linked"
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=setup-claude-install]",
+          "value": ""
+        },
+        {
+          "command": "waitForText",
+          "target": "css=[data-testid=setup-claude-install]",
+          "value": "Installing\u2026"
+        },
+        {
+          "command": "verifyElementNotPresent",
+          "target": "css=[data-testid=setup-pf-link]:not([disabled])",
+          "value": ""
+        },
+        {
+          "command": "waitForText",
+          "target": "css=[data-testid=setup-claude-status]",
+          "value": "2.1.311 (Claude Code)"
+        },
+        {
+          "command": "verifyElementNotPresent",
+          "target": "css=[data-testid=setup-claude-install]",
+          "value": ""
+        },
+        {
+          "command": "assertText",
+          "target": "css=[data-testid=setup-message]",
+          "value": "Claude Code installed. Open a new session to sign in.\nClaude Code successfully installed!"
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=setup-pf-link]",
+          "value": ""
+        },
+        {
+          "command": "waitForText",
+          "target": "css=[data-testid=setup-pf-status]",
+          "value": "On your PATH"
+        },
+        {
+          "command": "assertText",
+          "target": "css=[data-testid=setup-message]",
+          "value": "Linked /Users/me/.local/bin/pf. Add ~/.local/bin to your PATH to use it in a terminal."
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=setup-chrome-get]",
+          "value": ""
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=setup-docker-get]",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=body[data-opened*='docs.docker.com']",
+          "value": "5000"
+        },
+        {
+          "command": "executeScript",
+          "target": "if (document.body.dataset.opened !== 'https://www.google.com/chrome/ https://docs.docker.com/desktop/setup/install/mac-install/') throw new Error('opened: ' + document.body.dataset.opened)",
+          "value": ""
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=setup-refresh]",
+          "value": ""
+        },
+        {
+          "command": "waitForText",
+          "target": "css=[data-testid=setup-claude-status]",
+          "value": "2.1.311 (Claude Code)"
+        }
+      ]
+    },
+    {
+      "name": "installer failure is shown and can be retried",
+      "commands": [
+        {
+          "command": "open",
+          "target": "/tests/harness/setup.html?fail-install",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=setup-claude-install]",
+          "value": "15000"
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=setup-claude-install]",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=setup-error]",
+          "value": "10000"
+        },
+        {
+          "command": "assertText",
+          "target": "css=[data-testid=setup-error]",
+          "value": "the installer failed (exit status: 1):\ncurl: (6) Could not resolve host: claude.ai"
+        },
+        {
+          "command": "verifyText",
+          "target": "css=[data-testid=setup-claude-status]",
+          "value": "Not installed"
+        },
+        {
+          "command": "verifyText",
+          "target": "css=[data-testid=setup-claude-install]",
+          "value": "Install Claude Code"
+        },
+        {
+          "command": "verifyElementNotPresent",
+          "target": "css=[data-testid=setup-message]",
+          "value": ""
+        }
+      ]
+    }
+  ]
+}

@@ -4827,6 +4827,7 @@ name = "pf-desktop"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "pf-cli",
  "pf-core",
  "pf-library",
  "pf-memory",
@@ -4840,6 +4841,7 @@ dependencies = [
  "tauri-plugin-barcode-scanner",
  "tauri-plugin-opener",
  "tauri-plugin-window-state",
+ "tempfile",
  "tokio",
 ]
 

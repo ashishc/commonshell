@@ -270,7 +270,9 @@ impl McpServer {
             }
             "memory_search" => {
                 let query = req_str(args, "query")?;
-                let space = opt_str(args, "space")?.map(pf_memory::Space::parse).transpose()?;
+                let space = opt_str(args, "space")?
+                    .map(pf_memory::Space::parse)
+                    .transpose()?;
                 let limit = match args.get("limit") {
                     None => 10,
                     Some(v) => v
@@ -279,7 +281,10 @@ impl McpServer {
                         .context("limit must be a positive integer")?
                         .min(MAX_MEMORY_RESULTS),
                 } as usize;
-                let entities = args.get("entities").and_then(Value::as_bool).unwrap_or(false);
+                let entities = args
+                    .get("entities")
+                    .and_then(Value::as_bool)
+                    .unwrap_or(false);
                 tokio::task::spawn_blocking(move || search_memory(&query, space, limit, entities))
                     .await
                     .map_err(anyhow::Error::from)??

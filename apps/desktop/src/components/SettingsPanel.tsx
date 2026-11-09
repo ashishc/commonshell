@@ -2,6 +2,7 @@ import { MessageSquare, Monitor, Moon, SquareTerminal, Sun, X } from "lucide-rea
 import { useState } from "react";
 import type { Mode, Settings } from "../sessions";
 import { PhonePairing } from "./PhonePairing";
+import { SetupCard } from "./SetupCard";
 import { TeamPanel } from "./TeamPanel";
 
 const THEMES: { value: Settings["theme"]; label: string; icon: typeof Sun }[] = [
@@ -105,6 +106,8 @@ export function SettingsPanel(props: {
           <X size={16} strokeWidth={1.8} />
         </button>
       </div>
+
+      <SetupCard claudePath={props.settings.claude_path} />
 
       <Card title="Appearance">
         <Row label="Theme" hint="System follows your Mac's light and dark setting.">
