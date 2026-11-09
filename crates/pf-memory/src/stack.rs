@@ -22,10 +22,9 @@ and why — in the correct space: private by default, team only for learnings th
 
 /// How the rule is carried out in a Pathfinder agent session.
 pub const AGENT_NOTE: &str = "Pathfinder learning memory is on for this session. Learnings recalled for this project \
-arrive as context when the session starts and with your first prompt; search for more with the graphiti \
-search_memory_facts and search_nodes tools. Record a learning with the pathfinder memory_record tool (kind: worked, \
-failed, decision or environment; space: private unless the whole team should reuse it). Do not call graphiti \
-add_memory directly: memory_record dedupes, logs and syncs episodes. The team library holds files and codebases \
+arrive as context when the session starts and with your first prompt; search for more with the pathfinder \
+memory_search tool. Record a learning with the pathfinder memory_record tool (kind: worked, failed, decision or \
+environment; space: private unless the whole team should reuse it). The team library holds files and codebases \
 your team shared: find things with library_search and open them with library_read (files download on first read).";
 
 /// Write the stack files (refreshed from this binary each time) and, the
@@ -125,12 +124,14 @@ pub fn ps(cfg: &Config) -> Result<String> {
     Ok(String::from_utf8_lossy(&out.stdout).into_owned())
 }
 
-/// MCP servers for an agent session: the local Graphiti server (localhost,
-/// no auth) and Pathfinder's own server, which has `memory_record`.
-pub fn mcp_config(cfg: &Config, pf_bin: &Path) -> serde_json::Value {
+/// MCP servers for an agent session: only Pathfinder's own server. It
+/// records learnings (`memory_record`) and searches the local Graphiti graph
+/// (`memory_search`), so the session carries no Graphiti server instructions
+/// or tool list in every request, and has no way to write to or delete from
+/// the graph behind the ledger's back.
+pub fn mcp_config(pf_bin: &Path) -> serde_json::Value {
     json!({
         "mcpServers": {
-            "graphiti": {"type": "http", "url": cfg.graphiti_url},
             "pathfinder": {"type": "stdio", "command": pf_bin, "args": ["mcp"]},
         }
     })
@@ -142,7 +143,8 @@ fn quote(p: &Path) -> String {
 
 /// Claude Code settings for an agent session: the recall and write-back
 /// hooks, and permissions so memory works without prompts in chat mode
-/// (and so episodes are not added to the graph behind the ledger's back).
+/// (and, should a Graphiti server be configured elsewhere, so episodes are not
+/// added to the graph behind the ledger's back).
 pub fn claude_settings(pf_bin: &Path) -> serde_json::Value {
     let pf = quote(pf_bin);
     let hook = |event: &str, timeout: u32| json!([{"hooks": [{"type": "command", "command": format!("{pf} memory hook {event}"), "timeout": timeout}]}]);
@@ -155,13 +157,10 @@ pub fn claude_settings(pf_bin: &Path) -> serde_json::Value {
         "permissions": {
             "allow": [
                 "mcp__pathfinder__memory_record",
+                "mcp__pathfinder__memory_search",
                 "mcp__pathfinder__library_search",
                 "mcp__pathfinder__library_read",
                 "mcp__pathfinder__library_list",
-                "mcp__graphiti__search_memory_facts",
-                "mcp__graphiti__search_nodes",
-                "mcp__graphiti__get_episodes",
-                "mcp__graphiti__get_status",
             ],
             "deny": [
                 "mcp__graphiti__add_memory",
@@ -184,10 +183,7 @@ pub fn agent_launch(cfg: &Config, pf_bin: &Path) -> Result<AgentLaunch> {
     install(cfg)?;
     let mcp = cfg.home.join("claude-mcp.json");
     let settings = cfg.home.join("claude-settings.json");
-    std::fs::write(
-        &mcp,
-        serde_json::to_string_pretty(&mcp_config(cfg, pf_bin))?,
-    )?;
+    std::fs::write(&mcp, serde_json::to_string_pretty(&mcp_config(pf_bin))?)?;
     std::fs::write(
         &settings,
         serde_json::to_string_pretty(&claude_settings(pf_bin))?,
@@ -222,6 +218,14 @@ mod tests {
             }
         }
         assert!(!COMPOSE.contains("0.0.0.0:"));
+    }
+
+    #[test]
+    fn agent_sessions_reach_the_graph_only_through_pathfinder() {
+        let m = mcp_config(Path::new("/bin/pf"));
+        let servers = m["mcpServers"].as_object().unwrap();
+        assert_eq!(servers.keys().collect::<Vec<_>>(), ["pathfinder"]);
+        assert!(AGENT_NOTE.contains("memory_search") && !AGENT_NOTE.contains("graphiti"));
     }
 
     #[test]

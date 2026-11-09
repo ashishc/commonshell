@@ -123,7 +123,7 @@ fn transcript_start(jsonl: &str) -> Option<String> {
 
 /// Same learning, give or take a few words: at least 80% of the words in
 /// common (Jaccard over lowercase words).
-fn same_text(a: &str, b: &str) -> bool {
+pub(crate) fn same_text(a: &str, b: &str) -> bool {
     let words = |s: &str| -> std::collections::HashSet<String> {
         s.split(|c: char| !c.is_alphanumeric())
             .filter(|w| !w.is_empty())

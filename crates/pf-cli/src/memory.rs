@@ -173,7 +173,7 @@ fn run_blocking(action: MemoryAction) -> Result<()> {
             let ledger = Ledger::open(&cfg.ledger_path())?;
             let project = pf_memory::project_name(&std::env::current_dir()?);
             let q = query.unwrap_or_else(|| project.clone());
-            let d = recall::digest(&cfg, &ledger, &project, &q, "session")?;
+            let d = recall::digest(&cfg, &ledger, &project, &q, "session", &[])?;
             println!("{}", d.text);
         }
         MemoryAction::Episodes { space, json } => {
