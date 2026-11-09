@@ -132,11 +132,15 @@ fn docker() -> Value {
     json!({"found": true, "path": path, "running": running})
 }
 
-/// Whether the memory graph answers (localhost only, a short wait).
+/// Whether the memory graph answers (localhost only, a short wait), or is
+/// turned off (`pf agent off memory_graph`).
 fn memory_graph() -> Value {
     let Ok(cfg) = pf_memory::Config::load() else {
         return json!({"up": false});
     };
+    if !cfg.features.on(pf_memory::Feature::MemoryGraph) {
+        return json!({"up": false, "off": true});
+    }
     let (tx, rx) = std::sync::mpsc::channel();
     let cfg2 = cfg.clone();
     std::thread::spawn(move || {

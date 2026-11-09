@@ -120,10 +120,7 @@ impl Default for Features {
 }
 
 fn bit(f: Feature) -> u16 {
-    1 << Feature::ALL
-        .iter()
-        .position(|x| *x == f)
-        .unwrap_or_default()
+    1 << f as u16
 }
 
 /// `on`/`off` and the usual spellings; anything else is ignored (default on).
@@ -159,9 +156,10 @@ impl Features {
     }
 
     /// Whether the MCP tool `name` may be listed and called (tools that
-    /// belong to no feature always may).
+    /// belong to no feature always may). Searching needs the graph too.
     pub fn tool_on(self, name: &str) -> bool {
         Feature::of_tool(name).is_none_or(|f| self.on(f))
+            && (name != "memory_search" || self.on(Feature::MemoryGraph))
     }
 
     /// `[{name, key, description, on}]`, for the CLI and the Settings card.
@@ -209,6 +207,10 @@ mod tests {
         assert!(!f.on(Feature::PromptRecall) && !f.on(Feature::Library));
         assert!(f.on(Feature::Recall) && f.on(Feature::Goals));
         assert!(!f.tool_on("library_read") && f.tool_on("get_next_task") && f.tool_on("other"));
+
+        let mut f = Features::default();
+        f.set(Feature::MemoryGraph, false);
+        assert!(f.tool_on("memory_record") && !f.tool_on("memory_search"));
     }
 
     #[test]

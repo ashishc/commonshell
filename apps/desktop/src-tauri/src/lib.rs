@@ -89,6 +89,7 @@ pub fn run() {
                 app.manage(microbrowser::Browser::default());
                 microbrowser::brief_claude(&manager);
                 memory::brief_agent(&manager);
+                memory::watch_features(manager.clone());
                 if let Err(e) = microbrowser::start(app, feed.clone()) {
                     eprintln!("microbrowser is off: {e:#}");
                 }

@@ -115,7 +115,9 @@ function Setup(props: { claudePath: string | null }): React.JSX.Element {
   const { macos, claude, chrome, docker, memory_graph: graph, pf } = status;
   const memory: [Level, string] = graph.up
     ? ["ok", "Running"]
-    : docker.found && docker.running
+    : graph.off
+      ? ["optional", "Turned off"]
+      : docker.found && docker.running
       ? ["optional", "Starting…"]
       : docker.found
         ? ["optional", "Docker isn't running"]
@@ -184,7 +186,7 @@ function Setup(props: { claudePath: string | null }): React.JSX.Element {
       >
         <div className="flex items-center gap-2">
           <Badge id="memory" level={memory[0]} label={memory[1]} />
-          {!docker.found && (
+          {!docker.found && !graph.off && (
             <button
               type="button"
               data-testid="setup-docker-get"

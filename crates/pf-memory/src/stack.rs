@@ -20,6 +20,11 @@ pub const RULE: &str = "Learning memory. At the start of every session, load rel
 before acting. Before ending a session, record what worked and what didn't as new episodes — approach taken, outcome, \
 and why — in the correct space: private by default, team only for learnings the whole team should reuse.";
 
+/// [`RULE`] when the memory graph is turned off: learnings come from the local ledger.
+pub const RULE_LOCAL: &str = "Learning memory. At the start of every session, use the learnings recalled for this \
+project before acting. Before ending a session, record what worked and what didn't — approach taken, outcome, and \
+why — in the correct space: private by default, team only for learnings the whole team should reuse.";
+
 /// How the rule is carried out in a Pathfinder agent session, for the
 /// features that are on (empty when none of them are).
 pub fn agent_note(f: Features) -> String {
@@ -39,9 +44,13 @@ pub fn agent_note(f: Features) -> String {
         (false, false) => {}
     }
     if f.on(Feature::MemoryTools) {
+        // Searching needs the graph (see `Features::tool_on`).
+        if f.on(Feature::MemoryGraph) {
+            parts.push("Search for more learnings with the pathfinder memory_search tool.");
+        }
         parts.push(
-            "Search for more learnings with the pathfinder memory_search tool. Record a learning with the pathfinder \
-memory_record tool (kind: worked, failed, decision or environment; space: private unless the whole team should reuse it).",
+            "Record a learning with the pathfinder memory_record tool (kind: worked, failed, decision or \
+environment; space: private unless the whole team should reuse it).",
         );
     }
     if f.on(Feature::Library) {
@@ -51,8 +60,13 @@ them with library_read (files download on first read).",
         );
     }
     let body = parts.join(" ");
+    let rule = if f.on(Feature::MemoryGraph) {
+        RULE
+    } else {
+        RULE_LOCAL
+    };
     if memory {
-        format!("{RULE}\n\n{body}")
+        format!("{rule}\n\n{body}")
     } else {
         body
     }
@@ -274,6 +288,12 @@ mod tests {
         assert_eq!(agent_note(f), "");
         f.set(Feature::Library, true);
         assert!(!agent_note(f).contains(RULE));
+
+        let mut f = Features::default();
+        f.set(Feature::MemoryGraph, false);
+        let note = agent_note(f);
+        assert!(note.starts_with(RULE_LOCAL));
+        assert!(!note.contains("memory graph") && !note.contains("memory_search"));
     }
 
     #[test]

@@ -313,9 +313,13 @@ fn status(cfg: &Config) -> Result<()> {
     );
     println!("LLM:       {} / {}", cfg.llm.provider, cfg.llm.model);
     print!("{}", stack::ps(cfg).unwrap_or_default());
-    match Graphiti::connect(cfg).and_then(|mut g| g.status()) {
-        Ok(s) => println!("Graph:     {}", s["message"].as_str().unwrap_or("ok")),
-        Err(e) => println!("Graph:     offline ({e:#})"),
+    if !cfg.features.on(pf_memory::Feature::MemoryGraph) {
+        println!("Graph:     turned off (`pf agent on memory_graph`); learnings stay in the ledger");
+    } else {
+        match Graphiti::connect(cfg).and_then(|mut g| g.status()) {
+            Ok(s) => println!("Graph:     {}", s["message"].as_str().unwrap_or("ok")),
+            Err(e) => println!("Graph:     offline ({e:#})"),
+        }
     }
     let ledger = Ledger::open(&cfg.ledger_path()).context("open ledger")?;
     println!(
