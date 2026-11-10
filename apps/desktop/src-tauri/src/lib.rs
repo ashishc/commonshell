@@ -14,10 +14,14 @@ use serde_json::Value;
 use tauri::Manager;
 use tokio::sync::Mutex;
 
+#[cfg(all(desktop, dev))]
+mod devui;
 #[cfg(desktop)]
 mod memory;
 #[cfg(desktop)]
 mod microbrowser;
+#[cfg(desktop)]
+mod notify;
 #[cfg(mobile)]
 mod phone;
 #[cfg(desktop)]
@@ -68,7 +72,10 @@ fn init(app: &tauri::App) -> anyhow::Result<AppState> {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     // Links in chat replies open in the default browser, not in the app window.
-    let builder = tauri::Builder::default().plugin(tauri_plugin_opener::init());
+    let builder = tauri::Builder::default()
+        .plugin(tauri_plugin_opener::init())
+        // Only when a session waits for the person or they asked (`notify`).
+        .plugin(tauri_plugin_notification::init());
     platform_plugins(builder)
         .setup(|app| {
             let state = init(app).map_err(|e| format!("Pathfinder failed to start: {e:#}"))?;
@@ -87,6 +94,8 @@ pub fn run() {
             {
                 app.manage(feed.clone());
                 app.manage(microbrowser::Browser::default());
+                #[cfg(dev)]
+                devui::start(app.handle());
                 microbrowser::brief_claude(&manager);
                 memory::brief_agent(&manager);
                 memory::watch_features(manager.clone());
@@ -139,6 +148,8 @@ pub fn run() {
                 tauri::RunEvent::Exit => {
                     microbrowser::shutdown(_app);
                     sessions::shutdown(_app);
+                    #[cfg(dev)]
+                    devui::stop();
                 }
                 // Closing the main window keeps Pathfinder running for the
                 // phone; the floating microbrowser just closes.

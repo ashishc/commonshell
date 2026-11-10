@@ -37,6 +37,19 @@ pub const PHONE_COMMANDS: &[&str] = &[
     "list",
     "history",
     "chat_log",
+    // Files: the session folder only (`pf_session::workspace` refuses paths
+    // outside it), plus viewing files the session touched elsewhere. Not
+    // `file_import`, which copies from paths on the Mac.
+    "files",
+    "file_view",
+    "file_version",
+    "dir_list",
+    "file_search",
+    "file_save",
+    "file_create",
+    "file_rename",
+    "file_delete",
+    "file_upload",
     "send",
     "respond",
     "answer",

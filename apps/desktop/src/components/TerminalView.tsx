@@ -1,10 +1,12 @@
 import { RotateCw } from "lucide-react";
 import { useEffect, useRef } from "react";
 import { FitAddon } from "@xterm/addon-fit";
+import { WebLinksAddon } from "@xterm/addon-web-links";
 import { Terminal, type ITheme } from "@xterm/xterm";
 import "@xterm/xterm/css/xterm.css";
 import { decodeBase64, onSessionEvent, sessionEventsReady, sessions, type SessionInfo } from "../sessions";
 import { currentTheme, onThemeChange } from "../theme";
+import { openExternal } from "./Markdown";
 
 // Matched to the app palette (index.css): surface background, gold cursor.
 const DARK: ITheme = {
@@ -41,9 +43,14 @@ export function TerminalView({ session, active }: { session: SessionInfo; active
       cursorBlink: true,
       scrollback: 10_000,
       theme: currentTheme() === "dark" ? DARK : LIGHT,
+      // Links the program marks as links (OSC 8) open in the browser; openExternal
+      // takes only http(s), mailto and tel.
+      linkHandler: { activate: (_e, uri) => openExternal(uri), allowNonHttpProtocols: true },
     });
     const fitAddon = new FitAddon();
     term.loadAddon(fitAddon);
+    // Web addresses in the output open in the browser on a click.
+    term.loadAddon(new WebLinksAddon((_e, uri) => openExternal(uri)));
     term.open(host);
     // Cmd shortcuts belong to the app (new tab, close tab, switch tab).
     term.attachCustomKeyEventHandler((e) => !e.metaKey);

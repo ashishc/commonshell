@@ -272,7 +272,13 @@ fn mcp_session_over_stdio() {
     );
     assert_eq!(init["result"]["serverInfo"]["name"], "pathfinder");
     let tools = send("tools/list", json!({}));
-    assert_eq!(tools["result"]["tools"].as_array().unwrap().len(), 15);
+    assert_eq!(tools["result"]["tools"].as_array().unwrap().len(), 16);
+    // No Pathfinder app is listening in this home: nothing is sent, and Claude is told why.
+    let notified = send(
+        "tools/call",
+        json!({"name": "notify_user", "arguments": {"message": "Done"}}),
+    );
+    assert_eq!(notified["result"]["isError"], true);
 
     let created = send(
         "tools/call",

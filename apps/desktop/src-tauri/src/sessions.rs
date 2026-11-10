@@ -11,6 +11,8 @@ use tauri::menu::{AboutMetadata, Menu, MenuItem, PredefinedMenuItem, Submenu};
 use tauri::{AppHandle, Emitter, Wry};
 use tokio::sync::broadcast;
 
+use crate::notify::Notifier;
+
 /// Every session event, for the window and for paired phones (`pf_remote`).
 pub type Events = broadcast::Sender<SessionEvent>;
 
@@ -25,11 +27,16 @@ pub fn init(app: &tauri::App) -> Result<(Manager, Events), Box<dyn std::error::E
     let handle = app.handle().clone();
     let (events, _) = broadcast::channel::<SessionEvent>(4096);
     let fanout = events.clone();
+    let notifier = Notifier::new(handle.clone(), events.clone());
+    let watcher = notifier.clone();
     let sink: Sink = Arc::new(move |event| {
+        watcher.observe(&event);
         let _ = handle.emit("session", &event);
         let _ = fanout.send(event); // no phone connected is fine
     });
     let manager = Manager::open(config::data_dir()?, sink)?;
+    notifier.attach(manager.clone());
+    tauri::Manager::manage(app, notifier);
     // Keep the Mac reachable for paired phones while plugged in (Settings → Phone).
     manager.enable_power();
     apply_saved_theme(app, manager.settings().theme);

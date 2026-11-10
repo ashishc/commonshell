@@ -2,7 +2,7 @@
 //! and pushed session events.
 
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex as StdMutex};
 use std::time::Duration;
 
@@ -23,6 +23,8 @@ pub struct RemoteClient {
     send: Mutex<iroh::endpoint::SendStream>,
     pending: Pending,
     next: AtomicU64,
+    /// The stream ended; the connection itself may close a moment later.
+    ended: Arc<AtomicBool>,
 }
 
 impl RemoteClient {
@@ -46,8 +48,10 @@ impl RemoteClient {
         let conn = node.connect_within(peer, ALPN_SESSION, limit).await?;
         let (send, mut recv) = conn.open_bi().await.context("opening the session stream")?;
         let pending: Pending = Arc::default();
+        let ended_flag = Arc::new(AtomicBool::new(false));
         {
             let pending = pending.clone();
+            let ended_flag = ended_flag.clone();
             tokio::spawn(async move {
                 let ended = loop {
                     match read_frame(&mut recv).await {
@@ -81,6 +85,10 @@ impl RemoteClient {
                 for (_, tx) in pending.lock().unwrap().drain() {
                     let _ = tx.send(Err(anyhow!("{ended}")));
                 }
+                // The stream can end before the connection does: `is_closed`
+                // says so at once, so the next call reconnects. (The connection
+                // isn't closed here, to keep the desktop's reason, see `was_refused`.)
+                ended_flag.store(true, Ordering::SeqCst);
                 on_event(json!({"type": "disconnected", "reason": ended}));
             });
         }
@@ -89,11 +97,18 @@ impl RemoteClient {
             send: Mutex::new(send),
             pending,
             next: AtomicU64::new(1),
+            ended: ended_flag,
         })
     }
 
     /// Run a session command on the desktop (see `PHONE_COMMANDS`).
     pub async fn call(&self, name: &str, args: Value) -> Result<Value> {
+        self.call_within(name, args, CALL_TIMEOUT).await
+    }
+
+    /// Like [`RemoteClient::call`], giving up after `limit` (a connection
+    /// that went quiet while the phone slept can look open for a while).
+    pub async fn call_within(&self, name: &str, args: Value, limit: Duration) -> Result<Value> {
         let id = self.next.fetch_add(1, Ordering::Relaxed);
         let (tx, rx) = oneshot::channel();
         self.pending.lock().unwrap().insert(id, tx);
@@ -102,7 +117,7 @@ impl RemoteClient {
             self.pending.lock().unwrap().remove(&id);
             return Err(e.context("the desktop is not reachable"));
         }
-        match tokio::time::timeout(CALL_TIMEOUT, rx).await {
+        match tokio::time::timeout(limit, rx).await {
             Ok(Ok(result)) => result,
             Ok(Err(_)) => Err(anyhow!("the connection to the desktop ended")),
             Err(_) => {
@@ -114,7 +129,7 @@ impl RemoteClient {
 
     /// The connection has ended; connect again to continue.
     pub fn is_closed(&self) -> bool {
-        self.conn.close_reason().is_some()
+        self.ended.load(Ordering::SeqCst) || self.conn.close_reason().is_some()
     }
 
     /// The desktop no longer trusts this device (it was removed there, or

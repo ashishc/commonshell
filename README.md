@@ -110,6 +110,34 @@ the tab opens.
 - `claude` is looked up on your login shell's PATH (apps started from Finder
   don't get it otherwise), or set its path in Settings.
 - The task screens (Today, Patterns, Tests, Devices) are under **Tasks**.
+- **Files** (title bar, and a tab on the phone) is the session's folder: the
+  file list on the left, the file on the right (one at a time when narrow).
+  Drag the panel's left edge to resize it (or fill the window), and the line
+  between list and file to resize those.
+  - The list is the folder as a tree (git's changes marked, ignored files
+    dimmed) or just what this session read, edited or wrote. Search finds
+    files by name or lines in them (match case, regular expressions); files
+    git ignores aren't searched.
+  - A file opens in an editor (find and replace with ⌘F, save with ⌘S), with
+    Markdown and images previewed and its git diff (uncommitted, or committed
+    during the session). Unsaved edits are kept per file until saved or
+    thrown away, even across a restart. If the file changed on disk meanwhile
+    (Claude may be editing it), saving asks which version wins.
+  - New file or folder, rename or move, delete (to the Trash), and upload
+    (a file picker, or drop files from Finder onto a folder).
+  - Everything stays inside the session's folder (files the session touched
+    elsewhere can be viewed, not changed), and `.git` is never changed, so a
+    paired phone can't reach the rest of the Mac through it.
+- **Notifications** are sent only when a session is blocked waiting for you (a
+  question or a permission prompt), or when you asked Claude to tell you about
+  something ("tell me when the build is done"): Claude then calls the
+  `notify_user` tool or runs `pf notify "<message>"`. They go only to you: this
+  Mac when Pathfinder isn't the focused window, and the phones paired with it
+  when the app isn't on screen and you're not at the Mac. Requests are accepted
+  only from sessions running in this Pathfinder, over its owner-only socket, and
+  the same message isn't repeated. A phone gets them while the app runs or was
+  recently in the background; Android stops apps in the background after a
+  while, and then they wait until you open it.
 
 Chat items are plain JSON (`crates/pf-session/src/chat.rs`) with sequence numbers,
 so a phone can later show chat mode by relaying them from the desktop over sync.
@@ -343,6 +371,15 @@ cargo test -p pf-session --test real_claude -- --ignored   # drives the real cla
 cargo build --release                       # target/release/pf
 cd apps/desktop && npm install && npm run build && npx tauri build
 ```
+
+**Live UI while you work on Pathfinder in Pathfinder.** Build the everyday app
+without the embedded UI: `cargo build -p pf-desktop`, then run
+`target/debug/pf-desktop`. It loads its UI from this checkout's Vite dev server
+on `127.0.0.1:1420`, starting it if it isn't running (and stopping it on quit;
+its log is `dev-ui.log` in Pathfinder's data folder, `~/.pathfinder`). UI edits
+then show up at once with no restart, so open sessions keep running. Rust
+changes still need a rebuild and a restart. `npx tauri build` builds embed the
+UI and never do this.
 
 License: MIT. Dependencies are permissively licensed, except three MPL-2.0 crates
 that Tauri itself depends on (`cssparser`, `selectors`, `option-ext`), which are

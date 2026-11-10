@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Plus, FolderOpen, X } from "lucide-react";
 import { ChatView } from "./components/ChatView";
 import { Logo } from "./components/Logo";
+import { FilesPanel } from "./components/FilesPanel";
 import { Microbrowser, useLiveRun } from "./components/Microbrowser";
 import { PhoneApp } from "./components/PhoneApp";
 import { SessionRow, SessionsPanel, useHistory } from "./components/SessionsPanel";
@@ -42,6 +43,14 @@ function SessionsShell(): React.JSX.Element {
   const [switching, setSwitching] = useState(false);
   const [sessionsOpen, setSessionsOpen] = useState(false);
   const [microbrowser, setMicrobrowser] = useState(false);
+  /** The Files panel beside the session: what it read, edited or wrote. */
+  const [files, setFiles] = useState(false);
+  /** Its width (dragged by its left edge, remembered), or the whole window. */
+  const [filesWidth, setFilesWidth] = useState(() => {
+    const saved = Number(localStorage.getItem("pf.files.width"));
+    return saved >= FILES_MIN ? saved : 760;
+  });
+  const [filesMax, setFilesMax] = useState(false);
   // A run starting opens the docked view, unless the floating window shows it.
   const live = useLiveRun((popped) => {
     if (!popped) setMicrobrowser(true);
@@ -213,6 +222,8 @@ function SessionsShell(): React.JSX.Element {
     }
   }, []);
 
+  const filesSession = list.find((s) => s.id === activeId) ?? null;
+
   return (
     <div className="relative flex h-full flex-col bg-canvas text-fg">
       <TitleBar
@@ -229,6 +240,8 @@ function SessionsShell(): React.JSX.Element {
         onView={(v) => setView((cur) => (cur === v ? "session" : v))}
         microbrowserOpen={microbrowser}
         onMicrobrowser={() => setMicrobrowser((v) => !v)}
+        filesOpen={files}
+        onFiles={() => setFiles((v) => !v)}
       />
       {sessionsOpen && (
         <SessionsPanel
@@ -259,7 +272,7 @@ function SessionsShell(): React.JSX.Element {
       )}
 
       <div className="flex min-h-0 flex-1">
-      <main className="relative min-h-0 min-w-0 flex-1 bg-surface">
+      <main className={`relative min-h-0 min-w-0 flex-1 bg-surface ${files && filesMax && filesSession ? "hidden" : ""}`}>
         {list.map((s) => {
           const shown = view === "session" && s.id === activeId;
           return (
@@ -290,6 +303,30 @@ function SessionsShell(): React.JSX.Element {
           </div>
         )}
       </main>
+      {files && (
+        <div
+          style={filesMax && filesSession ? undefined : { width: `min(${filesWidth}px, calc(100vw - ${FILES_LEAVE}px))` }}
+          className={`relative border-l border-line ${filesMax && filesSession ? "min-w-0 flex-1" : "shrink-0"}`}
+        >
+          {!filesMax && <WidthHandle width={filesWidth} onWidth={setFilesWidth} />}
+          {filesSession ? (
+            <FilesPanel
+              session={filesSession}
+              layout="docked"
+              maximized={filesMax}
+              onMaximize={() => setFilesMax((v) => !v)}
+              onClose={() => setFiles(false)}
+            />
+          ) : (
+            <div className="flex h-full flex-col items-center justify-center gap-3 px-8 text-center text-[13px] text-subtle">
+              Open a session to see and edit the files in its folder.
+              <button type="button" onClick={() => setFiles(false)} className="text-[12.5px] font-medium text-dim hover:text-fg">
+                Close
+              </button>
+            </div>
+          )}
+        </div>
+      )}
       {microbrowser && (
         <div className="w-[380px] shrink-0 border-l border-line">
           <Microbrowser mode="docked" suggestUrl={live.runs.at(-1)?.base_url} onClose={() => setMicrobrowser(false)} />
@@ -297,6 +334,53 @@ function SessionsShell(): React.JSX.Element {
       )}
       </div>
     </div>
+  );
+}
+
+/** The Files panel is at least this wide, and leaves this much of the window to the session. */
+const FILES_MIN = 320;
+const FILES_LEAVE = 280;
+
+/** The Files panel's left edge: drag to resize, double-click for the usual width. */
+function WidthHandle(props: { width: number; onWidth: (w: number) => void }): React.JSX.Element {
+  const clamp = (w: number) => Math.round(Math.max(FILES_MIN, Math.min(w, window.innerWidth - FILES_LEAVE)));
+  const save = (w: number) => {
+    props.onWidth(w);
+    try {
+      localStorage.setItem("pf.files.width", String(w));
+    } catch {
+      /* not kept */
+    }
+  };
+  return (
+    <div
+      role="separator"
+      aria-orientation="vertical"
+      aria-label="Resize the Files panel"
+      data-testid="files-width-handle"
+      onDoubleClick={() => save(760)}
+      onPointerDown={(e) => {
+        e.preventDefault();
+        const startX = e.clientX;
+        // What's on screen (the window may have shrunk since it was set).
+        const start = clamp(props.width);
+        let last = start;
+        const move = (ev: PointerEvent) => {
+          last = clamp(start + startX - ev.clientX);
+          props.onWidth(last);
+        };
+        const up = () => {
+          window.removeEventListener("pointermove", move);
+          window.removeEventListener("pointerup", up);
+          document.body.style.cursor = "";
+          save(last);
+        };
+        document.body.style.cursor = "col-resize";
+        window.addEventListener("pointermove", move);
+        window.addEventListener("pointerup", up);
+      }}
+      className="absolute inset-y-0 -left-[3px] z-10 w-[6px] cursor-col-resize hover:bg-accent/40 active:bg-accent/60"
+    />
   );
 }
 
