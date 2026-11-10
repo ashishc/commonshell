@@ -136,3 +136,30 @@ kbd {
 @media (prefers-reduced-motion: reduce) {
   .pf-pulse, .pf-dot { animation: none; }
 }
+
+/* File editor (FileEditor.tsx): syntax colours, GitHub's light and dark. */
+:root {
+  --syn-keyword: #cf222e;
+  --syn-string: #0a3069;
+  --syn-number: #0550ae;
+  --syn-comment: #6e7781;
+  --syn-function: #8250df;
+  --syn-type: #953800;
+  --syn-property: #0550ae;
+  --syn-tag: #116329;
+  --syn-heading: #0550ae;
+  --syn-match: rgb(201 138 4 / 0.32);
+}
+
+[data-theme="dark"] {
+  --syn-keyword: #ff7b72;
+  --syn-string: #a5d6ff;
+  --syn-number: #79c0ff;
+  --syn-comment: #8b949e;
+  --syn-function: #d2a8ff;
+  --syn-type: #ffa657;
+  --syn-property: #79c0ff;
+  --syn-tag: #7ee787;
+  --syn-heading: #79c0ff;
+  --syn-match: rgb(240 178 50 / 0.3);
+}

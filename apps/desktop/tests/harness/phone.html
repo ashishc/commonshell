@@ -11,6 +11,9 @@
       //   fake.slow = ms              how long chat_log takes (Infinity: never answers)
       //   fake.background(); fake.foreground()   the app leaving and coming back
       //   fake.chatLogCalls           how many times the chat log was read
+      //   fake.fs                     the session folder: path → text (or {image}); dirs in fake.dirs
+      //   fake.trash                  what was deleted (to the Trash)
+      //   fake.disk(path, text)       a file changed on the Mac (as Claude would)
       // Settings for a page load come from the query: ?trimmed=300 makes the Mac
       // send a trimmed log (as it does for long sessions); ?hang=1 makes every
       // call after start hang (the Mac unreachable on a cold start).
@@ -62,7 +65,52 @@
           path: "/Users/me/app/server/old.ts", display: "server/old.ts", language: "ts", content: { kind: "missing" }, diff: null,
         },
       };
+      // The session folder, in memory: files (text, or an image) and folders.
+      const ROOT = "/Users/me/app";
+      const fsFiles = new Map([
+        [ROOT + "/server/session.ts", views[ROOT + "/server/session.ts"].content.text],
+        [ROOT + "/docs/cookies.md", views[ROOT + "/docs/cookies.md"].content.text],
+        [ROOT + "/public/logo.png", { image: true }],
+        [ROOT + "/package.json", '{\n  "name": "app"\n}\n'],
+        [ROOT + "/README.md", "# App\n\nRun it with npm start.\n"],
+        [ROOT + "/node_modules/left-pad/index.js", "module.exports = pad;\n"],
+      ]);
+      const fsDirs = new Set([ROOT + "/server", ROOT + "/docs", ROOT + "/public", ROOT + "/node_modules", ROOT + "/node_modules/left-pad"]);
+      const parent = (p) => p.slice(0, p.lastIndexOf("/"));
+      const inRoot = (p) => {
+        const abs = p.startsWith("/") ? p : ROOT + "/" + p;
+        if (abs.split("/").includes("..") || !(abs === ROOT || abs.startsWith(ROOT + "/"))) throw p + " is outside this session's folder";
+        return abs;
+      };
+      const exists = (p) => fsFiles.has(p) || fsDirs.has(p);
+      const hash = (t) => "h" + [...String(typeof t === "string" ? t : "img")].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7).toString(16);
+      const addDirs = (p) => {
+        for (let d = parent(p); d.length > ROOT.length; d = parent(d)) fsDirs.add(d);
+      };
+      const touchedGit = { [ROOT + "/server/session.ts"]: " M", [ROOT + "/docs/cookies.md"]: "??" };
+      const viewOf = (path) => {
+        const abs = inRoot(path);
+        const display = abs.slice(ROOT.length + 1);
+        const known = views[abs];
+        const t = fsFiles.get(abs);
+        if (t === undefined) {
+          if (known) return structuredClone({ ...known, version: null, readonly: null });
+          throw path + " isn't there";
+        }
+        const ext = display.includes(".") ? display.split(".").pop() : null;
+        const content =
+          typeof t !== "string"
+            ? structuredClone(views[ROOT + "/public/logo.png"].content)
+            : { kind: ext === "md" ? "markdown" : "text", text: t, truncated: false };
+        return { path: abs, display, language: ext, content, diff: known?.diff ? structuredClone(known.diff) : null, version: hash(t), readonly: null };
+      };
       const fake = (window.fake = {
+        fs: fsFiles,
+        dirs: fsDirs,
+        trash: [],
+        disk(path, text) {
+          fsFiles.set(ROOT + "/" + path, text);
+        },
         slow: 150,
         chatLogCalls: 0,
         resumeCalls: 0,
@@ -124,9 +172,119 @@
             case "files":
               return { files: structuredClone(files) };
             case "file_view": {
-              const view = views[args.args.path];
-              if (!view) throw args.args.path + " isn't a file this session touched";
-              return structuredClone(view);
+              if (views[args.args.path] && !fsFiles.has(args.args.path)) return structuredClone(views[args.args.path]);
+              return viewOf(args.args.path);
+            }
+            case "file_version": {
+              const t = fsFiles.get(inRoot(args.args.path));
+              return { version: t === undefined ? null : hash(t) };
+            }
+            case "dir_list": {
+              const dir = args.args.path ? inRoot(args.args.path) : ROOT;
+              if (dir !== ROOT && !fsDirs.has(dir)) throw dir + " isn't a folder";
+              const kids = [...fsDirs, ...fsFiles.keys()].filter((p) => parent(p) === dir);
+              const entries = kids
+                .map((p) => {
+                  const isDir = fsDirs.has(p);
+                  const t = fsFiles.get(p);
+                  return {
+                    name: p.slice(dir.length + 1), path: p, dir: isDir, link: false, size: typeof t === "string" ? t.length : 0, modified: 0,
+                    git: isDir ? null : touchedGit[p] ?? null,
+                    changed: isDir && Object.keys(touchedGit).some((g) => g.startsWith(p + "/")),
+                    ignored: p.startsWith(ROOT + "/node_modules"),
+                  };
+                })
+                .sort((a, b) => b.dir - a.dir || a.name.localeCompare(b.name));
+              return { path: dir, display: dir === ROOT ? "." : dir.slice(ROOT.length + 1), entries, more: 0 };
+            }
+            case "file_search": {
+              const { query, contents } = args.args;
+              const q = query.toLowerCase();
+              const hits = [];
+              for (const [p, t] of [...fsFiles].sort()) {
+                if (p.includes("/node_modules/")) continue;
+                const display = p.slice(ROOT.length + 1);
+                if (!contents) {
+                  if (display.toLowerCase().includes(q)) hits.push({ path: p, display, line: null, text: null, start: 0, len: 0, column: 0 });
+                  continue;
+                }
+                if (typeof t !== "string") continue;
+                t.split("\n").forEach((line, i) => {
+                  const at = line.toLowerCase().indexOf(q);
+                  if (at >= 0) hits.push({ path: p, display, line: i + 1, text: line, start: at, len: query.length, column: at });
+                });
+              }
+              return { hits, files: new Set(hits.map((h) => h.path)).size, truncated: false };
+            }
+            case "file_save": {
+              const { path, text, base, force } = args.args;
+              const abs = inRoot(path);
+              const now = fsFiles.has(abs) ? hash(fsFiles.get(abs)) : null;
+              if (!force) {
+                const conflict = base && now && base !== now ? "changed" : base && !now ? "deleted" : !base && now ? "exists" : null;
+                if (conflict) return { saved: false, conflict, version: now };
+              }
+              fsFiles.set(abs, text);
+              addDirs(abs);
+              fake.emit("session", { type: "files", id: "s1" });
+              return { saved: true, conflict: null, version: hash(text) };
+            }
+            case "file_create": {
+              const abs = inRoot(args.args.path);
+              if (exists(abs)) throw abs.slice(ROOT.length + 1) + " already exists";
+              addDirs(abs);
+              if (args.args.dir) fsDirs.add(abs);
+              else fsFiles.set(abs, "");
+              return { path: abs };
+            }
+            case "file_rename": {
+              const from = inRoot(args.args.from);
+              const to = inRoot(args.args.to);
+              if (!exists(from)) throw "it isn't there any more";
+              if (exists(to)) throw to.slice(ROOT.length + 1) + " already exists";
+              addDirs(to);
+              const move = (m) => {
+                for (const p of [...(m.keys ? m.keys() : m)]) {
+                  if (p !== from && !p.startsWith(from + "/")) continue;
+                  const q = to + p.slice(from.length);
+                  if (m instanceof Map) {
+                    m.set(q, m.get(p));
+                    m.delete(p);
+                  } else {
+                    m.add(q);
+                    m.delete(p);
+                  }
+                }
+              };
+              move(fsFiles);
+              move(fsDirs);
+              return { path: to };
+            }
+            case "file_delete": {
+              for (const path of args.args.paths) {
+                const abs = inRoot(path);
+                if (abs === ROOT) throw "the session folder can't be deleted";
+                fake.trash.push(abs);
+                for (const p of [...fsFiles.keys()]) if (p === abs || p.startsWith(abs + "/")) fsFiles.delete(p);
+                for (const p of [...fsDirs]) if (p === abs || p.startsWith(abs + "/")) fsDirs.delete(p);
+              }
+              return {};
+            }
+            case "file_upload": {
+              let abs = inRoot(args.args.path);
+              if (exists(abs)) {
+                if (args.args.on_conflict === "ask") return { path: null, conflict: true };
+                if (args.args.on_conflict === "keep_both") {
+                  const dot = abs.lastIndexOf(".");
+                  const [stem, ext] = dot > abs.lastIndexOf("/") ? [abs.slice(0, dot), abs.slice(dot)] : [abs, ""];
+                  let n = 2;
+                  while (exists(`${stem} ${n}${ext}`)) n++;
+                  abs = `${stem} ${n}${ext}`;
+                }
+              }
+              addDirs(abs);
+              fsFiles.set(abs, atob(args.args.data));
+              return { path: abs, conflict: false };
             }
             case "chat_log": {
               fake.chatLogCalls++;

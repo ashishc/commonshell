@@ -3,8 +3,9 @@
 //! file: its content (text, Markdown or an image) and, when git has changes
 //! for it, the diff (uncommitted, or committed during the session).
 //!
-//! Only files the session touched can be viewed, so a phone asking through
-//! the session API can't read anything else on the Mac.
+//! Files in the session folder can be viewed (and edited, see
+//! [`crate::workspace`]); elsewhere, only files the session touched, so a
+//! phone asking through the session API can't read anything else on the Mac.
 
 use std::collections::HashMap;
 use std::io::Read;
@@ -20,7 +21,7 @@ use serde::Serialize;
 use crate::chat::ChatItem;
 
 /// Text shown in full up to this size; larger files are cut.
-const MAX_TEXT: usize = 512 * 1024;
+pub(crate) const MAX_TEXT: usize = 512 * 1024;
 /// Images up to this size are sent (as base64).
 const MAX_IMAGE: u64 = 4 * 1024 * 1024;
 /// A diff is cut after this much.
@@ -77,6 +78,11 @@ pub struct FileView {
     pub language: Option<String>,
     pub content: Content,
     pub diff: Option<Diff>,
+    /// What the file is now ([`crate::workspace::version_of`]): a save
+    /// from this view is refused if it changed meanwhile.
+    pub version: Option<String>,
+    /// Why the text can't be edited here; `None` when it can.
+    pub readonly: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -237,14 +243,14 @@ fn add_git(files: &mut [TouchedFile]) {
 }
 
 /// The repository a path is in: the nearest folder above it with `.git`.
-fn repo_of(path: &Path) -> Option<PathBuf> {
+pub(crate) fn repo_of(path: &Path) -> Option<PathBuf> {
     path.ancestors()
         .skip(1)
         .find(|d| d.join(".git").exists())
         .map(Path::to_path_buf)
 }
 
-fn rel_in(root: &Path, path: &Path) -> Option<String> {
+pub(crate) fn rel_in(root: &Path, path: &Path) -> Option<String> {
     path.strip_prefix(root)
         .ok()
         .map(|r| r.display().to_string())
@@ -252,7 +258,7 @@ fn rel_in(root: &Path, path: &Path) -> Option<String> {
 
 /// `git`, if usable without prompting: on a Mac without the developer
 /// tools, /usr/bin/git only offers to install them.
-fn git_bin() -> Option<&'static Path> {
+pub(crate) fn git_bin() -> Option<&'static Path> {
     static GIT: OnceLock<Option<PathBuf>> = OnceLock::new();
     GIT.get_or_init(|| {
         let found = std::env::split_paths(crate::spawn::login_path())
@@ -277,7 +283,7 @@ fn git_bin() -> Option<&'static Path> {
 /// Run git in `root`; its stdout, or `None` if it failed or took too long.
 /// `ok_codes`: exit codes that still count as success (`diff --no-index`
 /// exits 1 when files differ).
-fn git(root: &Path, args: &[&str], ok_codes: &[i32]) -> Option<Vec<u8>> {
+pub(crate) fn git(root: &Path, args: &[&str], ok_codes: &[i32]) -> Option<Vec<u8>> {
     let mut child = Command::new(git_bin()?)
         .arg("-C")
         .arg(root)
@@ -482,10 +488,27 @@ fn diff_of(file: &TouchedFile, session_id: &str) -> Option<Diff> {
     })
 }
 
-/// A view of one file the session touched; anything else is refused.
+/// A view of one file: in the session folder, or one the session touched
+/// elsewhere (those are read only); anything else is refused.
 pub fn view(log: &[ChatItem], cwd: &Path, session_id: &str, path: &str) -> Result<FileView> {
-    let Some(file) = touched_in(log, cwd).into_iter().find(|f| f.path == path) else {
-        bail!("{path} isn't a file this session touched");
+    let root = crate::workspace::root_of(cwd).ok();
+    let inside = root
+        .as_deref()
+        .and_then(|r| crate::workspace::resolve(r, path).ok());
+    let touched = touched_in(log, cwd).into_iter().find(|f| f.path == path);
+    let file = match (touched, &inside) {
+        (Some(f), _) => f,
+        (None, Some(p)) if p.is_file() => TouchedFile {
+            path: p.display().to_string(),
+            display: display(p, root.as_deref().unwrap_or(cwd)),
+            read: false,
+            edited: false,
+            written: false,
+            exists: true,
+            git: None,
+        },
+        (None, Some(_)) => bail!("{path} isn't there"),
+        (None, None) => bail!("{path} isn't in this session's folder or a file it touched"),
     };
     let mut one = [file];
     add_git(&mut one);
@@ -495,8 +518,31 @@ pub fn view(log: &[ChatItem], cwd: &Path, session_id: &str, path: &str) -> Resul
         .extension()
         .map(|e| e.to_string_lossy().to_ascii_lowercase())
         .unwrap_or_default();
+    let content = content_of(p, &ext);
+    let readonly = match &content {
+        _ if inside.is_none() => {
+            Some("Outside this session's folder, so it can't be changed here.".into())
+        }
+        _ if p.components().any(|c| c.as_os_str() == ".git") => {
+            Some("Files inside .git can't be changed here.".into())
+        }
+        Content::Text {
+            truncated: true, ..
+        }
+        | Content::Markdown {
+            truncated: true, ..
+        } => Some("Too large to edit here.".into()),
+        Content::Text { .. } | Content::Markdown { .. }
+            if std::fs::metadata(p).is_ok_and(|m| m.permissions().readonly()) =>
+        {
+            Some("This file is read-only.".into())
+        }
+        _ => None,
+    };
     Ok(FileView {
-        content: content_of(p, &ext),
+        version: crate::workspace::version_of(p),
+        readonly,
+        content,
         diff: diff_of(&file, session_id),
         language: (!ext.is_empty()).then(|| ext.clone()),
         path: file.path,
@@ -634,8 +680,10 @@ mod tests {
         assert!(matches!(v.content, Content::Markdown { .. }));
         assert!(v.diff.unwrap().text.contains("+# Hi"));
 
+        // Other files in the session folder can be viewed and edited too.
         let secret = root.join("secret.txt").display().to_string();
-        assert!(view(&log, &root, "no-session", &secret).is_err());
+        let v = view(&log, &root, "no-session", &secret).unwrap();
+        assert!(v.readonly.is_none() && v.version.is_some());
     }
 
     #[test]

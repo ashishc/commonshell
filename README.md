@@ -110,12 +110,24 @@ the tab opens.
 - `claude` is looked up on your login shell's PATH (apps started from Finder
   don't get it otherwise), or set its path in Settings.
 - The task screens (Today, Patterns, Tests, Devices) are under **Tasks**.
-- **Files** (title bar, and a tab on the phone) lists the files the session
-  read, edited or wrote, newest first, with their git state. Open one to see
-  its diff when git has changes (uncommitted, or committed during the
-  session), the file itself (Markdown rendered, code highlighted, images
-  shown), or its raw text. Only files the session touched can be opened, so a
-  paired phone can't read anything else on the Mac.
+- **Files** (title bar, and a tab on the phone) is the session's folder: the
+  file list on the left, the file on the right (one at a time when narrow).
+  Drag the panel's left edge to resize it (or fill the window), and the line
+  between list and file to resize those.
+  - The list is the folder as a tree (git's changes marked, ignored files
+    dimmed) or just what this session read, edited or wrote. Search finds
+    files by name or lines in them (match case, regular expressions); files
+    git ignores aren't searched.
+  - A file opens in an editor (find and replace with ⌘F, save with ⌘S), with
+    Markdown and images previewed and its git diff (uncommitted, or committed
+    during the session). Unsaved edits are kept per file until saved or
+    thrown away, even across a restart. If the file changed on disk meanwhile
+    (Claude may be editing it), saving asks which version wins.
+  - New file or folder, rename or move, delete (to the Trash), and upload
+    (a file picker, or drop files from Finder onto a folder).
+  - Everything stays inside the session's folder (files the session touched
+    elsewhere can be viewed, not changed), and `.git` is never changed, so a
+    paired phone can't reach the rest of the Mac through it.
 - **Notifications** are sent only when a session is blocked waiting for you (a
   question or a permission prompt), or when you asked Claude to tell you about
   something ("tell me when the build is done"): Claude then calls the
