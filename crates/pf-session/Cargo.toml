@@ -7,11 +7,17 @@ license.workspace = true
 [dependencies]
 anyhow = "1.0.104"
 base64 = "0.23.1"
+ignore = "0.4.34"
 portable-pty = "0.9.0"
+regex = "1.13.1"
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.154"
 uuid = { version = "1.29.1", features = ["v4"] }
 vt100 = "0.18.1"
+
+# Deleting moves files to the Trash (the Recycle Bin on Windows).
+[target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
+trash = "=5.2.9"
 
 [dev-dependencies]
 tempfile = "3"

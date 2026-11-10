@@ -1,0 +1,788 @@
+{
+  "id": "files-editor",
+  "version": "2.0",
+  "name": "Files: browse, edit, search, upload",
+  "url": "http://127.0.0.1:1420",
+  "tests": [
+    {
+      "name": "files: browse the folder, edit and save a file",
+      "commands": [
+        {
+          "command": "open",
+          "target": "/tests/harness/phone.html",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "localStorage.clear();",
+          "value": ""
+        },
+        {
+          "command": "open",
+          "target": "/tests/harness/phone.html",
+          "value": ""
+        },
+        {
+          "command": "setWindowSize",
+          "target": "420x860",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=chat-reply]",
+          "value": "10000"
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=phone-tab-files]",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=tree-row]",
+          "value": "5000"
+        },
+        {
+          "command": "executeScript",
+          "target": "const rows=[...document.querySelectorAll('[data-testid=tree-row]')].map(r=>r.dataset.name).join(','); if(rows!=='docs,node_modules,public,server,package.json,README.md') throw new Error('tree: '+rows);",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "if(!document.querySelector(\"[data-testid=tree-row][data-name='node_modules']\").className.includes('opacity-55')) throw new Error('ignored folder not dimmed');",
+          "value": ""
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=tree-row][data-name='server']",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=tree-row][data-name='session.ts']",
+          "value": "5000"
+        },
+        {
+          "command": "assertText",
+          "target": "css=[data-testid=tree-row][data-name='session.ts'] [data-testid=tree-git]",
+          "value": "M"
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=tree-row][data-name='session.ts']",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=file-diff]",
+          "value": "5000"
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=file-tab-edit]",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=file-editor-text]",
+          "value": "5000"
+        },
+        {
+          "command": "assertElementNotPresent",
+          "target": "css=[data-testid=file-dirty]",
+          "value": ""
+        },
+        {
+          "command": "sendKeys",
+          "target": "css=[data-testid=file-editor-text]",
+          "value": "// fixed\n"
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=file-dirty]",
+          "value": "3000"
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=file-save]",
+          "value": ""
+        },
+        {
+          "command": "waitForElementNotPresent",
+          "target": "css=[data-testid=file-dirty]",
+          "value": "5000"
+        },
+        {
+          "command": "executeScript",
+          "target": "const t=fake.fs.get('/Users/me/app/server/session.ts'); if(!t.endsWith('// fixed\\n') || !t.includes('secure: true')) throw new Error('saved: '+t);",
+          "value": ""
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=file-back]",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=tree-row][data-name='session.ts']",
+          "value": "5000"
+        }
+      ]
+    },
+    {
+      "name": "files: a change on the Mac while editing asks which wins",
+      "commands": [
+        {
+          "command": "open",
+          "target": "/tests/harness/phone.html",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "localStorage.clear();",
+          "value": ""
+        },
+        {
+          "command": "open",
+          "target": "/tests/harness/phone.html",
+          "value": ""
+        },
+        {
+          "command": "setWindowSize",
+          "target": "420x860",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=chat-reply]",
+          "value": "10000"
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=phone-tab-files]",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=tree-row]",
+          "value": "5000"
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=tree-row][data-name='README.md']",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=file-editor-text]",
+          "value": "5000"
+        },
+        {
+          "command": "sendKeys",
+          "target": "css=[data-testid=file-editor-text]",
+          "value": "Mine. "
+        },
+        {
+          "command": "executeScript",
+          "target": "fake.disk('README.md', '# Changed by Claude\\n');",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=file-conflict][data-conflict=changed]",
+          "value": "8000"
+        },
+        {
+          "command": "executeScript",
+          "target": "if(fake.fs.get('/Users/me/app/README.md')!=='# Changed by Claude\\n') throw new Error('overwritten without asking');",
+          "value": ""
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=conflict-overwrite]",
+          "value": ""
+        },
+        {
+          "command": "waitForElementNotPresent",
+          "target": "css=[data-testid=file-conflict]",
+          "value": "5000"
+        },
+        {
+          "command": "executeScript",
+          "target": "if(!fake.fs.get('/Users/me/app/README.md').endsWith('npm start.\\nMine. ')) throw new Error('mine not saved: '+fake.fs.get('/Users/me/app/README.md'));",
+          "value": ""
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=file-back]",
+          "value": ""
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=tree-row][data-name='package.json']",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=file-editor-text]",
+          "value": "5000"
+        },
+        {
+          "command": "executeScript",
+          "target": "fake.disk('package.json', '{\\n  \"name\": \"renamed-by-claude\"\\n}\\n');",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "xpath=//*[@data-testid='file-editor-text'][contains(., 'renamed-by-claude')]",
+          "value": "8000"
+        },
+        {
+          "command": "assertElementNotPresent",
+          "target": "css=[data-testid=file-conflict]",
+          "value": ""
+        }
+      ]
+    },
+    {
+      "name": "files: unsaved edits survive leaving and a restart",
+      "commands": [
+        {
+          "command": "open",
+          "target": "/tests/harness/phone.html",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "localStorage.clear();",
+          "value": ""
+        },
+        {
+          "command": "open",
+          "target": "/tests/harness/phone.html",
+          "value": ""
+        },
+        {
+          "command": "setWindowSize",
+          "target": "420x860",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=chat-reply]",
+          "value": "10000"
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=phone-tab-files]",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=tree-row]",
+          "value": "5000"
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=tree-row][data-name='README.md']",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=file-editor-text]",
+          "value": "5000"
+        },
+        {
+          "command": "sendKeys",
+          "target": "css=[data-testid=file-editor-text]",
+          "value": "Draft. "
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=file-dirty]",
+          "value": "3000"
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=file-back]",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=tree-row][data-name='README.md'] [data-testid=tree-dirty]",
+          "value": "5000"
+        },
+        {
+          "command": "open",
+          "target": "/tests/harness/phone.html",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=tree-row]",
+          "value": "10000"
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=tree-row][data-name='README.md'] [data-testid=tree-dirty]",
+          "value": "5000"
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=tree-row][data-name='README.md']",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "xpath=//*[@data-testid='file-editor-text'][contains(., 'npm start.Draft.')]",
+          "value": "5000"
+        },
+        {
+          "command": "assertElementPresent",
+          "target": "css=[data-testid=file-dirty]",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "if(fake.fs.get('/Users/me/app/README.md').includes('Draft')) throw new Error('a draft was saved');",
+          "value": ""
+        }
+      ]
+    },
+    {
+      "name": "files: new file, rename and delete",
+      "commands": [
+        {
+          "command": "open",
+          "target": "/tests/harness/phone.html",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "localStorage.clear();",
+          "value": ""
+        },
+        {
+          "command": "open",
+          "target": "/tests/harness/phone.html",
+          "value": ""
+        },
+        {
+          "command": "setWindowSize",
+          "target": "420x860",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=chat-reply]",
+          "value": "10000"
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=phone-tab-files]",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=tree-row]",
+          "value": "5000"
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=files-new-file]",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=file-prompt-input]",
+          "value": "3000"
+        },
+        {
+          "command": "type",
+          "target": "css=[data-testid=file-prompt-input]",
+          "value": "../x.md"
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=file-prompt-ok]",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "xpath=//*[@data-testid='file-dialog'][contains(., \"isn't usable\")]",
+          "value": "3000"
+        },
+        {
+          "command": "type",
+          "target": "css=[data-testid=file-prompt-input]",
+          "value": "notes/todo.md"
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=file-prompt-ok]",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "xpath=//*[@data-testid='file-detail'][contains(., 'todo.md')]",
+          "value": "5000"
+        },
+        {
+          "command": "executeScript",
+          "target": "if(fake.fs.get('/Users/me/app/notes/todo.md')!=='') throw new Error('not created');",
+          "value": ""
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=file-back]",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=tree-row][data-name='todo.md']",
+          "value": "5000"
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=tree-row][data-name='todo.md'] [data-testid=tree-row-menu]",
+          "value": ""
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=menu-rename]",
+          "value": ""
+        },
+        {
+          "command": "type",
+          "target": "css=[data-testid=file-prompt-input]",
+          "value": "done.md"
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=file-prompt-ok]",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=tree-row][data-name='done.md']",
+          "value": "5000"
+        },
+        {
+          "command": "assertElementNotPresent",
+          "target": "css=[data-testid=tree-row][data-name='todo.md']",
+          "value": ""
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=tree-row][data-name='done.md'] [data-testid=tree-row-menu]",
+          "value": ""
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=menu-delete]",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "xpath=//*[@data-testid='file-dialog'][contains(., 'Trash on your Mac')]",
+          "value": "3000"
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=delete-confirm]",
+          "value": ""
+        },
+        {
+          "command": "waitForElementNotPresent",
+          "target": "css=[data-testid=tree-row][data-name='done.md']",
+          "value": "5000"
+        },
+        {
+          "command": "executeScript",
+          "target": "if(fake.trash.at(-1)!=='/Users/me/app/notes/done.md') throw new Error('not trashed: '+fake.trash);",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "xpath=//*[@data-testid='files-status'][contains(., 'Trash')]",
+          "value": "3000"
+        }
+      ]
+    },
+    {
+      "name": "files: search names and contents",
+      "commands": [
+        {
+          "command": "open",
+          "target": "/tests/harness/phone.html",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "localStorage.clear();",
+          "value": ""
+        },
+        {
+          "command": "open",
+          "target": "/tests/harness/phone.html",
+          "value": ""
+        },
+        {
+          "command": "setWindowSize",
+          "target": "420x860",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=chat-reply]",
+          "value": "10000"
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=phone-tab-files]",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=tree-row]",
+          "value": "5000"
+        },
+        {
+          "command": "type",
+          "target": "css=[data-testid=files-search]",
+          "value": "cookie"
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=search-hit]",
+          "value": "5000"
+        },
+        {
+          "command": "assertText",
+          "target": "css=[data-testid=search-results] p",
+          "value": "1 file \u00b7 files git ignores aren't searched"
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=search-contents]",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "xpath=//*[@data-testid='search-hit'][contains(., 'export const cookie')]",
+          "value": "5000"
+        },
+        {
+          "command": "click",
+          "target": "xpath=//*[@data-testid='search-hit'][contains(., 'export const cookie')]",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=file-editor-text]",
+          "value": "5000"
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=.cm-selectionBackground",
+          "value": "3000"
+        }
+      ]
+    },
+    {
+      "name": "files: upload, and a name that's taken",
+      "commands": [
+        {
+          "command": "open",
+          "target": "/tests/harness/phone.html",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "localStorage.clear();",
+          "value": ""
+        },
+        {
+          "command": "open",
+          "target": "/tests/harness/phone.html",
+          "value": ""
+        },
+        {
+          "command": "setWindowSize",
+          "target": "420x860",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=chat-reply]",
+          "value": "10000"
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=phone-tab-files]",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=tree-row]",
+          "value": "5000"
+        },
+        {
+          "command": "executeScript",
+          "target": "const dt=new DataTransfer(); for (const [n,t] of [[\"hello.txt\",\"hi there\"]]) dt.items.add(new File([t], n)); const i=document.querySelector('[data-testid=files-upload-input]'); i.files=dt.files; i.dispatchEvent(new Event('change',{bubbles:true}));",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=tree-row][data-name='hello.txt']",
+          "value": "5000"
+        },
+        {
+          "command": "executeScript",
+          "target": "if(fake.fs.get('/Users/me/app/hello.txt')!=='hi there') throw new Error('upload: '+fake.fs.get('/Users/me/app/hello.txt'));",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "const dt=new DataTransfer(); for (const [n,t] of [[\"README.md\",\"new readme\"],[\"other.txt\",\"o\"]]) dt.items.add(new File([t], n)); const i=document.querySelector('[data-testid=files-upload-input]'); i.files=dt.files; i.dispatchEvent(new Event('change',{bubbles:true}));",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "xpath=//*[@data-testid='file-dialog'][contains(., 'README.md is already there')]",
+          "value": "5000"
+        },
+        {
+          "command": "executeScript",
+          "target": "if(fake.fs.get('/Users/me/app/other.txt')!=='o') throw new Error('the free name wasn\\'t uploaded');",
+          "value": ""
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=conflict-keep-both]",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=tree-row][data-name='README 2.md']",
+          "value": "5000"
+        },
+        {
+          "command": "executeScript",
+          "target": "if(fake.fs.get('/Users/me/app/README 2.md')!=='new readme' || !fake.fs.get('/Users/me/app/README.md').startsWith('# App')) throw new Error('keep both');",
+          "value": ""
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=tree-row][data-name='docs'] [data-testid=tree-row-menu]",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "window.__picked=0; document.querySelector('[data-testid=files-upload-input]').addEventListener('click',(e)=>{e.preventDefault();window.__picked++;},{once:true});",
+          "value": ""
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=menu-upload]",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "if(window.__picked!==1) throw new Error('no file picker');",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "const dt=new DataTransfer(); for (const [n,t] of [[\"guide.md\",\"# Guide\"]]) dt.items.add(new File([t], n)); const i=document.querySelector('[data-testid=files-upload-input]'); i.files=dt.files; i.dispatchEvent(new Event('change',{bubbles:true}));",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=tree-row][data-name='guide.md']",
+          "value": "5000"
+        },
+        {
+          "command": "executeScript",
+          "target": "if(fake.fs.get('/Users/me/app/docs/guide.md')!=='# Guide') throw new Error('not in docs');",
+          "value": ""
+        }
+      ]
+    },
+    {
+      "name": "files: wide screen shows list and editor side by side",
+      "commands": [
+        {
+          "command": "open",
+          "target": "/tests/harness/phone.html",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "localStorage.clear();",
+          "value": ""
+        },
+        {
+          "command": "open",
+          "target": "/tests/harness/phone.html",
+          "value": ""
+        },
+        {
+          "command": "setWindowSize",
+          "target": "1100x800",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=chat-reply]",
+          "value": "10000"
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=phone-tab-files]",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=tree-row]",
+          "value": "5000"
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=tree-row][data-name='README.md']",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=file-editor-text]",
+          "value": "5000"
+        },
+        {
+          "command": "assertElementPresent",
+          "target": "css=[data-testid=file-tree]",
+          "value": ""
+        },
+        {
+          "command": "assertElementNotPresent",
+          "target": "css=[data-testid=file-back]",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "const d=document.querySelector('[data-testid=files-divider]'); const list=document.querySelector('[data-testid=files-panel]').parentElement; const w0=list.getBoundingClientRect().width; const r=d.getBoundingClientRect();\nd.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,clientX:r.x,clientY:300}));\nwindow.dispatchEvent(new PointerEvent('pointermove',{clientX:r.x+120,clientY:300}));\nwindow.dispatchEvent(new PointerEvent('pointerup',{clientX:r.x+120,clientY:300}));\nwindow.__w0=w0;",
+          "value": ""
+        },
+        {
+          "command": "pause",
+          "target": "200",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "const list=document.querySelector('[data-testid=files-panel]').parentElement; const w1=list.getBoundingClientRect().width; if(Math.round(w1-window.__w0)!==120) throw new Error('divider: '+window.__w0+' -> '+w1); if(localStorage.getItem('pf.files.treeWidth')!==String(Math.round(w1))) throw new Error('width not kept: '+localStorage.getItem('pf.files.treeWidth'));",
+          "value": ""
+        }
+      ]
+    }
+  ]
+}

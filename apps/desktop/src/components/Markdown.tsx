@@ -25,6 +25,68 @@ export function openExternal(url: string): void {
   }
 }
 
+/** Web addresses in plain text. A trailing `.`, `,`, `!` and the like, or a
+ * `)`, `]` or `}` that wasn't opened inside it, end the sentence, not the address. */
+const URL_IN_TEXT = /\bhttps?:\/\/[^\s<>"'`]+/gi;
+
+function trimUrl(url: string): string {
+  let end = url.length;
+  for (;;) {
+    const c = url[end - 1];
+    const open = { ")": "(", "]": "[", "}": "{" }[c ?? ""];
+    const count = (ch: string) => url.slice(0, end).split(ch).length - 1;
+    if (c && ".,;:!?".includes(c)) end--;
+    else if (open && count(open) < count(c)) end--;
+    else return url.slice(0, end);
+  }
+}
+
+/** The pieces of `text`: strings, and links (`[url]`). `cutAt`: where the
+ * text was cut short; an address reaching it is incomplete, so stays text. */
+export function splitLinks(text: string, cutAt?: number): (string | [string])[] {
+  const out: (string | [string])[] = [];
+  let at = 0;
+  for (const m of text.matchAll(URL_IN_TEXT)) {
+    if (cutAt !== undefined && m.index + m[0].length >= cutAt) break;
+    const url = trimUrl(m[0]);
+    if (m.index > at) out.push(text.slice(at, m.index));
+    out.push([url]);
+    at = m.index + url.length;
+  }
+  if (at < text.length) out.push(text.slice(at));
+  return out;
+}
+
+const linkClass = "underline decoration-accent/70 decoration-[1.5px] underline-offset-[3px] hover:decoration-accent";
+
+/** Plain text (a message, tool output) with its web addresses clickable: they open in the browser. */
+export const Linkified = memo(function Linkified({ text, cutAt }: { text: string; cutAt?: number }): React.JSX.Element {
+  return (
+    <>
+      {splitLinks(text, cutAt).map((piece, i) =>
+        typeof piece === "string" ? (
+          piece
+        ) : (
+          <a
+            key={i}
+            href={piece[0]}
+            title={piece[0]}
+            data-testid="text-link"
+            onClick={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              openExternal(piece[0]);
+            }}
+            className={linkClass}
+          >
+            {piece[0]}
+          </a>
+        ),
+      )}
+    </>
+  );
+});
+
 const components: Components = {
   a: ({ href, children }) => (
     <a
@@ -34,7 +96,7 @@ const components: Components = {
         e.preventDefault();
         if (href) openExternal(href);
       }}
-      className="font-medium text-fg underline decoration-accent/70 decoration-[1.5px] underline-offset-[3px] hover:decoration-accent"
+      className={`font-medium text-fg ${linkClass}`}
     >
       {children}
     </a>

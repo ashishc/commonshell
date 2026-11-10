@@ -3,10 +3,11 @@
 //! come back as the same `session` events the desktop window gets. Connecting
 //! wakes the Mac when it sleeps and the phone is on its network, tells the UI
 //! when Pathfinder simply isn't open on the Mac, and keeps retrying until the
-//! Mac is back.
+//! Mac is back. A phone can be paired with several Macs; it talks to one at a
+//! time, the one picked in the app (the most recently paired by default).
 
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
@@ -27,19 +28,33 @@ pub struct Phone {
     client: Mutex<Option<Arc<RemoteClient>>>,
     /// The last link state sent to the UI, for a view that opens later.
     link: std::sync::Mutex<Value>,
-    /// The Mac's wake details, learned on connect, for when it sleeps.
-    wake_file: PathBuf,
+    /// Where each Mac's wake details (learned on connect) and the picked Mac are kept.
+    dir: PathBuf,
+    /// The Mac picked in the app, if any.
+    selected: std::sync::Mutex<Option<String>>,
     /// A background retry loop is running.
     retrying: AtomicBool,
+    /// Bumped by each connection attempt, so the end of an older connection
+    /// isn't taken for the end of the current one.
+    generation: AtomicU64,
+    /// The app is on screen (the UI reports it); notifications show only when it isn't.
+    visible: AtomicBool,
 }
 
 pub fn init(app: &tauri::App) -> Result<()> {
-    let wake_file = pf_core::config::data_dir()?.join("mac-wake.json");
+    let dir = pf_core::config::data_dir()?;
+    let selected = std::fs::read_to_string(dir.join(SELECTED_FILE))
+        .ok()
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty());
     app.manage(Phone {
         client: Mutex::new(None),
         link: std::sync::Mutex::new(json!({"state": "connecting", "mac": null, "error": null})),
-        wake_file,
+        dir,
+        selected: std::sync::Mutex::new(selected),
         retrying: AtomicBool::new(false),
+        generation: AtomicU64::new(0),
+        visible: AtomicBool::new(true),
     });
     Ok(())
 }
@@ -55,14 +70,31 @@ async fn node(slot: &Arc<OnceLock<Arc<Node>>>) -> Result<Arc<Node>> {
     Err(anyhow!("the secure link didn't start; restart the app"))
 }
 
-/// The paired Mac: the most recently paired device that isn't revoked.
-async fn mac(node: &Node) -> Result<Option<(String, String)>> {
+const SELECTED_FILE: &str = "phone-mac";
+/// Where the only Mac's wake details were kept before several Macs.
+const LEGACY_WAKE_FILE: &str = "mac-wake.json";
+
+/// Paired Macs, most recently paired first.
+async fn macs(node: &Node) -> Result<Vec<(String, String)>> {
     let mut paired = node.paired().await?;
     paired.sort_by(|a, b| b.added_at.cmp(&a.added_at));
-    Ok(paired.into_iter().next().map(|d| (d.id, d.name)))
+    Ok(paired.into_iter().map(|d| (d.id, d.name)).collect())
 }
 
 fn status(app: &AppHandle, state: &str, mac_name: Option<&str>, error: Option<&str>) {
+    let mut state = state;
+    if let Some(phone) = app.try_state::<Phone>() {
+        // A retry or diagnosis that started before the link came back can
+        // finish after it: never report the Mac missing over a live link.
+        // (If an attempt holds the lock, it reports its own result after.)
+        let live = phone
+            .client
+            .try_lock()
+            .is_ok_and(|slot| slot.as_ref().is_some_and(|c| !c.is_closed()));
+        if live && matches!(state, "connecting" | "waking" | "offline" | "app_closed") {
+            state = "connected";
+        }
+    }
     let link = json!({"state": state, "mac": mac_name, "error": error});
     if let Some(phone) = app.try_state::<Phone>() {
         *phone.link.lock().unwrap_or_else(|e| e.into_inner()) = link.clone();
@@ -74,8 +106,65 @@ fn status(app: &AppHandle, state: &str, mac_name: Option<&str>, error: Option<&s
 const QUICK: Duration = Duration::from_secs(6);
 /// How often the background retry looks for the Mac.
 const RETRY_EVERY: Duration = Duration::from_secs(4);
+/// How long a connection that survived the background gets to answer.
+const HEALTH: Duration = Duration::from_secs(5);
 
 impl Phone {
+    /// The Mac to talk to: the one picked in the app, else the most recently paired.
+    async fn mac(&self, node: &Node) -> Result<Option<(String, String)>> {
+        let all = macs(node).await?;
+        let picked = self.picked();
+        Ok(all
+            .iter()
+            .find(|(id, _)| Some(id) == picked.as_ref())
+            .or(all.first())
+            .cloned())
+    }
+
+    fn picked(&self) -> Option<String> {
+        self.selected
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone()
+    }
+
+    fn pick(&self, id: Option<&str>) {
+        *self.selected.lock().unwrap_or_else(|e| e.into_inner()) = id.map(str::to_string);
+        let file = self.dir.join(SELECTED_FILE);
+        let _ = match id {
+            Some(id) => std::fs::write(file, id),
+            None => std::fs::remove_file(file),
+        };
+    }
+
+    fn wake_file(&self, id: &str) -> PathBuf {
+        self.dir.join(format!("mac-wake-{id}.json"))
+    }
+
+    /// Remember how to find and wake this Mac next time.
+    fn remember(&self, id: &str, info: &Value) {
+        if let Ok(bytes) = serde_json::to_vec(info) {
+            let _ = std::fs::write(self.wake_file(id), bytes);
+        }
+    }
+
+    fn any_wake_file(&self) -> bool {
+        std::fs::read_dir(&self.dir).is_ok_and(|entries| {
+            entries.flatten().any(|e| {
+                let name = e.file_name();
+                let name = name.to_string_lossy();
+                name.starts_with("mac-wake-") && name.ends_with(".json")
+            })
+        })
+    }
+
+    /// Drop the connection (another Mac was picked).
+    async fn disconnect(&self) {
+        if let Some(c) = self.client.lock().await.take() {
+            c.close();
+        }
+    }
+
     /// The live connection, if any.
     async fn current(&self) -> Option<Arc<RemoteClient>> {
         self.client
@@ -86,9 +175,17 @@ impl Phone {
             .cloned()
     }
 
-    /// What the Mac said about itself last time: `{"targets": [...], "addrs": [...]}`.
-    fn mac_info(&self) -> Value {
-        let saved: Value = std::fs::read(&self.wake_file)
+    /// What a Mac said about itself last time: `{"targets": [...], "addrs": [...]}`.
+    fn mac_info(&self, id: &str) -> Value {
+        // Before several Macs, there was one file for the only Mac; it is
+        // used only until any Mac has its own file (see `remember`).
+        let saved: Value = std::fs::read(self.wake_file(id))
+            .or_else(|e| {
+                if self.any_wake_file() {
+                    return Err(e);
+                }
+                std::fs::read(self.dir.join(LEGACY_WAKE_FILE))
+            })
             .ok()
             .and_then(|b| serde_json::from_slice(&b).ok())
             .unwrap_or_default();
@@ -100,15 +197,15 @@ impl Phone {
         }
     }
 
-    fn wake_targets(&self) -> Option<Value> {
-        let t = self.mac_info()["targets"].clone();
+    fn wake_targets(&self, id: &str) -> Option<Value> {
+        let t = self.mac_info(id)["targets"].clone();
         t.as_array().is_some_and(|a| !a.is_empty()).then_some(t)
     }
 
     /// Where to look for the Mac: the addresses it reported last time (current
     /// even after its IP changed) and the ones from pairing.
     async fn mac_addrs(&self, node: &Node, id: &str) -> Vec<std::net::SocketAddr> {
-        let mut addrs: Vec<std::net::SocketAddr> = self.mac_info()["addrs"]
+        let mut addrs: Vec<std::net::SocketAddr> = self.mac_info(id)["addrs"]
             .as_array()
             .into_iter()
             .flatten()
@@ -129,7 +226,8 @@ impl Phone {
         if let Some(c) = self.current().await {
             return Ok(c);
         }
-        let (id, name) = mac(node)
+        let (id, name) = self
+            .mac(node)
             .await?
             .context("this phone isn't paired with a Mac yet")?;
         status(app, "connecting", Some(&name), None);
@@ -157,19 +255,27 @@ impl Phone {
         if let Some(c) = slot.as_ref().filter(|c| !c.is_closed()) {
             return Ok(c.clone());
         }
-        let client =
-            Arc::new(RemoteClient::connect_within(node, id, QUICK, on_event(app, name)).await?);
+        let generation = self.generation.fetch_add(1, Ordering::SeqCst) + 1;
+        let events = on_event(app, id, name, generation);
+        let client = Arc::new(RemoteClient::connect_within(node, id, QUICK, events).await?);
         // The first call proves the Mac still trusts this phone.
         match client.call("wake_info", json!({})).await {
-            // Remember how to find and wake this Mac next time.
-            Ok(info) => {
-                let _ = std::fs::write(&self.wake_file, serde_json::to_vec(&info)?);
-            }
+            Ok(info) => self.remember(id, &info),
             Err(_) if client.was_refused() => {
                 drop(slot);
                 return Err(self.forget_mac(app, node, id, name).await);
             }
             Err(e) => return Err(e),
+        }
+        match self.mac(node).await {
+            Ok(Some((m, _))) if m == id => {}
+            // Another Mac was picked meanwhile (or the list can't be read):
+            // don't keep a connection nothing tracks.
+            other => {
+                client.close();
+                other?;
+                return Err(anyhow!("another Mac was picked"));
+            }
         }
         *slot = Some(client.clone());
         drop(slot);
@@ -187,9 +293,38 @@ impl Phone {
         name: &str,
     ) -> anyhow::Error {
         let _ = node.revoke(id).await;
-        let _ = std::fs::remove_file(&self.wake_file);
+        let _ = std::fs::remove_file(self.wake_file(id));
+        if self.picked().as_deref() == Some(id) {
+            self.pick(None);
+        }
         status(app, "unpaired", Some(name), None);
         anyhow!("this phone was removed from {name}; pair again")
+    }
+
+    /// The app is back from the background. A connection that went quiet
+    /// while the phone slept (Wi-Fi dropped, the network changed) can still
+    /// look open, and calls on it would wait out their full timeout: check it
+    /// answers quickly, else drop it and connect again.
+    async fn resume(&self, app: &AppHandle, node: &Node) -> Result<Arc<RemoteClient>> {
+        if let Some(c) = self.current().await {
+            match c.call_within("wake_info", json!({}), HEALTH).await {
+                Ok(info) => {
+                    if let Some((id, _)) = self.mac(node).await? {
+                        self.remember(&id, &info);
+                    }
+                    return Ok(c);
+                }
+                Err(_) => {
+                    let mut slot = self.client.lock().await;
+                    if slot.as_ref().is_some_and(|s| Arc::ptr_eq(s, &c)) {
+                        slot.take();
+                    }
+                    drop(slot);
+                    c.close();
+                }
+            }
+        }
+        self.client(app, node).await
     }
 
     /// Why the Mac didn't answer. If it seems asleep, try to wake it.
@@ -205,7 +340,7 @@ impl Phone {
             status(app, "app_closed", Some(name), None);
             return Err(anyhow!("Pathfinder isn't open on {name}"));
         }
-        if let Some(targets) = self.wake_targets() {
+        if let Some(targets) = self.wake_targets(id) {
             status(app, "waking", Some(name), None);
             let until = std::time::Instant::now() + PATIENCE;
             while std::time::Instant::now() < until {
@@ -228,15 +363,41 @@ impl Phone {
 }
 
 /// Session events go to the UI; a dropped link starts the background retry.
-fn on_event(app: &AppHandle, name: &str) -> impl Fn(Value) + Send + Sync + 'static {
-    let (app, name) = (app.clone(), name.to_string());
+/// Events from a Mac that is no longer the picked one, or from a connection
+/// that has since been replaced, are dropped.
+fn on_event(
+    app: &AppHandle,
+    id: &str,
+    name: &str,
+    generation: u64,
+) -> impl Fn(Value) + Send + Sync + 'static {
+    let (app, id, name) = (app.clone(), id.to_string(), name.to_string());
     move |event: Value| {
+        let phone = app.state::<Phone>();
+        if phone.picked().is_some_and(|p| p != id)
+            || phone.generation.load(Ordering::SeqCst) != generation
+        {
+            return;
+        }
         if event["type"] == "disconnected" {
             status(&app, "connecting", Some(&name), None);
             spawn_retry(app.clone());
         } else if event["type"] == "microbrowser" {
             // A web test running on the Mac, for the microbrowser screen.
             let _ = app.emit("microbrowser", &event["event"]);
+        } else if event["type"] == "notify" {
+            // From the picked Mac only (checked above), so it is this person's.
+            // Shown unless they're looking at the app or sitting at the Mac.
+            if !phone.visible.load(Ordering::SeqCst) && event["at_mac"] != true {
+                use tauri_plugin_notification::NotificationExt;
+                let _ = app
+                    .notification()
+                    .builder()
+                    .title(event["title"].as_str().unwrap_or("Pathfinder"))
+                    .body(event["body"].as_str().unwrap_or_default())
+                    .show();
+            }
+            let _ = app.emit("session", event);
         } else if event["type"] == "resync" {
             // Events were dropped; the UI reloads what it shows.
             let _ = app.emit("phone-resync", ());
@@ -257,12 +418,17 @@ fn spawn_retry(app: AppHandle) {
             tokio::time::sleep(RETRY_EVERY).await;
             let phone = app.state::<Phone>();
             if phone.current().await.is_some() {
+                // Connected elsewhere meanwhile; make sure the UI knows.
+                let mac = phone.link.lock().unwrap_or_else(|e| e.into_inner())["mac"]
+                    .as_str()
+                    .map(str::to_string);
+                status(&app, "connected", mac.as_deref(), None);
                 break;
             }
             let Some(node) = app.state::<AppState>().sync.get().cloned() else {
                 continue;
             };
-            let Ok(Some((id, name))) = mac(&node).await else {
+            let Ok(Some((id, name))) = phone.mac(&node).await else {
                 break;
             };
             match phone.attempt(&app, &node, &id, &name).await {
@@ -275,7 +441,7 @@ fn spawn_retry(app: AppHandle) {
             if wake::probe(&addrs).await == Reach::AppClosed {
                 status(&app, "app_closed", Some(&name), None);
             } else {
-                if let Some(targets) = phone.wake_targets() {
+                if let Some(targets) = phone.wake_targets(&id) {
                     let _ = wake::send_wake(&targets).await;
                 }
                 status(&app, "offline", Some(&name), None);
@@ -308,7 +474,8 @@ async fn run(
     let node = node(slot).await?;
     match name {
         "phone_status" => {
-            let mac = mac(&node).await?;
+            let mac = phone.mac(&node).await?;
+            let all = macs(&node).await?;
             let connected = phone
                 .client
                 .lock()
@@ -318,6 +485,7 @@ async fn run(
             Ok(json!({
                 "paired": mac.is_some(),
                 "mac": mac.map(|(id, name)| json!({"id": id, "name": name})),
+                "macs": all.into_iter().map(|(id, name)| json!({"id": id, "name": name})).collect::<Vec<_>>(),
                 "connected": connected,
             }))
         }
@@ -334,12 +502,37 @@ async fn run(
                     anyhow!("Pairing didn't work: {text}")
                 }
             })?;
+            // Talk to the Mac just paired: the one the code came from.
+            phone.pick(Some(&invite.addr.id.to_string()));
+            phone.disconnect().await;
             phone.client(app, &node).await?;
+            Ok(json!({}))
+        }
+        "select_mac" => {
+            let id = args["id"].as_str().context("missing `id`")?;
+            let (_, name) = macs(&node)
+                .await?
+                .into_iter()
+                .find(|(m, _)| m == id)
+                .context("that Mac isn't paired with this phone")?;
+            phone.pick(Some(id));
+            phone.disconnect().await;
+            status(app, "connecting", Some(&name), None);
             Ok(json!({}))
         }
         "link" => Ok(phone.link.lock().unwrap_or_else(|e| e.into_inner()).clone()),
         "connect" => {
             phone.client(app, &node).await?;
+            Ok(json!({}))
+        }
+        "visible" => {
+            phone
+                .visible
+                .store(args["on"].as_bool().unwrap_or(true), Ordering::SeqCst);
+            Ok(json!({}))
+        }
+        "resume" => {
+            phone.resume(app, &node).await?;
             Ok(json!({}))
         }
         _ => {
