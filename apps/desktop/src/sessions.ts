@@ -113,6 +113,36 @@ export interface HistoryEntry {
   preview: string | null;
 }
 
+/** A file the session read, edited or wrote (pf_session::files). */
+export interface TouchedFile {
+  path: string;
+  /** Relative to the session folder when inside it, else with `~`. */
+  display: string;
+  read: boolean;
+  edited: boolean;
+  /** Written whole: created or replaced. */
+  written: boolean;
+  exists: boolean;
+  /** Git's two-letter status (" M", "A ", "??", …) when it has changes. */
+  git: string | null;
+}
+
+export type FileContent =
+  | { kind: "text" | "markdown"; text: string; truncated: boolean }
+  | { kind: "image"; mime: string; data: string }
+  | { kind: "binary" | "too_large"; size: number }
+  | { kind: "missing" };
+
+export interface FileView {
+  path: string;
+  display: string;
+  /** The extension, for highlighting. */
+  language: string | null;
+  content: FileContent;
+  /** `uncommitted` changes, or changes `committed` during the session. */
+  diff: { source: "uncommitted" | "committed"; text: string; truncated: boolean } | null;
+}
+
 export const sessions = {
   list: () => call<ListResult>("list"),
   /** Opens a tab and starts claude in it. `cwd` defaults to Settings → default folder. */
@@ -139,6 +169,10 @@ export const sessions = {
   /** On a phone, long logs come trimmed: `trimmed` earlier items were left
    * out and a notice put first, so item i holds event seq i + trimmed - 1. */
   chatLog: (id: string) => call<{ items: ChatItem[]; trimmed?: number }>("chat_log", { id }),
+  /** Files the session read, edited or wrote, newest first. */
+  files: (id: string) => call<{ files: TouchedFile[] }>("files", { id }).then((r) => r.files),
+  /** One of those files: content and git diff (other files are refused). */
+  fileView: (id: string, path: string) => call<FileView>("file_view", { id, path }),
   /** Open tabs first, then closed sessions with a conversation, newest first. */
   history: () => call<{ entries: HistoryEntry[] }>("history").then((r) => r.entries),
   /** Brings a closed session back as a tab, resuming its conversation. */

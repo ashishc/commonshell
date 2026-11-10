@@ -60,6 +60,8 @@ pub fn dispatch(m: &Manager, name: &str, args: &Value) -> Result<Value> {
             json!({})
         }
         "chat_log" => json!({ "items": m.chat_log(&id()?)? }),
+        "files" => json!({ "files": m.files(&id()?)? }),
+        "file_view" => json!(m.file_view(&id()?, &arg::<String>(args, "path")?)?),
         "history" => json!({ "entries": m.history() }),
         "wake_info" => json!({ "targets": crate::power::wake_targets() }),
         "respond" => {

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Plus, FolderOpen, X } from "lucide-react";
 import { ChatView } from "./components/ChatView";
 import { Logo } from "./components/Logo";
+import { FilesPanel } from "./components/FilesPanel";
 import { Microbrowser, useLiveRun } from "./components/Microbrowser";
 import { PhoneApp } from "./components/PhoneApp";
 import { SessionRow, SessionsPanel, useHistory } from "./components/SessionsPanel";
@@ -42,6 +43,8 @@ function SessionsShell(): React.JSX.Element {
   const [switching, setSwitching] = useState(false);
   const [sessionsOpen, setSessionsOpen] = useState(false);
   const [microbrowser, setMicrobrowser] = useState(false);
+  /** The Files panel beside the session: what it read, edited or wrote. */
+  const [files, setFiles] = useState(false);
   // A run starting opens the docked view, unless the floating window shows it.
   const live = useLiveRun((popped) => {
     if (!popped) setMicrobrowser(true);
@@ -213,6 +216,8 @@ function SessionsShell(): React.JSX.Element {
     }
   }, []);
 
+  const filesSession = list.find((s) => s.id === activeId) ?? null;
+
   return (
     <div className="relative flex h-full flex-col bg-canvas text-fg">
       <TitleBar
@@ -229,6 +234,8 @@ function SessionsShell(): React.JSX.Element {
         onView={(v) => setView((cur) => (cur === v ? "session" : v))}
         microbrowserOpen={microbrowser}
         onMicrobrowser={() => setMicrobrowser((v) => !v)}
+        filesOpen={files}
+        onFiles={() => setFiles((v) => !v)}
       />
       {sessionsOpen && (
         <SessionsPanel
@@ -290,6 +297,20 @@ function SessionsShell(): React.JSX.Element {
           </div>
         )}
       </main>
+      {files && (
+        <div className="w-[440px] shrink-0 border-l border-line">
+          {filesSession ? (
+            <FilesPanel session={filesSession} layout="docked" onClose={() => setFiles(false)} />
+          ) : (
+            <div className="flex h-full flex-col items-center justify-center gap-3 px-8 text-center text-[13px] text-subtle">
+              Open a Claude session to see the files it touches.
+              <button type="button" onClick={() => setFiles(false)} className="text-[12.5px] font-medium text-dim hover:text-fg">
+                Close
+              </button>
+            </div>
+          )}
+        </div>
+      )}
       {microbrowser && (
         <div className="w-[380px] shrink-0 border-l border-line">
           <Microbrowser mode="docked" suggestUrl={live.runs.at(-1)?.base_url} onClose={() => setMicrobrowser(false)} />

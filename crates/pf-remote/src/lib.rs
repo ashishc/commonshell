@@ -37,6 +37,9 @@ pub const PHONE_COMMANDS: &[&str] = &[
     "list",
     "history",
     "chat_log",
+    // Read-only, and only files the session itself touched (`pf_session::files`).
+    "files",
+    "file_view",
     "send",
     "respond",
     "answer",

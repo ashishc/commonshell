@@ -8,6 +8,7 @@
 
 pub mod api;
 pub mod chat;
+pub mod files;
 pub mod power;
 pub mod spawn;
 pub mod terminal;
@@ -1156,6 +1157,19 @@ impl Manager {
             (s.info.mode == Mode::Chat && !never_ran).then(|| s.log.clone())
         };
         Ok(log.unwrap_or_else(|| chat::load_history(id)))
+    }
+
+    /// The files this session read, edited or wrote, newest first, with
+    /// their git state (see [`files`]).
+    pub fn files(&self, id: &str) -> Result<Vec<files::TouchedFile>> {
+        let cwd = self.lock().get(id)?.info.cwd.clone();
+        Ok(files::touched(&self.chat_log(id)?, Path::new(&cwd)))
+    }
+
+    /// One file this session touched: content and git diff. Others are refused.
+    pub fn file_view(&self, id: &str, path: &str) -> Result<files::FileView> {
+        let cwd = self.lock().get(id)?.info.cwd.clone();
+        files::view(&self.chat_log(id)?, Path::new(&cwd), id, path)
     }
 
     /// Stop every agent (app shutdown).

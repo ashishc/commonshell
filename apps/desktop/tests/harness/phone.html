@@ -29,6 +29,39 @@
         { kind: "text", text: "The cookie is set with SameSite=None but without Secure." },
         { kind: "text", text: "I changed it in server/session.ts and the test passes now." },
       ];
+      // What the session touched (pf_session::files), newest first.
+      const f = (display, git, did, exists = true) => ({
+        path: "/Users/me/app/" + display, display, git, exists,
+        read: did.includes("r"), edited: did.includes("e"), written: did.includes("w"),
+      });
+      const files = [
+        f("server/session.ts", " M", "re"),
+        f("docs/cookies.md", "??", "w"),
+        f("public/logo.png", null, "r"),
+        f("server/old.ts", " D", "e", false),
+        f("package.json", null, "r"),
+      ];
+      const views = {
+        "/Users/me/app/server/session.ts": {
+          path: "/Users/me/app/server/session.ts", display: "server/session.ts", language: "ts",
+          content: { kind: "text", text: "export const cookie = { sameSite: \"none\", secure: true };\n", truncated: false },
+          diff: { source: "uncommitted", truncated: false, text:
+            "diff --git a/server/session.ts b/server/session.ts\n--- a/server/session.ts\n+++ b/server/session.ts\n@@ -1 +1 @@\n-export const cookie = { sameSite: \"none\" };\n+export const cookie = { sameSite: \"none\", secure: true };\n" },
+        },
+        "/Users/me/app/docs/cookies.md": {
+          path: "/Users/me/app/docs/cookies.md", display: "docs/cookies.md", language: "md",
+          content: { kind: "markdown", text: "# Cookies\n\nSafari needs **Secure** with SameSite=None.\n", truncated: false },
+          diff: { source: "uncommitted", truncated: false, text: "--- /dev/null\n+++ b/docs/cookies.md\n@@ -0,0 +1,3 @@\n+# Cookies\n+\n+Safari needs **Secure** with SameSite=None.\n" },
+        },
+        "/Users/me/app/public/logo.png": {
+          path: "/Users/me/app/public/logo.png", display: "public/logo.png", language: "png",
+          content: { kind: "image", mime: "image/png", data: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==" },
+          diff: null,
+        },
+        "/Users/me/app/server/old.ts": {
+          path: "/Users/me/app/server/old.ts", display: "server/old.ts", language: "ts", content: { kind: "missing" }, diff: null,
+        },
+      };
       const fake = (window.fake = {
         slow: 150,
         chatLogCalls: 0,
@@ -88,6 +121,13 @@
               return { entries: [] };
             case "microbrowser_replay":
               return { events: [] };
+            case "files":
+              return { files: structuredClone(files) };
+            case "file_view": {
+              const view = views[args.args.path];
+              if (!view) throw args.args.path + " isn't a file this session touched";
+              return structuredClone(view);
+            }
             case "chat_log": {
               fake.chatLogCalls++;
               const snapshot = structuredClone(items);

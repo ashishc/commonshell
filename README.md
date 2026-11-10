@@ -110,6 +110,12 @@ the tab opens.
 - `claude` is looked up on your login shell's PATH (apps started from Finder
   don't get it otherwise), or set its path in Settings.
 - The task screens (Today, Patterns, Tests, Devices) are under **Tasks**.
+- **Files** (title bar, and a tab on the phone) lists the files the session
+  read, edited or wrote, newest first, with their git state. Open one to see
+  its diff when git has changes (uncommitted, or committed during the
+  session), the file itself (Markdown rendered, code highlighted, images
+  shown), or its raw text. Only files the session touched can be opened, so a
+  paired phone can't read anything else on the Mac.
 - **Notifications** are sent only when a session is blocked waiting for you (a
   question or a permission prompt), or when you asked Claude to tell you about
   something ("tell me when the build is done"): Claude then calls the
