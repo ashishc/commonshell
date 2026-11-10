@@ -492,6 +492,66 @@
           "value": "5000"
         }
       ]
+    },
+    {
+      "name": "links in messages and notices open in the browser",
+      "commands": [
+        {
+          "command": "open",
+          "target": "/tests/harness/phone.html",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "localStorage.clear();",
+          "value": ""
+        },
+        {
+          "command": "open",
+          "target": "/tests/harness/phone.html",
+          "value": ""
+        },
+        {
+          "command": "setWindowSize",
+          "target": "420x860",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=chat-reply]",
+          "value": "10000"
+        },
+        {
+          "command": "assertText",
+          "target": "xpath=(//*[@data-testid='text-link'])[1]",
+          "value": "https://example.com/bug?id=7"
+        },
+        {
+          "command": "click",
+          "target": "xpath=(//*[@data-testid='text-link'])[1]",
+          "value": ""
+        },
+        {
+          "command": "assertText",
+          "target": "xpath=(//*[@data-testid='text-link'])[2]",
+          "value": "https://docs.example.com/cookies_(safari)"
+        },
+        {
+          "command": "click",
+          "target": "xpath=(//*[@data-testid='text-link'])[2]",
+          "value": ""
+        },
+        {
+          "command": "pause",
+          "target": "300",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "if (JSON.stringify(fake.opened) !== JSON.stringify(['https://example.com/bug?id=7','https://docs.example.com/cookies_(safari)'])) throw new Error('opened: '+JSON.stringify(fake.opened)); if (!location.pathname.endsWith('phone.html')) throw new Error('the app navigated away');",
+          "value": ""
+        }
+      ]
     }
   ]
 }

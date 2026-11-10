@@ -25,6 +25,64 @@ export function openExternal(url: string): void {
   }
 }
 
+/** Web addresses in plain text. A trailing `.`, `,`, `)` (unless one was
+ * opened inside it) and the like end the sentence, not the address. */
+const URL_IN_TEXT = /\bhttps?:\/\/[^\s<>"'`]+/gi;
+
+function trimUrl(url: string): string {
+  let end = url.length;
+  for (;;) {
+    const c = url[end - 1];
+    if (/[.,;:!?'"\]}>*_]/.test(c)) end--;
+    else if (c === ")" && (url.slice(0, end).match(/\(/g)?.length ?? 0) < (url.slice(0, end).match(/\)/g)?.length ?? 0)) end--;
+    else return url.slice(0, end);
+  }
+}
+
+/** The pieces of `text`: strings, and links (`[url]`). */
+export function splitLinks(text: string): (string | [string])[] {
+  const out: (string | [string])[] = [];
+  let at = 0;
+  for (const m of text.matchAll(URL_IN_TEXT)) {
+    const url = trimUrl(m[0]);
+    if (m.index > at) out.push(text.slice(at, m.index));
+    out.push([url]);
+    at = m.index + url.length;
+  }
+  if (at < text.length) out.push(text.slice(at));
+  return out;
+}
+
+const linkClass = "underline decoration-accent/70 decoration-[1.5px] underline-offset-[3px] hover:decoration-accent";
+
+/** Plain text (a message, tool output) with its web addresses clickable: they open in the browser. */
+export const Linkified = memo(function Linkified({ text }: { text: string }): React.JSX.Element {
+  return (
+    <>
+      {splitLinks(text).map((piece, i) =>
+        typeof piece === "string" ? (
+          piece
+        ) : (
+          <a
+            key={i}
+            href={piece[0]}
+            title={piece[0]}
+            data-testid="text-link"
+            onClick={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              openExternal(piece[0]);
+            }}
+            className={linkClass}
+          >
+            {piece[0]}
+          </a>
+        ),
+      )}
+    </>
+  );
+});
+
 const components: Components = {
   a: ({ href, children }) => (
     <a
