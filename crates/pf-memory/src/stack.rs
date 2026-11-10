@@ -9,7 +9,7 @@ use std::process::Command;
 use anyhow::{Context, Result, bail};
 use serde_json::json;
 
-use crate::Config;
+use crate::{Config, Feature, Features};
 
 pub const COMPOSE: &str = include_str!("../../../memory/docker-compose.yml");
 pub const GRAPHITI_CONFIG: &str = include_str!("../../../memory/graphiti-config.yaml");
@@ -20,12 +20,57 @@ pub const RULE: &str = "Learning memory. At the start of every session, load rel
 before acting. Before ending a session, record what worked and what didn't as new episodes — approach taken, outcome, \
 and why — in the correct space: private by default, team only for learnings the whole team should reuse.";
 
-/// How the rule is carried out in a Pathfinder agent session.
-pub const AGENT_NOTE: &str = "Pathfinder learning memory is on for this session. Learnings recalled for this project \
-arrive as context when the session starts and with your first prompt; search for more with the pathfinder \
-memory_search tool. Record a learning with the pathfinder memory_record tool (kind: worked, failed, decision or \
-environment; space: private unless the whole team should reuse it). The team library holds files and codebases \
-your team shared: find things with library_search and open them with library_read (files download on first read).";
+/// [`RULE`] when the memory graph is turned off: learnings come from the local ledger.
+pub const RULE_LOCAL: &str = "Learning memory. At the start of every session, use the learnings recalled for this \
+project before acting. Before ending a session, record what worked and what didn't — approach taken, outcome, and \
+why — in the correct space: private by default, team only for learnings the whole team should reuse.";
+
+/// How the rule is carried out in a Pathfinder agent session, for the
+/// features that are on (empty when none of them are).
+pub fn agent_note(f: Features) -> String {
+    let mut parts: Vec<&str> = Vec::new();
+    let memory = f.on(Feature::Recall) || f.on(Feature::PromptRecall) || f.on(Feature::MemoryTools);
+    if memory {
+        parts.push("Pathfinder learning memory is on for this session.");
+    }
+    match (f.on(Feature::Recall), f.on(Feature::PromptRecall)) {
+        (true, true) => parts.push(
+            "Learnings recalled for this project arrive as context when the session starts and with your first prompt.",
+        ),
+        (true, false) => {
+            parts.push("Learnings recalled for this project arrive as context when the session starts.")
+        }
+        (false, true) => parts.push("Learnings recalled for your task arrive as context with your first prompt."),
+        (false, false) => {}
+    }
+    if f.on(Feature::MemoryTools) {
+        // Searching needs the graph (see `Features::tool_on`).
+        if f.on(Feature::MemoryGraph) {
+            parts.push("Search for more learnings with the pathfinder memory_search tool.");
+        }
+        parts.push(
+            "Record a learning with the pathfinder memory_record tool (kind: worked, failed, decision or \
+environment; space: private unless the whole team should reuse it).",
+        );
+    }
+    if f.on(Feature::Library) {
+        parts.push(
+            "The team library holds files and codebases your team shared: find things with library_search and open \
+them with library_read (files download on first read).",
+        );
+    }
+    let body = parts.join(" ");
+    let rule = if f.on(Feature::MemoryGraph) {
+        RULE
+    } else {
+        RULE_LOCAL
+    };
+    if memory {
+        format!("{rule}\n\n{body}")
+    } else {
+        body
+    }
+}
 
 /// Write the stack files (refreshed from this binary each time) and, the
 /// first time only, `.env` from the template.
@@ -195,7 +240,7 @@ pub fn agent_launch(cfg: &Config, pf_bin: &Path) -> Result<AgentLaunch> {
             "--settings".into(),
             settings.display().to_string(),
         ],
-        note: format!("{RULE}\n\n{AGENT_NOTE}"),
+        note: agent_note(cfg.features),
     })
 }
 
@@ -225,7 +270,30 @@ mod tests {
         let m = mcp_config(Path::new("/bin/pf"));
         let servers = m["mcpServers"].as_object().unwrap();
         assert_eq!(servers.keys().collect::<Vec<_>>(), ["pathfinder"]);
-        assert!(AGENT_NOTE.contains("memory_search") && !AGENT_NOTE.contains("graphiti"));
+        let note = agent_note(Features::default());
+        assert!(
+            note.starts_with(RULE) && note.contains("memory_search") && !note.contains("graphiti")
+        );
+    }
+
+    #[test]
+    fn the_note_names_only_features_that_are_on() {
+        let mut f = Features::default();
+        f.set(Feature::MemoryTools, false);
+        let note = agent_note(f);
+        assert!(note.contains("library_search") && !note.contains("memory_record"));
+        for x in Feature::ALL {
+            f.set(x, false);
+        }
+        assert_eq!(agent_note(f), "");
+        f.set(Feature::Library, true);
+        assert!(!agent_note(f).contains(RULE));
+
+        let mut f = Features::default();
+        f.set(Feature::MemoryGraph, false);
+        let note = agent_note(f);
+        assert!(note.starts_with(RULE_LOCAL));
+        assert!(!note.contains("memory graph") && !note.contains("memory_search"));
     }
 
     #[test]

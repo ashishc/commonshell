@@ -12,6 +12,7 @@
 //! work stays queued in the ledger and the session carries on offline.
 
 pub mod config;
+pub mod features;
 pub mod graphiti;
 pub mod hooks;
 pub mod ledger;
@@ -29,6 +30,7 @@ use anyhow::{Result, bail};
 use serde::{Deserialize, Serialize};
 
 pub use config::Config;
+pub use features::{Feature, Features};
 pub use ledger::Ledger;
 
 /// Which memory space an episode belongs to. Doubles as its Graphiti group.

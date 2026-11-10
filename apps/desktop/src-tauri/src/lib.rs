@@ -89,6 +89,7 @@ pub fn run() {
                 app.manage(microbrowser::Browser::default());
                 microbrowser::brief_claude(&manager);
                 memory::brief_agent(&manager);
+                memory::watch_features(manager.clone());
                 if let Err(e) = microbrowser::start(app, feed.clone()) {
                     eprintln!("microbrowser is off: {e:#}");
                 }
@@ -165,6 +166,8 @@ fn handlers() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static {
         api,
         sessions::session,
         memory::team,
+        memory::agent_features,
+        memory::agent_set_feature,
         setup::setup_status,
         setup::setup_install_claude,
         setup::setup_link_pf,

@@ -285,7 +285,7 @@ fn hook(cfg: &Config, event: HookEvent) {
     let _ = std::io::stdin().read_to_string(&mut raw);
     let input: HookInput = serde_json::from_str(&raw).unwrap_or_default();
     let result = match event {
-        HookEvent::SessionStart => hooks::session_start(cfg, &input, &pf_bin()).map(Some),
+        HookEvent::SessionStart => hooks::session_start(cfg, &input, &pf_bin()),
         HookEvent::Prompt => hooks::prompt_submit(cfg, &input),
         HookEvent::SessionEnd => hooks::session_end(cfg, &input, &pf_bin()).map(|_| None),
     };
@@ -313,9 +313,13 @@ fn status(cfg: &Config) -> Result<()> {
     );
     println!("LLM:       {} / {}", cfg.llm.provider, cfg.llm.model);
     print!("{}", stack::ps(cfg).unwrap_or_default());
-    match Graphiti::connect(cfg).and_then(|mut g| g.status()) {
-        Ok(s) => println!("Graph:     {}", s["message"].as_str().unwrap_or("ok")),
-        Err(e) => println!("Graph:     offline ({e:#})"),
+    if !cfg.features.on(pf_memory::Feature::MemoryGraph) {
+        println!("Graph:     turned off (`pf agent on memory_graph`); learnings stay in the ledger");
+    } else {
+        match Graphiti::connect(cfg).and_then(|mut g| g.status()) {
+            Ok(s) => println!("Graph:     {}", s["message"].as_str().unwrap_or("ok")),
+            Err(e) => println!("Graph:     offline ({e:#})"),
+        }
     }
     let ledger = Ledger::open(&cfg.ledger_path()).context("open ledger")?;
     println!(

@@ -8,6 +8,8 @@ use std::time::Duration;
 
 use anyhow::{Context, Result};
 
+use crate::features::Features;
+
 /// Everything the memory layer needs. Secrets (API keys, the member token)
 /// are only ever read from here and are never logged.
 #[derive(Debug, Clone)]
@@ -36,6 +38,8 @@ pub struct Config {
     pub resend_after: Duration,
     /// Docker Compose project name (one stack per machine; override to run two).
     pub stack_name: String,
+    /// What agent sessions do (see [`crate::features`]).
+    pub features: Features,
 }
 
 #[derive(Debug, Clone)]
@@ -119,6 +123,7 @@ impl Config {
             stack_name: get("PF_MEMORY_STACK")
                 .map(|s| sanitize_id(&s))
                 .unwrap_or_else(|| "pathfinder-memory".into()),
+            features: Features::from_vars(vars),
         }
     }
 
@@ -197,11 +202,18 @@ pub fn team_settings(env_file: &Path) -> serde_json::Value {
 /// order and every other line are kept, new keys are appended. Only
 /// [`TEAM_KEYS`] may be written this way. The file stays owner-only.
 pub fn update_env_file(path: &Path, updates: &[(String, String)]) -> Result<()> {
-    for (k, v) in updates {
+    for (k, _) in updates {
         anyhow::ensure!(
             TEAM_KEYS.contains(&k.as_str()),
             "`{k}` is not a team setting"
         );
+    }
+    write_env_keys(path, updates)
+}
+
+/// [`update_env_file`] for any key (callers check which keys they write).
+pub(crate) fn write_env_keys(path: &Path, updates: &[(String, String)]) -> Result<()> {
+    for (k, v) in updates {
         anyhow::ensure!(!v.contains(['\n', '\r']), "`{k}` must be one line");
     }
     let text = std::fs::read_to_string(path).unwrap_or_default();

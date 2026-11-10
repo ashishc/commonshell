@@ -10,7 +10,8 @@ export interface SetupStatus {
   claude: { found: boolean; path?: string; version?: string | null; installer: string };
   chrome: { found: boolean; path?: string | null };
   docker: { found: boolean; path?: string; running: boolean };
-  memory_graph: { up: boolean; url?: string };
+  /** `off`: turned off with `pf agent off memory_graph`; learnings stay local. */
+  memory_graph: { up: boolean; off?: boolean; url?: string };
   pf: { launcher: string; bundled: boolean; on_path: boolean };
 }
 

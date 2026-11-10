@@ -189,6 +189,29 @@ team episode and the list of batches it covers), then only the batches newer
 than it. Snapshots are written at session end when the newest one is older than
 `PF_MEMORY_SNAPSHOT_DAYS` (default 7); `pf memory snapshot` writes one now.
 
+### Pick what agent sessions do
+
+Every feature of an agent session can be turned on or off at run time, all on by
+default:
+
+| Feature | What it does |
+|---|---|
+| `recall` | Learnings for the project when a session starts |
+| `prompt_recall` | Learnings for the task with the first prompt |
+| `writeback` | What worked and what failed, summarised when a session ends |
+| `memory_graph` | The memory graph in Docker; off keeps learnings in the local ledger and never starts Docker |
+| `memory_tools` | The `memory_record` and `memory_search` tools |
+| `library` | The team library tools |
+| `goals` | Goals, tasks and patterns tools |
+| `web_tests` | `run_web_test` and the microbrowser note |
+
+`pf agent` lists them; `pf agent off goals web_tests` and `pf agent on goals`
+change them. They're saved as `PF_AGENT_<FEATURE>=on|off` in the memory `.env`,
+and the environment overrides the file for one launch
+(`PF_AGENT_RECALL=off ...`). Hooks and tool calls check them each time they
+run, so a change applies to open sessions at once; the tool list and session
+note follow from the next session.
+
 ## Team and team library
 
 **Settings → Team** (or `pf team …`) holds everything team-related: team ID,

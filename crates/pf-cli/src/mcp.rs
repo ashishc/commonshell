@@ -8,6 +8,7 @@ use pf_core::llm::Router;
 use pf_core::model::{Outcome, TaskStatus};
 use pf_core::planner::{self, PlanResult};
 use pf_core::store::{GoalContext, Store};
+use pf_memory::{Feature, Features};
 use serde_json::{Map, Value, json};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 
@@ -24,6 +25,9 @@ pub struct McpServer {
     router: Router,
     /// Repo/languages of the directory the agent started us in.
     context: GoalContext,
+    /// Fixed features (tests); otherwise read from the memory settings on
+    /// every request, so turning a feature off applies at once.
+    features: Option<Features>,
 }
 
 enum CallError {
@@ -46,7 +50,18 @@ impl McpServer {
             store,
             router,
             context,
+            features: None,
         }
+    }
+
+    /// What this server offers: tools of features turned off (`pf agent`)
+    /// are neither listed nor callable.
+    fn features(&self) -> Features {
+        self.features.unwrap_or_else(|| {
+            pf_memory::Config::load()
+                .map(|c| c.features)
+                .unwrap_or_default()
+        })
     }
 
     pub async fn serve_stdio(mut self) -> Result<()> {
@@ -88,11 +103,18 @@ impl McpServer {
                     "protocolVersion": version,
                     "capabilities": {"tools": {"listChanged": false}},
                     "serverInfo": {"name": "pathfinder", "version": env!("CARGO_PKG_VERSION")},
-                    "instructions": INSTRUCTIONS,
+                    "instructions": if self.features().on(Feature::Goals) { INSTRUCTIONS } else { "" },
                 })
             }
             "ping" => json!({}),
-            "tools/list" => json!({"tools": tools()}),
+            "tools/list" => {
+                let on = self.features();
+                let tools: Vec<Value> = tools()
+                    .into_iter()
+                    .filter(|t| on.tool_on(t["name"].as_str().unwrap_or_default()))
+                    .collect();
+                json!({ "tools": tools })
+            }
             "tools/call" => {
                 let name = params["name"].as_str().unwrap_or_default();
                 let empty = Map::new();
@@ -118,6 +140,13 @@ impl McpServer {
     }
 
     async fn call(&mut self, name: &str, args: &Map<String, Value>) -> Result<Value, CallError> {
+        if let Some(f) = Feature::of_tool(name).filter(|f| !self.features().on(*f)) {
+            return Err(anyhow!(
+                "`{name}` is turned off in Pathfinder (turn it on with `pf agent on {}`)",
+                f.name()
+            )
+            .into());
+        }
         let store = &mut self.store;
         let value = match name {
             "create_goal" => {
@@ -380,6 +409,10 @@ fn search_memory(
         Some(s) => vec![s.as_str()],
         None => vec!["private", "team"],
     };
+    anyhow::ensure!(
+        cfg.features.on(Feature::MemoryGraph),
+        "the memory graph is turned off; turn it on with `pf agent on memory_graph`"
+    );
     let mut g = pf_memory::graphiti::Graphiti::connect(&cfg)
         .context("memory graph unreachable (is the memory stack running? `pf memory up`)")?;
     let facts = pf_memory::recall::distinct(g.search_facts(query, &groups, limit)?, &[]);
@@ -417,9 +450,13 @@ fn record_learning(
         text,
         session.as_deref(),
     )?;
-    let graph = match pf_memory::graphiti::ingest_pending(&cfg, &ledger) {
-        Ok(_) => "added to the memory graph".to_string(),
-        Err(err) => format!("memory graph offline, queued: {err:#}"),
+    let graph = if !cfg.features.on(Feature::MemoryGraph) {
+        "kept in the local ledger (the memory graph is turned off)".to_string()
+    } else {
+        match pf_memory::graphiti::ingest_pending(&cfg, &ledger) {
+            Ok(_) => "added to the memory graph".to_string(),
+            Err(err) => format!("memory graph offline, queued: {err:#}"),
+        }
     };
     let sync = if space == pf_memory::Space::Team {
         "shared with the team at session end"
@@ -624,7 +661,9 @@ mod tests {
             Some(Backend::Mock(MockBackend::new(replies))),
             None,
         );
-        McpServer::new(Store::open_in_memory().unwrap(), router)
+        let mut s = McpServer::new(Store::open_in_memory().unwrap(), router);
+        s.features = Some(Features::default());
+        s
     }
 
     async fn rpc(s: &mut McpServer, method: &str, params: Value) -> Value {
@@ -699,6 +738,33 @@ mod tests {
         assert_eq!(bad["isError"], true);
         let ledger = pf_memory::Ledger::open(&dir.path().join("ledger.db")).unwrap();
         assert_eq!(ledger.count(Some(pf_memory::Space::Team)).unwrap(), 1);
+    }
+
+    #[tokio::test]
+    async fn features_turned_off_hide_and_refuse_their_tools() {
+        let mut s = server(vec![]);
+        let mut f = Features::default();
+        f.set(Feature::Goals, false);
+        f.set(Feature::Library, false);
+        s.features = Some(f);
+        let r = rpc(&mut s, "tools/list", json!({})).await;
+        let names: Vec<_> = r["result"]["tools"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|t| t["name"].as_str().unwrap())
+            .collect();
+        assert_eq!(names, ["run_web_test", "memory_record", "memory_search"]);
+        let r = call(&mut s, "list_goals", json!({})).await;
+        assert_eq!(r["isError"], true);
+        assert!(
+            r["content"][0]["text"]
+                .as_str()
+                .unwrap()
+                .contains("pf agent on goals")
+        );
+        let r = rpc(&mut s, "initialize", json!({})).await;
+        assert_eq!(r["result"]["instructions"], "");
     }
 
     #[tokio::test]
