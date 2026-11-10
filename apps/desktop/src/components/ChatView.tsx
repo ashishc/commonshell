@@ -19,7 +19,7 @@ import {
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { compactNumber, displayPath, prettyPath } from "../format";
 import { onSessionEvent, sessions, type ChatItem, type SessionInfo } from "../sessions";
-import { Markdown } from "./Markdown";
+import { Linkified, Markdown } from "./Markdown";
 import { PermissionCard, TerminalPromptCard } from "./PermissionCard";
 
 type ToolUse = Extract<ChatItem, { kind: "tool_use" }>;
@@ -59,7 +59,9 @@ function inputDetail(name: string, input: unknown): string | null {
   return extra.length === 0 ? null : JSON.stringify(input, null, 2);
 }
 
-function clip(text: string, max = 6000): string {
+const CLIP = 6000;
+
+function clip(text: string, max = CLIP): string {
   return text.length > max ? `${text.slice(0, max)}\n…` : text;
 }
 
@@ -91,7 +93,7 @@ function ToolRow(props: { use: ToolUse; result?: ToolResult; running: boolean; c
       <div className="space-y-2 border-t border-line px-3 py-2.5">
         {detail && (
           <pre className="max-h-48 overflow-auto rounded-md bg-raised px-2.5 py-2 font-mono text-[11.5px] leading-relaxed whitespace-pre-wrap text-dim">
-            {detail}
+            <Linkified text={detail} />
           </pre>
         )}
         {result && (
@@ -100,7 +102,11 @@ function ToolRow(props: { use: ToolUse; result?: ToolResult; running: boolean; c
               result.is_error ? "bg-danger-soft text-danger" : "bg-raised text-fg"
             }`}
           >
-            {clip(result.content) || "(no output)"}
+            {result.content ? (
+              <Linkified text={clip(result.content)} cutAt={result.content.length > CLIP ? CLIP : undefined} />
+            ) : (
+              "(no output)"
+            )}
           </pre>
         )}
       </div>
@@ -380,7 +386,7 @@ export function ChatView({
                     key={index}
                     className="max-w-[80%] self-end rounded-2xl rounded-br-md bg-raised px-4 py-2.5 text-[14px] leading-relaxed whitespace-pre-wrap text-fg"
                   >
-                    {item.text}
+                    <Linkified text={item.text} />
                   </div>
                 );
               case "text":
@@ -404,7 +410,9 @@ export function ChatView({
                     className="flex gap-2.5 rounded-lg border border-line bg-canvas px-3 py-2.5 text-[12.5px] text-dim"
                   >
                     <CircleAlert size={15} strokeWidth={1.8} className="mt-0.5 shrink-0" />
-                    <pre className="min-w-0 font-mono text-[11.5px] whitespace-pre-wrap">{item.text}</pre>
+                    <pre className="min-w-0 font-mono text-[11.5px] whitespace-pre-wrap">
+                      <Linkified text={item.text} />
+                    </pre>
                   </div>
                 );
             }

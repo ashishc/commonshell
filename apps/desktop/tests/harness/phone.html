@@ -11,6 +11,7 @@
       //   fake.slow = ms              how long chat_log takes (Infinity: never answers)
       //   fake.background(); fake.foreground()   the app leaving and coming back
       //   fake.chatLogCalls           how many times the chat log was read
+      //   fake.opened                 links opened in the browser
       //   fake.fs                     the session folder: path → text (or {image}); dirs in fake.dirs
       //   fake.trash                  what was deleted (to the Trash)
       //   fake.disk(path, text)       a file changed on the Mac (as Claude would)
@@ -28,9 +29,10 @@
         status: "ready", mode: "chat", agent: false, shell: false,
       };
       const items = [
-        { kind: "user", text: "Why does login fail on Safari?" },
+        { kind: "user", text: "Why does login fail on Safari? See https://example.com/bug?id=7." },
         { kind: "text", text: "The cookie is set with SameSite=None but without Secure." },
         { kind: "text", text: "I changed it in server/session.ts and the test passes now." },
+        { kind: "notice", text: "Docs: (https://docs.example.com/cookies_(safari)) for details, and https://en.wikipedia.org/wiki/Foo_." },
       ];
       // What the session touched (pf_session::files), newest first.
       const f = (display, git, did, exists = true) => ({
@@ -112,6 +114,7 @@
           fsFiles.set(ROOT + "/" + path, text);
         },
         slow: 150,
+        opened: [],
         chatLogCalls: 0,
         resumeCalls: 0,
         emit(event, payload) {
@@ -147,6 +150,11 @@
             return id;
           }
           if (cmd === "plugin:event|unlisten") return null;
+          // Links open in the phone's browser: kept in fake.opened.
+          if (cmd === "plugin:opener|open_url") {
+            fake.opened.push(args.url);
+            return null;
+          }
           if (cmd !== "session") throw "harness: unsupported command " + cmd;
           const { name } = args;
           if (hang && name !== "phone_status" && name !== "link") await new Promise(() => {});
