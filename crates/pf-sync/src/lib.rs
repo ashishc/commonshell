@@ -63,9 +63,12 @@ impl Invite {
         )
     }
 
+    /// The code itself, or a link to the phone web app with it after `#pair=`.
     pub fn decode(code: &str) -> Result<Self> {
+        let code = code.trim();
         let body = code
-            .trim()
+            .rsplit_once("#pair=")
+            .map_or(code, |(_, c)| c)
             .strip_prefix(INVITE_PREFIX)
             .context("not a pairing code")?;
         let bytes = URL_SAFE_NO_PAD
@@ -116,6 +119,10 @@ pub struct DeviceView {
 struct PairRequest {
     token: String,
     name: String,
+    /// A device that only continues sessions and has no store to sync (the
+    /// phone web app): paired and trusted, but never synced with.
+    #[serde(default)]
+    session_only: bool,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -144,6 +151,27 @@ impl std::fmt::Debug for Inner {
 }
 
 impl Inner {
+    /// Devices paired as session only (see `PairRequest::session_only`).
+    fn session_only_path(&self) -> PathBuf {
+        self.replica_path.with_file_name("session-only.json")
+    }
+
+    fn session_only(&self) -> Vec<String> {
+        std::fs::read(self.session_only_path())
+            .ok()
+            .and_then(|b| serde_json::from_slice(&b).ok())
+            .unwrap_or_default()
+    }
+
+    fn mark_session_only(&self, peer: &str) -> Result<()> {
+        let mut ids = self.session_only();
+        if !ids.iter().any(|i| i == peer) {
+            ids.push(peer.to_string());
+        }
+        std::fs::write(self.session_only_path(), serde_json::to_vec(&ids)?)?;
+        Ok(())
+    }
+
     /// Tokens are single use.
     fn take_token(&self, token: &str) -> bool {
         let mut invites = self.invites.lock().unwrap();
@@ -366,6 +394,7 @@ impl Node {
         let req = PairRequest {
             token: invite.token.clone(),
             name: self.inner.name.clone(),
+            session_only: false,
         };
         write_frame(&mut send, &serde_json::to_vec(&req)?).await?;
         send.finish()?;
@@ -417,6 +446,9 @@ impl Node {
                 .map(|d| d.id)
                 .collect()
         };
+        // Session-only devices (the phone web app) have nothing to sync.
+        let skip = self.inner.session_only();
+        let peers: Vec<String> = peers.into_iter().filter(|p| !skip.contains(p)).collect();
         let mut out = Vec::new();
         for p in peers {
             let r = self.sync_with(&p).await;
@@ -551,7 +583,16 @@ async fn accept_pair(inner: &Inner, conn: &Connection) -> Result<()> {
     let reply = if inner.take_token(&req.token) {
         let mut store = inner.store.lock().await;
         let peer = EndpointAddr::from(conn.remote_id());
-        match inner.add_paired(&mut store, &peer, &req.name).await {
+        let added = match req.session_only {
+            true => inner.mark_session_only(&peer.id.to_string()),
+            false => Ok(()),
+        };
+        match async {
+            added?;
+            inner.add_paired(&mut store, &peer, &req.name).await
+        }
+        .await
+        {
             Ok(()) => PairReply {
                 ok: true,
                 name: inner.name.clone(),

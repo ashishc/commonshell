@@ -1,0 +1,113 @@
+{
+  "id": "pwa",
+  "version": "2.0",
+  "name": "Phone web app",
+  "url": "http://127.0.0.1:1441",
+  "tests": [
+    {
+      "name": "web app: pair, chat, files, and back after a reload",
+      "commands": [
+        {
+          "command": "open",
+          "target": "/",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "localStorage.clear();",
+          "value": ""
+        },
+        {
+          "command": "open",
+          "target": "/",
+          "value": ""
+        },
+        {
+          "command": "setWindowSize",
+          "target": "420x860",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "xpath=//summary[contains(., 'Paste the code')]",
+          "value": "15000"
+        },
+        {
+          "command": "click",
+          "target": "xpath=//summary[contains(., 'Paste the code')]",
+          "value": ""
+        },
+        {
+          "command": "type",
+          "target": "css=textarea",
+          "value": "__CODE__"
+        },
+        {
+          "command": "click",
+          "target": "xpath=//button[normalize-space()='Pair']",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=chat-input]",
+          "value": "60000"
+        },
+        {
+          "command": "assertElementNotPresent",
+          "target": "css=[data-testid=link-banner]",
+          "value": ""
+        },
+        {
+          "command": "type",
+          "target": "css=[data-testid=chat-input]",
+          "value": "hi from the web app"
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=chat-send]",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "xpath=//*[@data-testid='chat-reply'][contains(., 'hello from the Mac')]",
+          "value": "30000"
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=phone-tab-files]",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=tree-row][data-name='README.md']",
+          "value": "20000"
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=tree-row][data-name='README.md']",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "xpath=//*[@data-testid='file-editor-text'][contains(., 'Served by the test Mac')]",
+          "value": "20000"
+        },
+        {
+          "command": "open",
+          "target": "/",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=tree-row]",
+          "value": "60000"
+        },
+        {
+          "command": "executeScript",
+          "target": "if(!localStorage.getItem('pf.pwa.key') || JSON.parse(localStorage.getItem('pf.pwa.macs')).length!==1) throw new Error('not kept'); if(!navigator.serviceWorker.controller) throw new Error('no service worker');",
+          "value": ""
+        }
+      ]
+    }
+  ]
+}

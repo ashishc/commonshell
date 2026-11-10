@@ -62,7 +62,11 @@ async fn pair_sync_and_revoke() {
     add_goal(&phone, "Plan trip").await;
 
     // Invites survive a round trip through text, and pairing syncs straight away.
-    let invite = Invite::decode(&laptop.node.invite().await.unwrap().encode()).unwrap();
+    let code = laptop.node.invite().await.unwrap().encode();
+    // As a link to the phone web app, it's the same code.
+    let link = Invite::decode(&format!("https://pathfinder.example/#pair={code}")).unwrap();
+    let invite = Invite::decode(&code).unwrap();
+    assert_eq!(link, invite);
     assert!(invite.qr_svg().unwrap().starts_with("<?xml"));
     let report = phone.node.join(&invite).await.unwrap();
     assert_eq!(report.peer, laptop.node.id());
@@ -153,4 +157,34 @@ fn bad_codes_are_rejected() {
     assert!(constant_time_eq(b"abc", b"abc"));
     assert!(!constant_time_eq(b"abc", b"abd"));
     assert!(!constant_time_eq(b"abc", b"ab"));
+}
+
+/// The phone web app pairs as session only: trusted, never synced with.
+#[tokio::test]
+async fn session_only_devices_are_trusted_but_not_synced() {
+    let mac = dev("mac").await;
+    let invite = mac.node.invite().await.unwrap();
+    let web = Endpoint::builder(presets::Minimal)
+        .relay_mode(RelayMode::Disabled)
+        .bind()
+        .await
+        .unwrap();
+    let conn = web.connect(invite.addr.clone(), ALPN_PAIR).await.unwrap();
+    let (mut send, mut recv) = conn.open_bi().await.unwrap();
+    let req =
+        serde_json::json!({"token": invite.token, "name": "Phone (web)", "session_only": true});
+    write_frame(&mut send, &serde_json::to_vec(&req).unwrap())
+        .await
+        .unwrap();
+    send.finish().unwrap();
+    let reply: PairReply = serde_json::from_slice(&read_frame(&mut recv).await.unwrap()).unwrap();
+    assert!(reply.ok, "{:?}", reply.error);
+    conn.close(0u32.into(), b"paired");
+
+    let id = web.id().to_string();
+    assert!(mac.node.trust().is_trusted(&id).unwrap());
+    let synced = mac.node.sync_all().await.unwrap();
+    assert!(synced.iter().all(|(p, _)| p != &id), "{synced:?}");
+    // It's listed among the devices, so it can be removed like any other.
+    assert!(mac.node.devices().await.unwrap().iter().any(|d| d.id == id));
 }

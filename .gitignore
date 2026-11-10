@@ -9,3 +9,5 @@ memory/worker/node_modules/
 memory/worker/.dev.vars
 memory/worker/.wrangler/
 .env
+apps/desktop/src/pwa/pkg/
+apps/desktop/dist-pwa/

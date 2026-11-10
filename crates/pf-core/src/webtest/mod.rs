@@ -218,10 +218,18 @@ pub async fn run(store: &mut Store, router: &Router, cfg: &TestConfig, req: &Tes
             Ok(s) => s,
             Err(e) => open_shared(req).await.map_err(|_| e)?,
         };
-        let session = Session::attach(&shared.webdriver, &shared.session)?;
-        session.current_url().await.map_err(|_| {
-            anyhow::anyhow!("the shared browser was closed; open it again in Pathfinder (Microbrowser → Browse)")
-        })?;
+        let mut session = Session::attach(&shared.webdriver, &shared.session)?;
+        if session.current_url().await.is_err() {
+            // Left over from a browser that's gone (the app restarted): open a new one.
+            let _ = std::fs::remove_file(browse::shared_path()?);
+            let shared = open_shared(req).await.map_err(|_| {
+                anyhow::anyhow!("the shared browser was closed; open it again in Pathfinder (Microbrowser → Browse)")
+            })?;
+            session = Session::attach(&shared.webdriver, &shared.session)?;
+            session.current_url().await.map_err(|_| {
+                anyhow::anyhow!("the shared browser was closed; open it again in Pathfinder (Microbrowser → Browse)")
+            })?;
+        }
         return run_in_session(store, router, cfg, req, &session).await;
     }
     let driver = driver::start(cfg).await?;

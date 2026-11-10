@@ -110,15 +110,22 @@ pub fn run() {
             tauri::async_runtime::spawn(async move {
                 let started = async {
                     let (dir, cfg) = (config::data_dir()?, Config::load()?.sync);
+                    // Web push to paired phone web apps (their notifications while closed).
+                    #[cfg(desktop)]
+                    let push = pf_remote::Push::open(&dir.join("push"))
+                        .map_err(|e| eprintln!("web push is off: {e:#}"))
+                        .ok();
                     #[cfg(desktop)]
                     let node = Node::start_with(store, &dir, &cfg, move |router, trust| {
                         let endpoint = router.endpoint().clone();
-                        router.accept(
-                            pf_remote::ALPN_SESSION,
-                            pf_remote::SessionServer::new(manager, events, trust)
-                                .with_endpoint(endpoint)
-                                .with_microbrowser(feed, history),
-                        )
+                        let mut server = pf_remote::SessionServer::new(manager, events.clone(), trust.clone())
+                            .with_endpoint(endpoint)
+                            .with_microbrowser(feed, history);
+                        if let Some(push) = push {
+                            push.spawn(trust, events.subscribe());
+                            server = server.with_push(push);
+                        }
+                        router.accept(pf_remote::ALPN_SESSION, server)
                     })
                     .await;
                     #[cfg(mobile)]

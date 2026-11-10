@@ -23,10 +23,14 @@ use serde_json::Value;
 
 mod client;
 #[cfg(feature = "server")]
+mod push;
+#[cfg(feature = "server")]
 mod server;
 pub mod wake;
 
 pub use client::RemoteClient;
+#[cfg(feature = "server")]
+pub use push::Push;
 #[cfg(feature = "server")]
 pub use server::{History, LiveFeed, SessionServer};
 
@@ -66,6 +70,10 @@ pub const PHONE_COMMANDS: &[&str] = &[
     "test_runs",
     "screenshot",
     "browse",
+    // Web push for the phone web app, per device (`Push`).
+    "push_key",
+    "push_subscribe",
+    "push_unsubscribe",
 ];
 
 const MAX_FRAME: usize = 16 << 20;

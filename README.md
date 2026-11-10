@@ -25,6 +25,8 @@ crates/
     src/api.rs          JSON command API shared by the desktop app and `pf serve`
   pf-sync/              iroh transport: pairing, sync sessions, device registry
   pf-session/           agent tabs: runs `claude` in a PTY or as stream-json chat
+  pf-remote/            the phone link: session commands and events over iroh, web push
+  pf-web/               the phone web app's link (WebAssembly): pairing and sessions
   pf-memory/            learning memory: ledger, Graphiti MCP client, recall, write-back,
     src/sync/           team episode log in R2: push, pull, snapshots (via Worker URLs)
   pf-library/           team library: walk + index files, push/sync/read via the Worker, search
@@ -32,6 +34,7 @@ crates/
 memory/                 Docker Compose stack, Graphiti config, .env.example, hook wrapper
   worker/               Cloudflare Worker that issues scoped presigned URLs
 apps/desktop/           Tauri 2 app; React + Tailwind UI in src/, Rust shell in src-tauri/
+  src/pwa/              the phone web app: the phone UI on the browser (pwa.html, pwa-public/)
 specs/                  specs handed to the local model (see docs/local-llm.md)
 ```
 
@@ -353,6 +356,36 @@ relay = true
 ```
 
 The desktop app and `pf serve` sync with paired devices every minute while open.
+
+## Phone web app
+
+The phone app also comes as a web app you add to your home screen, on iPhone
+(iOS 16.4 or later, for notifications) and Android. It is the same phone UI,
+talking to your Mac over the same encrypted link:
+
+- **Pairing**: open the web app, tap Scan the code and scan the code in
+  Pathfinder → Settings → Phone (or paste it). The web app pairs as a
+  session-only device: your Mac trusts it but never syncs its data store with
+  it. Remove it on the Mac like any device. On iPhone, add the web app to the
+  home screen first and pair from there (Safari and the home screen app keep
+  separate storage).
+- **Connection**: browsers can't connect directly, so the link always goes
+  through iroh's relays (encrypted end to end; the relays see device ids only).
+  Waking a sleeping Mac (Wake-on-LAN) isn't possible from a browser.
+- **Notifications** arrive while the web app is closed, by web push: your Mac
+  encrypts each one for your phone's browser and sends it through the
+  browser's push service (Google, Apple, Mozilla or Microsoft), which can't
+  read it. Only the Mac the web app is connected to sends them.
+- **Hosting**: it's a static site (`apps/desktop/dist-pwa`). Whoever serves it
+  serves the code that runs your sessions from the phone, so host it yourself
+  or somewhere you trust.
+
+Build it with `npm run pwa:build` in `apps/desktop` (needs the
+`wasm32-unknown-unknown` Rust target, `wasm-bindgen-cli` at the version in
+`Cargo.lock`, and a clang that targets WebAssembly; the Android NDK's works,
+see `scripts/build-pf-web.sh`). `npm run pwa:dev` serves it on
+`127.0.0.1:1440` while you work on it, and `scripts/test-pwa.sh` tests it end
+to end against a stand-in Mac.
 
 ## Data
 

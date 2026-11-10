@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/mobile-schema.json",
   "identifier": "mobile",
-  "description": "Phone app: scan the Mac's pairing QR code with the camera; ask to show notifications (a session needs the person, or they asked); open links in the phone's browser.",
+  "description": "Phone app: scan the Mac's pairing QR code with the camera; ask to show notifications (a session needs the person, or they asked).",
   "platforms": [
     "android",
     "iOS"
@@ -11,8 +11,6 @@
   ],
   "permissions": [
     "barcode-scanner:default",
-    "notification:default",
-    "opener:allow-open-url",
-    "opener:allow-default-urls"
+    "notification:default"
   ]
 }

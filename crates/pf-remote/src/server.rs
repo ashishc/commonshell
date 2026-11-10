@@ -23,6 +23,7 @@ pub struct SessionServer {
     /// This device's endpoint, so `wake_info` can include current addresses.
     endpoint: Option<iroh::Endpoint>,
     microbrowser: Option<(Arc<LiveFeed>, History)>,
+    push: Option<Arc<crate::Push>>,
 }
 
 /// Answers the phone's `test_runs` and `screenshot` from the desktop's test
@@ -113,12 +114,19 @@ impl SessionServer {
             trust,
             endpoint: None,
             microbrowser: None,
+            push: None,
         }
     }
 
     /// Show the desktop's microbrowser on phones: live runs and past ones.
     pub fn with_microbrowser(mut self, feed: Arc<LiveFeed>, history: History) -> Self {
         self.microbrowser = Some((feed, history));
+        self
+    }
+
+    /// Let paired web apps subscribe to web push (see `Push`).
+    pub fn with_push(mut self, push: Arc<crate::Push>) -> Self {
+        self.push = Some(push);
         self
     }
 
@@ -201,7 +209,7 @@ impl SessionServer {
                     conn.close(2u32.into(), b"revoked");
                     bail!("device {peer} was revoked");
                 } else {
-                    match self.run(&req).await {
+                    match self.run(&req, &peer).await {
                         Ok(value) => json!({"id": id, "ok": true, "value": value}),
                         Err(e) => json!({"id": id, "ok": false, "error": format!("{e:#}")}),
                     }
@@ -218,12 +226,25 @@ impl SessionServer {
         result
     }
 
-    async fn run(&self, req: &Value) -> Result<Value> {
+    async fn run(&self, req: &Value, peer: &str) -> Result<Value> {
         let name = req["name"].as_str().unwrap_or_default().to_string();
         if !PHONE_COMMANDS.contains(&name.as_str()) {
             bail!("`{name}` is not available from a phone");
         }
         let args = req.get("args").cloned().unwrap_or_else(|| json!({}));
+        if let Some(rest) = name.strip_prefix("push_") {
+            let push = self
+                .push
+                .as_ref()
+                .ok_or_else(|| anyhow!("this Mac doesn't send web push"))?;
+            return match rest {
+                "key" => Ok(json!({ "key": push.public_key() })),
+                "subscribe" => push
+                    .subscribe(peer, args["subscription"].clone())
+                    .map(|()| json!({})),
+                _ => push.unsubscribe(peer).map(|()| json!({})),
+            };
+        }
         if matches!(
             name.as_str(),
             "microbrowser_replay" | "test_runs" | "screenshot" | "browse"
