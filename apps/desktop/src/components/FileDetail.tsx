@@ -51,6 +51,8 @@ export function FileDetail(props: {
   /** The editor's text now, the text on disk it started from, and that version. */
   const [text, setText] = useState("");
   const [saved, setSaved] = useState("");
+  /** The editor's text right now (edits can arrive while a save is on its way). */
+  const textNow = useRef("");
   const base = useRef<string | null>(null);
   const [conflict, setConflict] = useState<Conflict>(null);
   const [busy, setBusy] = useState(false);
@@ -83,11 +85,13 @@ export function FileDetail(props: {
         loaded.current = true;
         if (draft && draft.text !== disk) {
           setText(draft.text);
+          textNow.current = draft.text;
           base.current = draft.base;
           setConflict(draft.base !== (v.version ?? null) ? "stale-draft" : null);
         } else {
           if (draft) dropDraft(path);
           setText(disk);
+          textNow.current = disk;
           base.current = v.version ?? null;
           setConflict(null);
         }
@@ -150,6 +154,7 @@ export function FileDetail(props: {
 
   const edit = (next: string) => {
     setText(next);
+    textNow.current = next;
     if (next === saved && conflict !== "stale-draft") dropDraft(path);
     else setDraft(path, { text: next, base: base.current, at: Date.now() });
   };
@@ -158,12 +163,15 @@ export function FileDetail(props: {
     if (!view || view.readonly || busy) return;
     setBusy(true);
     try {
-      const r = await sessions.fileSave(sessionId, path, text, base.current, force);
+      const sent = text;
+      const r = await sessions.fileSave(sessionId, path, sent, base.current, force);
       if (r.saved) {
         base.current = r.version;
-        setSaved(text);
+        setSaved(sent);
         setConflict(null);
-        dropDraft(path);
+        // Typed while saving: still a draft, now over the saved version.
+        if (textNow.current === sent) dropDraft(path);
+        else setDraft(path, { text: textNow.current, base: r.version, at: Date.now() });
         kept.current = undefined;
         props.onStatus(`Saved ${splitPath(view.display).name}.`);
         // The diff changed; the text in the editor stays as it is.

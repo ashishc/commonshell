@@ -492,9 +492,12 @@ fn diff_of(file: &TouchedFile, session_id: &str) -> Option<Diff> {
 /// elsewhere (those are read only); anything else is refused.
 pub fn view(log: &[ChatItem], cwd: &Path, session_id: &str, path: &str) -> Result<FileView> {
     let root = crate::workspace::root_of(cwd).ok();
-    let inside = root
-        .as_deref()
-        .and_then(|r| crate::workspace::resolve(r, path).ok());
+    // Git's own folder only if the session itself read it (see `workspace::in_git_dir`).
+    let inside = root.as_deref().and_then(|r| {
+        crate::workspace::resolve(r, path)
+            .ok()
+            .filter(|p| !crate::workspace::in_git_dir(r, p))
+    });
     let touched = touched_in(log, cwd).into_iter().find(|f| f.path == path);
     let file = match (touched, &inside) {
         (Some(f), _) => f,

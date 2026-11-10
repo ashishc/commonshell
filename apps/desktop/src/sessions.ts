@@ -242,7 +242,7 @@ export const sessions = {
     call<{ version: string | null }>("file_version", { id, path }).then((r) => r.version),
   /** A folder of the session folder (the folder itself when `path` is empty). */
   dirList: (id: string, path = "") => call<DirListing>("dir_list", { id, path }),
-  fileSearch: (id: string, query: string, opts: { contents: boolean; case: boolean; regex: boolean; under?: string }) =>
+  fileSearch: (id: string, query: string, opts: { contents: boolean; case: boolean; regex: boolean }) =>
     call<SearchResult>("file_search", { id, query, ...opts }),
   /** `base`: the version the text was opened at (null for a new file). */
   fileSave: (id: string, path: string, text: string, base: string | null, force = false) =>

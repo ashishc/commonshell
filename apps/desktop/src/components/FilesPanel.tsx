@@ -523,6 +523,7 @@ export function FilesPanel(props: {
           <TouchedList sessionId={session.id} tick={tick} phone={phone} openPath={open?.path ?? null} onOpen={(p) => openFile(p)} />
         ) : (
           <FileTree
+            key={session.id}
             sessionId={session.id}
             cwd={session.cwd}
             phone={phone}

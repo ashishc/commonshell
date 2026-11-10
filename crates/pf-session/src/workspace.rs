@@ -7,10 +7,11 @@
 //! the phone can't reach the rest of the Mac through these calls. Git's own
 //! folder is never listed or changed.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::io::Write;
 use std::path::{Component, Path, PathBuf};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant, UNIX_EPOCH};
 
 use anyhow::{Context, Result, bail};
@@ -117,10 +118,15 @@ fn resolve_entry(root: &Path, path: &str) -> Result<PathBuf> {
     Ok(real)
 }
 
-/// Changes are refused inside `.git`: what's there can run commands.
-fn changeable(root: &Path, path: &Path) -> Result<()> {
+/// Whether `path` is in git's own folder: its hooks and config can run
+/// commands (and hold credentials), so it's never listed, read or changed.
+pub fn in_git_dir(root: &Path, path: &Path) -> bool {
     let rel = path.strip_prefix(root).unwrap_or(path);
-    if rel.components().any(|c| c.as_os_str() == ".git") {
+    rel.components().any(|c| c.as_os_str() == ".git")
+}
+
+fn changeable(root: &Path, path: &Path) -> Result<()> {
+    if in_git_dir(root, path) {
         bail!("files inside .git can't be changed here");
     }
     Ok(())
@@ -198,6 +204,9 @@ pub fn list(cwd: &Path, path: &str) -> Result<Listing> {
     } else {
         resolve(&root, path)?
     };
+    if in_git_dir(&root, &dir) {
+        bail!("git's own folder isn't shown here");
+    }
     if !dir.is_dir() {
         bail!("{} isn't a folder", display(&root, &dir));
     }
@@ -279,36 +288,43 @@ fn natural(a: &str, b: &str) -> std::cmp::Ordering {
     pa.len().cmp(&pb.len()).then_with(|| a.cmp(b))
 }
 
-/// Git's view of a folder's entries: one `git status` for the folder.
-fn add_git(dir: &Path, entries: &mut [Entry]) {
-    let Some(repo) = files::repo_of(&dir.join("x")) else {
-        return;
-    };
-    let dir_rel = files::rel_in(&repo, dir).unwrap_or_default();
-    let spec = if dir_rel.is_empty() {
-        ".".to_string()
-    } else {
-        dir_rel.clone()
-    };
-    let Some(out) = files::git(
-        &repo,
+/// `git status` of a whole repository (with ignored paths), kept this long
+/// so the folders listed in one refresh share it. Changes made here forget it.
+const STATUS_FOR: Duration = Duration::from_millis(750);
+
+type Status = Arc<HashMap<String, String>>;
+
+fn statuses() -> &'static Mutex<HashMap<PathBuf, (Instant, Status)>> {
+    static CACHE: OnceLock<Mutex<HashMap<PathBuf, (Instant, Status)>>> = OnceLock::new();
+    CACHE.get_or_init(Mutex::default)
+}
+
+/// Forget cached git state: files changed here.
+fn forget_status() {
+    statuses().lock().unwrap_or_else(|e| e.into_inner()).clear();
+}
+
+/// Path (relative to the repository, folders without a trailing `/`) → git's
+/// two-letter status, `!!` for ignored.
+fn repo_status(repo: &Path) -> Option<Status> {
+    let mut cache = statuses().lock().unwrap_or_else(|e| e.into_inner());
+    if let Some((at, s)) = cache.get(repo)
+        && at.elapsed() < STATUS_FOR
+    {
+        return Some(s.clone());
+    }
+    let out = files::git(
+        repo,
         &[
             "status",
             "--porcelain=v1",
             "-z",
             "--untracked-files=all",
             "--ignored=matching",
-            "--",
-            &spec,
         ],
         &[],
-    ) else {
-        return;
-    };
-    // Inside an ignored folder everything is ignored, and git says nothing.
-    let all_ignored = !dir_rel.is_empty()
-        && files::git(&repo, &["check-ignore", "-q", "--", &dir_rel], &[]).is_some();
-    let mut status: HashMap<String, String> = HashMap::new();
+    )?;
+    let mut status = HashMap::new();
     let mut parts = out.split(|b| *b == 0).filter(|e| !e.is_empty());
     while let Some(entry) = parts.next() {
         let entry = String::from_utf8_lossy(entry);
@@ -322,24 +338,55 @@ fn add_git(dir: &Path, entries: &mut [Entry]) {
         }
         status.insert(path.trim_end_matches('/').to_string(), code);
     }
+    let status = Arc::new(status);
+    cache.insert(repo.to_path_buf(), (Instant::now(), status.clone()));
+    Some(status)
+}
+
+/// Git's view of a folder's entries.
+fn add_git(dir: &Path, entries: &mut [Entry]) {
+    let Some(repo) = files::repo_of(&dir.join("x")) else {
+        return;
+    };
+    let Some(status) = repo_status(&repo) else {
+        return;
+    };
+    let dir_rel = files::rel_in(&repo, dir).unwrap_or_default();
+    // Inside an ignored folder everything is ignored (git lists only the folder).
+    let all_ignored = Path::new(&dir_rel).ancestors().any(|a| {
+        !a.as_os_str().is_empty()
+            && status
+                .get(&a.display().to_string())
+                .is_some_and(|c| c == "!!")
+    });
+    // Folders with changes somewhere inside (an untracked folder is listed whole).
+    let mut changed: HashSet<&str> = HashSet::new();
+    for (path, code) in status.iter() {
+        if code == "!!" {
+            continue;
+        }
+        changed.insert(path.as_str());
+        let mut p = path.as_str();
+        while let Some(i) = p.rfind('/') {
+            p = &p[..i];
+            if !changed.insert(p) {
+                break;
+            }
+        }
+    }
     for e in entries.iter_mut() {
         let rel = if dir_rel.is_empty() {
             e.name.clone()
         } else {
             format!("{dir_rel}/{}", e.name)
         };
-        let inside = format!("{rel}/");
         match status.get(&rel).map(String::as_str) {
             Some("!!") => e.ignored = true,
             Some(code) if !e.dir => e.git = Some(code.to_string()),
             _ => {}
         }
         e.ignored |= all_ignored;
-        if e.dir && !e.ignored {
-            e.changed = status
-                .iter()
-                .any(|(k, code)| code != "!!" && (k == &rel || k.starts_with(&inside)));
-        }
+        e.changed = e.dir && !e.ignored && changed.contains(rel.as_str());
     }
 }
 
@@ -369,6 +416,9 @@ pub fn save(cwd: &Path, path: &str, text: &str, base: Option<&str>, force: bool)
     if p.is_dir() {
         bail!("{} is a folder", display(&root, &p));
     }
+    if fs::metadata(&p).is_ok_and(|m| m.permissions().readonly()) {
+        bail!("{} is read-only", display(&root, &p));
+    }
     let now = version_of(&p);
     if !force {
         let conflict = match (base, &now) {
@@ -397,6 +447,7 @@ pub fn save(cwd: &Path, path: &str, text: &str, base: Option<&str>, force: bool)
 /// permissions. A file with other hard links is written in place, so they
 /// all keep seeing it.
 fn write_file(p: &Path, bytes: &[u8]) -> Result<()> {
+    forget_status();
     let name = p
         .file_name()
         .map(|n| n.to_string_lossy().into_owned())
@@ -467,6 +518,7 @@ pub fn create(cwd: &Path, path: &str, dir: bool) -> Result<String> {
     if exists(&p) {
         bail!("{shown} already exists");
     }
+    forget_status();
     if dir {
         fs::create_dir_all(&p).with_context(|| format!("can't create {shown}"))?;
     } else {
@@ -491,7 +543,11 @@ pub fn rename(cwd: &Path, from: &str, to: &str) -> Result<String> {
     if src == dst {
         return Ok(dst.display().to_string());
     }
-    if exists(&dst) && !same_file(&src, &dst) {
+    // On a case-insensitive disk `a.txt` → `A.txt` lands on itself; anything
+    // else there (a hard link of it too) is another name, never replaced.
+    let lower = |p: &Path| p.file_name().map(|n| n.to_string_lossy().to_lowercase());
+    let case_only = src.parent() == dst.parent() && lower(&src) == lower(&dst);
+    if exists(&dst) && !(case_only && same_file(&src, &dst)) {
         bail!("{} already exists", display(&root, &dst));
     }
     if dst.starts_with(&src) {
@@ -500,6 +556,7 @@ pub fn rename(cwd: &Path, from: &str, to: &str) -> Result<String> {
     if let Some(parent) = dst.parent() {
         fs::create_dir_all(parent)?;
     }
+    forget_status();
     fs::rename(&src, &dst).with_context(|| {
         format!(
             "can't move {} to {}",
@@ -523,9 +580,14 @@ pub fn delete(cwd: &Path, paths: &[String], permanent: bool) -> Result<()> {
         }
         targets.push(p);
     }
+    // Something inside a folder being deleted goes with it.
+    let all = targets.clone();
+    targets.retain(|t| !all.iter().any(|o| o != t && t.starts_with(o)));
+    targets.dedup();
     if targets.is_empty() {
         return Ok(());
     }
+    forget_status();
     if permanent {
         for p in &targets {
             let gone = if p.is_dir() && !p.is_symlink() {
@@ -662,6 +724,7 @@ pub fn import(
             });
             continue;
         };
+        forget_status();
         copy_all(&real, &dst)?;
         done.push(Uploaded {
             path: Some(dst.display().to_string()),
@@ -696,12 +759,13 @@ pub struct Hit {
     pub path: String,
     pub display: String,
     /// Contents search: the line (from 1), the line's text around the match,
-    /// and where the match is in it (in characters).
+    /// and where the match is in it. Positions count UTF-16 units, as the
+    /// editor and JavaScript strings do.
     pub line: Option<usize>,
     pub text: Option<String>,
     pub start: usize,
     pub len: usize,
-    /// The match's column in the line (characters, from 0).
+    /// The match's column in the line (from 0).
     pub column: usize,
 }
 
@@ -714,23 +778,12 @@ pub struct Found {
     pub truncated: bool,
 }
 
-/// Search the session folder (or the folder `under`) for files whose path
-/// matches `query`, or with `contents`, for lines that do. `case`: match
-/// case; `regex`: the query is a regular expression. Files git ignores,
-/// binary files and very large ones are skipped.
-pub fn search(
-    cwd: &Path,
-    query: &str,
-    contents: bool,
-    case: bool,
-    regex: bool,
-    under: Option<&str>,
-) -> Result<Found> {
+/// Search the session folder for files whose path matches `query`, or with
+/// `contents`, for lines that do. `case`: match case; `regex`: the query is
+/// a regular expression. Files git ignores, binary files and very large ones
+/// are skipped.
+pub fn search(cwd: &Path, query: &str, contents: bool, case: bool, regex: bool) -> Result<Found> {
     let root = root_of(cwd)?;
-    let base = match under.filter(|u| !u.trim().is_empty()) {
-        Some(u) => resolve(&root, u)?,
-        None => root.clone(),
-    };
     let mut found = Found {
         hits: Vec::new(),
         files: 0,
@@ -767,7 +820,7 @@ pub fn search(
     };
 
     let deadline = Instant::now() + SEARCH_TIME;
-    let walk = ignore::WalkBuilder::new(&base)
+    let walk = ignore::WalkBuilder::new(&root)
         .hidden(false)
         .filter_entry(|e| !HIDDEN.contains(&e.file_name().to_string_lossy().as_ref()))
         .sort_by_file_name(|a, b| a.cmp(b))
@@ -812,22 +865,25 @@ pub fn search(
                 if found.hits.len() - before >= MAX_MATCHES_PER_FILE {
                     break 'lines;
                 }
-                let column = line[..m.start()].chars().count();
-                let len = m.as_str().chars().count();
-                let from = column.saturating_sub(PREVIEW / 3);
-                let preview: String = line
-                    .chars()
-                    .skip(from)
-                    .take(PREVIEW.max(column - from + len))
-                    .collect();
+                // The preview starts a little before the match, on a character boundary.
+                let chars = line[..m.start()].chars().count();
+                let from = line
+                    .char_indices()
+                    .nth(chars.saturating_sub(PREVIEW / 3))
+                    .map_or(0, |(i, _)| i);
+                let end = line[m.end()..]
+                    .char_indices()
+                    .nth(PREVIEW)
+                    .map_or(line.len(), |(i, _)| m.end() + i);
+                let utf16 = |s: &str| s.encode_utf16().count();
                 found.hits.push(hit(
                     path,
                     rel.clone(),
                     Some(n + 1),
-                    Some(preview),
-                    column - from,
-                    len,
-                    column,
+                    Some(line[from..end].to_string()),
+                    utf16(&line[from..m.start()]),
+                    utf16(m.as_str()),
+                    utf16(&line[..m.start()]),
                 ));
             }
         }
@@ -922,8 +978,10 @@ mod tests {
         assert!(delete(&root, &[s(&root)], true).is_err());
         assert!(rename(&root, "README.md", "../README.md").is_err());
         assert!(upload(&root, "../up.txt", "eA==", "ask").is_err());
-        // .git is never listed or changed
+        // .git is never listed, read or changed
         fs::create_dir(root.join(".git")).unwrap();
+        fs::write(root.join(".git/config"), "[remote]").unwrap();
+        assert!(list(&root, ".git").is_err());
         assert!(save(&root, ".git/config", "x", None, true).is_err());
         assert!(create(&root, ".git/hooks/pre-commit", false).is_err());
         assert!(
@@ -1032,6 +1090,21 @@ mod tests {
         );
     }
 
+    #[cfg(unix)]
+    #[test]
+    fn read_only_files_and_hard_links_stay_as_they_are() {
+        use std::os::unix::fs::PermissionsExt;
+        let (_d, root) = folder();
+        let locked = root.join("locked.txt");
+        fs::write(&locked, "keep").unwrap();
+        fs::set_permissions(&locked, fs::Permissions::from_mode(0o444)).unwrap();
+        assert!(save(&root, "locked.txt", "changed", None, true).is_err());
+        assert_eq!(fs::read_to_string(&locked).unwrap(), "keep");
+        // Two names for one file: renaming one onto the other is refused, not a silent no-op.
+        fs::hard_link(root.join("README.md"), root.join("other.md")).unwrap();
+        assert!(rename(&root, "README.md", "other.md").is_err());
+    }
+
     #[test]
     fn create_rename_and_delete() {
         let (_d, root) = folder();
@@ -1067,6 +1140,9 @@ mod tests {
         )
         .unwrap();
         assert!(!root.join("src/deep").exists() && !root.join("assets").exists());
+        // A folder and something in it, together.
+        delete(&root, &["src/new/mod.rs".into(), "src/new".into()], true).unwrap();
+        assert!(!root.join("src/new").exists());
     }
 
     #[test]
@@ -1128,13 +1204,13 @@ mod tests {
     #[test]
     fn searches_names_and_contents() {
         let (_d, root) = folder();
-        let names = search(&root, "md", false, false, false, None).unwrap();
+        let names = search(&root, "md", false, false, false).unwrap();
         let shown: Vec<_> = names.hits.iter().map(|h| h.display.as_str()).collect();
         assert_eq!(shown, ["README.md", "src/deep/notes.md"]);
-        let words = search(&root, "deep notes", false, false, false, None).unwrap();
+        let words = search(&root, "deep notes", false, false, false).unwrap();
         assert_eq!(words.hits.len(), 1);
 
-        let found = search(&root, "hello", true, false, false, None).unwrap();
+        let found = search(&root, "hello", true, false, false).unwrap();
         assert_eq!(found.files, 2);
         let h = &found.hits[0];
         assert_eq!(
@@ -1148,27 +1224,25 @@ mod tests {
             "Hello"
         );
         assert_eq!(
-            search(&root, "hello", true, true, false, None)
-                .unwrap()
-                .files,
+            search(&root, "hello", true, true, false).unwrap().files,
             1,
             "match case"
         );
         assert_eq!(
-            search(&root, r"print\w+!", true, false, true, None)
+            search(&root, r"print\w+!", true, false, true)
                 .unwrap()
                 .hits
                 .len(),
             1
         );
-        assert!(search(&root, "(", true, false, true, None).is_err());
-        assert_eq!(
-            search(&root, "hello", true, false, false, Some("src/deep"))
-                .unwrap()
-                .files,
-            1
-        );
-        assert!(search(&root, "x", true, false, false, Some("..")).is_err());
+        assert!(search(&root, "(", true, false, true).is_err());
+        // Positions are UTF-16 units, as the editor counts them: 13 characters, the emoji two units.
+        fs::write(root.join("emoji.txt"), "let s = \"😀\"; foo\n").unwrap();
+        let h = search(&root, "foo", true, false, false)
+            .unwrap()
+            .hits
+            .remove(0);
+        assert_eq!((h.column, h.start, h.len), (14, 14, 3));
     }
 
     #[test]
@@ -1213,7 +1287,7 @@ mod tests {
         );
         // Search skips what git ignores.
         assert!(
-            search(&root, "app", false, false, false, None)
+            search(&root, "app", false, false, false)
                 .unwrap()
                 .hits
                 .iter()

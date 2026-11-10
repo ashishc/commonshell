@@ -89,7 +89,6 @@ pub fn dispatch(m: &Manager, name: &str, args: &Value) -> Result<Value> {
             opt(args, "contents")?.unwrap_or(false),
             opt(args, "case")?.unwrap_or(false),
             opt(args, "regex")?.unwrap_or(false),
-            opt::<String>(args, "under")?.as_deref(),
         )?),
         "file_save" | "file_create" | "file_rename" | "file_delete" | "file_upload"
         | "file_import" => {
@@ -136,7 +135,14 @@ pub fn dispatch(m: &Manager, name: &str, args: &Value) -> Result<Value> {
                     &on_conflict()?,
                 )? }),
             };
-            if out["saved"] != json!(false) {
+            // Views reload only if something was written.
+            let skipped = |u: &Value| u["conflict"] == json!(true);
+            let wrote = out["saved"] != json!(false)
+                && !skipped(&out)
+                && !out["done"]
+                    .as_array()
+                    .is_some_and(|d| d.iter().all(skipped));
+            if wrote {
                 m.files_changed(&id);
             }
             out
