@@ -8,10 +8,12 @@
 
 pub mod api;
 pub mod chat;
+pub mod files;
 pub mod power;
 pub mod spawn;
 pub mod terminal;
 pub mod titles;
+pub mod workspace;
 
 use terminal::{Screen, TerminalPrompt};
 
@@ -191,6 +193,9 @@ pub enum SessionEvent {
         /// there and has seen it: phones stay quiet.
         at_mac: bool,
     },
+    /// Files in the session folder were changed by a person, here or on a
+    /// phone (saved, created, renamed, deleted, uploaded): views reload.
+    Files { id: String },
 }
 
 pub type Sink = Arc<dyn Fn(SessionEvent) + Send + Sync>;
@@ -1156,6 +1161,29 @@ impl Manager {
             (s.info.mode == Mode::Chat && !never_ran).then(|| s.log.clone())
         };
         Ok(log.unwrap_or_else(|| chat::load_history(id)))
+    }
+
+    /// The files this session read, edited or wrote, newest first, with
+    /// their git state (see [`files`]).
+    pub fn files(&self, id: &str) -> Result<Vec<files::TouchedFile>> {
+        let cwd = self.lock().get(id)?.info.cwd.clone();
+        Ok(files::touched(&self.chat_log(id)?, Path::new(&cwd)))
+    }
+
+    /// One file this session touched: content and git diff. Others are refused.
+    pub fn file_view(&self, id: &str, path: &str) -> Result<files::FileView> {
+        let cwd = self.lock().get(id)?.info.cwd.clone();
+        files::view(&self.chat_log(id)?, Path::new(&cwd), id, path)
+    }
+
+    /// The session's folder.
+    pub fn cwd(&self, id: &str) -> Result<PathBuf> {
+        Ok(PathBuf::from(&self.lock().get(id)?.info.cwd))
+    }
+
+    /// Tell every view of the session that its files changed.
+    pub fn files_changed(&self, id: &str) {
+        (self.sink)(SessionEvent::Files { id: id.to_string() });
     }
 
     /// Stop every agent (app shutdown).

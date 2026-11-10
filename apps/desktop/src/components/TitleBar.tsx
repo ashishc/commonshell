@@ -1,4 +1,4 @@
-import { History, MonitorSmartphone, Play, Plus, Settings, Sparkles, X } from "lucide-react";
+import { FileCode2, History, MonitorSmartphone, Play, Plus, Settings, Sparkles, X } from "lucide-react";
 import { useRef, useState } from "react";
 import { macWindow, prettyPath } from "../format";
 import type { SessionInfo, SessionStatus } from "../sessions";
@@ -43,6 +43,8 @@ export function TitleBar(props: {
   onView: (view: "settings" | "tasks") => void;
   microbrowserOpen: boolean;
   onMicrobrowser: () => void;
+  filesOpen: boolean;
+  onFiles: () => void;
 }): React.JSX.Element {
   const [editing, setEditing] = useState<string | null>(null);
 
@@ -146,6 +148,14 @@ export function TitleBar(props: {
 
       <div data-tauri-drag-region className="h-full min-w-4 flex-1" />
 
+      <ToolbarButton
+        testid="files-toggle"
+        label="Files"
+        hint="files this session touched"
+        pressed={props.filesOpen}
+        onClick={props.onFiles}
+        icon={<FileCode2 size={15} strokeWidth={1.8} />}
+      />
       <ToolbarButton
         testid="microbrowser-toggle"
         label="Microbrowser"

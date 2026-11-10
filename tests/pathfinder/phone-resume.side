@@ -327,6 +327,171 @@
           "value": "half-written question"
         }
       ]
+    },
+    {
+      "name": "files tab: touched files, diff, editor, rendered Markdown and image",
+      "commands": [
+        {
+          "command": "open",
+          "target": "/tests/harness/phone.html",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "localStorage.clear();",
+          "value": ""
+        },
+        {
+          "command": "open",
+          "target": "/tests/harness/phone.html",
+          "value": ""
+        },
+        {
+          "command": "setWindowSize",
+          "target": "420x860",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=chat-reply]",
+          "value": "10000"
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=phone-tab-files]",
+          "value": ""
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=files-mode-session]",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=file-row]",
+          "value": "5000"
+        },
+        {
+          "command": "executeScript",
+          "target": "if (document.querySelectorAll('[data-testid=file-row]').length !== 5) throw new Error('expected 5 files');",
+          "value": ""
+        },
+        {
+          "command": "assertText",
+          "target": "xpath=(//*[@data-testid='file-row'])[1]//*[@data-testid='file-git']",
+          "value": "Modified"
+        },
+        {
+          "command": "assertText",
+          "target": "xpath=(//*[@data-testid='file-row'])[2]//*[@data-testid='file-git']",
+          "value": "New"
+        },
+        {
+          "command": "assertText",
+          "target": "xpath=(//*[@data-testid='file-row'])[4]//*[@data-testid='file-git']",
+          "value": "Deleted"
+        },
+        {
+          "command": "assertElementNotPresent",
+          "target": "xpath=(//*[@data-testid='file-row'])[5]//*[@data-testid='file-git']",
+          "value": ""
+        },
+        {
+          "command": "click",
+          "target": "xpath=(//*[@data-testid='file-row'])[1]",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=file-diff]",
+          "value": "5000"
+        },
+        {
+          "command": "executeScript",
+          "target": "const t = document.querySelector('[data-testid=file-diff]').textContent; if (!t.includes('Uncommitted changes') || !t.includes('+export const cookie = { sameSite: \"none\", secure: true };')) throw new Error('diff not shown');",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "const lines = [...document.querySelectorAll('[data-testid=file-diff] [data-line]')]; const kind = (text) => lines.find((l) => l.textContent === text)?.dataset.line; if (kind('--- drop the old cookie') !== 'removed' || kind('--- a/server/session.ts') !== 'header') throw new Error('a removed line starting with -- was taken for a file header');",
+          "value": ""
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=file-tab-edit]",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "xpath=//*[@data-testid='file-editor-text'][contains(., 'secure: true')]",
+          "value": "5000"
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=file-back]",
+          "value": ""
+        },
+        {
+          "command": "click",
+          "target": "xpath=(//*[@data-testid='file-row'])[2]",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=file-tab-preview]",
+          "value": "5000"
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=file-tab-preview]",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=file-markdown] h1",
+          "value": "5000"
+        },
+        {
+          "command": "assertText",
+          "target": "css=[data-testid=file-markdown] h1",
+          "value": "Cookies"
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=file-back]",
+          "value": ""
+        },
+        {
+          "command": "click",
+          "target": "xpath=(//*[@data-testid='file-row'])[3]",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=file-image]",
+          "value": "5000"
+        },
+        {
+          "command": "assertElementNotPresent",
+          "target": "css=[data-testid=file-tab-diff]",
+          "value": ""
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=file-back]",
+          "value": ""
+        },
+        {
+          "command": "click",
+          "target": "xpath=(//*[@data-testid='file-row'])[4]",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "xpath=//*[@data-testid='file-detail'][contains(., 'This file no longer exists.')]",
+          "value": "5000"
+        }
+      ]
     }
   ]
 }

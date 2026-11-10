@@ -1,8 +1,9 @@
-import { AppWindow, Check, ChevronDown, Globe, MessageSquare, Laptop, MoreHorizontal, Pencil, Plus, QrCode, RotateCw, X, XCircle } from "lucide-react";
+import { AppWindow, Check, ChevronDown, FileCode2, Globe, MessageSquare, Laptop, MoreHorizontal, Pencil, Plus, QrCode, RotateCw, X, XCircle } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { onSessionEvent, sessions, type SessionInfo } from "../sessions";
 import { applyTheme } from "../theme";
 import { ChatView } from "./ChatView";
+import { FilesPanel } from "./FilesPanel";
 import { type BrowseState, Microbrowser, type LiveEvent, type RunSource, useLiveRun } from "./Microbrowser";
 import { Logo } from "./Logo";
 import { SessionRow, useHistory } from "./SessionsPanel";
@@ -105,7 +106,7 @@ function useSettled(on: boolean, ms: number): boolean {
   return on && settled;
 }
 
-type Tab = "session" | "browser";
+type Tab = "session" | "files" | "browser";
 
 export function PhoneApp(): React.JSX.Element {
   const [status, setStatus] = useState<Status | null>(() => readJson<Status>(STATUS_KEY));
@@ -299,7 +300,8 @@ function PhoneSessions(props: {
   /** Bottom tabs: the chat, or the microbrowser in its place. */
   const [tab, setTab] = useState<Tab>(() => {
     try {
-      return localStorage.getItem(TAB_KEY) === "browser" ? "browser" : "session";
+      const saved = localStorage.getItem(TAB_KEY);
+      return saved === "browser" || saved === "files" ? saved : "session";
     } catch {
       return "session";
     }
@@ -591,7 +593,11 @@ function PhoneSessions(props: {
       {error && link.state === "connected" && <p className="border-b border-line px-4 py-2 text-[13px] text-danger">{error}</p>}
 
       <main className="relative min-h-0 flex-1">
-        {watching ? (
+        {tab === "files" && active ? (
+          <div className="absolute inset-0">
+            <FilesPanel session={active} layout="phone" />
+          </div>
+        ) : watching ? (
           <div className="absolute inset-0">
             <Microbrowser mode="phone" source={macRuns} suggestUrl={live.runs.at(-1)?.base_url} />
           </div>
@@ -621,6 +627,7 @@ function PhoneSessions(props: {
         {(
           [
             ["session", "Session", MessageSquare],
+            ["files", "Files", FileCode2],
             ["browser", "Browser", Globe],
           ] as const
         ).map(([id, label, Icon]) => (
