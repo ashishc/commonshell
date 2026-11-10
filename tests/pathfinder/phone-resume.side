@@ -329,7 +329,7 @@
       ]
     },
     {
-      "name": "files tab: touched files, diff, rendered file, raw and image",
+      "name": "files tab: touched files, diff, editor, rendered Markdown and image",
       "commands": [
         {
           "command": "open",
@@ -359,6 +359,11 @@
         {
           "command": "click",
           "target": "css=[data-testid=phone-tab-files]",
+          "value": ""
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=files-mode-session]",
           "value": ""
         },
         {
@@ -413,22 +418,12 @@
         },
         {
           "command": "click",
-          "target": "css=[data-testid=file-tab-file]",
+          "target": "css=[data-testid=file-tab-edit]",
           "value": ""
         },
         {
           "command": "waitForElementPresent",
-          "target": "css=[data-testid=file-code]",
-          "value": "5000"
-        },
-        {
-          "command": "click",
-          "target": "css=[data-testid=file-tab-raw]",
-          "value": ""
-        },
-        {
-          "command": "waitForElementPresent",
-          "target": "css=[data-testid=file-raw]",
+          "target": "xpath=//*[@data-testid='file-editor-text'][contains(., 'secure: true')]",
           "value": "5000"
         },
         {
@@ -443,12 +438,12 @@
         },
         {
           "command": "waitForElementPresent",
-          "target": "css=[data-testid=file-diff]",
+          "target": "css=[data-testid=file-tab-preview]",
           "value": "5000"
         },
         {
           "command": "click",
-          "target": "css=[data-testid=file-tab-file]",
+          "target": "css=[data-testid=file-tab-preview]",
           "value": ""
         },
         {

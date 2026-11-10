@@ -91,7 +91,9 @@ export type SessionEvent =
   | { type: "status"; id: string; status: SessionStatus; mode: Mode }
   | { type: "prompt"; id: string; prompt: TerminalPrompt | null }
   /** Shown as a system notification by the app (src-tauri/src/notify.rs, phone.rs). */
-  | { type: "notify"; id: string; title: string; body: string; reason: "waiting" | "asked"; at_mac: boolean };
+  | { type: "notify"; id: string; title: string; body: string; reason: "waiting" | "asked"; at_mac: boolean }
+  /** Someone changed files in the session folder (here or on a phone). */
+  | { type: "files"; id: string };
 
 async function call<T>(name: string, args: Record<string, unknown> = {}): Promise<T> {
   const { invoke } = await import("@tauri-apps/api/core");
@@ -142,6 +144,68 @@ export interface FileView {
   /** `uncommitted` changes, changes `committed` during the session, or `both`
    * (commits, then an "Uncommitted changes" line and the rest). */
   diff: { source: "uncommitted" | "committed" | "both"; text: string; truncated: boolean } | null;
+  /** What the file is now; a save based on an older version is refused. */
+  version?: string | null;
+  /** Why it can't be edited here; null when it can. */
+  readonly?: string | null;
+}
+
+/** An entry of a folder in the session folder (pf_session::workspace). */
+export interface DirEntry {
+  name: string;
+  path: string;
+  dir: boolean;
+  link: boolean;
+  size: number;
+  /** Milliseconds since 1970. */
+  modified: number;
+  git: string | null;
+  /** A folder with changes inside. */
+  changed: boolean;
+  /** Git ignores it. */
+  ignored: boolean;
+}
+
+export interface DirListing {
+  path: string;
+  /** Relative to the session folder; "." for the folder itself. */
+  display: string;
+  entries: DirEntry[];
+  /** Entries left out of a very large folder. */
+  more: number;
+}
+
+export interface SearchHit {
+  path: string;
+  display: string;
+  /** Contents search: line (from 1), the text around the match and where it is in it. */
+  line: number | null;
+  text: string | null;
+  start: number;
+  len: number;
+  column: number;
+}
+
+export interface SearchResult {
+  hits: SearchHit[];
+  files: number;
+  truncated: boolean;
+}
+
+/** A save: done, or why not (the file `changed` or was `deleted` since it was
+ * opened, or a new file's name `exists`), with the version on disk. */
+export interface SaveResult {
+  saved: boolean;
+  conflict: "changed" | "deleted" | "exists" | null;
+  version: string | null;
+}
+
+/** What to do when a name is taken. */
+export type OnConflict = "ask" | "replace" | "keep_both";
+
+export interface Uploaded {
+  path: string | null;
+  conflict: boolean;
 }
 
 export const sessions = {
@@ -174,6 +238,27 @@ export const sessions = {
   files: (id: string) => call<{ files: TouchedFile[] }>("files", { id }).then((r) => r.files),
   /** One of those files: content and git diff (other files are refused). */
   fileView: (id: string, path: string) => call<FileView>("file_view", { id, path }),
+  fileVersion: (id: string, path: string) =>
+    call<{ version: string | null }>("file_version", { id, path }).then((r) => r.version),
+  /** A folder of the session folder (the folder itself when `path` is empty). */
+  dirList: (id: string, path = "") => call<DirListing>("dir_list", { id, path }),
+  fileSearch: (id: string, query: string, opts: { contents: boolean; case: boolean; regex: boolean }) =>
+    call<SearchResult>("file_search", { id, query, ...opts }),
+  /** `base`: the version the text was opened at (null for a new file). */
+  fileSave: (id: string, path: string, text: string, base: string | null, force = false) =>
+    call<SaveResult>("file_save", { id, path, text, base, force }),
+  fileCreate: (id: string, path: string, dir: boolean) =>
+    call<{ path: string }>("file_create", { id, path, dir }).then((r) => r.path),
+  fileRename: (id: string, from: string, to: string) =>
+    call<{ path: string }>("file_rename", { id, from, to }).then((r) => r.path),
+  /** To the Trash, or for good with `permanent`. */
+  fileDelete: (id: string, paths: string[], permanent = false) => call<object>("file_delete", { id, paths, permanent }),
+  /** `data`: the file's bytes, base64. */
+  fileUpload: (id: string, path: string, data: string, onConflict: OnConflict) =>
+    call<Uploaded>("file_upload", { id, path, data, on_conflict: onConflict }),
+  /** Mac only: copy files and folders dropped from Finder into `dir`. */
+  fileImport: (id: string, dir: string, sources: string[], onConflict: OnConflict) =>
+    call<{ done: Uploaded[] }>("file_import", { id, dir, sources, on_conflict: onConflict }).then((r) => r.done),
   /** Open tabs first, then closed sessions with a conversation, newest first. */
   history: () => call<{ entries: HistoryEntry[] }>("history").then((r) => r.entries),
   /** Brings a closed session back as a tab, resuming its conversation. */

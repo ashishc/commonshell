@@ -6,10 +6,20 @@ use anyhow::{Context, Result, bail};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use crate::{Manager, Settings};
+use crate::{Manager, Settings, workspace};
 
 fn arg<T: for<'de> Deserialize<'de>>(args: &Value, key: &str) -> Result<T> {
     serde_json::from_value(args[key].clone()).with_context(|| format!("bad `{key}`"))
+}
+
+/// An optional argument: absent or null is `None`.
+fn opt<T: for<'de> Deserialize<'de>>(args: &Value, key: &str) -> Result<Option<T>> {
+    match &args[key] {
+        Value::Null => Ok(None),
+        v => serde_json::from_value(v.clone())
+            .map(Some)
+            .with_context(|| format!("bad `{key}`")),
+    }
 }
 
 pub fn dispatch(m: &Manager, name: &str, args: &Value) -> Result<Value> {
@@ -62,6 +72,81 @@ pub fn dispatch(m: &Manager, name: &str, args: &Value) -> Result<Value> {
         "chat_log" => json!({ "items": m.chat_log(&id()?)? }),
         "files" => json!({ "files": m.files(&id()?)? }),
         "file_view" => json!(m.file_view(&id()?, &arg::<String>(args, "path")?)?),
+        // The session folder as a file browser (`workspace`): reads, then
+        // changes, which tell every view to reload.
+        "file_version" => {
+            let cwd = m.cwd(&id()?)?;
+            let root = workspace::root_of(&cwd)?;
+            json!({ "version": workspace::version_of(&workspace::resolve(&root, &arg::<String>(args, "path")?)?) })
+        }
+        "dir_list" => json!(workspace::list(
+            &m.cwd(&id()?)?,
+            &opt::<String>(args, "path")?.unwrap_or_default()
+        )?),
+        "file_search" => json!(workspace::search(
+            &m.cwd(&id()?)?,
+            &arg::<String>(args, "query")?,
+            opt(args, "contents")?.unwrap_or(false),
+            opt(args, "case")?.unwrap_or(false),
+            opt(args, "regex")?.unwrap_or(false),
+        )?),
+        "file_save" | "file_create" | "file_rename" | "file_delete" | "file_upload"
+        | "file_import" => {
+            let id = id()?;
+            let cwd = m.cwd(&id)?;
+            let path = || arg::<String>(args, "path");
+            let on_conflict = || {
+                Ok::<_, anyhow::Error>(
+                    opt::<String>(args, "on_conflict")?.unwrap_or_else(|| "ask".into()),
+                )
+            };
+            let out = match name {
+                "file_save" => json!(workspace::save(
+                    &cwd,
+                    &path()?,
+                    &arg::<String>(args, "text")?,
+                    opt::<String>(args, "base")?.as_deref(),
+                    opt(args, "force")?.unwrap_or(false),
+                )?),
+                "file_create" => {
+                    json!({ "path": workspace::create(&cwd, &path()?, opt(args, "dir")?.unwrap_or(false))? })
+                }
+                "file_rename" => {
+                    json!({ "path": workspace::rename(&cwd, &arg::<String>(args, "from")?, &arg::<String>(args, "to")?)? })
+                }
+                "file_delete" => {
+                    workspace::delete(
+                        &cwd,
+                        &arg::<Vec<String>>(args, "paths")?,
+                        opt(args, "permanent")?.unwrap_or(false),
+                    )?;
+                    json!({})
+                }
+                "file_upload" => json!(workspace::upload(
+                    &cwd,
+                    &path()?,
+                    &arg::<String>(args, "data")?,
+                    &on_conflict()?
+                )?),
+                _ => json!({ "done": workspace::import(
+                    &cwd,
+                    &opt::<String>(args, "dir")?.unwrap_or_default(),
+                    &arg::<Vec<String>>(args, "sources")?,
+                    &on_conflict()?,
+                )? }),
+            };
+            // Views reload only if something was written.
+            let skipped = |u: &Value| u["conflict"] == json!(true);
+            let wrote = out["saved"] != json!(false)
+                && !skipped(&out)
+                && !out["done"]
+                    .as_array()
+                    .is_some_and(|d| d.iter().all(skipped));
+            if wrote {
+                m.files_changed(&id);
+            }
+            out
+        }
         "history" => json!({ "entries": m.history() }),
         "wake_info" => json!({ "targets": crate::power::wake_targets() }),
         "respond" => {
