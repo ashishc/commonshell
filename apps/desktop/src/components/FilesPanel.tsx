@@ -36,19 +36,27 @@ export function FilesPanel(props: { session: SessionInfo; layout: "docked" | "ph
   const [loading, setLoading] = useState(false);
   const [open, setOpen] = useState<string | null>(null);
 
+  /** Only the newest request's answer is shown (a slow one for the session
+   * shown before must not replace this one's list). */
+  const request = useRef(0);
   const load = useCallback(async () => {
+    const mine = ++request.current;
     setLoading(true);
     try {
-      setFiles(await sessions.files(session.id));
+      const list = await sessions.files(session.id);
+      if (mine !== request.current) return;
+      setFiles(list);
       setError(null);
     } catch (e) {
-      setError(String(e));
+      if (mine === request.current) setError(String(e));
     } finally {
-      setLoading(false);
+      if (mine === request.current) setLoading(false);
     }
   }, [session.id]);
 
-  // A new session starts on its list; the list follows the session's work.
+  // A new session starts on its list; the list follows the session's work:
+  // a finished tool call may have touched a file. At most one reload a
+  // second, also while Claude keeps working.
   useEffect(() => {
     setOpen(null);
     setFiles(null);
@@ -56,9 +64,12 @@ export function FilesPanel(props: { session: SessionInfo; layout: "docked" | "ph
     let timer: ReturnType<typeof setTimeout> | undefined;
     const off = onSessionEvent((e) => {
       if (!("id" in e) || e.id !== session.id) return;
-      if (e.type !== "chat" && e.type !== "chat_reset" && !(e.type === "status" && e.status === "ready")) return;
-      clearTimeout(timer);
-      timer = setTimeout(() => void load(), 1500);
+      const finished = e.type === "chat" && e.item.kind === "tool_result";
+      if (!finished && e.type !== "chat_reset" && !(e.type === "status" && e.status === "ready")) return;
+      timer ??= setTimeout(() => {
+        timer = undefined;
+        void load();
+      }, 1000);
     });
     return () => {
       clearTimeout(timer);
@@ -295,27 +306,58 @@ function Note({ children }: { children: React.ReactNode }): React.JSX.Element {
   );
 }
 
-function lineClass(line: string): string {
-  if (line.startsWith("commit ")) return "mt-2 border-y border-line bg-raised px-4 py-1 font-semibold text-fg";
-  if (line.startsWith("+++") || line.startsWith("---") || line.startsWith("diff ") || line.startsWith("index ") || line.startsWith("new file") || line.startsWith("deleted file")) {
-    return "px-4 text-subtle";
-  }
-  if (line.startsWith("@@")) return "bg-accent-soft px-4 text-accent";
-  if (line.startsWith("+")) return "bg-ok/12 px-4 text-fg";
-  if (line.startsWith("-")) return "bg-danger-soft px-4 text-fg";
-  return "px-4 text-dim";
+/** Where a diff line belongs. File headers (`diff`, `index`, `---`, `+++`)
+ * come before a file's first hunk; inside a hunk, `---` is a removed line. */
+type LineKind = "section" | "header" | "hunk" | "added" | "removed" | "context";
+
+const UNCOMMITTED_HEADER = "Uncommitted changes";
+
+function classify(lines: string[]): LineKind[] {
+  let inHeader = true;
+  return lines.map((line) => {
+    if (line === UNCOMMITTED_HEADER) {
+      inHeader = true;
+      return "section";
+    }
+    if (line.startsWith("diff ") || line.startsWith("commit ")) {
+      inHeader = true;
+      return line.startsWith("commit ") ? "section" : "header";
+    }
+    if (line.startsWith("@@")) {
+      inHeader = false;
+      return "hunk";
+    }
+    if (inHeader) return "header";
+    if (line.startsWith("+")) return "added";
+    if (line.startsWith("-")) return "removed";
+    return "context";
+  });
 }
+
+const LINE_CLASS: Record<LineKind, string> = {
+  section: "mt-2 border-y border-line bg-raised px-4 py-1 font-semibold text-fg",
+  header: "px-4 text-subtle",
+  hunk: "bg-accent-soft px-4 text-accent",
+  added: "bg-ok/12 px-4 text-fg",
+  removed: "bg-danger-soft px-4 text-fg",
+  context: "px-4 text-dim",
+};
 
 function DiffView({ diff }: { diff: NonNullable<FileView["diff"]> }): React.JSX.Element {
   const lines = useMemo(() => diff.text.replace(/\n$/, "").split("\n"), [diff.text]);
+  const kinds = useMemo(() => classify(lines), [lines]);
   return (
     <div data-testid="file-diff">
       <p className="border-b border-line px-4 py-2 text-[12px] text-subtle">
-        {diff.source === "uncommitted" ? "Uncommitted changes" : "Committed during this session"}
+        {diff.source === "uncommitted"
+          ? "Uncommitted changes"
+          : diff.source === "committed"
+            ? "Committed during this session"
+            : "Committed during this session, then uncommitted changes"}
       </p>
       <div className="min-w-max py-1 font-mono text-[12px] leading-[1.6]">
         {lines.map((line, i) => (
-          <div key={i} className={`whitespace-pre ${lineClass(line)}`}>
+          <div key={i} data-line={kinds[i]} className={`whitespace-pre ${LINE_CLASS[kinds[i]]}`}>
             {line || " "}
           </div>
         ))}

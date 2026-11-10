@@ -46,7 +46,7 @@
           path: "/Users/me/app/server/session.ts", display: "server/session.ts", language: "ts",
           content: { kind: "text", text: "export const cookie = { sameSite: \"none\", secure: true };\n", truncated: false },
           diff: { source: "uncommitted", truncated: false, text:
-            "diff --git a/server/session.ts b/server/session.ts\n--- a/server/session.ts\n+++ b/server/session.ts\n@@ -1 +1 @@\n-export const cookie = { sameSite: \"none\" };\n+export const cookie = { sameSite: \"none\", secure: true };\n" },
+            "diff --git a/server/session.ts b/server/session.ts\n--- a/server/session.ts\n+++ b/server/session.ts\n@@ -1,2 +1 @@\n--- drop the old cookie\n-export const cookie = { sameSite: \"none\" };\n+export const cookie = { sameSite: \"none\", secure: true };\n" },
         },
         "/Users/me/app/docs/cookies.md": {
           path: "/Users/me/app/docs/cookies.md", display: "docs/cookies.md", language: "md",

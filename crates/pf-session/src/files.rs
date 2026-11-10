@@ -81,8 +81,9 @@ pub struct FileView {
 
 #[derive(Debug, Clone, Serialize)]
 pub struct Diff {
-    /// `uncommitted` (working tree against HEAD, or a new file) or
-    /// `committed` (commits made since the session started).
+    /// `uncommitted` (working tree against HEAD, or a new file), `committed`
+    /// (commits this person made since the session started), or `both`
+    /// (commits, then a `Uncommitted changes` line and the rest).
     pub source: String,
     /// Unified diff; commits are separated by `commit <hash> <subject>` lines.
     pub text: String,
@@ -117,54 +118,98 @@ fn display(path: &Path, cwd: &Path) -> String {
     }
 }
 
+/// `path` with `.` and `..` resolved and symlinks followed where it exists,
+/// so the same file always has the same key and matches git's paths.
+fn normalize(path: &Path) -> PathBuf {
+    if let Ok(p) = path.canonicalize() {
+        return p;
+    }
+    let mut clean = PathBuf::new();
+    for c in path.components() {
+        match c {
+            std::path::Component::ParentDir => {
+                clean.pop();
+            }
+            std::path::Component::CurDir => {}
+            other => clean.push(other),
+        }
+    }
+    // A deleted file: its folder may still exist.
+    match (
+        clean.parent().and_then(|d| d.canonicalize().ok()),
+        clean.file_name(),
+    ) {
+        (Some(dir), Some(name)) => dir.join(name),
+        _ => clean,
+    }
+}
+
 /// The files `log` touched, most recently touched first, without git state.
+/// Only tool calls that succeeded count: a read the person refused (or that
+/// failed) gives no access to the file.
 pub fn touched_in(log: &[ChatItem], cwd: &Path) -> Vec<TouchedFile> {
+    let cwd = normalize(cwd);
+    let succeeded: std::collections::HashSet<&str> = log
+        .iter()
+        .filter_map(|item| match item {
+            ChatItem::ToolResult {
+                tool_use_id,
+                is_error: false,
+                ..
+            } => Some(tool_use_id.as_str()),
+            _ => None,
+        })
+        .collect();
+    // Newest first: walk the log backwards and keep the first sighting's place.
     let mut order: Vec<String> = Vec::new();
     let mut files: HashMap<String, TouchedFile> = HashMap::new();
-    for item in log {
-        let ChatItem::ToolUse { name, input, .. } = item else {
+    for item in log.iter().rev() {
+        let ChatItem::ToolUse { id, name, input } = item else {
             continue;
         };
+        if !succeeded.contains(id.as_str()) {
+            continue;
+        }
         let Some((raw, action)) = file_of(name, input) else {
             continue;
         };
-        let path = if Path::new(&raw).is_absolute() {
-            PathBuf::from(&raw)
+        let raw = Path::new(&raw);
+        let path = normalize(&if raw.is_absolute() {
+            raw.to_path_buf()
         } else {
-            cwd.join(&raw)
-        };
+            cwd.join(raw)
+        });
         let key = path.display().to_string();
-        let f = files.entry(key.clone()).or_insert_with(|| TouchedFile {
-            path: key.clone(),
-            display: display(&path, cwd),
-            read: false,
-            edited: false,
-            written: false,
-            exists: false,
-            git: None,
+        let f = files.entry(key.clone()).or_insert_with(|| {
+            order.push(key.clone());
+            TouchedFile {
+                path: key.clone(),
+                display: display(&path, &cwd),
+                read: false,
+                edited: false,
+                written: false,
+                exists: path.exists(),
+                git: None,
+            }
         });
         match action {
             "read" => f.read = true,
             "edited" => f.edited = true,
             _ => f.written = true,
         }
-        order.retain(|k| *k != key);
-        order.push(key);
     }
-    order
-        .into_iter()
-        .rev()
-        .filter_map(|k| files.remove(&k))
-        .map(|mut f| {
-            f.exists = Path::new(&f.path).exists();
-            f
-        })
-        .collect()
+    order.into_iter().filter_map(|k| files.remove(&k)).collect()
 }
 
 /// The files `log` touched, with their git state.
 pub fn touched(log: &[ChatItem], cwd: &Path) -> Vec<TouchedFile> {
     let mut files = touched_in(log, cwd);
+    add_git(&mut files);
+    files
+}
+
+/// Fill in each file's git state: one `git status` per repository.
+fn add_git(files: &mut [TouchedFile]) {
     let mut by_repo: HashMap<PathBuf, Vec<usize>> = HashMap::new();
     for (i, f) in files.iter().enumerate() {
         if let Some(root) = repo_of(Path::new(&f.path)) {
@@ -179,11 +224,16 @@ pub fn touched(log: &[ChatItem], cwd: &Path) -> Vec<TouchedFile> {
         let status = git_status(&root, &rels);
         for &i in &idx {
             if let Some(rel) = rel_in(&root, Path::new(&files[i].path)) {
-                files[i].git = status.get(&rel).cloned();
+                // On a case-insensitive disk git may spell the path as in its index.
+                files[i].git = status.get(&rel).cloned().or_else(|| {
+                    status
+                        .iter()
+                        .find(|(k, _)| k.eq_ignore_ascii_case(&rel))
+                        .map(|(_, v)| v.clone())
+                });
             }
         }
     }
-    files
 }
 
 /// The repository a path is in: the nearest folder above it with `.git`.
@@ -369,55 +419,77 @@ fn session_start(session_id: &str) -> Option<u64> {
     Some(at.duration_since(UNIX_EPOCH).ok()?.as_secs())
 }
 
+/// git's empty tree: what a file is compared with before the first commit.
+const EMPTY_TREE: &str = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
+/// Starts the uncommitted part of a diff that also has commits.
+const UNCOMMITTED_HEADER: &str = "Uncommitted changes";
+
+/// The changes to `file`: commits this person made since the session
+/// started, then uncommitted changes. Diffs are git's own unified format
+/// (external diff tools and text conversions are turned off).
 fn diff_of(file: &TouchedFile, session_id: &str) -> Option<Diff> {
     let path = Path::new(&file.path);
     let root = repo_of(path)?;
     let rel = rel_in(&root, path)?;
-    let make = |source: &str, bytes: Vec<u8>| {
-        let (text, truncated) = cut(String::from_utf8_lossy(&bytes).into_owned(), MAX_DIFF);
-        (!text.trim().is_empty()).then(|| Diff {
-            source: source.into(),
-            text,
-            truncated,
-        })
+    let plain = ["--no-color", "--no-ext-diff", "--no-textconv"];
+    let text = |bytes: Vec<u8>| {
+        Some(String::from_utf8_lossy(&bytes).into_owned()).filter(|t| !t.trim().is_empty())
     };
-    if file.git.as_deref() == Some("??") {
-        let out = git(
-            &root,
-            &["diff", "--no-index", "--no-color", "--", "/dev/null", &rel],
-            &[1],
-        )?;
-        return make("uncommitted", out);
-    }
-    if file.git.is_some()
-        && let Some(diff) = git(&root, &["diff", "--no-color", "HEAD", "--", &rel], &[])
-            .and_then(|o| make("uncommitted", o))
-    {
-        return Some(diff);
-    }
-    let since = format!("--since=@{}", session_start(session_id)?);
-    let out = git(
-        &root,
-        &[
-            "log",
-            &since,
-            "-p",
-            "--no-color",
-            "--format=commit %h %s",
-            "--",
-            &rel,
-        ],
-        &[],
-    )?;
-    make("committed", out)
+
+    let committed = session_start(session_id).and_then(|start| {
+        let since = format!("--since=@{start}");
+        let me = git(&root, &["config", "user.email"], &[])
+            .map(|o| String::from_utf8_lossy(&o).trim().to_string())
+            .filter(|e| !e.is_empty())
+            .map(|e| format!("--author={e}"));
+        let mut args = vec!["log", &since, "-p", "--format=commit %h %s"];
+        args.extend(plain);
+        if let Some(me) = &me {
+            args.push(me);
+        }
+        args.extend(["--", &rel]);
+        git(&root, &args, &[]).and_then(text)
+    });
+
+    let uncommitted = match file.git.as_deref() {
+        None => None,
+        Some("??") => {
+            let mut args = vec!["diff", "--no-index"];
+            args.extend(plain);
+            args.extend(["--", "/dev/null", &rel]);
+            git(&root, &args, &[1]).and_then(text)
+        }
+        Some(_) => {
+            let has_head = git(&root, &["rev-parse", "--verify", "--quiet", "HEAD"], &[]).is_some();
+            let mut args = vec!["diff"];
+            args.extend(plain);
+            args.extend([if has_head { "HEAD" } else { EMPTY_TREE }, "--", &rel]);
+            git(&root, &args, &[]).and_then(text)
+        }
+    };
+
+    let (source, text) = match (committed, uncommitted) {
+        (Some(c), Some(u)) => ("both", format!("{c}\n{UNCOMMITTED_HEADER}\n{u}")),
+        (Some(c), None) => ("committed", c),
+        (None, Some(u)) => ("uncommitted", u),
+        (None, None) => return None,
+    };
+    let (text, truncated) = cut(text, MAX_DIFF);
+    Some(Diff {
+        source: source.into(),
+        text,
+        truncated,
+    })
 }
 
 /// A view of one file the session touched; anything else is refused.
 pub fn view(log: &[ChatItem], cwd: &Path, session_id: &str, path: &str) -> Result<FileView> {
-    let files = touched(log, cwd);
-    let Some(file) = files.into_iter().find(|f| f.path == path) else {
+    let Some(file) = touched_in(log, cwd).into_iter().find(|f| f.path == path) else {
         bail!("{path} isn't a file this session touched");
     };
+    let mut one = [file];
+    add_git(&mut one);
+    let [file] = one;
     let p = Path::new(&file.path);
     let ext = p
         .extension()
@@ -438,29 +510,76 @@ mod tests {
 
     use super::*;
 
-    fn tool(name: &str, input: serde_json::Value) -> ChatItem {
-        ChatItem::ToolUse {
-            id: "t".into(),
-            name: name.into(),
-            input,
-        }
+    /// A tool call and its result (`ok`: whether it succeeded).
+    fn call(n: usize, name: &str, input: serde_json::Value, ok: bool) -> [ChatItem; 2] {
+        let id = format!("t{n}");
+        [
+            ChatItem::ToolUse {
+                id: id.clone(),
+                name: name.into(),
+                input,
+            },
+            ChatItem::ToolResult {
+                tool_use_id: id,
+                content: String::new(),
+                is_error: !ok,
+            },
+        ]
+    }
+
+    fn log(calls: Vec<(&str, serde_json::Value)>) -> Vec<ChatItem> {
+        calls
+            .into_iter()
+            .enumerate()
+            .flat_map(|(n, (name, input))| call(n, name, input, true))
+            .collect()
     }
 
     #[test]
     fn lists_touched_files_newest_first_with_what_was_done() {
         let cwd = Path::new("/work/app");
-        let log = vec![
-            tool("Read", json!({"file_path": "/work/app/src/a.rs"})),
-            tool("Bash", json!({"command": "ls"})),
-            tool("Edit", json!({"file_path": "/work/app/src/b.rs"})),
-            tool("Write", json!({"file_path": "notes.md"})),
-            tool("Edit", json!({"file_path": "/work/app/src/a.rs"})),
-        ];
+        let log = log(vec![
+            ("Read", json!({"file_path": "/work/app/src/a.rs"})),
+            ("Bash", json!({"command": "ls"})),
+            ("Edit", json!({"file_path": "/work/app/src/b.rs"})),
+            ("Write", json!({"file_path": "notes.md"})),
+            ("Edit", json!({"file_path": "/work/app/src/../src/a.rs"})),
+        ]);
         let files = touched_in(&log, cwd);
         let names: Vec<_> = files.iter().map(|f| f.display.as_str()).collect();
         assert_eq!(names, ["src/a.rs", "notes.md", "src/b.rs"]);
         assert!(files[0].read && files[0].edited && !files[0].written);
         assert!(files[1].written && files[1].path == "/work/app/notes.md");
+    }
+
+    #[test]
+    fn refused_or_failed_calls_give_no_access() {
+        let cwd = Path::new("/work/app");
+        let mut log: Vec<ChatItem> = call(
+            0,
+            "Read",
+            json!({"file_path": "/Users/me/.aws/credentials"}),
+            false,
+        )
+        .into();
+        // Asked, never answered.
+        log.push(ChatItem::ToolUse {
+            id: "t1".into(),
+            name: "Read".into(),
+            input: json!({"file_path": "/etc/hosts"}),
+        });
+        log.extend(call(
+            2,
+            "Read",
+            json!({"file_path": "/work/app/ok.rs"}),
+            true,
+        ));
+        let files = touched_in(&log, cwd);
+        assert_eq!(
+            files.iter().map(|f| f.path.as_str()).collect::<Vec<_>>(),
+            ["/work/app/ok.rs"]
+        );
+        assert!(view(&log, cwd, "s", "/Users/me/.aws/credentials").is_err());
     }
 
     #[test]
@@ -471,20 +590,19 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let root = dir.path().canonicalize().unwrap();
         let run = |args: &[&str]| {
-            assert!(
-                Command::new(git_bin().unwrap())
-                    .arg("-C")
-                    .arg(&root)
-                    .args(args)
-                    .output()
-                    .unwrap()
-                    .status
-                    .success()
-            );
+            let out = Command::new(git_bin().unwrap())
+                .arg("-C")
+                .arg(&root)
+                .args(args)
+                .output()
+                .unwrap();
+            assert!(out.status.success(), "git {args:?}");
         };
         run(&["init", "-q"]);
         run(&["config", "user.email", "t@example.com"]);
         run(&["config", "user.name", "T"]);
+        // An external diff tool must not replace git's own diff.
+        run(&["config", "diff.external", "false"]);
         std::fs::write(root.join("a.txt"), "one\n").unwrap();
         run(&["add", "a.txt"]);
         run(&["commit", "-qm", "first"]);
@@ -494,10 +612,10 @@ mod tests {
 
         let a = root.join("a.txt").display().to_string();
         let new = root.join("new.md").display().to_string();
-        let log = vec![
-            tool("Edit", json!({"file_path": a})),
-            tool("Write", json!({"file_path": new})),
-        ];
+        let log = log(vec![
+            ("Edit", json!({"file_path": a})),
+            ("Write", json!({"file_path": new})),
+        ]);
         let files = touched(&log, &root);
         assert_eq!(files[0].git.as_deref(), Some("??"));
         assert_eq!(files[1].git.as_deref(), Some(" M"));
@@ -505,7 +623,11 @@ mod tests {
         let v = view(&log, &root, "no-session", &a).unwrap();
         let diff = v.diff.unwrap();
         assert_eq!(diff.source, "uncommitted");
-        assert!(diff.text.contains("-one") && diff.text.contains("+two"));
+        assert!(
+            diff.text.contains("-one") && diff.text.contains("+two"),
+            "{}",
+            diff.text
+        );
         assert!(matches!(v.content, Content::Text { ref text, .. } if text == "two\n"));
 
         let v = view(&log, &root, "no-session", &new).unwrap();
@@ -514,6 +636,30 @@ mod tests {
 
         let secret = root.join("secret.txt").display().to_string();
         assert!(view(&log, &root, "no-session", &secret).is_err());
+    }
+
+    #[test]
+    fn files_in_a_repository_without_commits_have_a_diff() {
+        if git_bin().is_none() {
+            return;
+        }
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().canonicalize().unwrap();
+        let git_in = |args: &[&str]| {
+            Command::new(git_bin().unwrap())
+                .arg("-C")
+                .arg(&root)
+                .args(args)
+                .output()
+                .unwrap()
+        };
+        git_in(&["init", "-q"]);
+        std::fs::write(root.join("a.txt"), "hello\n").unwrap();
+        git_in(&["add", "a.txt"]);
+        let a = root.join("a.txt").display().to_string();
+        let log = log(vec![("Write", json!({"file_path": a}))]);
+        let diff = view(&log, &root, "no-session", &a).unwrap().diff.unwrap();
+        assert!(diff.text.contains("+hello"), "{}", diff.text);
     }
 
     /// A real session's files: `PF_SESSION=<id> PF_CWD=<dir> cargo test -p

@@ -139,8 +139,9 @@ export interface FileView {
   /** The extension, for highlighting. */
   language: string | null;
   content: FileContent;
-  /** `uncommitted` changes, or changes `committed` during the session. */
-  diff: { source: "uncommitted" | "committed"; text: string; truncated: boolean } | null;
+  /** `uncommitted` changes, changes `committed` during the session, or `both`
+   * (commits, then an "Uncommitted changes" line and the rest). */
+  diff: { source: "uncommitted" | "committed" | "both"; text: string; truncated: boolean } | null;
 }
 
 export const sessions = {

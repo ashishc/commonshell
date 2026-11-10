@@ -407,6 +407,11 @@
           "value": ""
         },
         {
+          "command": "executeScript",
+          "target": "const lines = [...document.querySelectorAll('[data-testid=file-diff] [data-line]')]; const kind = (text) => lines.find((l) => l.textContent === text)?.dataset.line; if (kind('--- drop the old cookie') !== 'removed' || kind('--- a/server/session.ts') !== 'header') throw new Error('a removed line starting with -- was taken for a file header');",
+          "value": ""
+        },
+        {
           "command": "click",
           "target": "css=[data-testid=file-tab-file]",
           "value": ""
