@@ -178,6 +178,19 @@ pub enum SessionEvent {
         id: String,
         prompt: Option<TerminalPrompt>,
     },
+    /// Tell the person: the session is blocked waiting for them, or they
+    /// asked to be told. Sent by the app (never by the session itself) to
+    /// this Mac's window and the phones paired with it.
+    Notify {
+        id: String,
+        title: String,
+        body: String,
+        /// `waiting` (a question or permission prompt) or `asked`.
+        reason: String,
+        /// Pathfinder was the focused window on the Mac, so the person is
+        /// there and has seen it: phones stay quiet.
+        at_mac: bool,
+    },
 }
 
 pub type Sink = Arc<dyn Fn(SessionEvent) + Send + Sync>;

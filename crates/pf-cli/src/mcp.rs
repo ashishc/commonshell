@@ -297,6 +297,14 @@ impl McpServer {
                     .await
                     .map_err(anyhow::Error::from)??
             }
+            "notify_user" => {
+                let title = opt_str(args, "title")?.map(str::to_string);
+                let message = req_str(args, "message")?;
+                // Socket I/O with a timeout: keep it off the async runtime.
+                tokio::task::spawn_blocking(move || notify_user(title.as_deref(), &message))
+                    .await
+                    .map_err(anyhow::Error::from)??
+            }
             "memory_search" => {
                 let query = req_str(args, "query")?;
                 let space = opt_str(args, "space")?
@@ -637,7 +645,42 @@ At most 2000 lines per call; use start_line/end_line for long files.",
             json!({}),
             &[],
         ),
+        tool(
+            "notify_user",
+            "Send the user a notification on their Mac and paired phone. Use it ONLY when the user asked to be \
+notified (e.g. \"tell me when it's done\", \"ping me if the tests fail\"), when that moment comes. Don't use it to ask \
+a question: questions and permission prompts notify the user by themselves.",
+            json!({
+                "message": {"type": "string", "description": "What happened, in one or two short sentences"},
+                "title": {"type": "string", "description": "Optional; defaults to the session's name"},
+            }),
+            &["message"],
+        ),
     ]
+}
+
+/// Ask the Pathfinder app to notify the user (see the app's `notify`). Only
+/// a session the app is running can, and only over its owner-only socket.
+pub(crate) fn notify_user(title: Option<&str>, message: &str) -> Result<Value> {
+    use std::io::{BufRead, BufReader, Write};
+    let session = std::env::var("CLAUDE_CODE_SESSION_ID")
+        .ok()
+        .filter(|s| !s.is_empty())
+        .context("notifications work only in sessions started in Pathfinder")?;
+    let mut stream = std::os::unix::net::UnixStream::connect(pf_core::webtest::live_socket_path()?)
+        .context("Pathfinder isn't running, so it can't show a notification")?;
+    stream.set_read_timeout(Some(std::time::Duration::from_secs(3)))?;
+    let request = json!({"type": "notify", "session": session, "title": title, "message": message});
+    writeln!(stream, "{request}")?;
+    let mut line = String::new();
+    BufReader::new(&stream)
+        .read_line(&mut line)
+        .context("Pathfinder didn't answer")?;
+    let reply: Value = serde_json::from_str(&line).context("Pathfinder didn't answer")?;
+    if reply["ok"] != true {
+        bail!("not sent: {}", reply["error"].as_str().unwrap_or("refused"));
+    }
+    Ok(json!({"sent": true}))
 }
 
 #[cfg(test)]
@@ -754,7 +797,15 @@ mod tests {
             .iter()
             .map(|t| t["name"].as_str().unwrap())
             .collect();
-        assert_eq!(names, ["run_web_test", "memory_record", "memory_search"]);
+        assert_eq!(
+            names,
+            [
+                "run_web_test",
+                "memory_record",
+                "memory_search",
+                "notify_user"
+            ]
+        );
         let r = call(&mut s, "list_goals", json!({})).await;
         assert_eq!(r["isError"], true);
         assert!(
@@ -794,7 +845,8 @@ mod tests {
                 "memory_search",
                 "library_search",
                 "library_read",
-                "library_list"
+                "library_list",
+                "notify_user"
             ]
         );
     }

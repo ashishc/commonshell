@@ -110,6 +110,16 @@ the tab opens.
 - `claude` is looked up on your login shell's PATH (apps started from Finder
   don't get it otherwise), or set its path in Settings.
 - The task screens (Today, Patterns, Tests, Devices) are under **Tasks**.
+- **Notifications** are sent only when a session is blocked waiting for you (a
+  question or a permission prompt), or when you asked Claude to tell you about
+  something ("tell me when the build is done"): Claude then calls the
+  `notify_user` tool or runs `pf notify "<message>"`. They go only to you: this
+  Mac when Pathfinder isn't the focused window, and the phones paired with it
+  when the app isn't on screen and you're not at the Mac. Requests are accepted
+  only from sessions running in this Pathfinder, over its owner-only socket, and
+  the same message isn't repeated. A phone gets them while the app runs or was
+  recently in the background; Android stops apps in the background after a
+  while, and then they wait until you open it.
 
 Chat items are plain JSON (`crates/pf-session/src/chat.rs`) with sequence numbers,
 so a phone can later show chat mode by relaying them from the desktop over sync.

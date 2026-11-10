@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Phone app harness</title>
+    <script>
+      // Test-only: stand in for Tauri IPC with a phone paired to one Mac, so
+      // the real phone app runs in a browser. window.fake drives it:
+      //   fake.emit(event, payload)   an event from Rust ("phone", "session")
+      //   fake.slow = ms              how long chat_log takes (Infinity: never answers)
+      //   fake.background(); fake.foreground()   the app leaving and coming back
+      //   fake.chatLogCalls           how many times the chat log was read
+      // Settings for a page load come from the query: ?trimmed=300 makes the Mac
+      // send a trimmed log (as it does for long sessions); ?hang=1 makes every
+      // call after start hang (the Mac unreachable on a cold start).
+      const q = new URLSearchParams(location.search);
+      const trimmed = Number(q.get("trimmed") || 0);
+      const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+      const callbacks = new Map();
+      let nextCallback = 1;
+      const listeners = [];
+      const session = {
+        id: "s1", title: "Fix the login bug", title_source: "manual", cwd: "/Users/me/app",
+        status: "ready", mode: "chat", agent: false, shell: false,
+      };
+      const items = [
+        { kind: "user", text: "Why does login fail on Safari?" },
+        { kind: "text", text: "The cookie is set with SameSite=None but without Secure." },
+        { kind: "text", text: "I changed it in server/session.ts and the test passes now." },
+      ];
+      const fake = (window.fake = {
+        slow: 150,
+        chatLogCalls: 0,
+        resumeCalls: 0,
+        emit(event, payload) {
+          for (const l of listeners) if (l.event === event) callbacks.get(l.handler)?.({ event, id: l.id, payload });
+        },
+        chat(text) {
+          const seq = (trimmed ? trimmed - 1 : 0) + items.length;
+          const item = { kind: "text", text };
+          items.push(item);
+          fake.emit("session", { type: "chat", id: "s1", seq, item });
+        },
+        background() {
+          Object.defineProperty(document, "visibilityState", { value: "hidden", configurable: true });
+          document.dispatchEvent(new Event("visibilitychange"));
+        },
+        foreground() {
+          Object.defineProperty(document, "visibilityState", { value: "visible", configurable: true });
+          document.dispatchEvent(new Event("visibilitychange"));
+        },
+      });
+      const hang = q.has("hang");
+      window.__TAURI_EVENT_PLUGIN_INTERNALS__ = { unregisterListener: () => {} };
+      window.__TAURI_INTERNALS__ = {
+        transformCallback: (cb) => {
+          const id = nextCallback++;
+          callbacks.set(id, cb);
+          return id;
+        },
+        invoke: async (cmd, args) => {
+          if (cmd === "plugin:event|listen") {
+            const id = listeners.length + 1;
+            listeners.push({ id, event: args.event, handler: args.handler });
+            return id;
+          }
+          if (cmd === "plugin:event|unlisten") return null;
+          if (cmd !== "session") throw "harness: unsupported command " + cmd;
+          const { name } = args;
+          if (hang && name !== "phone_status" && name !== "link") await new Promise(() => {});
+          await wait(50);
+          switch (name) {
+            case "phone_status":
+              return { paired: true, mac: { id: "m1", name: "Studio" }, macs: [{ id: "m1", name: "Studio" }], connected: true };
+            case "link":
+              return { state: "connected", mac: "Studio", error: null };
+            case "resume":
+              fake.resumeCalls++;
+              return {};
+            case "visible":
+            case "connect":
+            case "ensure":
+              return {};
+            case "list":
+              return { sessions: [structuredClone(session)], settings: { theme: "light", mode: "chat" } };
+            case "history":
+              return { entries: [] };
+            case "microbrowser_replay":
+              return { events: [] };
+            case "chat_log": {
+              fake.chatLogCalls++;
+              const snapshot = structuredClone(items);
+              await wait(fake.slow);
+              if (!trimmed) return { items: snapshot };
+              return { items: [{ kind: "notice", text: `${trimmed} earlier messages are on your Mac.` }, ...snapshot], trimmed };
+            }
+            default:
+              throw "harness: unsupported session command " + name;
+          }
+        },
+      };
+    </script>
+  </head>
+  <body class="bg-canvas text-fg">
+    <div id="root" style="height: 100vh"></div>
+    <script type="module" src="./phone.tsx"></script>
+  </body>
+</html>

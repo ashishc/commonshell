@@ -204,6 +204,12 @@ enum Command {
     },
     /// Where your Claude Code tokens go: billed totals and the sources filling the context
     Usage(usage::UsageArgs),
+    /// Notify the user on their Mac and phone (from a Pathfinder session, when they asked to be told)
+    Notify {
+        message: String,
+        #[arg(long)]
+        title: Option<String>,
+    },
     /// What agent sessions do: recall, write-back, memory graph, tools (`pf agent` lists them)
     Agent {
         #[command(subcommand)]
@@ -572,6 +578,10 @@ async fn run(cli: Cli) -> Result<()> {
         Command::Library { action } => team::library(action).await?,
         Command::Usage(args) => usage::run(args)?,
         Command::Agent { action } => agent::run(action)?,
+        Command::Notify { message, title } => {
+            mcp::notify_user(title.as_deref(), &message)?;
+            println!("Sent.");
+        }
     }
     Ok(())
 }

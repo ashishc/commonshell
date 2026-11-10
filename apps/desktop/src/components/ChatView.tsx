@@ -129,35 +129,140 @@ function TurnFooter({ item }: { item: Extract<ChatItem, { kind: "done" }> }): Re
   );
 }
 
-export function ChatView({ session }: { session: SessionInfo }): React.JSX.Element {
-  const [items, setItems] = useState<ChatItem[]>([]);
+type ChatEvent = { type: "chat" | "chat_update"; seq: number; item: ChatItem };
+
+/** Where a log's live events land: event seq s is item s - offset. A trimmed
+ * log starts with a notice (item 0) that no event may replace. */
+type Place = { offset: number; first: number };
+
+function placeOf(trimmed: number | undefined): Place {
+  return trimmed ? { offset: trimmed - 1, first: 1 } : { offset: 0, first: 0 };
+}
+
+/** Apply a live chat event (see `sessions.chatLog`). */
+function applyChat(prev: ChatItem[], e: ChatEvent, at: Place): { items: ChatItem[]; gap: boolean } {
+  const i = e.seq - at.offset;
+  if (e.type === "chat_update") {
+    return { items: i >= at.first && i < prev.length ? prev.map((it, j) => (j === i ? e.item : it)) : prev, gap: false };
+  }
+  if (i === prev.length) return { items: [...prev, e.item], gap: false };
+  return { items: prev, gap: i > prev.length }; // behind: already have it; ahead: missed some
+}
+
+/** Phone only: the last log seen per session, so a cold start (Android
+ * stopped the app in the background) shows the chat at once. */
+const CACHE_PREFIX = "pf.chat.";
+const CACHE_MAX_CHARS = 1_500_000;
+const CACHE_SESSIONS = 6;
+
+function readCache(id: string): { items: ChatItem[]; at: Place } | null {
+  try {
+    const raw = localStorage.getItem(CACHE_PREFIX + id);
+    return raw ? (JSON.parse(raw) as { items: ChatItem[]; at: Place }) : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeCache(id: string, items: ChatItem[], at: Place): void {
+  try {
+    const raw = JSON.stringify({ items, at });
+    const index = (JSON.parse(localStorage.getItem(`${CACHE_PREFIX}index`) ?? "[]") as string[]).filter((x) => x !== id);
+    if (raw.length > CACHE_MAX_CHARS) localStorage.removeItem(CACHE_PREFIX + id);
+    else {
+      localStorage.setItem(CACHE_PREFIX + id, raw);
+      index.unshift(id);
+    }
+    for (const old of index.splice(CACHE_SESSIONS)) localStorage.removeItem(CACHE_PREFIX + old);
+    localStorage.setItem(`${CACHE_PREFIX}index`, JSON.stringify(index));
+  } catch {
+    // storage full or unavailable: only a convenience
+  }
+}
+
+const DRAFT_PREFIX = "pf.draft.";
+
+function readDraft(id: string): string {
+  try {
+    return localStorage.getItem(DRAFT_PREFIX + id) ?? "";
+  } catch {
+    return "";
+  }
+}
+
+/** `refresh`: bump to reload the log in place (back from the background,
+ * reconnected), keeping what is shown until the new log arrives.
+ * `cached`: keep the last log on this device for an instant cold start. */
+export function ChatView({
+  session,
+  refresh = 0,
+  cached = false,
+}: {
+  session: SessionInfo;
+  refresh?: number;
+  cached?: boolean;
+}): React.JSX.Element {
+  const [initial] = useState(() => (cached ? readCache(session.id) : null));
+  const [items, setItems] = useState<ChatItem[]>(initial?.items ?? []);
+  /** The log has been read at least once (or came from the cache). */
+  const [loaded, setLoaded] = useState(initial !== null);
   const [error, setError] = useState<string | null>(null);
-  const [draft, setDraft] = useState("");
+  const [draft, setDraft] = useState(() => readDraft(session.id));
   const listRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
+  const loadedRef = useRef(initial !== null);
+  const place = useRef<Place>(initial?.at ?? placeOf(undefined));
+  const reload = useRef<() => void>(() => {});
 
   useEffect(() => {
     let alive = true;
+    /** Only the newest load applies; live events that arrive while one is
+     * in flight are kept and applied on top of the log it returns. */
+    let generation = 0;
+    let pending: ChatEvent[] | null = null;
     const load = async () => {
+      const mine = ++generation;
+      pending = [];
       try {
-        const log = await sessions.chatLog(session.id);
-        if (alive) setItems(log);
+        const r = await sessions.chatLog(session.id);
+        if (!alive || mine !== generation) return;
+        const at = placeOf(r.trimmed);
+        let next = r.items;
+        let gap = false;
+        for (const e of pending) {
+          const step = applyChat(next, e, at);
+          next = step.items;
+          gap ||= step.gap;
+        }
+        pending = null;
+        place.current = at;
+        setItems(next);
+        loadedRef.current = true;
+        setLoaded(true);
+        setError(null);
+        if (gap) void load();
       } catch (err) {
-        if (alive) setError(String(err));
+        if (!alive || mine !== generation) return;
+        const missed = pending ?? [];
+        pending = null;
+        setItems((prev) => missed.reduce((acc, e) => applyChat(acc, e, place.current).items, prev));
+        // While the Mac is away the phone's link banner says so; keep showing the last log.
+        if (!loadedRef.current) setError(String(err));
       }
     };
+    reload.current = () => void load();
     const off = onSessionEvent((e) => {
       if (!("id" in e) || e.id !== session.id || !alive) return;
       if (e.type === "chat_reset") void load();
-      else if (e.type === "chat_update") {
-        setItems((prev) => (e.seq < prev.length ? prev.map((it, i) => (i === e.seq ? e.item : it)) : prev));
-      }
-      else if (e.type === "chat") {
+      else if (e.type === "chat" || e.type === "chat_update") {
+        if (pending) {
+          pending.push(e);
+          return;
+        }
         setItems((prev) => {
-          if (e.seq === prev.length) return [...prev, e.item];
-          if (e.seq < prev.length) return prev; // already have it
-          queueMicrotask(() => void load()); // a gap; reload outside the updater
-          return prev;
+          const step = applyChat(prev, e, place.current);
+          if (step.gap) queueMicrotask(() => void load()); // reload outside the updater
+          return step.items;
         });
       }
     });
@@ -167,6 +272,30 @@ export function ChatView({ session }: { session: SessionInfo }): React.JSX.Eleme
       off();
     };
   }, [session.id]);
+
+  // Reload in place when asked, not for the value it was mounted with (the
+  // effect above loads then).
+  const mountedRefresh = useRef(refresh);
+  useEffect(() => {
+    if (refresh !== mountedRefresh.current) reload.current();
+  }, [refresh]);
+
+  // Keep the cache current, at most once a second.
+  useEffect(() => {
+    if (!cached || !loaded) return;
+    const t = setTimeout(() => writeCache(session.id, items, place.current), 1000);
+    return () => clearTimeout(t);
+  }, [cached, loaded, items, session.id]);
+
+  // An unsent message survives switching sessions and the app being stopped.
+  useEffect(() => {
+    try {
+      if (draft) localStorage.setItem(DRAFT_PREFIX + session.id, draft);
+      else localStorage.removeItem(DRAFT_PREFIX + session.id);
+    } catch {
+      // only a convenience
+    }
+  }, [draft, session.id]);
 
   // Follow new output unless the reader has scrolled up.
   const pinned = useRef(true);
@@ -235,7 +364,7 @@ export function ChatView({ session }: { session: SessionInfo }): React.JSX.Eleme
         className="min-h-0 flex-1 overflow-y-auto"
       >
         <div className="mx-auto flex max-w-3xl flex-col gap-4 px-6 pt-6 pb-8">
-          {items.length === 0 && (
+          {loaded && items.length === 0 && (
             <div className="flex flex-col items-center gap-2 pt-[12vh] text-center">
               <p className="text-[15px] font-medium text-fg">What should Claude work on?</p>
               <p className="flex items-center gap-1.5 text-[12.5px] text-subtle">
@@ -323,7 +452,8 @@ export function ChatView({ session }: { session: SessionInfo }): React.JSX.Eleme
                 e.preventDefault();
                 void submit();
               }}
-              className="rounded-2xl border border-line bg-surface shadow-card transition-colors focus-within:border-line-strong"
+              // Narrow (phone): one row, send on the right. Wide: send under the text, with the folder.
+              className="flex items-end rounded-2xl border border-line bg-surface shadow-card transition-colors focus-within:border-line-strong md:block"
             >
               <textarea
                 ref={inputRef}
@@ -346,10 +476,10 @@ export function ChatView({ session }: { session: SessionInfo }): React.JSX.Eleme
                     void submit();
                   }
                 }}
-                className="block w-full resize-none bg-transparent px-4 pt-3 pb-1 text-[14px] leading-relaxed outline-none placeholder:text-subtle"
+                className="block min-w-0 flex-1 resize-none bg-transparent px-4 py-3 text-[14px] leading-relaxed outline-none placeholder:text-subtle md:w-full md:pt-3 md:pb-1"
               />
-              <div className="flex items-center gap-2 px-3 pb-2.5">
-                <span className="flex min-w-0 items-center gap-1.5 truncate text-[11.5px] text-subtle">
+              <div className="flex shrink-0 items-center gap-2 pr-2 pb-2 md:px-3 md:pb-2.5">
+                <span className="hidden min-w-0 items-center gap-1.5 truncate text-[11.5px] text-subtle md:flex">
                   <FolderOpen size={12} strokeWidth={1.8} className="shrink-0" />
                   <span className="truncate font-mono">{prettyPath(session.cwd)}</span>
                 </span>

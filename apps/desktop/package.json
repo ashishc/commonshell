@@ -17,6 +17,7 @@
     "@shikijs/themes": "4.6.0",
     "@tauri-apps/api": "2.12.4",
     "@tauri-apps/plugin-barcode-scanner": "2.5.3",
+    "@tauri-apps/plugin-notification": "2.7.0",
     "@tauri-apps/plugin-opener": "2.7.2",
     "@xterm/addon-fit": "0.10.0",
     "@xterm/xterm": "5.5.0",
