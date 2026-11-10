@@ -85,8 +85,8 @@ export function FilesPanel(props: { session: SessionInfo; layout: "docked" | "ph
 
   return (
     <div data-testid="files-panel" className="flex h-full min-h-0 flex-col bg-surface">
-      <div className="flex h-11 shrink-0 items-center gap-2 border-b border-line px-3">
-        <span className="text-[13px] font-semibold">Files</span>
+      <div className={`flex shrink-0 items-center gap-2 border-b border-line px-3 ${phone ? "h-12" : "h-11"}`}>
+        <span className={`font-semibold ${phone ? "text-[15.5px]" : "text-[13px]"}`}>Files</span>
         {files && <span className="text-[12px] text-subtle">{files.length}</span>}
         <span className="flex-1" />
         <button
@@ -164,6 +164,7 @@ function FileRow(props: { file: TouchedFile; phone: boolean; onOpen: () => void 
 type Tab = "diff" | "file" | "raw";
 
 function FileDetail(props: { sessionId: string; path: string; phone: boolean; onBack: () => void }): React.JSX.Element {
+  const { phone } = props;
   const [view, setView] = useState<FileView | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [tab, setTab] = useState<Tab | null>(null);
@@ -194,23 +195,26 @@ function FileDetail(props: { sessionId: string; path: string; phone: boolean; on
 
   return (
     <div data-testid="file-detail" className="flex h-full min-h-0 flex-col bg-surface">
-      <div className="flex h-11 shrink-0 items-center gap-1.5 border-b border-line px-2">
+      <div className={`flex shrink-0 items-center gap-1.5 border-b border-line px-2 ${phone ? "h-14" : "h-11"}`}>
         <button
           type="button"
           aria-label="Back to files"
           data-testid="file-back"
           onClick={props.onBack}
-          className="grid size-7 place-items-center rounded-md text-dim hover:bg-raised hover:text-fg"
+          className={`grid place-items-center rounded-md text-dim hover:bg-raised hover:text-fg active:bg-raised ${phone ? "size-10" : "size-7"}`}
         >
-          <ChevronLeft size={17} strokeWidth={1.9} />
+          <ChevronLeft size={phone ? 22 : 17} strokeWidth={1.9} />
         </button>
         <span className="min-w-0 flex-1" title={view?.path ?? props.path}>
-          <span className="block truncate text-[13px] font-semibold">{name}</span>
-          {dir && <span className="block truncate text-[11px] text-subtle">{dir}</span>}
+          <span className={`block truncate font-semibold ${phone ? "text-[15.5px]" : "text-[13px]"}`}>{name}</span>
+          {dir && <span className={`block truncate text-subtle ${phone ? "text-[12.5px]" : "text-[11px]"}`}>{dir}</span>}
         </span>
       </div>
       {view && (
-        <div role="tablist" className="flex shrink-0 gap-1 border-b border-line px-2 py-1.5">
+        <div
+          role="tablist"
+          className={phone ? "flex shrink-0 gap-1 border-b border-line bg-canvas p-2" : "flex shrink-0 gap-1 border-b border-line px-2 py-1.5"}
+        >
           {tabs.map(([id, label]) => (
             <button
               key={id}
@@ -219,7 +223,9 @@ function FileDetail(props: { sessionId: string; path: string; phone: boolean; on
               data-testid={`file-tab-${id}`}
               aria-selected={tab === id}
               onClick={() => setTab(id)}
-              className={`rounded-md px-2.5 py-1 text-[12.5px] font-medium ${tab === id ? "bg-raised text-fg" : "text-dim hover:text-fg"}`}
+              className={`font-medium ${
+                phone ? "flex-1 rounded-lg py-2.5 text-[15px]" : "rounded-md px-2.5 py-1 text-[12.5px]"
+              } ${tab === id ? (phone ? "bg-surface text-fg shadow-card" : "bg-raised text-fg") : "text-dim hover:text-fg"}`}
             >
               {label}
             </button>
@@ -229,9 +235,9 @@ function FileDetail(props: { sessionId: string; path: string; phone: boolean; on
       <div className="min-h-0 flex-1 overflow-auto">
         {!view && !error && <p className="px-4 py-6 text-center text-[13px] text-subtle">Loading…</p>}
         {error && <p className="px-4 py-3 text-[12.5px] text-danger">{error}</p>}
-        {view && tab === "diff" && view.diff && <DiffView diff={view.diff} />}
-        {view && tab === "file" && <Rendered view={view} />}
-        {view && tab === "raw" && textual && <Raw text={(view.content as { text: string }).text} />}
+        {view && tab === "diff" && view.diff && <DiffView diff={view.diff} phone={phone} />}
+        {view && tab === "file" && <Rendered view={view} phone={phone} />}
+        {view && tab === "raw" && textual && <Raw text={(view.content as { text: string }).text} phone={phone} />}
       </div>
     </div>
   );
@@ -241,9 +247,12 @@ function Truncated(): React.JSX.Element {
   return <p className="border-t border-line px-4 py-2 text-[12px] text-subtle">Cut short: the rest is on your Mac.</p>;
 }
 
-function Raw({ text }: { text: string }): React.JSX.Element {
+function Raw({ text, phone }: { text: string; phone?: boolean }): React.JSX.Element {
   return (
-    <pre data-testid="file-raw" className="px-4 py-3 font-mono text-[12px] leading-relaxed whitespace-pre text-fg">
+    <pre
+      data-testid="file-raw"
+      className={`px-4 py-3 font-mono leading-relaxed whitespace-pre text-fg ${phone ? "text-[13.5px]" : "text-[12px]"}`}
+    >
       {text}
     </pre>
   );
@@ -256,7 +265,7 @@ function fenced(text: string, language: string | null): string {
   return `${fence}${language ?? ""}\n${text}\n${fence}`;
 }
 
-function Rendered({ view }: { view: FileView }): React.JSX.Element {
+function Rendered({ view, phone }: { view: FileView; phone: boolean }): React.JSX.Element {
   const c = view.content;
   const code = useMemo(
     () => (c.kind === "text" && c.text.length <= HIGHLIGHT_MAX ? fenced(c.text, view.language) : null),
@@ -265,20 +274,20 @@ function Rendered({ view }: { view: FileView }): React.JSX.Element {
   switch (c.kind) {
     case "markdown":
       return (
-        <div data-testid="file-markdown" className="px-5 py-4 text-[14px] text-fg">
+        <div data-testid="file-markdown" className={`px-5 py-4 text-fg ${phone ? "text-[15.5px]" : "text-[14px]"}`}>
           <Markdown text={c.text} />
           {c.truncated && <Truncated />}
         </div>
       );
     case "text":
       return code ? (
-        <div data-testid="file-code" className="px-3 py-3 text-[13px]">
+        <div data-testid="file-code" className={`px-3 py-3 ${phone ? "text-[14px]" : "text-[13px]"}`}>
           <Markdown text={code} />
           {c.truncated && <Truncated />}
         </div>
       ) : (
         <>
-          <Raw text={c.text} />
+          <Raw text={c.text} phone={phone} />
           {c.truncated && <Truncated />}
         </>
       );
@@ -343,19 +352,19 @@ const LINE_CLASS: Record<LineKind, string> = {
   context: "px-4 text-dim",
 };
 
-function DiffView({ diff }: { diff: NonNullable<FileView["diff"]> }): React.JSX.Element {
+function DiffView({ diff, phone }: { diff: NonNullable<FileView["diff"]>; phone: boolean }): React.JSX.Element {
   const lines = useMemo(() => diff.text.replace(/\n$/, "").split("\n"), [diff.text]);
   const kinds = useMemo(() => classify(lines), [lines]);
   return (
     <div data-testid="file-diff">
-      <p className="border-b border-line px-4 py-2 text-[12px] text-subtle">
+      <p className={`border-b border-line px-4 py-2 text-subtle ${phone ? "text-[13.5px]" : "text-[12px]"}`}>
         {diff.source === "uncommitted"
           ? "Uncommitted changes"
           : diff.source === "committed"
             ? "Committed during this session"
             : "Committed during this session, then uncommitted changes"}
       </p>
-      <div className="min-w-max py-1 font-mono text-[12px] leading-[1.6]">
+      <div className={`min-w-max py-1 font-mono leading-[1.6] ${phone ? "text-[13.5px]" : "text-[12px]"}`}>
         {lines.map((line, i) => (
           <div key={i} data-line={kinds[i]} className={`whitespace-pre ${LINE_CLASS[kinds[i]]}`}>
             {line || " "}
