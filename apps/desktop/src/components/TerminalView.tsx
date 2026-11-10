@@ -43,8 +43,9 @@ export function TerminalView({ session, active }: { session: SessionInfo; active
       cursorBlink: true,
       scrollback: 10_000,
       theme: currentTheme() === "dark" ? DARK : LIGHT,
-      // Links the program marks as links (OSC 8, as Claude Code prints them) open in the browser.
-      linkHandler: { activate: (_e, uri) => openExternal(uri), allowNonHttpProtocols: false },
+      // Links the program marks as links (OSC 8) open in the browser; openExternal
+      // takes only http(s), mailto and tel.
+      linkHandler: { activate: (_e, uri) => openExternal(uri), allowNonHttpProtocols: true },
     });
     const fitAddon = new FitAddon();
     term.loadAddon(fitAddon);

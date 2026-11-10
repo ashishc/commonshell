@@ -59,7 +59,9 @@ function inputDetail(name: string, input: unknown): string | null {
   return extra.length === 0 ? null : JSON.stringify(input, null, 2);
 }
 
-function clip(text: string, max = 6000): string {
+const CLIP = 6000;
+
+function clip(text: string, max = CLIP): string {
   return text.length > max ? `${text.slice(0, max)}\n…` : text;
 }
 
@@ -100,7 +102,11 @@ function ToolRow(props: { use: ToolUse; result?: ToolResult; running: boolean; c
               result.is_error ? "bg-danger-soft text-danger" : "bg-raised text-fg"
             }`}
           >
-            {result.content ? <Linkified text={clip(result.content)} /> : "(no output)"}
+            {result.content ? (
+              <Linkified text={clip(result.content)} cutAt={result.content.length > CLIP ? CLIP : undefined} />
+            ) : (
+              "(no output)"
+            )}
           </pre>
         )}
       </div>

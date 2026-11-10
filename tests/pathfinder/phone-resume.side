@@ -547,6 +547,11 @@
           "value": ""
         },
         {
+          "command": "assertText",
+          "target": "xpath=(//*[@data-testid='text-link'])[3]",
+          "value": "https://en.wikipedia.org/wiki/Foo_"
+        },
+        {
           "command": "executeScript",
           "target": "if (JSON.stringify(fake.opened) !== JSON.stringify(['https://example.com/bug?id=7','https://docs.example.com/cookies_(safari)'])) throw new Error('opened: '+JSON.stringify(fake.opened)); if (!location.pathname.endsWith('phone.html')) throw new Error('the app navigated away');",
           "value": ""
