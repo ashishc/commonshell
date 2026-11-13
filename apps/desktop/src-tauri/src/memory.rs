@@ -1,5 +1,5 @@
-//! Pathfinder agent sessions (the ▶ button): Claude with learning memory.
-//! Each agent tab gets Pathfinder's MCP server and the recall / write-back
+//! Hindwise agent sessions (the ▶ button): Claude with learning memory.
+//! Each agent tab gets Hindwise's MCP server and the recall / write-back
 //! hooks, all pointing at the `pf` binary next to this app. Which of these
 //! do anything is picked at run time with `pf agent` (`pf_memory::features`).
 
@@ -33,9 +33,32 @@ pub fn brief_agent(manager: &Manager) {
         Ok(l) => l,
         Err(e) => return eprintln!("learning memory is off: {e:#}"),
     };
+    // Other coding agents (ACP) get the same MCP server with each session.
+    let mcp = vec![pf_session::acp::McpServer {
+        name: "pathfinder".into(),
+        command: pf.display().to_string(),
+        args: vec!["mcp".into()],
+    }];
+    // Other coding agents have no recall hooks: their first message gets the
+    // digest for the task from here.
+    let recall_cfg = cfg.clone();
+    let recall: pf_session::RecallFn = Arc::new(move |cwd: &str, task: &str| {
+        let cfg = Config::load().unwrap_or_else(|_| recall_cfg.clone());
+        if !cfg.features.on(Feature::PromptRecall) {
+            return None;
+        }
+        let ledger = pf_memory::Ledger::open(&cfg.ledger_path()).ok()?;
+        let project = pf_memory::project_name(Path::new(cwd));
+        pf_memory::recall::digest(&cfg, &ledger, &project, task, "task", &[])
+            .ok()
+            .map(|d| d.text)
+            .filter(|t| !t.trim().is_empty())
+    });
     manager.set_agent(Some(AgentSetup {
         args: launch.args,
         note: launch.note,
+        mcp,
+        recall: Some(recall),
         // A tab can close before Claude Code runs its SessionEnd hook:
         // queue the write-back here too (it runs once either way).
         on_close: Some(Arc::new(move |id, cwd| {
@@ -79,12 +102,135 @@ pub async fn team(name: String, args: serde_json::Value) -> Result<serde_json::V
         .map_err(|e| format!("{e:#}"))
 }
 
+/// What the agents have learned, for Settings → Knowledge (`pf_memory::knowledge`).
+/// Upkeep runs first, so topics and duplicates are current.
+#[tauri::command]
+pub async fn knowledge() -> Result<serde_json::Value, String> {
+    tauri::async_runtime::spawn_blocking(knowledge_now)
+        .await
+        .map_err(|e| e.to_string())?
+        .map_err(|e| format!("{e:#}"))
+}
+
+pub fn knowledge_now() -> anyhow::Result<serde_json::Value> {
+    let cfg = Config::load()?;
+    let ledger = pf_memory::Ledger::open(&cfg.ledger_path())?;
+    if let Err(e) = pf_memory::maintain::run(&ledger) {
+        hooks::log(&cfg, &format!("knowledge: upkeep: {e:#}"));
+    }
+    pf_memory::knowledge::summary(&ledger)
+}
+
+/// How long a token report is reused: reading every transcript takes seconds.
+const USAGE_TTL: std::time::Duration = std::time::Duration::from_secs(60);
+
+static USAGE_LAST: std::sync::Mutex<Option<(std::time::Instant, serde_json::Value)>> = std::sync::Mutex::new(None);
+
+/// Token use for Settings → Knowledge → Token use (`pf_memory::tokens`): what the
+/// agent sessions cost in context, cache hits, and the lookups Hindwise saved.
+#[tauri::command]
+pub async fn usage() -> Result<serde_json::Value, String> {
+    tauri::async_runtime::spawn_blocking(usage_now)
+        .await
+        .map_err(|e| e.to_string())?
+        .map_err(|e| format!("{e:#}"))
+}
+
+fn usage_now() -> anyhow::Result<serde_json::Value> {
+    if let Some((at, v)) = USAGE_LAST.lock().ok().and_then(|l| l.clone())
+        && at.elapsed() < USAGE_TTL
+    {
+        return Ok(v);
+    }
+    let cfg = Config::load()?;
+    let projects = pf_memory::tokens::projects_dir().ok_or_else(|| anyhow::anyhow!("no home folder"))?;
+    let report = pf_memory::tokens::report_where(&projects, &[&cfg.home.join("usage.jsonl")], |_| true);
+    let v = pf_memory::tokens::to_json(&report, 15);
+    if let Ok(mut last) = USAGE_LAST.lock() {
+        *last = Some((std::time::Instant::now(), v.clone()));
+    }
+    Ok(v)
+}
+
+/// The memory settings the app can change, with their current values.
+/// `overridden` names those set in the environment, which win over the file.
+fn settings_now() -> anyhow::Result<serde_json::Value> {
+    let cfg = Config::load()?;
+    let mut out = serde_json::Map::new();
+    for (name, key, values) in pf_memory::config::SETTINGS {
+        let value = match *name {
+            "research_reuse" => cfg.research_reuse.as_str().to_string(),
+            _ => pf_memory::llm::summary_model(),
+        };
+        out.insert(
+            (*name).into(),
+            serde_json::json!({"value": value, "values": values, "env": key, "overridden": std::env::var_os(key).is_some()}),
+        );
+    }
+    Ok(serde_json::Value::Object(out))
+}
+
+#[tauri::command]
+pub async fn memory_settings() -> Result<serde_json::Value, String> {
+    tauri::async_runtime::spawn_blocking(settings_now)
+        .await
+        .map_err(|e| e.to_string())?
+        .map_err(|e| format!("{e:#}"))
+}
+
+/// Save one memory setting. Hooks read the settings file each time they run,
+/// so the change applies to every session at once.
+#[tauri::command]
+pub async fn memory_set(name: String, value: String) -> Result<serde_json::Value, String> {
+    tauri::async_runtime::spawn_blocking(move || memory_save(&name, &value))
+        .await
+        .map_err(|e| e.to_string())?
+        .map_err(|e| format!("{e:#}"))
+}
+
+fn memory_save(name: &str, value: &str) -> anyhow::Result<serde_json::Value> {
+    let cfg = Config::load()?;
+    pf_memory::config::save_setting(&cfg.env_file, name, value)?;
+    settings_now()
+}
+
+/// The learning-memory calls from a phone (`pf_remote`): the same answers as
+/// the desktop's own screens, read from the same store.
+pub fn remote(name: &str, args: &serde_json::Value) -> anyhow::Result<serde_json::Value> {
+    match name {
+        "knowledge" => knowledge_now(),
+        "usage" => usage_now(),
+        "memory_settings" => settings_now(),
+        "memory_set" => memory_save(
+            args["name"].as_str().unwrap_or_default(),
+            args["value"].as_str().unwrap_or_default(),
+        ),
+        other => anyhow::bail!("`{other}` is not a learning-memory call"),
+    }
+}
+
 /// How often the saved features are checked for changes made elsewhere
 /// (`pf agent` in a terminal).
 const FEATURES_EVERY: std::time::Duration = std::time::Duration::from_secs(3);
 
 /// Keep new sessions in step with the features, however they were changed:
 /// their tools and notes are set when they start, from what is briefed here.
+/// Learning-memory upkeep every hour while the app runs (merge duplicates,
+/// flag stale learnings, group topics, drop old research), off the UI thread.
+pub fn spawn_upkeep() {
+    std::thread::spawn(|| {
+        loop {
+            std::thread::sleep(std::time::Duration::from_secs(60 * 60));
+            if let Ok(cfg) = Config::load()
+                && let Ok(ledger) = pf_memory::Ledger::open(&cfg.ledger_path())
+                && let Err(e) = pf_memory::maintain::run(&ledger)
+            {
+                hooks::log(&cfg, &format!("upkeep: {e:#}"));
+            }
+        }
+    });
+}
+
 pub fn watch_features(manager: Manager) {
     std::thread::spawn(move || {
         let mut last = Config::load().map(|c| c.features).ok();

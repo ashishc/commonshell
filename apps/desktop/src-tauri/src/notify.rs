@@ -5,7 +5,7 @@
 //! - they asked to be told (Claude calls the `notify_user` tool of `pf mcp`,
 //!   which reaches this app over its owner-only socket, see `microbrowser`).
 //!
-//! They go only to this person: this Mac (when Pathfinder isn't the focused
+//! They go only to this person: this Mac (when Hindwise isn't the focused
 //! window) and, as a `notify` session event, the phones paired with this Mac
 //! (`pf_remote` only serves trusted devices; each shows it when the app isn't
 //! on screen). Requests are accepted only for sessions running here, and the
@@ -105,7 +105,7 @@ impl Notifier {
     ) -> Result<(), String> {
         let Some((_, info)) = self.session(session_id) else {
             return Err(format!(
-                "no Pathfinder session {session_id} is running here"
+                "no Hindwise session {session_id} is running here"
             ));
         };
         let message = message.trim();

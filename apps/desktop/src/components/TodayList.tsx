@@ -109,12 +109,12 @@ export function TodayList(props: { refreshKey: number }): React.JSX.Element {
                 <p data-testid="task-title" className="font-medium">
                   {task.title}
                 </p>
-                <p className="text-zinc-500 dark:text-zinc-400 text-sm">
+                <p className="text-zinc-500 dark:text-zinc-400 text-[length:calc(0.875rem*var(--pf-text,1))] leading-[calc(1.25rem*var(--pf-text,1))]">
                   {task.parent_title ? `${task.goal_title} › ${task.parent_title}` : task.goal_title}
                   {task.estimate_minutes !== null && ` · ~${task.estimate_minutes} min`}
                 </p>
                 {task.status === 'in_progress' && (
-                  <span className="mt-1 inline-block bg-indigo-600 text-white text-xs px-2 py-0.5 rounded">
+                  <span className="mt-1 inline-block bg-indigo-600 text-white text-[length:calc(0.75rem*var(--pf-text,1))] leading-[calc(1rem*var(--pf-text,1))] px-2 py-0.5 rounded">
                     In progress
                   </span>
                 )}
@@ -125,7 +125,7 @@ export function TodayList(props: { refreshKey: number }): React.JSX.Element {
                   aria-label="Mark done"
                   onClick={() => handleComplete(task.id)}
                   disabled={actionInProgress === task.id}
-                  className={`min-h-12 min-w-12 rounded-xl text-lg ${actionInProgress === task.id ? 'opacity-50' : 'bg-green-600 hover:bg-green-500 text-white'}`}
+                  className={`min-h-12 min-w-12 rounded-xl text-[length:calc(1.125rem*var(--pf-text,1))] leading-[calc(1.75rem*var(--pf-text,1))] ${actionInProgress === task.id ? 'opacity-50' : 'bg-green-600 hover:bg-green-500 text-white'}`}
                 >
                   ✓
                 </button>
@@ -134,7 +134,7 @@ export function TodayList(props: { refreshKey: number }): React.JSX.Element {
                   aria-label="Mark blocked"
                   onClick={() => handleBlock(task.id)}
                   disabled={actionInProgress === task.id}
-                  className={`min-h-12 min-w-12 rounded-xl text-lg ${actionInProgress === task.id ? 'opacity-50' : 'bg-amber-500 hover:bg-amber-400 text-white'}`}
+                  className={`min-h-12 min-w-12 rounded-xl text-[length:calc(1.125rem*var(--pf-text,1))] leading-[calc(1.75rem*var(--pf-text,1))] ${actionInProgress === task.id ? 'opacity-50' : 'bg-amber-500 hover:bg-amber-400 text-white'}`}
                 >
                   ⊘
                 </button>

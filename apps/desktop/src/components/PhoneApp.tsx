@@ -1,12 +1,12 @@
-import { AppWindow, Check, ChevronDown, FileCode2, Globe, MessageSquare, Laptop, MoreHorizontal, Pencil, Plus, QrCode, RotateCw, X, XCircle } from "lucide-react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { AppWindow, Brain, Check, Clock, Users, ChevronDown, FileCode2, Globe, MessageSquare, Laptop, MoreHorizontal, Pencil, Plus, QrCode, RotateCw, Settings, X, XCircle } from "lucide-react";
+import { Suspense, lazy, useCallback, useEffect, useRef, useState } from "react";
 import { onSessionEvent, sessions, type SessionInfo } from "../sessions";
-import { applyTheme } from "../theme";
+import { applyTextScale, applyTheme, phoneTextScale, phoneTheme } from "../theme";
 import { ChatView } from "./ChatView";
-import { FilesPanel } from "./FilesPanel";
 import { type BrowseState, Microbrowser, type LiveEvent, type RunSource, useLiveRun } from "./Microbrowser";
 import { Logo } from "./Logo";
 import { SessionRow, useHistory } from "./SessionsPanel";
+import { SavingsChip } from "./SavingsChip";
 
 // The phone app: chat with the sessions running on the paired Mac. Session
 // calls go through the same `session` command; on the phone it forwards them
@@ -23,6 +23,44 @@ const macRuns: RunSource = {
   browse: (args) => phoneCall<BrowseState>("browse", args),
 };
 
+/** A round icon button for the app bar: quiet, or filled for the main action. */
+function IconButton(props: {
+  label: string;
+  testid?: string;
+  filled?: boolean;
+  onClick: () => void;
+  children: React.ReactNode;
+}): React.JSX.Element {
+  return (
+    <button
+      type="button"
+      aria-label={props.label}
+      title={props.label}
+      data-testid={props.testid}
+      onClick={props.onClick}
+      className={`grid size-10 shrink-0 place-items-center rounded-full transition-colors active:scale-95 ${
+        props.filled ? "bg-ink text-ink-fg" : "text-dim active:bg-raised"
+      }`}
+    >
+      {props.children}
+    </button>
+  );
+}
+
+/** The state of the session in view, as a dot: working, waiting for you, ready, or the link is down. */
+function StatusDot(props: { status?: SessionInfo["status"]; linkState: LinkState }): React.JSX.Element {
+  if (props.linkState !== "connected") return <span className="size-1.5 shrink-0 rounded-full bg-subtle" aria-hidden="true" />;
+  const cls =
+    props.status === "busy"
+      ? "bg-accent pf-pulse"
+      : props.status === "waiting"
+        ? "bg-accent ring-2 ring-accent/30"
+        : props.status === "ready"
+          ? "bg-ok"
+          : "bg-subtle";
+  return <span className={`size-1.5 shrink-0 rounded-full ${cls}`} aria-hidden="true" />;
+}
+
 /** What to say about the link to the Mac, in the header and the banner. */
 function describe(link: Link, macName: string): { short: string; title: string; detail: string } {
   const mac = link.mac ?? macName;
@@ -35,9 +73,9 @@ function describe(link: Link, macName: string): { short: string; title: string; 
       return { short: "Waking your Mac…", title: `Waking ${mac}…`, detail: "It looks asleep. Your phone is waking it." };
     case "app_closed":
       return {
-        short: "Pathfinder is closed on your Mac",
-        title: `Pathfinder isn't open on ${mac}`,
-        detail: "Open Pathfinder on your Mac. Your phone connects by itself as soon as it's running.",
+        short: "Hindwise is closed on your Mac",
+        title: `Hindwise isn't open on ${mac}`,
+        detail: "Open Hindwise on your Mac. Your phone connects by itself as soon as it's running.",
       };
     case "offline":
       return {
@@ -57,6 +95,7 @@ async function phoneCall<T>(name: string, args: Record<string, unknown> = {}): P
 
 const ACTIVE_KEY = "pf.phone.active";
 const TAB_KEY = "pf.phone.tab";
+const VIEW_KEY = "pf.phone.view";
 const STATUS_KEY = "pf.phone.status";
 const LIST_KEY = "pf.phone.list";
 
@@ -106,7 +145,19 @@ function useSettled(on: boolean, ms: number): boolean {
   return on && settled;
 }
 
-type Tab = "session" | "files" | "browser";
+// Screens the first view doesn't need load when first opened, so the app starts fast.
+const FilesPanel = lazy(() => import("./FilesPanel").then((m) => ({ default: m.FilesPanel })));
+const PhoneMemory = lazy(() => import("./PhoneMemory").then((m) => ({ default: m.PhoneMemory })));
+const PhoneTeam = lazy(() => import("./PhoneTeam").then((m) => ({ default: m.PhoneTeam })));
+const PhoneSchedule = lazy(() => import("./PhoneSchedule").then((m) => ({ default: m.PhoneSchedule })));
+const PhoneSettings = lazy(() => import("./PhoneSettings").then((m) => ({ default: m.PhoneSettings })));
+
+type Tab = "session" | "schedule" | "memory" | "team" | "settings";
+/** What the session screen shows: the chat, its files, or the Mac's test browser. */
+type View = "chat" | "files" | "browser";
+
+const TABS: Tab[] = ["session", "schedule", "memory", "team", "settings"];
+const VIEWS: View[] = ["chat", "files", "browser"];
 
 export function PhoneApp(): React.JSX.Element {
   const [status, setStatus] = useState<Status | null>(() => readJson<Status>(STATUS_KEY));
@@ -131,7 +182,7 @@ export function PhoneApp(): React.JSX.Element {
       {status === null && !error && <Centered>Starting…</Centered>}
       {status === null && error && <Centered>{error}</Centered>}
       {status !== null && error && (
-        <p data-testid="phone-error" className="border-b border-line px-4 py-2 text-[13px] text-danger">
+        <p data-testid="phone-error" className="border-b border-line px-4 py-2 text-[length:calc(13px*var(--pf-text,1))] text-danger">
           {error}
         </p>
       )}
@@ -165,7 +216,7 @@ export function PhoneApp(): React.JSX.Element {
             refresh();
           }}
           onPairAgain={() => {
-            setPairNotice("If you reinstalled Pathfinder, changed Macs, or paired with a different copy of Pathfinder, pair again here.");
+            setPairNotice("If you reinstalled Hindwise, changed Macs, or paired with a different copy of Hindwise, pair again here.");
             setPairAnyway(true);
           }}
         />
@@ -175,7 +226,7 @@ export function PhoneApp(): React.JSX.Element {
 }
 
 function Centered({ children }: { children: React.ReactNode }): React.JSX.Element {
-  return <div className="flex flex-1 items-center justify-center px-6 text-center text-[14px] text-dim">{children}</div>;
+  return <div className="flex flex-1 items-center justify-center px-6 text-center text-[length:calc(14px*var(--pf-text,1))] text-dim">{children}</div>;
 }
 
 function PairScreen(props: { onPaired: () => void; notice: string | null; onCancel?: () => void }): React.JSX.Element {
@@ -202,7 +253,7 @@ function PairScreen(props: { onPaired: () => void; notice: string | null; onCanc
     try {
       const scanner = await import("@tauri-apps/plugin-barcode-scanner");
       if ((await scanner.checkPermissions()) !== "granted" && (await scanner.requestPermissions()) !== "granted") {
-        setError("Pathfinder needs the camera to scan the code. You can also paste the code below.");
+        setError("Hindwise needs the camera to scan the code. You can also paste the code below.");
         return;
       }
       const result = await scanner.scan({ windowed: false, formats: [scanner.Format.QRCode] });
@@ -215,31 +266,31 @@ function PairScreen(props: { onPaired: () => void; notice: string | null; onCanc
   return (
     <div className="flex flex-1 flex-col justify-center gap-7 overflow-y-auto px-6 pb-[max(24px,env(safe-area-inset-bottom))]">
       {props.notice && (
-        <p className="rounded-xl bg-accent-soft px-4 py-3 text-[13.5px] leading-relaxed text-fg">{props.notice}</p>
+        <p className="rounded-xl bg-accent-soft px-4 py-3 text-[length:calc(13.5px*var(--pf-text,1))] leading-relaxed text-fg">{props.notice}</p>
       )}
       <div className="flex flex-col items-start gap-4">
         <Logo size={52} />
         <div>
-          <h1 className="text-[24px] font-semibold tracking-tight">Pair with your Mac</h1>
-          <p className="mt-1.5 text-[14.5px] leading-relaxed text-dim">
+          <h1 className="text-[length:calc(24px*var(--pf-text,1))] font-semibold tracking-tight">Pair with your Mac</h1>
+          <p className="mt-1.5 text-[length:calc(14.5px*var(--pf-text,1))] leading-relaxed text-dim">
             Continue your Claude sessions from your phone. The connection goes straight to your Mac, encrypted, from any
             network.
           </p>
         </div>
       </div>
-      <ol className="list-decimal space-y-1.5 pl-5 text-[14px] text-dim">
-        <li>On your Mac, open Pathfinder → Settings → Phone.</li>
+      <ol className="list-decimal space-y-1.5 pl-5 text-[length:calc(14px*var(--pf-text,1))] text-dim">
+        <li>On your Mac, open Hindwise → Settings → Phone.</li>
         <li>Click Pair a phone, then scan the code it shows.</li>
       </ol>
       <button
         type="button"
         onClick={() => void scan()}
         disabled={busy}
-        className="flex items-center justify-center gap-2 rounded-xl bg-ink py-3.5 text-[15px] font-medium text-ink-fg active:opacity-80 disabled:opacity-50"
+        className="flex items-center justify-center gap-2 rounded-xl bg-ink py-3.5 text-[length:calc(15px*var(--pf-text,1))] font-medium text-ink-fg active:opacity-80 disabled:opacity-50"
       >
         <QrCode size={18} strokeWidth={1.9} /> {busy ? "Pairing…" : "Scan the code"}
       </button>
-      <details className="text-[13px] text-dim">
+      <details className="text-[length:calc(13px*var(--pf-text,1))] text-dim">
         <summary className="cursor-default py-1">Paste the code instead</summary>
         <div className="mt-2 flex flex-col gap-2">
           <textarea
@@ -247,7 +298,7 @@ function PairScreen(props: { onPaired: () => void; notice: string | null; onCanc
             onChange={(e) => setCode(e.target.value)}
             rows={3}
             placeholder="pf1.…"
-            className="rounded-lg border border-line bg-canvas px-3 py-2 font-mono text-[12px] text-fg outline-none focus:border-accent"
+            className="rounded-lg border border-line bg-canvas px-3 py-2 font-mono text-[length:calc(12px*var(--pf-text,1))] text-fg outline-none focus:border-accent"
           />
           <button
             type="button"
@@ -259,9 +310,9 @@ function PairScreen(props: { onPaired: () => void; notice: string | null; onCanc
           </button>
         </div>
       </details>
-      {error && <p className="text-[13px] text-danger">{error}</p>}
+      {error && <p className="text-[length:calc(13px*var(--pf-text,1))] text-danger">{error}</p>}
       {props.onCancel && (
-        <button type="button" onClick={props.onCancel} className="self-start text-[13.5px] font-medium text-dim">
+        <button type="button" onClick={props.onCancel} className="self-start text-[length:calc(13.5px*var(--pf-text,1))] font-medium text-dim">
           Back to sessions
         </button>
       )}
@@ -300,13 +351,37 @@ function PhoneSessions(props: {
   /** Bottom tabs: the chat, or the microbrowser in its place. */
   const [tab, setTab] = useState<Tab>(() => {
     try {
+      // Files and Browser used to be tabs of their own: they open the session screen now.
       const saved = localStorage.getItem(TAB_KEY);
-      return saved === "browser" || saved === "files" ? saved : "session";
+      if (saved === "files" || saved === "browser") return "session";
+      return TABS.includes(saved as Tab) ? (saved as Tab) : "session";
     } catch {
       return "session";
     }
   });
-  const watching = tab === "browser";
+  const [view, setView] = useState<View>(() => {
+    try {
+      const saved = localStorage.getItem(VIEW_KEY);
+      return VIEWS.includes(saved as View) ? (saved as View) : "chat";
+    } catch {
+      return "chat";
+    }
+  });
+  const watching = tab === "session" && view === "browser";
+  useEffect(() => {
+    try {
+      localStorage.setItem(VIEW_KEY, view);
+    } catch {
+      // only a convenience
+    }
+  }, [view]);
+  // The phone keeps its own theme: the Mac's is not applied here.
+  useEffect(() => {
+    applyTheme(phoneTheme());
+    applyTextScale(phoneTextScale());
+  }, []);
+  /** Sessions running on the Mac (open, not stopped or exited): the count on the Session tab. */
+  const liveCount = (list ?? []).filter((s) => s.status !== "stopped" && s.status !== "exited").length;
   useEffect(() => {
     try {
       localStorage.setItem(TAB_KEY, tab);
@@ -353,9 +428,10 @@ function PhoneSessions(props: {
       if (!mounted.current) return;
       // Reaching the Mac is proof of the link, whatever event we missed.
       setLink((l) => ({ ...l, state: "connected", error: null }));
+      // Shell tabs are terminals only; the phone is for chat.
+      r.sessions = r.sessions.filter((s) => !s.shell);
       writeJson(listKey, r.sessions);
       setList(r.sessions);
-      applyTheme(r.settings.theme);
       setActiveId((id) => {
         if (id && !r.sessions.some((s) => s.id === id)) {
           setNotice("That session was closed on your Mac.");
@@ -446,7 +522,7 @@ function PhoneSessions(props: {
     };
   }, [load, catchUp]);
 
-  // Ask once whether Pathfinder may notify (Android 13+ needs it): only
+  // Ask once whether Hindwise may notify (Android 13+ needs it): only
   // when a session waits for you or you asked Claude to tell you.
   useEffect(() => {
     void askToNotify();
@@ -470,12 +546,12 @@ function PhoneSessions(props: {
   const open = async (id: string, isOpen: boolean) => {
     setPicker(false);
     setTab("session");
+    // Show the session at once. A closed one takes a moment to start again on the Mac.
+    setActiveId(id);
+    if (isOpen) return;
     try {
-      if (!isOpen) {
-        const s = await sessions.reopen(id);
-        setList((p) => (p && !p.some((x) => x.id === s.id) ? [...p, s] : p));
-      }
-      setActiveId(id);
+      const s = await sessions.reopen(id);
+      setList((p) => (p && !p.some((x) => x.id === s.id) ? [...p, s] : p));
     } catch (e) {
       setError(String(e));
     }
@@ -527,40 +603,24 @@ function PhoneSessions(props: {
 
   return (
     <>
-      <header className="flex h-13 shrink-0 items-center gap-2 border-b border-line bg-canvas px-3">
-        <Logo size={26} />
+      <header className="flex h-14 shrink-0 items-center gap-1 border-b border-line bg-canvas/95 pr-2 pl-4 backdrop-blur">
         <button
           type="button"
           onClick={() => setPicker(true)}
-          className="flex min-w-0 flex-1 items-center gap-1.5 rounded-lg px-2 py-1.5 text-left active:bg-raised"
+          aria-label="Choose a session"
+          className="flex min-w-0 flex-1 flex-col items-start rounded-xl py-1 pr-2 text-left active:opacity-70"
         >
-          <span className="min-w-0 flex-1">
-            <span className="block truncate text-[15px] font-semibold">{active?.title ?? "Sessions"}</span>
-            <span className="block truncate text-[11.5px] text-subtle">
-              {describe(link, macName).short}
-            </span>
+          <span className="flex max-w-full items-center gap-1.5">
+            <span className="truncate text-[length:calc(16px*var(--pf-text,1))] font-semibold tracking-tight">{active?.title ?? "Sessions"}</span>
+            <ChevronDown size={15} strokeWidth={2} className="shrink-0 text-subtle" />
           </span>
-          <ChevronDown size={16} strokeWidth={2} className="shrink-0 text-subtle" />
+          <span className="flex min-w-0 items-center gap-1.5 text-[length:calc(12px*var(--pf-text,1))] text-subtle">
+            <StatusDot status={active?.status} linkState={link.state} />
+            <span className="truncate">{describe(link, macName).short}</span>
+          </span>
         </button>
-        {active && (
-          <button
-            type="button"
-            aria-label="Session actions"
-            data-testid="active-more"
-            onClick={() => setActing({ id: active.id, title: active.title, step: "menu" })}
-            className="grid size-10 place-items-center rounded-lg text-dim active:bg-raised"
-          >
-            <MoreHorizontal size={20} strokeWidth={1.9} />
-          </button>
-        )}
-        <button
-          type="button"
-          aria-label="New session"
-          onClick={() => void create()}
-          className="grid size-10 place-items-center rounded-lg text-dim active:bg-raised"
-        >
-          <Plus size={20} strokeWidth={1.9} />
-        </button>
+        {active && <IconButton testid="active-more" label="Session actions" onClick={() => setActing({ id: active.id, title: active.title, step: "menu" })}><MoreHorizontal size={20} strokeWidth={1.9} /></IconButton>}
+        <IconButton label="New session" filled onClick={() => void create()}><Plus size={19} strokeWidth={2} /></IconButton>
       </header>
 
       {showBanner && <LinkBanner link={link} macName={macName} onRetry={retry} />}
@@ -569,8 +629,11 @@ function PhoneSessions(props: {
         <button
           type="button"
           data-testid="phone-test-started"
-          onClick={() => setTab("browser")}
-          className="flex items-center gap-2.5 border-b border-line bg-accent-soft px-4 py-2.5 text-left text-[13px]"
+          onClick={() => {
+            setTab("session");
+            setView("browser");
+          }}
+          className="flex items-center gap-2.5 border-b border-line bg-accent-soft px-4 py-2.5 text-left text-[length:calc(13px*var(--pf-text,1))]"
         >
           <span className="size-2 shrink-0 rounded-full bg-accent pf-pulse" />
           <span className="min-w-0 flex-1 truncate">
@@ -581,7 +644,7 @@ function PhoneSessions(props: {
       )}
 
       {notice && (
-        <div className="flex items-center gap-2 border-b border-line bg-canvas px-4 py-2 text-[13px] text-dim">
+        <div className="flex items-center gap-2 border-b border-line bg-canvas px-4 py-2 text-[length:calc(13px*var(--pf-text,1))] text-dim">
           <span className="min-w-0 flex-1">{notice}</span>
           <button type="button" aria-label="Dismiss" onClick={() => setNotice(null)} className="grid size-7 place-items-center rounded-md active:bg-raised">
             <X size={14} strokeWidth={2} />
@@ -590,19 +653,85 @@ function PhoneSessions(props: {
       )}
 
       {/* While the link is down, the link banner says why; raw errors would repeat it. */}
-      {error && link.state === "connected" && <p className="border-b border-line px-4 py-2 text-[13px] text-danger">{error}</p>}
+      {error && link.state === "connected" && <p className="border-b border-line px-4 py-2 text-[length:calc(13px*var(--pf-text,1))] text-danger">{error}</p>}
+
+      {tab === "session" && active && (
+        <div className="shrink-0 border-b border-line bg-canvas px-4 py-2">
+          <div role="radiogroup" aria-label="Session view" className="flex gap-1 rounded-xl bg-raised p-1">
+            {(
+              [
+                ["chat", "Chat", MessageSquare],
+                ["files", "Files", FileCode2],
+                ["browser", "Browser", Globe],
+              ] as const
+            ).map(([id, label, Icon]) => {
+              const on = view === id;
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  role="radio"
+                  aria-checked={on}
+                  data-testid={`phone-view-${id}`}
+                  onClick={() => setView(id)}
+                  className={`relative flex flex-1 items-center justify-center gap-1.5 rounded-lg py-1.5 text-[length:calc(13px*var(--pf-text,1))] font-medium transition-colors ${
+                    on ? "bg-surface text-fg shadow-sm" : "text-dim"
+                  }`}
+                >
+                  <Icon size={14} strokeWidth={2} />
+                  {label}
+                  {id === "browser" && running && <span className="size-1.5 rounded-full bg-accent pf-pulse" />}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
 
       <main className="relative min-h-0 flex-1">
-        {tab === "files" && active ? (
+        {tab === "schedule" ? (
+          <div className="absolute inset-0 overflow-y-auto bg-canvas pt-3">
+            <Suspense fallback={null}>
+              <PhoneSchedule onOpenSettings={() => setTab("settings")} />
+            </Suspense>
+          </div>
+        ) : tab === "memory" ? (
+          <div className="absolute inset-0 overflow-y-auto bg-canvas pt-3">
+            <Suspense fallback={null}>
+              <PhoneMemory />
+            </Suspense>
+          </div>
+        ) : tab === "team" ? (
+          <div className="absolute inset-0 overflow-y-auto bg-canvas pt-3">
+            <Suspense fallback={null}>
+              <PhoneTeam />
+            </Suspense>
+          </div>
+        ) : tab === "settings" ? (
+          <div className="absolute inset-0 overflow-y-auto bg-canvas pt-3">
+            <Suspense fallback={null}>
+              <PhoneSettings macName={macName} />
+            </Suspense>
+          </div>
+        ) : view === "files" && active ? (
           <div className="absolute inset-0">
-            <FilesPanel session={active} layout="phone" />
+            <Suspense fallback={null}>
+              <FilesPanel session={active} layout="phone" />
+            </Suspense>
           </div>
         ) : watching ? (
           <div className="absolute inset-0">
-            <Microbrowser mode="phone" source={macRuns} suggestUrl={live.runs.at(-1)?.base_url} />
+            <Microbrowser mode="phone" source={macRuns} suggestUrl={live.runs.at(-1)?.base_url} runs={live.runs} />
           </div>
         ) : active ? (
           <ChatView key={active.id} session={active} refresh={epoch} cached />
+        ) : activeId ? (
+          <Centered>
+            <span className="flex items-center gap-2.5 text-[length:calc(14px*var(--pf-text,1))] text-dim">
+              <span className="size-2 rounded-full bg-accent pf-pulse" aria-hidden="true" />
+              Opening this session on your Mac…
+            </span>
+          </Centered>
         ) : list ? (
           <Centered>
             <span className="flex flex-col items-center gap-3">
@@ -623,30 +752,47 @@ function PhoneSessions(props: {
         )}
       </main>
 
-      <nav role="tablist" className="flex shrink-0 border-t border-line bg-canvas pb-[env(safe-area-inset-bottom)]">
+      <nav role="tablist" className="flex shrink-0 border-t border-line bg-surface/95 px-2 pt-1.5 pb-[calc(env(safe-area-inset-bottom)+0.375rem)] backdrop-blur">
         {(
           [
-            ["session", "Session", MessageSquare],
-            ["files", "Files", FileCode2],
-            ["browser", "Browser", Globe],
+            ["session", "Sessions", MessageSquare],
+            ["schedule", "Schedule", Clock],
+            ["memory", "Memory", Brain],
+            ["team", "Team", Users],
+            ["settings", "Settings", Settings],
           ] as const
-        ).map(([id, label, Icon]) => (
-          <button
-            key={id}
-            type="button"
-            role="tab"
-            data-testid={`phone-tab-${id}`}
-            aria-selected={tab === id}
-            onClick={() => setTab(id)}
-            className={`flex flex-1 flex-col items-center gap-0.5 pt-2 pb-1.5 text-[11px] font-medium ${tab === id ? "text-fg" : "text-subtle"}`}
-          >
-            <span className="relative">
-              <Icon size={21} strokeWidth={tab === id ? 2.1 : 1.8} />
-              {id === "browser" && running && <span className="absolute -top-0.5 -right-1 size-2 rounded-full bg-accent pf-pulse" />}
-            </span>
-            {label}
-          </button>
-        ))}
+        ).map(([id, label, Icon]) => {
+          const on = tab === id;
+          return (
+            <button
+              key={id}
+              type="button"
+              role="tab"
+              data-testid={`phone-tab-${id}`}
+              aria-selected={on}
+              onClick={() => setTab(id)}
+              className="flex min-w-0 flex-1 flex-col items-center gap-1 py-1"
+            >
+              <span
+                className={`relative grid h-7 w-14 place-items-center rounded-full transition-colors ${
+                  on ? "bg-accent-soft text-fg" : "text-subtle"
+                }`}
+              >
+                <Icon size={20} strokeWidth={on ? 2.1 : 1.8} />
+                {id === "session" && liveCount > 0 && (
+                  <span
+                    data-testid="phone-session-count"
+                    aria-label={`${liveCount} active ${liveCount === 1 ? "session" : "sessions"}`}
+                    className="absolute -top-1 right-0 grid min-w-4 place-items-center rounded-full bg-accent px-1 text-[length:calc(10px*var(--pf-text,1))] leading-4 font-semibold text-ink-fg tabular-nums ring-2 ring-surface"
+                  >
+                    {liveCount}
+                  </span>
+                )}
+              </span>
+              <span className={`text-[length:calc(11px*var(--pf-text,1))] leading-none ${on ? "font-semibold text-fg" : "font-medium text-subtle"}`}>{label}</span>
+            </button>
+          );
+        })}
       </nav>
 
       {picker && (
@@ -696,29 +842,74 @@ function SessionPicker(props: {
   onMore: (id: string, title: string) => void;
 }): React.JSX.Element {
   const { entries } = useHistory();
+  // Active: sessions open on the Mac now. History: sessions you closed, which reopen.
+  const [which, setWhich] = useState<"active" | "history">("active");
+  const real = (entries ?? []).filter((e) => !e.shell);
+  const activeList = real.filter((e) => e.open);
+  const historyList = real.filter((e) => !e.open);
+  const shown = which === "active" ? activeList : historyList;
+  // With nothing open, the list opens on history, where there is something to pick.
+  const started = useRef(false);
+  useEffect(() => {
+    if (started.current || entries === null) return;
+    started.current = true;
+    if (activeList.length === 0 && historyList.length > 0) setWhich("history");
+  }, [entries, activeList.length, historyList.length]);
   return (
     <div className="fixed inset-0 z-40 flex flex-col bg-black/40" onClick={props.onClose}>
       <div
         onClick={(e) => e.stopPropagation()}
-        className="mt-auto flex max-h-[85vh] flex-col rounded-t-2xl bg-surface pb-[env(safe-area-inset-bottom)] shadow-pop"
+        className="mt-auto flex max-h-[88vh] flex-col rounded-t-3xl bg-surface pb-[env(safe-area-inset-bottom)] shadow-pop"
       >
-        <div className="flex items-center justify-between px-4 pt-4 pb-2">
-          <h2 className="text-[17px] font-semibold">Sessions</h2>
-          <button type="button" aria-label="Close" onClick={props.onClose} className="grid size-9 place-items-center rounded-lg text-dim active:bg-raised">
-            <X size={18} strokeWidth={1.9} />
-          </button>
+        <div className="mx-auto mt-2 h-1 w-10 shrink-0 rounded-full bg-line" aria-hidden="true" />
+        <div className="flex items-start justify-between gap-3 px-5 pt-3 pb-3">
+          <div className="flex min-w-0 flex-col gap-2">
+            <h2 className="text-[length:calc(20px*var(--pf-text,1))] font-semibold tracking-tight">Sessions</h2>
+            <SavingsChip />
+          </div>
+          <IconButton label="Close" onClick={props.onClose}>
+            <X size={19} strokeWidth={1.9} />
+          </IconButton>
         </div>
         {props.macs.length > 1 && (
           <div className="px-4 pb-2">
             <MacSwitcher macs={props.macs} current={props.mac?.id ?? null} onSwitch={props.onSwitchMac} />
           </div>
         )}
-        <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-2">
-          {entries === null && <p className="px-3 py-6 text-center text-[13px] text-subtle">Loading…</p>}
-          {entries?.length === 0 && (
-            <p className="px-3 py-6 text-center text-[13px] text-subtle">No sessions yet.</p>
+        <div className="px-4 pb-3">
+          <div role="tablist" aria-label="Sessions" className="flex gap-1 rounded-xl bg-raised p-1">
+            {(
+              [
+                ["active", `Active · ${activeList.length}`],
+                ["history", `History · ${historyList.length}`],
+              ] as const
+            ).map(([id, label]) => (
+              <button
+                key={id}
+                type="button"
+                role="tab"
+                aria-selected={which === id}
+                data-testid={`sessions-tab-${id}`}
+                onClick={() => setWhich(id)}
+                className={`flex-1 rounded-lg px-3 py-2 text-[length:calc(13.5px*var(--pf-text,1))] font-medium transition-colors ${
+                  which === id ? "bg-surface text-fg shadow-sm" : "text-dim"
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        </div>
+        <div role="tabpanel" className="min-h-0 flex-1 overflow-y-auto px-3 pb-2">
+          {entries === null && <p className="px-3 py-6 text-center text-[length:calc(13px*var(--pf-text,1))] text-subtle">Loading…</p>}
+          {entries !== null && shown.length === 0 && (
+            <p className="px-3 py-8 text-center text-[length:calc(13px*var(--pf-text,1))] leading-relaxed text-subtle">
+              {which === "active"
+                ? "Nothing is open on your Mac. Start a session, or open one from History."
+                : "No earlier sessions yet. Sessions you close appear here, ready to reopen."}
+            </p>
           )}
-          {entries?.map((e) => (
+          {shown.map((e) => (
             <SessionRow
               key={e.id}
               entry={e}
@@ -727,21 +918,15 @@ function SessionPicker(props: {
             />
           ))}
         </div>
-        <button
-          type="button"
-          onClick={props.onNew}
-          className="m-3 flex items-center justify-center gap-2 rounded-xl bg-ink py-3 text-[15px] font-medium text-ink-fg"
-        >
-          <Plus size={18} strokeWidth={2} /> New session
-        </button>
-        <button
-          type="button"
-          data-testid="pair-another-mac"
-          onClick={props.onPairAnother}
-          className="mx-3 mb-3 -mt-1 flex items-center justify-center gap-2 py-1.5 text-[13.5px] font-medium text-dim"
-        >
-          <Laptop size={15} strokeWidth={1.9} /> Pair another Mac
-        </button>
+        <div className="flex flex-col gap-1 border-t border-line px-4 pt-3 pb-2">
+          <button
+            type="button"
+            onClick={props.onNew}
+            className="flex items-center justify-center gap-2 rounded-2xl bg-ink py-3.5 text-[length:calc(15px*var(--pf-text,1))] font-semibold text-ink-fg active:opacity-90"
+          >
+            <Plus size={18} strokeWidth={2.2} /> New session
+          </button>
+        </div>
       </div>
     </div>
   );
@@ -751,7 +936,7 @@ function SessionPicker(props: {
 function MacSwitcher(props: { macs: Mac[]; current: string | null; onSwitch: (id: string) => void }): React.JSX.Element {
   return (
     <div data-testid="mac-switcher" className="w-full">
-      <p className="pb-1.5 text-[11.5px] font-medium tracking-wide text-subtle uppercase">Mac</p>
+      <p className="pb-1.5 text-[length:calc(11.5px*var(--pf-text,1))] font-medium tracking-wide text-subtle uppercase">Mac</p>
       <div className="flex flex-col overflow-hidden rounded-xl border border-line">
         {props.macs.map((m) => {
           const on = m.id === props.current;
@@ -762,7 +947,7 @@ function MacSwitcher(props: { macs: Mac[]; current: string | null; onSwitch: (id
               data-testid="mac-option"
               aria-pressed={on}
               onClick={() => !on && props.onSwitch(m.id)}
-              className="flex items-center gap-2.5 border-b border-line px-3 py-2.5 text-left text-[14.5px] last:border-b-0 active:bg-raised"
+              className="flex items-center gap-2.5 border-b border-line px-3 py-2.5 text-left text-[length:calc(14.5px*var(--pf-text,1))] last:border-b-0 active:bg-raised"
             >
               <Laptop size={16} strokeWidth={1.8} className={on ? "text-accent" : "text-subtle"} />
               <span className={`min-w-0 flex-1 truncate ${on ? "font-semibold" : ""}`}>{m.name}</span>
@@ -789,7 +974,7 @@ function LinkBanner({ link, macName, onRetry }: { link: Link; macName: string; o
   const d = describe(link, macName);
   const settled = link.state === "app_closed" || link.state === "offline";
   return (
-    <div data-testid="link-banner" className="flex items-center gap-2.5 border-b border-line bg-accent-soft px-4 py-2.5 text-[13px] text-fg">
+    <div data-testid="link-banner" className="flex items-center gap-2.5 border-b border-line bg-accent-soft px-4 py-2.5 text-[length:calc(13px*var(--pf-text,1))] text-fg">
       <LinkIcon state={link.state} />
       <span className="min-w-0 flex-1">{d.title}</span>
       {settled && (
@@ -823,22 +1008,22 @@ function LinkScreen(props: {
         )}
       </div>
       <div>
-        <p className="text-[18px] font-semibold text-balance">{d.title}</p>
-        <p className="mt-1.5 text-[14px] leading-relaxed text-dim">{d.detail}</p>
+        <p className="text-[length:calc(18px*var(--pf-text,1))] font-semibold text-balance">{d.title}</p>
+        <p className="mt-1.5 text-[length:calc(14px*var(--pf-text,1))] leading-relaxed text-dim">{d.detail}</p>
       </div>
       {link.state !== "waking" && (
-        <button type="button" onClick={onRetry} className="flex items-center gap-2 rounded-xl border border-line-strong px-4 py-2.5 text-[14px] font-medium">
+        <button type="button" onClick={onRetry} className="flex items-center gap-2 rounded-xl border border-line-strong px-4 py-2.5 text-[length:calc(14px*var(--pf-text,1))] font-medium">
           <RotateCw size={15} strokeWidth={2} /> Try now
         </button>
       )}
       {link.state !== "waking" && (
-        <p className="flex items-center gap-1.5 text-[12px] text-subtle">
+        <p className="flex items-center gap-1.5 text-[length:calc(12px*var(--pf-text,1))] text-subtle">
           <span className="size-1.5 rounded-full bg-subtle pf-pulse" /> Checking again every few seconds
         </p>
       )}
       {(link.state === "offline" || link.state === "app_closed") && (
-        <button type="button" onClick={props.onPairAgain} className="text-[13px] font-medium text-dim underline underline-offset-2">
-          Pathfinder is open but this won't connect? Pair again
+        <button type="button" onClick={props.onPairAgain} className="text-[length:calc(13px*var(--pf-text,1))] font-medium text-dim underline underline-offset-2">
+          Hindwise is open but this won't connect? Pair again
         </button>
       )}
       {props.children && <div className="mt-2 w-full max-w-xs text-left">{props.children}</div>}
@@ -865,7 +1050,7 @@ function SessionActions(props: {
       >
         {props.step === "menu" && (
           <>
-            <p className="truncate px-3 pt-1 pb-2 text-[13px] text-subtle">{props.title}</p>
+            <p className="truncate px-3 pt-1 pb-2 text-[length:calc(13px*var(--pf-text,1))] text-subtle">{props.title}</p>
             <SheetButton icon={<Pencil size={18} strokeWidth={1.8} />} label="Rename" testid="action-rename" onClick={() => props.onStep("rename")} />
             <SheetButton
               icon={<XCircle size={18} strokeWidth={1.8} />}
@@ -885,7 +1070,7 @@ function SessionActions(props: {
             }}
             className="flex flex-col gap-3 p-2"
           >
-            <label htmlFor="rename-session" className="text-[15px] font-semibold">
+            <label htmlFor="rename-session" className="text-[length:calc(15px*var(--pf-text,1))] font-semibold">
               Rename session
             </label>
             <input
@@ -896,18 +1081,18 @@ function SessionActions(props: {
               onChange={(e) => setName(e.target.value)}
               onFocus={(e) => e.target.select()}
               maxLength={80}
-              className="rounded-xl border border-line bg-canvas px-3.5 py-3 text-[15px] text-fg outline-none focus:border-accent"
+              className="rounded-xl border border-line bg-canvas px-3.5 py-3 text-[length:calc(15px*var(--pf-text,1))] text-fg outline-none focus:border-accent"
             />
-            <p className="text-[12.5px] text-dim">Your name stays; automatic naming won't change it.</p>
+            <p className="text-[length:calc(12.5px*var(--pf-text,1))] text-dim">Your name stays; automatic naming won't change it.</p>
             <div className="flex gap-2">
-              <button type="button" onClick={props.onCancel} className="flex-1 rounded-xl border border-line-strong py-3 text-[15px] font-medium">
+              <button type="button" onClick={props.onCancel} className="flex-1 rounded-xl border border-line-strong py-3 text-[length:calc(15px*var(--pf-text,1))] font-medium">
                 Cancel
               </button>
               <button
                 type="submit"
                 data-testid="rename-save"
                 disabled={!name.trim()}
-                className="flex-1 rounded-xl bg-ink py-3 text-[15px] font-medium text-ink-fg disabled:opacity-40"
+                className="flex-1 rounded-xl bg-ink py-3 text-[length:calc(15px*var(--pf-text,1))] font-medium text-ink-fg disabled:opacity-40"
               >
                 Save
               </button>
@@ -916,19 +1101,19 @@ function SessionActions(props: {
         )}
         {props.step === "close" && (
           <div className="flex flex-col gap-3 p-2">
-            <p className="text-[15px] font-semibold">Close “{props.title}”?</p>
-            <p className="text-[13.5px] leading-relaxed text-dim">
+            <p className="text-[length:calc(15px*var(--pf-text,1))] font-semibold">Close “{props.title}”?</p>
+            <p className="text-[length:calc(13.5px*var(--pf-text,1))] leading-relaxed text-dim">
               Claude stops in this session on your Mac. You can reopen it from Sessions; the conversation is kept.
             </p>
             <div className="flex gap-2">
-              <button type="button" onClick={props.onCancel} className="flex-1 rounded-xl border border-line-strong py-3 text-[15px] font-medium">
+              <button type="button" onClick={props.onCancel} className="flex-1 rounded-xl border border-line-strong py-3 text-[length:calc(15px*var(--pf-text,1))] font-medium">
                 Cancel
               </button>
               <button
                 type="button"
                 data-testid="close-confirm"
                 onClick={props.onClose}
-                className="flex-1 rounded-xl bg-danger py-3 text-[15px] font-medium text-white"
+                className="flex-1 rounded-xl bg-danger py-3 text-[length:calc(15px*var(--pf-text,1))] font-medium text-white"
               >
                 Close session
               </button>
@@ -953,7 +1138,7 @@ function SheetButton(props: {
       type="button"
       data-testid={props.testid}
       onClick={props.onClick}
-      className={`flex items-center gap-3 rounded-xl px-3 py-3.5 text-left text-[15px] font-medium active:bg-raised ${
+      className={`flex items-center gap-3 rounded-xl px-3 py-3.5 text-left text-[length:calc(15px*var(--pf-text,1))] font-medium active:bg-raised ${
         props.danger ? "text-danger" : props.muted ? "justify-center text-dim" : "text-fg"
       }`}
     >

@@ -45,6 +45,9 @@ pub const MAX_INDEX_BYTES: u64 = 1024 * 1024;
 /// Safety limit on files per collection.
 pub const MAX_FILES: usize = 50_000;
 
+type Fetcher = Box<dyn Fn(&str) -> Result<Vec<u8>> + Send + Sync>;
+pub(crate) static FETCHER: std::sync::OnceLock<Fetcher> = std::sync::OnceLock::new();
+
 /// One version of a collection: what the team sees.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Manifest {
@@ -58,6 +61,15 @@ pub struct Manifest {
     #[serde(default)]
     pub deleted: bool,
     pub files: Vec<FileEntry>,
+    /// The team it is shared with (see `pf-team`). Unset until first shared.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub team: Option<String>,
+    /// Device key of whoever shared this version, and their signature over
+    /// [`Manifest::signed_bytes`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub by: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sig: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -71,6 +83,28 @@ pub struct FileEntry {
 }
 
 impl Manifest {
+    /// What a team member signs when sharing this version. The author's name
+    /// is left out: readers take it from the team's member list.
+    pub fn signed_bytes(&self) -> Vec<u8> {
+        serde_json::to_vec(&(
+            "pathfinder-collection-v1",
+            &self.collection,
+            &self.title,
+            &self.created_at,
+            &self.model,
+            self.deleted,
+            &self.files,
+            &self.team,
+            &self.by,
+        ))
+        .expect("manifest serializes")
+    }
+
+    /// Which of two versions of a collection wins: the later, then by signer.
+    pub fn newer_than(&self, other: &Manifest) -> bool {
+        (&self.created_at, &self.by) > (&other.created_at, &other.by)
+    }
+
     /// Checks a manifest from the bucket before trusting it.
     pub fn validate(&self) -> Result<()> {
         anyhow::ensure!(
@@ -113,6 +147,12 @@ impl Library {
     pub fn cached_blob(&self, sha: &str) -> Option<Vec<u8>> {
         let bytes = std::fs::read(self.blob_path(sha)).ok()?;
         (sha256_hex(&bytes) == sha).then_some(bytes)
+    }
+
+    /// Fetches a file nobody here has cached, from teammates (set by the app
+    /// or CLI that runs the team's endpoint; see `pf-team`).
+    pub fn set_fetcher(f: impl Fn(&str) -> Result<Vec<u8>> + Send + Sync + 'static) {
+        let _ = FETCHER.set(Box::new(f));
     }
 
     pub fn cache_blob(&self, sha: &str, bytes: &[u8]) -> Result<()> {
@@ -223,6 +263,9 @@ mod tests {
                 size: 1,
                 indexed: true,
             }],
+            team: None,
+            by: None,
+            sig: None,
         };
         m.validate().unwrap();
         m.files[0].path = "../../.ssh/id_rsa".into();

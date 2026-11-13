@@ -28,7 +28,7 @@ fn add_search_read_remove() {
     std::fs::write(src.join("logo.png"), [0x89, b'P', b'N', b'G', 0, 0, 1, 2]).unwrap();
 
     let mut lib = library(d.path());
-    let r = build::add(&mut lib, &src, None, Some("Payments service")).unwrap();
+    let r = build::add(&mut lib, &src, None, Some("Payments service"), None).unwrap();
     assert_eq!(r.collection, "payments");
     assert_eq!(r.files, 4, "{r:?}"); // .gitignore, logo.png, 2 sources; build/ ignored
     assert_eq!(r.newly_indexed, 3); // the png is not indexed
@@ -54,7 +54,7 @@ fn add_search_read_remove() {
     assert!(remote::read(&lib, "payments", "logo.png", None, None).is_err());
 
     // Re-adding unchanged files indexes nothing new.
-    let again = build::add(&mut lib, &src, None, None).unwrap();
+    let again = build::add(&mut lib, &src, None, None, None).unwrap();
     assert_eq!(again.newly_indexed, 0);
     let cols = lib.store.collections().unwrap();
     assert_eq!(cols.len(), 1);

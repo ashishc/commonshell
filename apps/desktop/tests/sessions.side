@@ -903,6 +903,61 @@
           "value": "90000"
         }
       ]
+    },
+    {
+      "id": "4808f821-6af5-4f32-ae24-3149b11267f6",
+      "name": "sessions: nothing scrolls vertically with a tab open",
+      "commands": [
+        {
+          "command": "open",
+          "target": "/",
+          "value": "",
+          "id": "d1f83862-e1a4-4726-ae49-a87b1bf3f796",
+          "comment": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=session-new]",
+          "value": "5000",
+          "id": "d83c2b48-7ff9-43fd-8a16-931b117913e4",
+          "comment": ""
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=session-new]",
+          "value": "",
+          "id": "e615fb7b-9de3-42a0-adf1-2192a8f6f4b6",
+          "comment": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=session-tab-0]",
+          "value": "8000",
+          "id": "822a109a-cb8e-41b6-af1e-ce0a193e9723",
+          "comment": ""
+        },
+        {
+          "command": "pause",
+          "target": "1500",
+          "value": "",
+          "id": "39833687-cc78-4ceb-ae44-3438dca213a4",
+          "comment": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "const out=[]; for (const el of document.querySelectorAll('*')) { const cs=getComputedStyle(el); if (el.scrollHeight>el.clientHeight+0 && (el===document.documentElement||el===document.body||['auto','scroll'].includes(cs.overflowY))) out.push((el.dataset.testid||el.getAttribute('role')||el.tagName)+'.'+String(el.className).slice(0,60)+' '+el.scrollHeight+'>'+el.clientHeight); } document.title='S:'+(out.join(' | ')||'none'); return 1;",
+          "value": "r",
+          "comment": "Lists every element that scrolls vertically (none should: the window never scrolls)",
+          "id": "0c6e16bf-04d5-415c-9942-a123e6571483"
+        },
+        {
+          "command": "assertTitle",
+          "target": "S:none",
+          "value": "",
+          "id": "1be97c93-2253-4165-a381-1589ac52697c",
+          "comment": ""
+        }
+      ]
     }
   ],
   "suites": [

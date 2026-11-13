@@ -69,11 +69,13 @@ export const team = {
 export const library = {
   list: () => call<{ collections: Collection[]; chunks: number }>("library_list"),
   /** Indexes the folder and uploads it (queued if offline). */
-  add: (path: string, id?: string, title?: string) =>
+  /** Indexes the folder; it is shared with `team` (or your only team) on the next sync. */
+  add: (path: string, id?: string, title?: string, team?: string) =>
     call<{ added: { collection: string; files: number; skipped: string[] }; pushed: unknown }>("library_add", {
       path,
       id: id || null,
       title: title || null,
+      team: team || null,
     }),
   sync: () => call<{ pushed: unknown; synced: { collections_updated: string[]; errors: string[] } }>("library_sync"),
   search: (query: string, limit = 10) => call<{ hits: Hit[] }>("library_search", { query, limit }).then((r) => r.hits),

@@ -1,4 +1,4 @@
-//! `pf agent`: pick what Pathfinder agent sessions do (see `pf_memory::features`).
+//! `pf agent`: pick what Hindwise agent sessions do (see `pf_memory::features`).
 
 use anyhow::Result;
 use clap::Subcommand;

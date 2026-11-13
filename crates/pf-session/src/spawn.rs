@@ -10,7 +10,7 @@ use anyhow::{Context, Result, anyhow};
 use crate::{Mode, Settings, chat};
 
 /// Variables a running Claude Code session sets for its own children. If
-/// Pathfinder is started from inside one, they would leak into every tab and
+/// Hindwise is started from inside one, they would leak into every tab and
 /// make each agent think it is a nested child (which, for one, turns off
 /// transcript saving, breaking `--resume`). User configuration such as
 /// `CLAUDE_CONFIG_DIR` or `ANTHROPIC_*` is passed through.
@@ -61,6 +61,14 @@ pub fn login_path() -> &'static OsString {
         dirs.retain(|d| !d.as_os_str().is_empty() && seen.insert(d.clone()));
         std::env::join_paths(dirs).unwrap_or_default()
     })
+}
+
+/// The user's shell, for shell tabs: `$SHELL`, else zsh (the macOS default).
+pub fn login_shell() -> PathBuf {
+    std::env::var_os("SHELL")
+        .map(PathBuf::from)
+        .filter(|p| p.is_file())
+        .unwrap_or_else(|| PathBuf::from("/bin/zsh"))
 }
 
 /// The `claude` executable: the configured path, or the first one on PATH.
@@ -131,6 +139,35 @@ pub fn claude_args_with(
         args.extend(["--append-system-prompt".into(), n.into()]);
     }
     args
+}
+
+/// The model and effort level Claude Code would pick right now (the user's
+/// `~/.claude/settings.json`, or `CLAUDE_CODE_EFFORT_LEVEL`), as `--model` /
+/// `--effort` arguments for whichever `args` doesn't set yet. An agent tab is
+/// pinned to them at launch, so a settings change elsewhere never switches a
+/// running tab's model (which would also throw away its prompt cache).
+pub fn pin_model_and_effort(args: &[String]) -> Vec<String> {
+    let dir = std::env::var_os("CLAUDE_CONFIG_DIR")
+        .map(PathBuf::from)
+        .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".claude")));
+    let user: serde_json::Value = dir
+        .and_then(|d| std::fs::read_to_string(d.join("settings.json")).ok())
+        .and_then(|s| serde_json::from_str(&s).ok())
+        .unwrap_or_default();
+    let mut out = Vec::new();
+    let has = |flag: &str| args.iter().any(|a| a == flag);
+    if !has("--model")
+        && let Some(m) = user["model"].as_str().map(str::trim).filter(|m| !m.is_empty())
+    {
+        out.extend(["--model".to_string(), m.to_string()]);
+    }
+    let effort = std::env::var("CLAUDE_CODE_EFFORT_LEVEL").ok().or_else(|| user["effortLevel"].as_str().map(String::from));
+    if !has("--effort")
+        && let Some(e) = effort.map(|e| e.trim().to_string()).filter(|e| !e.is_empty())
+    {
+        out.extend(["--effort".to_string(), e]);
+    }
+    out
 }
 
 pub fn should_resume(session_id: &str) -> bool {

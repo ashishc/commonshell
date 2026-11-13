@@ -10,7 +10,7 @@ use rusqlite::{Connection, OptionalExtension, Row, Transaction, params};
 
 use crate::model::{Attempt, Criterion, Goal, GoalStatus, Outcome, Task, TaskStatus, new_id};
 
-const SCHEMA_VERSION: i64 = 4;
+const SCHEMA_VERSION: i64 = 5;
 
 const SCHEMA_V1: &str = r#"
 CREATE TABLE goals (
@@ -150,6 +150,26 @@ CREATE INDEX test_runs_created ON test_runs(created_at);
 
 /// v4: sync. Rows with integer ids get a global `uid` so they can be merged
 /// across devices; episodes keep the text their vector was built from.
+// Plans that worked, reused for goals like them (fast-tracking). Local only.
+const SCHEMA_V5: &str = r#"
+CREATE TABLE plan_templates (
+    id          TEXT PRIMARY KEY,
+    goal_text   TEXT NOT NULL,
+    repo        TEXT,
+    embedding   BLOB NOT NULL,
+    tasks       TEXT NOT NULL,      -- JSON [NewTask], keyed by the source goal's task ids
+    source_goal TEXT NOT NULL,
+    uses        INTEGER NOT NULL DEFAULT 0,
+    successes   INTEGER NOT NULL DEFAULT 1,
+    failures    INTEGER NOT NULL DEFAULT 0,
+    created_at  TEXT NOT NULL
+);
+CREATE TABLE goal_templates (
+    goal_id     TEXT PRIMARY KEY REFERENCES goals(id) ON DELETE CASCADE,
+    template_id TEXT NOT NULL
+);
+"#;
+
 const SCHEMA_V4: &str = r#"
 ALTER TABLE attempts ADD COLUMN uid TEXT;
 ALTER TABLE episodes ADD COLUMN uid TEXT;
@@ -190,8 +210,13 @@ pub struct GoalContext {
     pub languages: Vec<String>,
 }
 
+/// The text a goal is matched on: its title and description.
+pub fn goal_text(title: &str, description: &str) -> String {
+    format!("{}\n{}", title.trim(), description.trim()).trim().to_string()
+}
+
 /// A task to insert, addressed by plan-local keys.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct NewTask {
     pub key: String,
     pub parent_key: Option<String>,
@@ -200,6 +225,18 @@ pub struct NewTask {
     pub depends_on: Vec<String>,
     pub criteria: Vec<String>,
     pub estimate_minutes: Option<i64>,
+}
+
+/// A plan that worked, kept to reuse for goals like it.
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
+pub struct PlanTemplate {
+    pub id: String,
+    pub goal_text: String,
+    pub source_goal: String,
+    pub tasks: Vec<NewTask>,
+    pub uses: i64,
+    pub successes: i64,
+    pub failures: i64,
 }
 
 #[derive(Debug)]
@@ -273,6 +310,9 @@ impl Store {
         if version < 4 {
             conn.execute_batch(SCHEMA_V4)?;
         }
+        if version < 5 {
+            conn.execute_batch(SCHEMA_V5)?;
+        }
         conn.pragma_update(None, "user_version", SCHEMA_VERSION)?;
         Ok(Self { conn })
     }
@@ -329,6 +369,115 @@ impl Store {
 
     pub fn set_goal_planned_by(&mut self, id: &str, backend: &str) -> Result<()> {
         self.conn.execute("UPDATE goals SET planned_by = ?2 WHERE id = ?1", params![id, backend])?;
+        Ok(())
+    }
+
+    // ---- plan templates (fast-tracking) ----
+
+    /// The template a goal was planned from, if any.
+    pub fn goal_template(&self, goal_id: &str) -> Result<Option<String>> {
+        Ok(self
+            .conn
+            .query_row("SELECT template_id FROM goal_templates WHERE goal_id = ?1", [goal_id], |r| r.get(0))
+            .optional()?)
+    }
+
+    /// A goal finished: a plan that worked first time becomes a template, and
+    /// a goal planned from one counts as its success. Returns a new template's id.
+    pub fn record_plan_template(&mut self, goal_id: &str) -> Result<Option<String>> {
+        if let Some(t) = self.goal_template(goal_id)? {
+            self.conn.execute("UPDATE plan_templates SET successes = successes + 1 WHERE id = ?1", [t])?;
+            return Ok(None);
+        }
+        let failed: i64 = self.conn.query_row(
+            "SELECT COUNT(*) FROM attempts a JOIN tasks t ON t.id = a.task_id WHERE t.goal_id = ?1 AND a.outcome = 'fail'",
+            [goal_id],
+            |r| r.get(0),
+        )?;
+        let tasks = self.tasks_for_goal(goal_id)?;
+        if failed > 0 || tasks.is_empty() {
+            return Ok(None);
+        }
+        let goal = self.goal(goal_id)?;
+        let new: Vec<NewTask> = tasks
+            .iter()
+            .filter(|t| t.status != TaskStatus::Cancelled)
+            .map(|t| NewTask {
+                key: t.id.clone(),
+                parent_key: t.parent_id.clone(),
+                title: t.title.clone(),
+                description: t.description.clone(),
+                depends_on: t.depends_on.clone(),
+                criteria: t.criteria.iter().map(|c| c.text.clone()).collect(),
+                estimate_minutes: t.estimate_minutes,
+            })
+            .collect();
+        let text = goal_text(&goal.title, &goal.description);
+        let embedding = crate::embed::to_blob(&crate::embed::embed(&text)?);
+        let id = new_id();
+        self.conn.execute(
+            "INSERT INTO plan_templates (id, goal_text, repo, embedding, tasks, source_goal, created_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+            params![id, text, goal.repo, embedding, serde_json::to_string(&new)?, goal_id, Utc::now()],
+        )?;
+        Ok(Some(id))
+    }
+
+    /// The goal's plan didn't work out (a task failed, or it was replanned).
+    pub fn template_failed(&mut self, goal_id: &str) -> Result<()> {
+        if let Some(t) = self.goal_template(goal_id)? {
+            self.conn.execute("UPDATE plan_templates SET failures = failures + 1 WHERE id = ?1", [t])?;
+        }
+        Ok(())
+    }
+
+    /// The template most like `text` (same repository, or none recorded),
+    /// with more successes than failures, if it is at least `min` similar.
+    pub fn match_template(&self, text: &str, repo: Option<&str>, min: f32) -> Result<Option<(PlanTemplate, f32)>> {
+        let q = crate::embed::embed(text)?;
+        let mut stmt = self.conn.prepare(
+            "SELECT id, goal_text, source_goal, tasks, uses, successes, failures, embedding, repo
+             FROM plan_templates WHERE successes > failures",
+        )?;
+        let rows = stmt.query_map([], |r| {
+            Ok((
+                PlanTemplate {
+                    id: r.get(0)?,
+                    goal_text: r.get(1)?,
+                    source_goal: r.get(2)?,
+                    tasks: serde_json::from_str(&r.get::<_, String>(3)?).unwrap_or_default(),
+                    uses: r.get(4)?,
+                    successes: r.get(5)?,
+                    failures: r.get(6)?,
+                },
+                r.get::<_, Vec<u8>>(7)?,
+                r.get::<_, Option<String>>(8)?,
+            ))
+        })?;
+        let mut best: Option<(PlanTemplate, f32)> = None;
+        for row in rows {
+            let (t, blob, trepo) = row?;
+            if let (Some(want), Some(have)) = (repo, trepo.as_deref())
+                && want != have
+            {
+                continue;
+            }
+            let v: Vec<f32> = blob.as_chunks::<4>().0.iter().map(|b| f32::from_le_bytes(*b)).collect();
+            let sim = crate::embed::cosine(&q, &v);
+            if sim >= min && !t.tasks.is_empty() && best.as_ref().is_none_or(|(_, s)| sim > *s) {
+                best = Some((t, sim));
+            }
+        }
+        Ok(best)
+    }
+
+    /// A goal was planned from a template.
+    pub fn use_template(&mut self, goal_id: &str, template_id: &str) -> Result<()> {
+        self.conn.execute("UPDATE plan_templates SET uses = uses + 1 WHERE id = ?1", [template_id])?;
+        self.conn.execute(
+            "INSERT OR REPLACE INTO goal_templates (goal_id, template_id) VALUES (?1, ?2)",
+            params![goal_id, template_id],
+        )?;
         Ok(())
     }
 
@@ -560,6 +709,17 @@ impl Store {
             }
         }
         tx.commit()?;
+        // Fast-tracking: a goal done without a failure keeps its plan as a
+        // template; a failure counts against the template a goal came from.
+        match outcome {
+            Outcome::Pass if goal_closed => {
+                let _ = self.record_plan_template(&task.goal_id);
+            }
+            Outcome::Fail => {
+                let _ = self.template_failed(&task.goal_id);
+            }
+            _ => {}
+        }
         Ok(Completion { task: self.task(id)?, attempt_number, parent_closed, goal_closed })
     }
 

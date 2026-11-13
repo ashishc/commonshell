@@ -31,7 +31,20 @@ pub fn dispatch(m: &Manager, name: &str, args: &Value) -> Result<Value> {
             json!({})
         }
         "create" => json!({ "session": m.create(arg(args, "cwd")?)? }),
+        "create_shell" => json!({ "session": m.create_shell(arg(args, "cwd")?)? }),
         "create_agent" => json!({ "session": m.create_agent(arg(args, "cwd")?)? }),
+        "create_engine" => json!({
+            "session": m.create_engine(arg(args, "cwd")?, &arg::<String>(args, "engine")?)?
+        }),
+        "engines" => json!({ "engines": m.engines() }),
+        "permissions" => m.permissions(arg::<Option<String>>(args, "cwd")?.as_deref()),
+        "revoke_trust" => {
+            m.revoke_trust(
+                &arg::<String>(args, "cwd")?,
+                &arg::<String>(args, "signature")?,
+            )?;
+            json!({})
+        }
         "ensure" => {
             m.ensure(&id()?)?;
             json!({})

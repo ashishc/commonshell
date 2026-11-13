@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Knowledge panel harness</title>
+    <script>
+      // Test-only: stand in for Tauri IPC with fixed data, so the Knowledge
+      // panel and the dashboard strip render in a browser without the app.
+      // Pass ?view=usage to open Token use, ?show=dashboard for the strip only.
+      window.__TAURI_INTERNALS__ = {
+        invoke: async (cmd, payload) => {
+          const fixtures = await import("./knowledge-fixtures.ts");
+          if (cmd === "plugin:event|listen") return 0;
+          if (cmd in fixtures.mocks) return fixtures.mocks[cmd](payload);
+          throw new Error("harness: unsupported command " + cmd);
+        },
+        transformCallback: () => 0,
+      };
+    </script>
+  </head>
+  <body class="bg-canvas text-fg">
+    <div id="root" class="mx-auto max-w-2xl px-6 py-8"></div>
+    <script type="module" src="./knowledge.tsx"></script>
+  </body>
+</html>

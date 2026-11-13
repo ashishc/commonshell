@@ -35,6 +35,36 @@ impl Drop for Driver {
     }
 }
 
+/// Stop chromedrivers from our `drivers` folder whose parent is gone (an app
+/// or `pf test` that was killed), and the browsers they started; and the
+/// shared browser's Chrome, by its profile, if its chromedriver went first.
+pub async fn stop_orphans() {
+    #[cfg(unix)]
+    {
+        let Ok(data) = config::data_dir() else { return };
+        let drivers = data.join("drivers").to_string_lossy().into_owned();
+        let profile = format!("--user-data-dir={}", data.join("browser-profile").display());
+        let Ok(out) = Command::new("ps").args(["-axo", "pid=,ppid=,command="]).output() else { return };
+        let http = reqwest::Client::new();
+        for line in String::from_utf8_lossy(&out.stdout).lines() {
+            let mut fields = line.split_whitespace();
+            let (Some(pid), Some("1")) = (fields.next(), fields.next()) else { continue };
+            let args: Vec<&str> = fields.collect();
+            let driver = args.first().is_some_and(|exe| exe.starts_with(&drivers));
+            // The profile's path may hold spaces: match the whole command line.
+            let browser = line.contains(&profile);
+            if !driver && !browser {
+                continue;
+            }
+            // Asked to shut down, chromedriver quits the browsers it started.
+            if let Some(port) = args.iter().find_map(|a| a.strip_prefix("--port=")).filter(|_| driver) {
+                let _ = http.get(format!("http://127.0.0.1:{port}/shutdown")).timeout(Duration::from_secs(3)).send().await;
+            }
+            let _ = Command::new("kill").arg(pid).status();
+        }
+    }
+}
+
 pub async fn start(cfg: &TestConfig) -> Result<Driver> {
     if let Some(url) = &cfg.webdriver_url {
         return Ok(Driver { url: url.clone(), browser: cfg.browser.clone(), child: None });

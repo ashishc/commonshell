@@ -26,7 +26,11 @@ pub async fn dispatch(node: Option<&Node>, name: &str, args: &Value) -> Option<R
                 }
                 "sync_invite" => {
                     let invite = node.invite().await?;
-                    json!({"code": invite.encode(), "svg": invite.qr_svg()?})
+                    // With the phone web app's address, the QR code is a link to it.
+                    match args.get("web").and_then(Value::as_str).filter(|w| !w.trim().is_empty()) {
+                        Some(web) => json!({"code": invite.encode(), "link": invite.link(web), "svg": invite.link_qr_svg(web)?}),
+                        None => json!({"code": invite.encode(), "svg": invite.qr_svg()?}),
+                    }
                 }
                 "sync_join" => json!({"report": node.join(&Invite::decode(s("code")?)?).await?}),
                 "sync_now" => json!({"results": results_json(&node.sync_all().await?)}),

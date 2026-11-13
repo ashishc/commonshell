@@ -1,0 +1,50 @@
+// The phone web app: the phone UI, with the browser standing in for the
+// Android shell (shim.ts). Installable (manifest, service worker), and works
+// on iPhone and Android.
+
+import "./install";
+import { link } from "./shim";
+
+import { StrictMode } from "react";
+import { createRoot } from "react-dom/client";
+import "../index.css";
+import { PhoneApp } from "../components/PhoneApp";
+import { InstallPrompt, captureInstallPrompt } from "./InstallPrompt";
+
+captureInstallPrompt();
+
+if ("serviceWorker" in navigator) {
+  void navigator.serviceWorker.register("/sw.js").catch(() => {});
+}
+
+async function start(): Promise<void> {
+  const hash = new URLSearchParams(location.hash.slice(1));
+  // A tapped notification opens its session.
+  const session = hash.get("session");
+  if (session) {
+    try {
+      localStorage.setItem("pf.phone.active", JSON.stringify(session));
+      localStorage.setItem("pf.phone.tab", JSON.stringify("session"));
+    } catch {
+      /* storage unavailable */
+    }
+  }
+  // A pairing link (the Mac's code, opened from the phone's camera).
+  const code = hash.get("pair");
+  if (session || code) history.replaceState(null, "", location.pathname);
+  if (code) {
+    try {
+      await link.run("pair", { code: `pf1.${code.replace(/^pf1\./, "")}` });
+    } catch (e) {
+      alert(e instanceof Error ? e.message : String(e));
+    }
+  }
+  createRoot(document.getElementById("root")!).render(
+    <StrictMode>
+      <PhoneApp />
+      <InstallPrompt />
+    </StrictMode>,
+  );
+}
+
+void start();

@@ -1,5 +1,5 @@
 //! The microbrowser's shared browser: one desktop Chrome that the user drives
-//! by hand from Pathfinder (mouse, keyboard and wheel go in as real input
+//! by hand from Hindwise (mouse, keyboard and wheel go in as real input
 //! events) and Claude drives with .side files (`pf test --shared-browser`,
 //! which joins the same session through `browser.json`). The user's clicks and
 //! typing are recorded as Selenium IDE commands in `browser-recording.side`,
@@ -42,7 +42,14 @@ pub struct Browser {
     recording: Option<Recorder>,
     /// How much bigger the window is than the page, once measured.
     window_frame: Option<(f64, f64)>,
+    /// The tabs seen so far, to notice one a link opens.
+    tabs: Vec<String>,
+    /// A page narrower than Chrome's narrowest window, emulated.
+    emulated: Option<(u32, u32)>,
 }
+
+/// Chrome's narrowest window; narrower pages are emulated.
+const NARROWEST: u32 = 500;
 
 /// A video being recorded: frames are captured by their own task, alongside
 /// whatever the user or Claude does in the browser.
@@ -87,10 +94,10 @@ pub fn recording_path() -> Result<PathBuf> {
     Ok(config::data_dir()?.join("browser-recording.side"))
 }
 
-/// The browser open in Pathfinder, if any.
+/// The browser open in Hindwise, if any.
 pub fn shared() -> Result<Shared> {
     let bytes = std::fs::read(shared_path()?).map_err(|_| {
-        anyhow::anyhow!("no shared browser is open; open one in Pathfinder (Microbrowser → Browse) first")
+        anyhow::anyhow!("no shared browser is open; open one in Hindwise (Microbrowser → Browse) first")
     })?;
     Ok(serde_json::from_slice(&bytes)?)
 }
@@ -175,7 +182,10 @@ impl Browser {
             pressed: None,
             recording: None,
             window_frame: None,
+            tabs: Vec::new(),
+            emulated: None,
         };
+        b.tabs = b.session.window_handles().await.unwrap_or_default();
         b.set_viewport(DEFAULT_SIZE.0, DEFAULT_SIZE.1).await?;
         b.goto(url).await?;
         Ok(b)
@@ -216,6 +226,35 @@ impl Browser {
     /// its own frame, even headless. Measured once, then resizes are one step,
     /// with no in-between size (which would show in a recording).
     async fn set_viewport(&mut self, width: u32, height: u32) -> Result<()> {
+        if width < NARROWEST {
+            // Chrome won't make a window this narrow: the window stays at its
+            // narrowest and the page is emulated at a phone's size.
+            self.size_window(NARROWEST, height).await?;
+            self.emulated = Some((width, height));
+            return self.emulate().await;
+        }
+        if self.emulated.take().is_some() {
+            self.session.cdp("Emulation.clearDeviceMetricsOverride", json!({})).await?;
+        }
+        self.size_window(width, height).await
+    }
+
+    /// Show the page at the emulated size, if one is set (each tab needs it).
+    async fn emulate(&self) -> Result<()> {
+        if let Some((width, height)) = self.emulated {
+            self.session
+                .cdp(
+                    "Emulation.setDeviceMetricsOverride",
+                    // Not `mobile`: that lays out pages without a viewport tag 980
+                    // pixels wide and zooms out, so clicks would miss.
+                    json!({"width": width, "height": height, "deviceScaleFactor": 1, "mobile": false}),
+                )
+                .await?;
+        }
+        Ok(())
+    }
+
+    async fn size_window(&mut self, width: u32, height: u32) -> Result<()> {
         let (fw, fh) = match self.window_frame {
             Some(f) => f,
             None => {
@@ -419,6 +458,82 @@ impl Browser {
         Ok(Some(r.task.await??))
     }
 
+    /// The tabs, for the tab strip: handle, title, address, and the one showing.
+    async fn tab_list(&self) -> Result<Vec<Value>> {
+        let handles = self.session.window_handles().await?;
+        let current = self.session.window_handle().await.unwrap_or_default();
+        // Tabs in the background answer through DevTools, whose target ids are
+        // chromedriver's window handles.
+        let targets = self.session.cdp("Target.getTargets", json!({})).await.unwrap_or_default();
+        let infos = targets["targetInfos"].as_array().cloned().unwrap_or_default();
+        Ok(handles
+            .iter()
+            .map(|h| {
+                let info = infos.iter().find(|t| t["targetId"].as_str().is_some_and(|id| h.ends_with(id)));
+                json!({
+                    "id": h,
+                    "title": info.and_then(|i| i["title"].as_str()).unwrap_or_default(),
+                    "url": info.and_then(|i| i["url"].as_str()).unwrap_or_default(),
+                    "active": *h == current,
+                })
+            })
+            .collect())
+    }
+
+    /// A link or script opened a tab (`target=_blank`, `window.open`): show
+    /// it, as a browser would.
+    async fn follow_new_tab(&mut self) -> Result<()> {
+        let handles = self.session.window_handles().await?;
+        if let Some(new) = handles.iter().rev().find(|h| !self.tabs.contains(h)) {
+            self.session.switch_to_window(new).await?;
+            self.editable = false;
+            self.emulate().await?;
+        }
+        self.tabs = handles;
+        Ok(())
+    }
+
+    /// Open a tab and show it, on `url` if given (else blank, for an address).
+    async fn new_tab(&mut self, url: Option<&str>) -> Result<()> {
+        let handle = self.session.new_tab().await?;
+        self.session.switch_to_window(&handle).await?;
+        self.tabs.push(handle);
+        self.editable = false;
+        self.emulate().await?;
+        if let Some(url) = url {
+            self.goto(url).await?;
+        }
+        Ok(())
+    }
+
+    async fn switch_tab(&mut self, id: &str) -> Result<()> {
+        if !self.session.window_handles().await?.iter().any(|h| h == id) {
+            bail!("that tab is closed");
+        }
+        self.session.switch_to_window(id).await?;
+        self.editable = false;
+        self.emulate().await
+    }
+
+    /// Close a tab; the one before it shows next. False when it was the last.
+    async fn close_tab(&mut self, id: &str) -> Result<bool> {
+        let handles = self.session.window_handles().await?;
+        let Some(at) = handles.iter().position(|h| h == id) else { bail!("that tab is closed") };
+        if handles.len() == 1 {
+            return Ok(false);
+        }
+        let current = self.session.window_handle().await.unwrap_or_default();
+        self.session.switch_to_window(id).await?;
+        self.session.close_window().await?;
+        let rest: Vec<String> = handles.into_iter().filter(|h| h != id).collect();
+        let next = if current != id && rest.contains(&current) { current } else { rest[at.saturating_sub(1)].clone() };
+        self.session.switch_to_window(&next).await?;
+        self.tabs = rest;
+        self.editable = false;
+        self.emulate().await?;
+        Ok(true)
+    }
+
     /// The browser state with a fresh JPEG of the viewport.
     pub async fn state(&self) -> Result<Value> {
         let shot = self.session.cdp("Page.captureScreenshot", json!({"format": "jpeg", "quality": 72})).await?;
@@ -431,6 +546,7 @@ impl Browser {
             "steps": self.steps,
             "viewport": [w, h],
             "recording": self.recording.as_ref().map(|r| r.started.elapsed().as_secs_f64()),
+            "tabs": self.tab_list().await.unwrap_or_default(),
             "frame": format!("data:image/jpeg;base64,{}", shot["data"].as_str().unwrap_or_default()),
         }))
     }
@@ -566,7 +682,9 @@ pub type Slot = Mutex<Option<Browser>>;
 /// Enter|Tab|Backspace|Delete|Escape|Arrow*|Home|End|PageUp|PageDown|SelectAll};
 /// tap {x, y} and scroll {dy, a fraction of the height} for touch screens;
 /// resize {width, height}; clear (forget recorded steps); save {name};
-/// screenshot; record_start; record_stop (answers with `captured`).
+/// screenshot; record_start; record_stop (answers with `captured`);
+/// tab_new {url?}; tab_switch {id}; tab_close {id} (the last one closes the
+/// browser). The state lists `tabs`: [{id, title, url, active}].
 /// `move` answers `{"open": true}` without a frame, to stay quick.
 pub async fn dispatch(slot: &Slot, cfg: &TestConfig, args: &Value) -> Result<Value> {
     let action = args["action"].as_str().unwrap_or("state");
@@ -630,8 +748,9 @@ pub async fn dispatch(slot: &Slot, cfg: &TestConfig, args: &Value) -> Result<Val
                 // A video keeps one size: the page stays as it is until recording stops.
                 "resize" if b.recording.is_some() => {}
                 "resize" => {
-                    let w = num(args, "width")?.clamp(800.0, 3840.0) as u32;
-                    let h = num(args, "height")?.clamp(500.0, 2400.0) as u32;
+                    // Down to a phone's width, to see a site's small-screen layout.
+                    let w = num(args, "width")?.clamp(320.0, 3840.0) as u32;
+                    let h = num(args, "height")?.clamp(400.0, 2400.0) as u32;
                     b.set_viewport(w, h).await?;
                 }
                 "clear" => {
@@ -643,6 +762,16 @@ pub async fn dispatch(slot: &Slot, cfg: &TestConfig, args: &Value) -> Result<Val
                     let mut state = b.state().await?;
                     state["captured"] = json!({"kind": "screenshot", "path": path.to_string_lossy()});
                     return Ok(state);
+                }
+                "tab_new" => b.new_tab(args["url"].as_str().filter(|u| !u.trim().is_empty())).await?,
+                "tab_switch" => b.switch_tab(args["id"].as_str().context("missing tab id")?).await?,
+                "tab_close" => {
+                    if !b.close_tab(args["id"].as_str().context("missing tab id")?).await? {
+                        if let Some(b) = guard.take() {
+                            b.close().await;
+                        }
+                        return Ok(json!({"open": false}));
+                    }
                 }
                 "record_start" => b.start_recording()?,
                 "record_stop" => {
@@ -667,11 +796,30 @@ pub async fn dispatch(slot: &Slot, cfg: &TestConfig, args: &Value) -> Result<Val
             }
         }
     }
-    let b = guard.as_ref().context("the browser closed")?;
+    let b = guard.as_mut().context("the browser closed")?;
     if !matches!(action, "state" | "mouse") {
         tokio::time::sleep(SETTLE).await;
     }
+    if matches!(action, "mouse" | "tap" | "key" | "text" | "type") {
+        let _ = b.follow_new_tab().await;
+    }
     b.state().await
+}
+
+/// The shared browser of an app that quit without closing it (killed, or
+/// crashed): nothing shows it, yet `pf test --shared-browser` would still join
+/// it and run unseen. Close it, and stop WebDriver servers whose app is gone.
+/// The app calls this as it starts, holding its browser slot.
+pub async fn reap_stale() {
+    if let Ok(s) = shared()
+        && let Ok(session) = Session::attach(&s.webdriver, &s.session)
+    {
+        let _ = tokio::time::timeout(Duration::from_secs(5), session.close()).await;
+    }
+    if let Ok(p) = shared_path() {
+        let _ = std::fs::remove_file(p);
+    }
+    driver::stop_orphans().await;
 }
 
 fn num(args: &Value, key: &str) -> Result<f64> {

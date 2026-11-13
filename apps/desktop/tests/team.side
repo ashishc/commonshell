@@ -1,0 +1,387 @@
+{
+  "version": "2.0",
+  "name": "Pathfinder teams",
+  "url": "http://127.0.0.1:1420",
+  "tests": [
+    {
+      "name": "team: start screen asks for a name, a team name or a link",
+      "commands": [
+        {
+          "command": "setWindowSize",
+          "target": "1000x900",
+          "value": ""
+        },
+        {
+          "command": "open",
+          "target": "/tests/harness/team.html",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=team-member-name]",
+          "value": ""
+        },
+        {
+          "command": "assertElementPresent",
+          "target": "css=[data-testid=team-new-name]",
+          "value": ""
+        },
+        {
+          "command": "assertElementPresent",
+          "target": "css=[data-testid=team-link]",
+          "value": ""
+        },
+        {
+          "command": "type",
+          "target": "css=[data-testid=team-member-name]",
+          "value": "Alice"
+        },
+        {
+          "command": "type",
+          "target": "css=[data-testid=team-link]",
+          "value": "https://example.com/not-an-invite"
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=team-join]",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=team-error]",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "return document.querySelector('[data-testid=team-error]').textContent.startsWith('Not a Pathfinder team invite')",
+          "value": "badLink"
+        },
+        {
+          "command": "assert",
+          "target": "badLink",
+          "value": "true"
+        }
+      ]
+    },
+    {
+      "name": "team: create and invite",
+      "commands": [
+        {
+          "command": "setWindowSize",
+          "target": "1000x900",
+          "value": ""
+        },
+        {
+          "command": "open",
+          "target": "/tests/harness/team.html",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=team-member-name]",
+          "value": ""
+        },
+        {
+          "command": "assertElementNotPresent",
+          "target": "css=[data-testid=library-search]",
+          "value": ""
+        },
+        {
+          "command": "assertElementNotPresent",
+          "target": "css=[data-testid=team-llm-key]",
+          "value": ""
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=team-create]",
+          "value": ""
+        },
+        {
+          "command": "type",
+          "target": "css=[data-testid=team-new-name]",
+          "value": "Payments"
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=team-create]",
+          "value": ""
+        },
+        {
+          "command": "waitForText",
+          "target": "css=[data-testid=team-error]",
+          "value": "Add your name first: it's how your teammates see you."
+        },
+        {
+          "command": "type",
+          "target": "css=[data-testid=team-member-name]",
+          "value": "Alice"
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=team-create]",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=team][data-team=Payments]",
+          "value": ""
+        },
+        {
+          "command": "assertText",
+          "target": "css=[data-testid=team]",
+          "value": "1 member · you're an admin\nSync now"
+        },
+        {
+          "command": "assertText",
+          "target": "css=[data-testid=team-member][data-member=Alice] p",
+          "value": "Alice (you)"
+        },
+        {
+          "command": "select",
+          "target": "css=[data-testid=team-invite-role]",
+          "value": "label=Member"
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=team-invite]",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=team-invite-link] svg",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "return document.querySelector('[data-testid=team-invite-text]').value",
+          "value": "link"
+        },
+        {
+          "command": "executeScript",
+          "target": "const link = document.querySelector('[data-testid=team-invite-text]').value; return fetch('http://127.0.0.1:4892/', { method: 'POST', body: link }).then(() => link.length)",
+          "value": "linkLength"
+        },
+        {
+          "command": "echo",
+          "target": "invite link handed to the CLI teammate",
+          "value": ""
+        }
+      ]
+    },
+    {
+      "name": "team: library add, list and search",
+      "commands": [
+        {
+          "command": "open",
+          "target": "/tests/harness/team.html",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=library-path]",
+          "value": ""
+        },
+        {
+          "command": "type",
+          "target": "css=[data-testid=library-path]",
+          "value": "/tmp/pf-ui-src"
+        },
+        {
+          "command": "type",
+          "target": "css=[data-testid=library-id]",
+          "value": "payments"
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=library-add]",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=collection-payments]",
+          "value": "60000"
+        },
+        {
+          "command": "executeScript",
+          "target": "return document.querySelector('[data-testid=library-status]').textContent.startsWith('Added payments: 2 files')",
+          "value": "added"
+        },
+        {
+          "command": "assert",
+          "target": "added",
+          "value": "true"
+        },
+        {
+          "command": "type",
+          "target": "css=[data-testid=library-search]",
+          "value": "webhook backoff"
+        },
+        {
+          "command": "sendKeys",
+          "target": "css=[data-testid=library-search]",
+          "value": "${KEY_ENTER}"
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=library-hit-0]",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "return document.querySelector('[data-testid=library-hit-0]').textContent.startsWith('payments/retry.rs')",
+          "value": "hit"
+        },
+        {
+          "command": "assert",
+          "target": "hit",
+          "value": "true"
+        }
+      ]
+    },
+    {
+      "name": "team: teammate joined, roles, sync and remove",
+      "commands": [
+        {
+          "command": "open",
+          "target": "/tests/harness/team.html",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=team-member][data-member=Bob]",
+          "value": ""
+        },
+        {
+          "command": "assertText",
+          "target": "css=[data-testid=team]",
+          "value": "2 members · you're an admin\nSync now"
+        },
+        {
+          "command": "assertValue",
+          "target": "css=[data-testid=team-member][data-member=Bob] [data-testid=team-role]",
+          "value": "member"
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=team-sync]",
+          "value": ""
+        },
+        {
+          "command": "waitForText",
+          "target": "css=[data-testid=team-notice]",
+          "value": "Synced · 1 new learning"
+        },
+        {
+          "command": "select",
+          "target": "css=[data-testid=team-member][data-member=Bob] [data-testid=team-role]",
+          "value": "label=Admin"
+        },
+        {
+          "command": "pause",
+          "target": "1500",
+          "value": ""
+        },
+        {
+          "command": "assertValue",
+          "target": "css=[data-testid=team-member][data-member=Bob] [data-testid=team-role]",
+          "value": "admin"
+        },
+        {
+          "command": "executeScript",
+          "target": "window.confirm = () => true; return true",
+          "value": ""
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=team-member][data-member=Bob] [data-testid=team-remove]",
+          "value": ""
+        },
+        {
+          "command": "waitForText",
+          "target": "css=[data-testid=team-notice]",
+          "value": "Removed Bob."
+        },
+        {
+          "command": "assertElementNotPresent",
+          "target": "css=[data-testid=team-member][data-member=Bob]",
+          "value": ""
+        },
+        {
+          "command": "assertText",
+          "target": "css=[data-testid=team]",
+          "value": "1 member · you're an admin\nSync now"
+        }
+      ]
+    },
+    {
+      "name": "team: backup on, and the recovery key",
+      "commands": [
+        {
+          "command": "open",
+          "target": "/tests/harness/team.html",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=team-backup]",
+          "value": ""
+        },
+        {
+          "command": "assertText",
+          "target": "css=[data-testid=team-backup-status]",
+          "value": "Off. Back up to a folder your cloud drive syncs; it's encrypted on this Mac first."
+        },
+        {
+          "command": "type",
+          "target": "css=[data-testid=team-backup-dir]",
+          "value": "/tmp/pf-ui-backup"
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=team-backup-on]",
+          "value": ""
+        },
+        {
+          "command": "waitForText",
+          "target": "css=[data-testid=team-notice]",
+          "value": "Backup is on."
+        },
+        {
+          "command": "executeScript",
+          "target": "return document.querySelector('[data-testid=team-backup-status]').textContent.startsWith('To /tmp/pf-ui-backup · last ')",
+          "value": "on"
+        },
+        {
+          "command": "assert",
+          "target": "on",
+          "value": "true"
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=team-recovery-show]",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=team-recovery-key-text]",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "const k = document.querySelector('[data-testid=team-recovery-key-text]').value; if (!k.startsWith('pfkey1.')) throw new Error(k); return fetch('http://127.0.0.1:4892/', { method: 'POST', body: k }).then(() => k.length)",
+          "value": "keyLength"
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=team-backup-now]",
+          "value": ""
+        },
+        {
+          "command": "waitForText",
+          "target": "css=[data-testid=team-notice]",
+          "value": "Backed up."
+        }
+      ]
+    }
+  ]
+}

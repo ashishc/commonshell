@@ -1,0 +1,263 @@
+{
+  "version": "2.0",
+  "name": "Knowledge",
+  "url": "http://127.0.0.1:4871",
+  "tests": [
+    {
+      "name": "knowledge: empty, it says how it fills in",
+      "commands": [
+        {
+          "command": "open",
+          "target": "/",
+          "value": "",
+          "comment": ""
+        },
+        {
+          "command": "setWindowSize",
+          "target": "1280x1000",
+          "value": "",
+          "comment": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=view-settings]",
+          "value": "10000",
+          "comment": ""
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=view-settings]",
+          "value": "",
+          "comment": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=settings-tab-knowledge]",
+          "value": "10000",
+          "comment": ""
+        },
+        {
+          "command": "assertText",
+          "target": "css=[data-testid=settings-tab-team]",
+          "value": "Teams",
+          "comment": ""
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=settings-tab-knowledge]",
+          "value": "",
+          "comment": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=knowledge-empty]",
+          "value": "20000",
+          "comment": "No learnings yet: it says how it fills in"
+        },
+        {
+          "command": "assertElementNotPresent",
+          "target": "css=[data-testid=knowledge-graph]",
+          "value": "",
+          "comment": ""
+        }
+      ]
+    },
+    {
+      "name": "knowledge: what the agents learned, as numbers and a graph",
+      "commands": [
+        {
+          "command": "open",
+          "target": "/",
+          "value": "",
+          "comment": ""
+        },
+        {
+          "command": "setWindowSize",
+          "target": "1280x1000",
+          "value": "",
+          "comment": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=view-settings]",
+          "value": "10000",
+          "comment": ""
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=view-settings]",
+          "value": "",
+          "comment": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=settings-tab-knowledge]",
+          "value": "10000",
+          "comment": ""
+        },
+        {
+          "command": "assertText",
+          "target": "css=[data-testid=settings-tab-team]",
+          "value": "Teams",
+          "comment": ""
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=settings-tab-knowledge]",
+          "value": "",
+          "comment": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=knowledge]",
+          "value": "30000",
+          "comment": ""
+        },
+        {
+          "command": "assertText",
+          "target": "css=[data-testid=knowledge-learnings-value]",
+          "value": "10",
+          "comment": "Counted from the ledger"
+        },
+        {
+          "command": "assertText",
+          "target": "css=[data-testid=knowledge-failed-value]",
+          "value": "1",
+          "comment": ""
+        },
+        {
+          "command": "assertText",
+          "target": "css=[data-testid=knowledge-uses-value]",
+          "value": "__USES__",
+          "comment": "Each learning recall handed to an agent counts"
+        },
+        {
+          "command": "assertText",
+          "target": "css=[data-testid=knowledge-research-value]",
+          "value": "0",
+          "comment": ""
+        },
+        {
+          "command": "assertElementPresent",
+          "target": "xpath=(//*[@data-testid='knowledge-node-project'])[2]",
+          "value": "",
+          "comment": "Both projects in the graph"
+        },
+        {
+          "command": "assertElementNotPresent",
+          "target": "xpath=(//*[@data-testid='knowledge-node-project'])[3]",
+          "value": "",
+          "comment": ""
+        },
+        {
+          "command": "assertElementPresent",
+          "target": "css=[data-testid=knowledge-node-topic]",
+          "value": "",
+          "comment": "Related learnings group into a topic"
+        },
+        {
+          "command": "executeScript",
+          "target": "document.title='LIT:'+[...document.querySelectorAll('[data-testid=knowledge-node-learning][data-lit=\"1\"],[data-testid=knowledge-node-research][data-lit=\"1\"]')].length;return 1;",
+          "value": "",
+          "comment": ""
+        },
+        {
+          "command": "assertTitle",
+          "target": "LIT:10",
+          "value": "",
+          "comment": ""
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=knowledge-filter-failed]",
+          "value": "",
+          "comment": "Filter: only the failure stays lit"
+        },
+        {
+          "command": "executeScript",
+          "target": "document.title='LIT:'+[...document.querySelectorAll('[data-testid=knowledge-node-learning][data-lit=\"1\"],[data-testid=knowledge-node-research][data-lit=\"1\"]')].length;return 1;",
+          "value": "",
+          "comment": ""
+        },
+        {
+          "command": "assertTitle",
+          "target": "LIT:1",
+          "value": "",
+          "comment": ""
+        },
+        {
+          "command": "click",
+          "target": "css=[data-kind=failed]",
+          "value": "",
+          "comment": "Its details: what failed, why, and what to do instead"
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=knowledge-details]",
+          "value": "3000",
+          "comment": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "xpath=//*[@data-testid='knowledge-details'][contains(., 'Why it failed: the CDN strips the Vary header')][contains(., 'Instead: cache per currency')]",
+          "value": "3000",
+          "comment": ""
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=knowledge-filter-all]",
+          "value": "",
+          "comment": ""
+        },
+        {
+          "command": "type",
+          "target": "css=[data-testid=knowledge-search]",
+          "value": "postgres",
+          "comment": "Search lights the matching lessons"
+        },
+        {
+          "command": "executeScript",
+          "target": "document.title='LIT:'+[...document.querySelectorAll('[data-testid=knowledge-node-learning][data-lit=\"1\"],[data-testid=knowledge-node-research][data-lit=\"1\"]')].length;return 1;",
+          "value": "",
+          "comment": ""
+        },
+        {
+          "command": "assertTitle",
+          "target": "LIT:2",
+          "value": "",
+          "comment": ""
+        },
+        {
+          "command": "type",
+          "target": "css=[data-testid=knowledge-search]",
+          "value": "",
+          "comment": ""
+        },
+        {
+          "command": "assertElementPresent",
+          "target": "css=[data-testid=knowledge-top] li",
+          "value": "",
+          "comment": "The most used lessons"
+        },
+        {
+          "command": "assertElementPresent",
+          "target": "css=[data-testid=knowledge-growth]",
+          "value": "",
+          "comment": ""
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=knowledge-to-teams]",
+          "value": "",
+          "comment": "And on to team sharing"
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "xpath=//*[@data-testid='settings-tab-team'][@aria-selected='true']",
+          "value": "3000",
+          "comment": ""
+        }
+      ]
+    }
+  ]
+}

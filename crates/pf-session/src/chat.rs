@@ -3,7 +3,7 @@
 //! transcript Claude Code keeps on disk (history after a mode switch).
 
 use std::fs;
-use std::io::{BufRead, BufReader};
+use std::io::{BufRead, BufReader, Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
 
@@ -81,7 +81,7 @@ pub fn permission_response(
             serde_json::json!({"behavior": "allow", "updatedInput": input, "updatedPermissions": suggestions})
         }
         Decision::Deny => {
-            serde_json::json!({"behavior": "deny", "message": "The user declined this in Pathfinder."})
+            serde_json::json!({"behavior": "deny", "message": "The user declined this in Hindwise."})
         }
     };
     serde_json::json!({
@@ -297,6 +297,30 @@ fn user_item(text: &str) -> ChatItem {
             text: text.to_string(),
         }
     }
+}
+
+/// The end of a conversation, reading at most `max_bytes` of the transcript
+/// (a long session is megabytes; a phone shows only its latest part). Returns
+/// the items and whether the start was cut off.
+pub fn load_history_tail(session_id: &str, max_bytes: u64) -> Option<(Vec<ChatItem>, bool)> {
+    read_tail(&transcript_path(session_id)?, max_bytes)
+}
+
+fn read_tail(path: &Path, max_bytes: u64) -> Option<(Vec<ChatItem>, bool)> {
+    let mut file = fs::File::open(path).ok()?;
+    let len = file.metadata().ok()?.len();
+    if len <= max_bytes {
+        let mut text = String::new();
+        file.read_to_string(&mut text).ok()?;
+        return Some((parse_transcript(&text), false));
+    }
+    file.seek(SeekFrom::Start(len - max_bytes)).ok()?;
+    let mut raw = Vec::new();
+    file.read_to_end(&mut raw).ok()?;
+    // Begin at the first whole line: the cut may fall inside one.
+    let start = raw.iter().position(|&b| b == b'\n').map_or(0, |i| i + 1);
+    let text = String::from_utf8_lossy(&raw[start..]);
+    Some((parse_transcript(&text), true))
 }
 
 /// Conversation so far, or empty if the session has not been used yet.
@@ -542,5 +566,31 @@ mod tests {
             Some(dir.path().join("-c-d/abc.jsonl"))
         );
         assert_eq!(transcript_path_in(dir.path(), "zzz"), None);
+    }
+}
+
+#[cfg(test)]
+mod tail_tests {
+    use super::*;
+
+    #[test]
+    fn a_long_transcript_is_read_from_its_end_on_a_whole_line() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("t.jsonl");
+        let line = |n: usize| format!(r#"{{"type":"user","message":{{"role":"user","content":"message {n} {}"}}}}"#, "x".repeat(200));
+        let text: String = (0..500).map(|n| line(n) + "\n").collect();
+        std::fs::write(&path, &text).unwrap();
+
+        // Small budget: the start is cut, the cut lands on a line, and the end is kept.
+        let (items, truncated) = read_tail(&path, 4096).unwrap();
+        assert!(truncated);
+        assert!(!items.is_empty() && items.len() < 500);
+        let last = format!("{:?}", items.last().unwrap());
+        assert!(last.contains("message 499"), "{last}");
+
+        // A budget larger than the file reads all of it.
+        let (all, truncated) = read_tail(&path, 10_000_000).unwrap();
+        assert!(!truncated);
+        assert_eq!(all.len(), 500);
     }
 }

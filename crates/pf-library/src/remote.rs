@@ -283,6 +283,20 @@ pub fn blob(lib: &Library, sha: &str) -> Result<Vec<u8>> {
     if let Some(b) = lib.cached_blob(sha) {
         return Ok(b);
     }
+    // Teammates first (peer to peer); the Worker only if one is set up.
+    if let Some(fetch) = crate::FETCHER.get() {
+        match fetch(sha) {
+            Ok(body) => {
+                if sha256_hex(&body) != sha {
+                    bail!("the file a teammate sent does not match its hash; not using it");
+                }
+                lib.cache_blob(sha, &body)?;
+                return Ok(body);
+            }
+            Err(e) if !lib.cfg.sync_enabled() => return Err(e),
+            Err(_) => {}
+        }
+    }
     let prefix = lib.team_prefix()?;
     let worker = Worker::new(&lib.cfg)?;
     let (_, body) = worker

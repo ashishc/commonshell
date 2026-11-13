@@ -43,7 +43,7 @@ function Detail({ p }: { p: Permission }): React.JSX.Element | null {
   const newText = field(p.input, "new_string");
   if (oldText !== null && newText !== null) {
     return (
-      <pre className="max-h-64 overflow-auto rounded-lg border border-line bg-surface font-mono text-[11.5px] leading-relaxed">
+      <pre className="max-h-64 overflow-auto rounded-lg border border-line bg-surface font-mono text-[length:calc(11.5px*var(--pf-text,1))] leading-relaxed">
         {clipLines(oldText, 8)
           .split("\n")
           .map((l, i) => (
@@ -69,7 +69,7 @@ function Detail({ p }: { p: Permission }): React.JSX.Element | null {
 
 function Code({ children }: { children: string }): React.JSX.Element {
   return (
-    <pre className="max-h-64 overflow-auto rounded-lg border border-line bg-surface px-3 py-2 font-mono text-[11.5px] leading-relaxed whitespace-pre-wrap text-fg">
+    <pre className="max-h-64 overflow-auto rounded-lg border border-line bg-surface px-3 py-2 font-mono text-[length:calc(11.5px*var(--pf-text,1))] leading-relaxed whitespace-pre-wrap text-fg">
       {children}
     </pre>
   );
@@ -106,7 +106,7 @@ export function PermissionCard({ sessionId, cwd, item }: { sessionId: string; cw
   if (item.decision) {
     const d = DONE[item.decision];
     return (
-      <div data-testid="permission-answered" className="flex items-center gap-2 px-1 text-[12px] text-subtle">
+      <div data-testid="permission-answered" className="flex items-center gap-2 px-1 text-[length:calc(12px*var(--pf-text,1))] text-subtle">
         {d.ok ? <Check size={13} strokeWidth={2.2} className="text-ok" /> : <X size={13} strokeWidth={2.2} className="text-danger" />}
         <span>
           {d.text}: {action(item, cwd)}
@@ -134,7 +134,7 @@ export function PermissionCard({ sessionId, cwd, item }: { sessionId: string; cw
       aria-label={`Claude wants to ${action(item, cwd)}`}
       className="flex flex-col gap-3 rounded-xl border border-accent/45 bg-accent-soft p-3.5"
     >
-      <div className="flex items-center gap-2 text-[13px] font-medium text-fg">
+      <div className="flex items-center gap-2 text-[length:calc(13px*var(--pf-text,1))] font-medium text-fg">
         <ShieldAlert size={16} strokeWidth={1.8} className="shrink-0 text-accent" />
         <span className="min-w-0">Claude wants to {action(item, cwd)}</span>
       </div>
@@ -146,7 +146,7 @@ export function PermissionCard({ sessionId, cwd, item }: { sessionId: string; cw
           data-testid="permission-allow"
           disabled={sending !== null}
           onClick={() => void answer("allow")}
-          className="rounded-lg bg-ink px-3.5 py-1.5 text-[12.5px] font-medium text-ink-fg hover:opacity-90 disabled:opacity-50"
+          className="rounded-lg bg-ink px-3.5 py-1.5 text-[length:calc(12.5px*var(--pf-text,1))] font-medium text-ink-fg hover:opacity-90 disabled:opacity-50"
         >
           Allow
         </button>
@@ -156,7 +156,7 @@ export function PermissionCard({ sessionId, cwd, item }: { sessionId: string; cw
             data-testid="permission-allow-session"
             disabled={sending !== null}
             onClick={() => void answer("allow_session")}
-            className="rounded-lg border border-line-strong bg-surface px-3.5 py-1.5 text-[12.5px] font-medium text-fg hover:bg-raised disabled:opacity-50"
+            className="rounded-lg border border-line-strong bg-surface px-3.5 py-1.5 text-[length:calc(12.5px*var(--pf-text,1))] font-medium text-fg hover:bg-raised disabled:opacity-50"
           >
             {always}
           </button>
@@ -166,11 +166,11 @@ export function PermissionCard({ sessionId, cwd, item }: { sessionId: string; cw
           data-testid="permission-deny"
           disabled={sending !== null}
           onClick={() => void answer("deny")}
-          className="rounded-lg px-3.5 py-1.5 text-[12.5px] font-medium text-dim hover:bg-danger-soft hover:text-danger disabled:opacity-50"
+          className="rounded-lg px-3.5 py-1.5 text-[length:calc(12.5px*var(--pf-text,1))] font-medium text-dim hover:bg-danger-soft hover:text-danger disabled:opacity-50"
         >
           Deny
         </button>
-        {error && <span className="text-[12px] text-danger">{error}</span>}
+        {error && <span className="text-[length:calc(12px*var(--pf-text,1))] text-danger">{error}</span>}
       </div>
     </div>
   );
@@ -193,7 +193,7 @@ export function TerminalPromptCard({ sessionId, prompt }: { sessionId: string; p
   };
   return (
     <div data-testid="terminal-prompt" role="alertdialog" aria-label={prompt.question} className="flex flex-col gap-3 rounded-xl border border-accent/45 bg-accent-soft p-3.5">
-      <div className="flex items-start gap-2 text-[13px] font-medium text-fg">
+      <div className="flex items-start gap-2 text-[length:calc(13px*var(--pf-text,1))] font-medium text-fg">
         <ShieldAlert size={16} strokeWidth={1.8} className="mt-px shrink-0 text-accent" />
         <span className="min-w-0">{prompt.question}</span>
       </div>
@@ -206,7 +206,7 @@ export function TerminalPromptCard({ sessionId, prompt }: { sessionId: string; p
             data-testid="terminal-prompt-option"
             disabled={sending !== null}
             onClick={() => void pick(o.key)}
-            className={`rounded-lg px-3.5 py-2 text-left text-[12.5px] font-medium disabled:opacity-50 ${
+            className={`rounded-lg px-3.5 py-2 text-left text-[length:calc(12.5px*var(--pf-text,1))] font-medium disabled:opacity-50 ${
               i === 0 ? "bg-ink text-ink-fg hover:opacity-90" : "border border-line-strong bg-surface text-fg hover:bg-raised"
             }`}
           >
@@ -214,7 +214,7 @@ export function TerminalPromptCard({ sessionId, prompt }: { sessionId: string; p
           </button>
         ))}
       </div>
-      {error && <p className="text-[12px] text-danger">{error}</p>}
+      {error && <p className="text-[length:calc(12px*var(--pf-text,1))] text-danger">{error}</p>}
     </div>
   );
 }

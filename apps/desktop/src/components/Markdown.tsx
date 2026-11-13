@@ -57,7 +57,8 @@ export function splitLinks(text: string, cutAt?: number): (string | [string])[] 
   return out;
 }
 
-const linkClass = "underline decoration-accent/70 decoration-[1.5px] underline-offset-[3px] hover:decoration-accent";
+// Long addresses wrap anywhere rather than widen the chat (a phone would scroll sideways).
+const linkClass = "[overflow-wrap:anywhere] underline decoration-accent/70 decoration-[1.5px] underline-offset-[3px] hover:decoration-accent";
 
 /** Plain text (a message, tool output) with its web addresses clickable: they open in the browser. */
 export const Linkified = memo(function Linkified({ text, cutAt }: { text: string; cutAt?: number }): React.JSX.Element {
@@ -112,7 +113,8 @@ export const Markdown = memo(function Markdown({ text }: { text: string }): Reac
       components={components}
       controls={controls}
       linkSafety={{ enabled: false }}
-      className="min-w-0 space-y-3 leading-relaxed"
+      // Long paths and words wrap; code blocks and tables scroll in their own box.
+      className="min-w-0 space-y-3 leading-relaxed [overflow-wrap:anywhere]"
     >
       {text}
     </Streamdown>

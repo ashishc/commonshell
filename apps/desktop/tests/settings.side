@@ -1,0 +1,307 @@
+{
+  "version": "2.0",
+  "name": "Pathfinder settings",
+  "url": "http://127.0.0.1:4871",
+  "tests": [
+    {
+      "name": "settings: tabs show one section at a time",
+      "commands": [
+        {
+          "command": "setWindowSize",
+          "target": "1100x760",
+          "value": ""
+        },
+        {
+          "command": "open",
+          "target": "/",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=view-settings]",
+          "value": ""
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=view-settings]",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=settings-tab-general][aria-selected=true]",
+          "value": ""
+        },
+        {
+          "command": "assertElementPresent",
+          "target": "css=[data-testid=theme-dark]",
+          "value": ""
+        },
+        {
+          "command": "assertElementPresent",
+          "target": "css=[data-testid=mode-chat]",
+          "value": ""
+        },
+        {
+          "command": "assertElementNotPresent",
+          "target": "css=[data-testid=model]",
+          "value": ""
+        },
+        {
+          "command": "assertElementNotPresent",
+          "target": "css=[data-testid=pair-phone]",
+          "value": ""
+        },
+        {
+          "command": "assertElementNotPresent",
+          "target": "css=[data-testid=settings-save]",
+          "value": ""
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=settings-tab-claude]",
+          "value": ""
+        },
+        {
+          "command": "assertElementPresent",
+          "target": "css=[data-testid=settings-tab-claude][aria-selected=true]",
+          "value": ""
+        },
+        {
+          "command": "assertElementPresent",
+          "target": "css=[data-testid=model]",
+          "value": ""
+        },
+        {
+          "command": "assertElementPresent",
+          "target": "css=[data-testid=permission-mode]",
+          "value": ""
+        },
+        {
+          "command": "assertElementNotPresent",
+          "target": "css=[data-testid=theme-dark]",
+          "value": ""
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=settings-tab-phone]",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=keep-awake]",
+          "value": ""
+        },
+        {
+          "command": "assertElementNotPresent",
+          "target": "css=[data-testid=model]",
+          "value": ""
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=settings-tab-team]",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=settings-tab-team][aria-selected=true]",
+          "value": ""
+        },
+        {
+          "command": "assertElementNotPresent",
+          "target": "css=[data-testid=keep-awake]",
+          "value": ""
+        }
+      ]
+    },
+    {
+      "name": "settings: unsaved change survives switching tabs",
+      "commands": [
+        {
+          "command": "open",
+          "target": "/",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=view-settings]",
+          "value": ""
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=view-settings]",
+          "value": ""
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=settings-tab-claude]",
+          "value": ""
+        },
+        {
+          "command": "type",
+          "target": "css=[data-testid=model]",
+          "value": "claude-sonnet-5-5"
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=settings-save]",
+          "value": ""
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=settings-tab-general]",
+          "value": ""
+        },
+        {
+          "command": "assertElementPresent",
+          "target": "css=[data-testid=settings-save]",
+          "value": ""
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=settings-tab-claude]",
+          "value": ""
+        },
+        {
+          "command": "assertValue",
+          "target": "css=[data-testid=model]",
+          "value": "claude-sonnet-5-5"
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=settings-save]",
+          "value": ""
+        },
+        {
+          "command": "waitForElementNotPresent",
+          "target": "css=[data-testid=settings]",
+          "value": ""
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=view-settings]",
+          "value": ""
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=settings-tab-claude]",
+          "value": ""
+        },
+        {
+          "command": "assertValue",
+          "target": "css=[data-testid=model]",
+          "value": "claude-sonnet-5-5"
+        },
+        {
+          "command": "type",
+          "target": "css=[data-testid=model]",
+          "value": " "
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=settings-save]",
+          "value": ""
+        },
+        {
+          "command": "waitForElementNotPresent",
+          "target": "css=[data-testid=settings]",
+          "value": ""
+        }
+      ]
+    },
+    {
+      "name": "settings: phone pairing uses the web app address",
+      "commands": [
+        {
+          "command": "open",
+          "target": "/",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=view-settings]",
+          "value": ""
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=view-settings]",
+          "value": ""
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=settings-tab-phone]",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=phone-web]",
+          "value": ""
+        },
+        {
+          "command": "assertValue",
+          "target": "css=[data-testid=phone-web]",
+          "value": "https://pathfinder-app-g3z.pages.dev"
+        },
+        {
+          "command": "executeScript",
+          "target": "return document.querySelector('[data-testid=settings]').textContent.includes('Android phone')",
+          "value": "android"
+        },
+        {
+          "command": "assert",
+          "target": "android",
+          "value": "false"
+        },
+        {
+          "command": "type",
+          "target": "css=[data-testid=phone-web]",
+          "value": "https://phone.example.com"
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=phone-web-save]",
+          "value": ""
+        },
+        {
+          "command": "waitForElementNotPresent",
+          "target": "css=[data-testid=phone-web-save]",
+          "value": ""
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=settings-close]",
+          "value": ""
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=view-settings]",
+          "value": ""
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=settings-tab-phone]",
+          "value": ""
+        },
+        {
+          "command": "assertValue",
+          "target": "css=[data-testid=phone-web]",
+          "value": "https://phone.example.com"
+        },
+        {
+          "command": "type",
+          "target": "css=[data-testid=phone-web]",
+          "value": "https://pathfinder-app-g3z.pages.dev"
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=phone-web-save]",
+          "value": ""
+        },
+        {
+          "command": "waitForElementNotPresent",
+          "target": "css=[data-testid=phone-web-save]",
+          "value": ""
+        }
+      ]
+    }
+  ]
+}

@@ -29,7 +29,44 @@ pub enum MemoryAction {
         /// Defaults to the repository (or folder) you are in
         #[arg(long)]
         project: Option<String>,
+        /// What made the approach fail (required with --kind failed)
+        #[arg(long)]
+        why: Option<String>,
+        /// What to do instead, when known (for --kind failed)
+        #[arg(long)]
+        instead: Option<String>,
+        /// With --space team: which team, when you're in several
+        #[arg(long)]
+        team: Option<String>,
     },
+    /// Search learnings (local: no network, no LLM)
+    Search {
+        query: String,
+        #[arg(short = 'n', long, default_value_t = 8)]
+        count: usize,
+        #[arg(long, value_enum)]
+        space: Option<SpaceArg>,
+    },
+    /// Earlier research kept from sessions (or one like QUERY); --stats shows how often it was reused
+    Research {
+        query: Option<String>,
+        #[arg(long)]
+        stats: bool,
+        /// With --stats: context tokens, cache hits and lookups per day and per tab, from Claude Code transcripts
+        #[arg(long)]
+        tokens: bool,
+        /// With --tokens: how many tabs to list
+        #[arg(long, default_value_t = 25)]
+        tabs: usize,
+        /// With --tokens: only transcripts whose project folder contains this
+        #[arg(long)]
+        only: Option<String>,
+        /// With --tokens: more usage.jsonl files of summaries to count (other memory homes)
+        #[arg(long)]
+        usage: Vec<PathBuf>,
+    },
+    /// Tidy learnings now: merge duplicates, flag stale ones, group topics, drop old research
+    Maintain,
     /// Show the recall digest for the current folder
     Recall {
         /// What you are about to do (defaults to the project)
@@ -63,6 +100,16 @@ pub enum MemoryAction {
         transcript: Option<PathBuf>,
         #[arg(long)]
         cwd: Option<PathBuf>,
+    },
+    /// Summarise a session's work since the last summary (what the Stop hook starts)
+    #[command(hide = true)]
+    SummariseTurn {
+        #[arg(long)]
+        session: String,
+        #[arg(long)]
+        transcript: PathBuf,
+        #[arg(long)]
+        cwd: PathBuf,
     },
     /// Claude Code hook entry point (reads the hook JSON on stdin)
     #[command(hide = true)]
@@ -115,13 +162,19 @@ pub enum HookEvent {
     SessionStart,
     Prompt,
     SessionEnd,
+    /// `PermissionRequest`: Hindwise's grading for terminal tabs.
+    Permission,
+    /// `PreToolUse` on web lookups: earlier research instead of the same lookup again.
+    Research,
+    /// `Stop`: keep the research the turn did.
+    Stop,
 }
 
 pub async fn run(action: MemoryAction) -> Result<()> {
     tokio::task::spawn_blocking(move || run_blocking(action)).await?
 }
 
-/// How hooks and MCP servers start this `pf` again. Inside the Pathfinder
+/// How hooks and MCP servers start this `pf` again. Inside the Hindwise
 /// app, `pf` is a launcher script that runs the app binary in CLI mode and
 /// names itself in `PF_EXE`; the app binary alone would start the app.
 fn pf_bin() -> PathBuf {
@@ -151,29 +204,118 @@ fn run_blocking(action: MemoryAction) -> Result<()> {
             space,
             kind,
             project,
+            why,
+            instead,
+            team,
         } => {
+            let (team, sync) = crate::teams::team_for_learning(space.into(), team.as_deref())?;
             let ledger = Ledger::open(&cfg.ledger_path())?;
             let project = project.or_else(|| {
                 std::env::current_dir()
                     .ok()
                     .map(|d| pf_memory::project_name(&d))
             });
-            let e = writeback::record(
+            let mut e = writeback::record(
                 &cfg,
                 &ledger,
                 space.into(),
                 Kind::parse(&kind),
                 project,
                 &text,
+                pf_memory::Reason::new(why.as_deref(), instead.as_deref()),
                 None,
             )?;
-            println!("Recorded {} episode {}", e.space, e.uuid);
+            if team.is_some() {
+                e.team = team;
+                ledger.update(&e)?;
+            }
+            println!("Recorded {} episode {} ({sync})", e.space, e.uuid);
             match graphiti::ingest_pending(&cfg, &ledger) {
                 Ok(r) => println!(
                     "Sent {} episode(s) to the graph ({} confirmed, {} extracting).",
                     r.sent, r.confirmed, r.waiting
                 ),
                 Err(e) => println!("Graph offline; queued for the next sync ({e:#})."),
+            }
+        }
+        MemoryAction::Search {
+            query,
+            count,
+            space,
+        } => {
+            let ledger = Ledger::open(&cfg.ledger_path())?;
+            let project = pf_memory::project_name(&std::env::current_dir()?);
+            let hits = pf_memory::search::search(
+                &ledger,
+                &query,
+                space.map(Into::into),
+                Some(&project),
+                count,
+            )?;
+            if hits.is_empty() {
+                println!("No learnings match.");
+            }
+            for h in hits {
+                let e = &h.episode;
+                println!(
+                    "[{}; {}{}] {}",
+                    e.kind.as_str(),
+                    if e.space == pf_memory::Space::Team {
+                        format!("team, {}", e.author)
+                    } else {
+                        "private".into()
+                    },
+                    if h.older { "; older" } else { "" },
+                    e.full_text()
+                );
+            }
+        }
+        MemoryAction::Research { query, stats, tokens, tabs, only, usage } => {
+            let ledger = Ledger::open(&cfg.ledger_path())?;
+            if tokens {
+                let projects = pf_memory::tokens::projects_dir().context("no home folder")?;
+                let mine = cfg.home.join("usage.jsonl");
+                let mut usage_files: Vec<&std::path::Path> = vec![mine.as_path()];
+                usage_files.extend(usage.iter().map(PathBuf::as_path));
+                let r = pf_memory::tokens::report_where(&projects, &usage_files, |p| {
+                    only.as_deref().is_none_or(|o| p.contains(o))
+                });
+                print!("{}", pf_memory::tokens::render(&r, tabs));
+            } else if stats {
+                let s = pf_memory::research::stats(&ledger)?;
+                println!(
+                    "{} research record(s); offered {} time(s), skipped {} search(es); searched again after {}.",
+                    s.research, s.offers, s.skips, s.searched_again
+                );
+            } else {
+                let q = query.unwrap_or_default();
+                let project = pf_memory::project_name(&std::env::current_dir()?);
+                let hits = if q.trim().is_empty() {
+                    Vec::new()
+                } else {
+                    pf_memory::research::search(&ledger, &q, Some(&project), 0.55, 5)?
+                };
+                if hits.is_empty() {
+                    println!("No research{}.", if q.is_empty() { " (give a question to look one up)" } else { " like that" });
+                }
+                for h in hits {
+                    let replaced = h.replaced.as_deref().map(|l| format!("\nIt {l}.")).unwrap_or_default();
+                    println!("{}{replaced}\n({:.0}% alike; {})\n", h.research.offer_text(), h.sim * 100.0, h.trust_label());
+                }
+            }
+        }
+        MemoryAction::Maintain => {
+            let ledger = Ledger::open(&cfg.ledger_path())?;
+            let r = pf_memory::maintain::run(&ledger)?;
+            println!(
+                "{} learning(s): {} duplicate(s) hidden, {} may be stale, {} topic(s); {} old research record(s) dropped.",
+                r.learnings, r.duplicates, r.stale, r.topics, r.research_dropped
+            );
+            for (topic, examples) in r.suggestions {
+                println!("\nKeeps coming back ({topic}); worth a pattern (`pf learn`):");
+                for e in examples {
+                    println!("  - {e}");
+                }
             }
         }
         MemoryAction::Recall { query } => {
@@ -196,7 +338,7 @@ fn run_blocking(action: MemoryAction) -> Result<()> {
                         e.space,
                         e.kind.as_str(),
                         e.author,
-                        e.text
+                        e.full_text()
                     );
                 }
                 println!("{} episode(s)", eps.len());
@@ -234,6 +376,11 @@ fn run_blocking(action: MemoryAction) -> Result<()> {
             let transcript = transcript.map(|t| t.display().to_string());
             hooks::queue_end(&cfg, &session_id, transcript.as_deref(), &cwd)?;
             println!("{}", hooks::run_worker(&cfg, Phase::End)?);
+        }
+        MemoryAction::SummariseTurn { session, transcript, cwd } => {
+            if let Err(e) = hooks::summarise_turn(&cfg, &session, &transcript, &cwd) {
+                hooks::log(&cfg, &format!("summary {session} failed: {e:#}"));
+            }
         }
         MemoryAction::Hook { event } => hook(&cfg, event),
         MemoryAction::Worker { phase } => {
@@ -283,11 +430,47 @@ fn library_step(pull: bool) -> Result<String> {
 fn hook(cfg: &Config, event: HookEvent) {
     let mut raw = String::new();
     let _ = std::io::stdin().read_to_string(&mut raw);
+    if std::env::var_os(hooks::HOOKS_OFF).is_some() {
+        return;
+    }
+    if let HookEvent::Research = event {
+        // Never blocks on an error: if research memory can't be read, the lookup
+        // runs and the agent is told recall failed.
+        let Ok(input) = serde_json::from_str::<serde_json::Value>(&raw) else {
+            return;
+        };
+        let task = hooks::last_prompt(cfg, input["session_id"].as_str().unwrap_or_default());
+        let reply = pf_memory::research::research_hook_reply(
+            Ledger::open(&cfg.ledger_path()),
+            &input,
+            cfg.research_reuse,
+            task.as_deref(),
+        )
+        // Not a lookup: a plain test or build command gets shorter output.
+        .or_else(|| pf_memory::trim::rewrite(&input));
+        if let Some(reply) = reply {
+            println!("{reply}");
+        }
+        return;
+    }
+    if let HookEvent::Permission = event {
+        // No output means "ask as usual": any failure falls back to the prompt.
+        let reply = serde_json::from_str::<serde_json::Value>(&raw)
+            .ok()
+            .zip(pf_core::config::data_dir().ok())
+            .and_then(|(input, dir)| pf_session::grade::hook_reply(&dir, &input));
+        if let Some(reply) = reply {
+            println!("{reply}");
+        }
+        return;
+    }
     let input: HookInput = serde_json::from_str(&raw).unwrap_or_default();
     let result = match event {
         HookEvent::SessionStart => hooks::session_start(cfg, &input, &pf_bin()),
         HookEvent::Prompt => hooks::prompt_submit(cfg, &input),
         HookEvent::SessionEnd => hooks::session_end(cfg, &input, &pf_bin()).map(|_| None),
+        HookEvent::Stop => hooks::turn_end(cfg, &input, &pf_bin()).map(|_| None),
+        HookEvent::Permission | HookEvent::Research => Ok(None),
     };
     match result {
         Ok(Some(out)) => println!("{out}"),
@@ -314,7 +497,9 @@ fn status(cfg: &Config) -> Result<()> {
     println!("LLM:       {} / {}", cfg.llm.provider, cfg.llm.model);
     print!("{}", stack::ps(cfg).unwrap_or_default());
     if !cfg.features.on(pf_memory::Feature::MemoryGraph) {
-        println!("Graph:     turned off (`pf agent on memory_graph`); learnings stay in the ledger");
+        println!(
+            "Graph:     turned off (`pf agent on memory_graph`); learnings stay in the ledger"
+        );
     } else {
         match Graphiti::connect(cfg).and_then(|mut g| g.status()) {
             Ok(s) => println!("Graph:     {}", s["message"].as_str().unwrap_or("ok")),

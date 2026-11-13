@@ -10,7 +10,19 @@ use crate::{Config, Ledger};
 
 /// Gather unbatched team episodes into a new batch file. Local only.
 pub fn batch_new(cfg: &Config, ledger: &mut Ledger) -> Result<Option<String>> {
-    let episodes = ledger.unbatched_team()?;
+    // A learning that holds a secret is never uploaded (see `secrets`).
+    let episodes: Vec<_> = ledger
+        .unbatched_team()?
+        .into_iter()
+        .filter(|e| match crate::secrets::find(&e.full_text()) {
+            Some(kind) => {
+                crate::hooks::log(cfg, &format!("not shared: team learning {} looks like it holds a {kind}", e.uuid));
+                let _ = ledger.bump_meta("shares_refused");
+                false
+            }
+            None => true,
+        })
+        .collect();
     if episodes.is_empty() {
         return Ok(None);
     }

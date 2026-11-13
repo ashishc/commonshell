@@ -5,6 +5,7 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
+chrono = "0.4.45"
 anyhow = "1.0.104"
 base64 = "0.23.1"
 ignore = "0.4.34"
@@ -26,4 +27,6 @@ tempfile = "3"
 pf-core = { path = "../pf-core" }
 # ...and answers what the phone app asks its Mac, so phone UI tests run here too.
 pf-remote = { path = "../pf-remote", features = ["server"] }
+# ...and the Knowledge screen's summary.
+pf-memory = { path = "../pf-memory" }
 tokio = { version = "1.54.1", features = ["rt", "rt-multi-thread"] }

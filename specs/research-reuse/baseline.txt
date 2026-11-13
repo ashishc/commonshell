@@ -1,0 +1,38 @@
+Context tokens = input + cache_creation + cache_read (output not counted). A miss reads under half its context from cache; cold = first request of a transcript; idle = after a pause over 5 minutes. skip = lookups Pathfinder answered from earlier research; deny = other hook refusals; retry = the same call made again after either. req/p counts main-thread requests per typed prompt. summ = Pathfinder's own summary calls (logged since this report existed).
+
+                                         reqs prmpt  req/p   context   cache misses  cold  idle  skip  deny retry summ summ tok
+TOTAL                                    3338   305   10.5   970.35M   98.5%     78    35    32     3     9     1    0    0.00M
+
+By day (UTC)
+                                         reqs prmpt  req/p   context   cache misses  cold  idle  skip  deny retry summ summ tok
+2026-11-07                                192    18   10.7    42.09M   98.7%      1     0     1     0     0     0    0    0.00M
+2026-11-08                                552    88    6.2   164.49M   99.1%     17    11     5     0     0     0    0    0.00M
+2026-11-09                               1224    97   11.9   305.51M   98.9%     23    13     7     0     3     0    0    0.00M
+2026-11-10                                687    52   11.9   187.85M   98.2%     16     6     8     0     0     0    0    0.00M
+2026-11-11                                262    11   23.2   165.83M   97.8%      8     1     5     0     2     0    0    0.00M
+2026-11-12                                421    39   10.6   104.58M   97.7%     13     4     6     3     4     1    0    0.00M
+
+Largest 20 tabs (transcripts) by context
+                                         reqs prmpt  req/p   context   cache misses  cold  idle  skip  deny retry summ summ tok
+2026-11-09 b9f20511 Users-kiyaan         1213    71   15.2   336.01M   98.6%     25    11     9     0     3     0    0    0.00M
+2026-11-10 1d00e94c Users-kiyaan          730    48   15.1   299.29M   97.9%     15     1    11     0     2     0    0    0.00M
+2026-11-08 83c292b5 Users-kiyaan          754    48   15.6   250.02M   99.3%      5     1     3     0     0     0    0    0.00M
+2026-11-07 12dd06f1 Users-kiyaan          274    30    9.1    57.63M   98.6%      4     0     4     0     0     0    0    0.00M
+2026-11-10 c6fae6bd Users-kiyaan          161    15   10.7    21.55M   97.6%      4     1     3     2     3     0    0    0.00M
+2026-11-08 30f57924 Users-kiyaan           27     8    3.4     1.34M   92.6%      3     1     2     0     0     0    0    0.00M
+2026-11-08 a53e13a3 mo-work-cart-service     25     5    5.0     0.87M   95.9%      0     0     0     0     0     0    0    0.00M
+2026-11-09 a5e7496f hfinder-e2e-demo-app      8     1    8.0     0.20M   91.1%      1     1     0     0     0     0    0    0.00M
+2026-11-09 b12fdf74 cratchpad-tchat-work      4     4    1.0     0.16M   90.9%      0     0     0     0     0     0    0    0.00M
+2026-11-09 973d956b hfinder-e2e-demo-app      5     1    5.0     0.12M   88.7%      0     0     0     0     0     0    0    0.00M
+2026-11-09 312cfea2 hfinder-e2e-demo-app      5     1    5.0     0.12M   86.8%      1     1     0     0     0     0    0    0.00M
+2026-11-08 c63973dc -scratchpad-e2e-work      3     1    3.0     0.12M   88.1%      0     0     0     0     0     0    0    0.00M
+2026-11-12 59ad9eba a-scratchpad-rt-proj      6     1    4.0     0.11M   69.8%      1     0     0     0     0     0    0    0.00M
+2026-11-12 009b271c a-scratchpad-rt-proj      6     1    4.0     0.11M   67.8%      2     1     0     0     0     0    0    0.00M
+2026-11-08 c4d20cc0 ad-mb-claude-project      5     1    5.0     0.10M   87.0%      1     1     0     0     0     0    0    0.00M
+2026-11-09 1712957a hfinder-e2e-demo-app      4     1    4.0     0.10M   85.9%      0     0     0     0     0     0    0    0.00M
+2026-11-12 e19ae776 a-scratchpad-rt-proj      6     1    4.0     0.09M   85.2%      0     0     0     0     1     0    0    0.00M
+2026-11-12 c5394d76 a-scratchpad-rt-proj      4     1    4.0     0.09M   86.0%      0     0     0     0     0     0    0    0.00M
+2026-11-12 005e0640 -scratchpad-rt2-proj      4     1    4.0     0.09M   86.2%      0     0     0     0     0     0    0    0.00M
+2026-11-12 cd091537 -scratchpad-rt2-proj      4     1    4.0     0.09M   86.0%      0     0     0     1     0     1    0    0.00M
+
+Note: summ = 0 because summaries before this report ran with text output and logged no usage; the baseline summariser cost is unmeasured.

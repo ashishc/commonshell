@@ -104,6 +104,8 @@ pub struct Reply {
 pub enum BackendKind {
     Local,
     Claude,
+    /// No model: a plan reused from an earlier goal like it (fast-tracking).
+    Cache,
 }
 
 impl BackendKind {
@@ -111,6 +113,7 @@ impl BackendKind {
         match self {
             Self::Local => "local",
             Self::Claude => "claude",
+            Self::Cache => "cache",
         }
     }
 }
@@ -219,6 +222,7 @@ impl Router {
         match kind {
             BackendKind::Local => self.local.as_ref(),
             BackendKind::Claude => self.claude.as_ref(),
+            BackendKind::Cache => None,
         }
     }
 

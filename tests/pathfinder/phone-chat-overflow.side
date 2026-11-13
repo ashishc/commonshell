@@ -1,0 +1,127 @@
+{
+  "version": "2.0",
+  "name": "Phone chat overflow",
+  "url": "http://127.0.0.1:1420",
+  "tests": [
+    {
+      "name": "chat long w360 80%",
+      "commands": [
+        {
+          "command": "open",
+          "target": "/tests/harness/knowledge.html?show=phoneapp&tab=session&view=chat&ptext=80&width=360&chatlong=1",
+          "value": ""
+        },
+        {
+          "command": "setWindowSize",
+          "target": "500x844",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=phone-tab-settings]",
+          "value": "15000"
+        },
+        {
+          "command": "pause",
+          "target": "2500",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "const R=document.getElementById('root');const box=R.getBoundingClientRect();const msgs=document.querySelectorAll('[data-testid=chat-reply]').length;const sc=[...R.querySelectorAll('*')].filter(el=>el.scrollWidth>el.clientWidth+1&&el.clientWidth>0).map(el=>el.tagName.toLowerCase()+' '+(el.getAttribute('data-testid')||'')+' ['+String(el.className&&el.className.baseVal===undefined?el.className:'').slice(0,60)+'] sw='+el.scrollWidth+' cw='+el.clientWidth);const page=R.scrollWidth>R.clientWidth;if(page||sc.length||msgs<1)throw new Error('replies='+msgs+' page='+R.scrollWidth+'/'+R.clientWidth+' scrollers='+sc.length+' :: '+sc.slice(0,4).join(' || '));return 1;",
+          "value": ""
+        }
+      ]
+    },
+    {
+      "name": "chat long w360 150%",
+      "commands": [
+        {
+          "command": "open",
+          "target": "/tests/harness/knowledge.html?show=phoneapp&tab=session&view=chat&ptext=150&width=360&chatlong=1",
+          "value": ""
+        },
+        {
+          "command": "setWindowSize",
+          "target": "500x844",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=phone-tab-settings]",
+          "value": "15000"
+        },
+        {
+          "command": "pause",
+          "target": "2500",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "const R=document.getElementById('root');const box=R.getBoundingClientRect();const msgs=document.querySelectorAll('[data-testid=chat-reply]').length;const sc=[...R.querySelectorAll('*')].filter(el=>el.scrollWidth>el.clientWidth+1&&el.clientWidth>0).map(el=>el.tagName.toLowerCase()+' '+(el.getAttribute('data-testid')||'')+' ['+String(el.className&&el.className.baseVal===undefined?el.className:'').slice(0,60)+'] sw='+el.scrollWidth+' cw='+el.clientWidth);const page=R.scrollWidth>R.clientWidth;if(page||sc.length||msgs<1)throw new Error('replies='+msgs+' page='+R.scrollWidth+'/'+R.clientWidth+' scrollers='+sc.length+' :: '+sc.slice(0,4).join(' || '));return 1;",
+          "value": ""
+        }
+      ]
+    },
+    {
+      "name": "chat long w390 80%",
+      "commands": [
+        {
+          "command": "open",
+          "target": "/tests/harness/knowledge.html?show=phoneapp&tab=session&view=chat&ptext=80&width=390&chatlong=1",
+          "value": ""
+        },
+        {
+          "command": "setWindowSize",
+          "target": "500x844",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=phone-tab-settings]",
+          "value": "15000"
+        },
+        {
+          "command": "pause",
+          "target": "2500",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "const R=document.getElementById('root');const box=R.getBoundingClientRect();const msgs=document.querySelectorAll('[data-testid=chat-reply]').length;const sc=[...R.querySelectorAll('*')].filter(el=>el.scrollWidth>el.clientWidth+1&&el.clientWidth>0).map(el=>el.tagName.toLowerCase()+' '+(el.getAttribute('data-testid')||'')+' ['+String(el.className&&el.className.baseVal===undefined?el.className:'').slice(0,60)+'] sw='+el.scrollWidth+' cw='+el.clientWidth);const page=R.scrollWidth>R.clientWidth;if(page||sc.length||msgs<1)throw new Error('replies='+msgs+' page='+R.scrollWidth+'/'+R.clientWidth+' scrollers='+sc.length+' :: '+sc.slice(0,4).join(' || '));return 1;",
+          "value": ""
+        }
+      ]
+    },
+    {
+      "name": "chat long w390 150%",
+      "commands": [
+        {
+          "command": "open",
+          "target": "/tests/harness/knowledge.html?show=phoneapp&tab=session&view=chat&ptext=150&width=390&chatlong=1",
+          "value": ""
+        },
+        {
+          "command": "setWindowSize",
+          "target": "500x844",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=phone-tab-settings]",
+          "value": "15000"
+        },
+        {
+          "command": "pause",
+          "target": "2500",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "const R=document.getElementById('root');const box=R.getBoundingClientRect();const msgs=document.querySelectorAll('[data-testid=chat-reply]').length;const sc=[...R.querySelectorAll('*')].filter(el=>el.scrollWidth>el.clientWidth+1&&el.clientWidth>0).map(el=>el.tagName.toLowerCase()+' '+(el.getAttribute('data-testid')||'')+' ['+String(el.className&&el.className.baseVal===undefined?el.className:'').slice(0,60)+'] sw='+el.scrollWidth+' cw='+el.clientWidth);const page=R.scrollWidth>R.clientWidth;if(page||sc.length||msgs<1)throw new Error('replies='+msgs+' page='+R.scrollWidth+'/'+R.clientWidth+' scrollers='+sc.length+' :: '+sc.slice(0,4).join(' || '));return 1;",
+          "value": ""
+        }
+      ]
+    }
+  ]
+}

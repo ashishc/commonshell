@@ -3,15 +3,16 @@ import { Plus, FolderOpen, X } from "lucide-react";
 import { ChatView } from "./components/ChatView";
 import { Logo } from "./components/Logo";
 import { FilesPanel } from "./components/FilesPanel";
-import { Microbrowser, useLiveRun } from "./components/Microbrowser";
+import { MicrobrowserPip, useLiveRun } from "./components/Microbrowser";
 import { PhoneApp } from "./components/PhoneApp";
 import { SessionRow, SessionsPanel, useHistory } from "./components/SessionsPanel";
 import { SettingsPanel } from "./components/SettingsPanel";
 import { TitleBar } from "./components/TitleBar";
+import { DashboardStrip } from "./components/DashboardStrip";
 import { TasksApp } from "./components/TasksApp";
 import { TerminalView } from "./components/TerminalView";
 import { onSessionEvent, sessions, sessionsAvailable, type SessionInfo, type Settings } from "./sessions";
-import { applyTheme } from "./theme";
+import { applyTextScale, applyTheme, desktopTextScale } from "./theme";
 
 export default function App(): React.JSX.Element {
   // Under `pf serve` (a browser) there is no agent to run; show the task screens.
@@ -51,7 +52,9 @@ function SessionsShell(): React.JSX.Element {
     return saved >= FILES_MIN ? saved : 760;
   });
   const [filesMax, setFilesMax] = useState(false);
-  // A run starting opens the docked view, unless the floating window shows it.
+  /** Tabs that finished working while you were looking elsewhere: their LED shows "done" until opened. */
+  const [done, setDone] = useState<ReadonlySet<string>>(new Set());
+  // A run starting opens picture in picture, unless the floating window shows it.
   const live = useLiveRun((popped) => {
     if (!popped) setMicrobrowser(true);
   });
@@ -68,8 +71,8 @@ function SessionsShell(): React.JSX.Element {
   }, []);
 
   // Menu handlers need the latest state without re-subscribing.
-  const state = useRef({ list, activeId });
-  state.current = { list, activeId };
+  const state = useRef({ list, activeId, view });
+  state.current = { list, activeId, view };
 
   useEffect(() => {
     sessions
@@ -86,6 +89,17 @@ function SessionsShell(): React.JSX.Element {
       .catch((e) => setError(String(e)));
     return onSessionEvent((e) => {
       if (e.type === "status") {
+        const { list: current, activeId: active, view: shownView } = state.current;
+        const was = current.find((s) => s.id === e.id)?.status;
+        const finished = (was === "busy" || was === "waiting") && e.status === "ready";
+        const shown = shownView === "session" && e.id === active;
+        setDone((prev) => {
+          if (finished && !shown) return new Set(prev).add(e.id);
+          if (e.status === "ready" || !prev.has(e.id)) return prev;
+          const next = new Set(prev);
+          next.delete(e.id);
+          return next;
+        });
         setList((prev) => prev.map((s) => (s.id === e.id ? { ...s, status: e.status, mode: e.mode } : s)));
       } else if (e.type === "title") {
         setList((prev) => prev.map((s) => (s.id === e.id ? { ...s, title: e.title, title_source: e.title_source } : s)));
@@ -106,15 +120,32 @@ function SessionsShell(): React.JSX.Element {
     if (activeId) sessions.setActive(activeId).catch(() => {});
   }, [activeId]);
 
+  // Opening a tab marks its finished work as seen.
+  useEffect(() => {
+    if (!activeId || view !== "session") return;
+    setDone((prev) => {
+      if (!prev.has(activeId)) return prev;
+      const next = new Set(prev);
+      next.delete(activeId);
+      return next;
+    });
+  }, [activeId, view]);
+
   // Tabs restored from the last run start when first shown.
   useEffect(() => {
     if (activeId && view === "session") sessions.ensure(activeId).catch((e) => setError(String(e)));
   }, [activeId, view]);
 
-  const create = useCallback(async (cwd?: string, agent = false) => {
+  const create = useCallback(async (cwd?: string, kind: "claude" | "agent" | "shell" | "engine" = "claude", engine?: string) => {
     setError(null);
     try {
-      const s = await (agent ? sessions.createAgent(cwd) : sessions.create(cwd));
+      const s = await (kind === "engine" && engine
+        ? sessions.createEngine(engine, cwd)
+        : kind === "agent"
+          ? sessions.createAgent(cwd)
+          : kind === "shell"
+            ? sessions.createShell(cwd)
+            : sessions.create(cwd));
       setList((prev) => [...prev, s]);
       setActiveId(s.id);
       setView("session");
@@ -181,6 +212,7 @@ function SessionsShell(): React.JSX.Element {
         const { list: current, activeId: active } = state.current;
         const at = current.findIndex((s) => s.id === active);
         if (payload === "session:new") void create();
+        else if (payload === "session:shell") void create(undefined, "shell");
         else if (payload === "session:list") setSessionsOpen((v) => !v);
         else if (payload === "session:close") {
           if (active) void close(active);
@@ -207,6 +239,9 @@ function SessionsShell(): React.JSX.Element {
     if (settings) applyTheme(settings.theme);
   }, [settings]);
 
+  // The desktop's own text size (saved on this Mac, not in the Mac's settings file).
+  useEffect(() => applyTextScale(desktopTextScale()), []);
+
   const settingsRef = useRef(settings);
   settingsRef.current = settings;
   // Settings that apply at once (theme, keep awake), outside the Save button.
@@ -222,23 +257,28 @@ function SessionsShell(): React.JSX.Element {
     }
   }, []);
 
-  const filesSession = list.find((s) => s.id === activeId) ?? null;
+  // Shell tabs aren't Claude: they have no files to show.
+  const filesSession = list.find((s) => s.id === activeId && !s.shell) ?? null;
 
   return (
     <div className="relative flex h-full flex-col bg-canvas text-fg">
       <TitleBar
         sessions={list}
+        done={done}
         activeId={activeId}
         view={view}
         sessionsOpen={sessionsOpen}
         onSessions={() => setSessionsOpen((v) => !v)}
         onSelect={select}
         onNew={(cwd) => void create(cwd)}
-        onAgent={() => void create(undefined, true)}
+        onAgent={() => void create(undefined, "agent")}
+        onEngine={(engine) => void create(undefined, "engine", engine)}
+        onShell={() => void create(undefined, "shell")}
         onClose={(id) => void close(id)}
         onRename={rename}
         onView={(v) => setView((cur) => (cur === v ? "session" : v))}
         microbrowserOpen={microbrowser}
+        browserBusy={live.runs.some((r) => !r.done)}
         onMicrobrowser={() => setMicrobrowser((v) => !v)}
         filesOpen={files}
         onFiles={() => setFiles((v) => !v)}
@@ -247,6 +287,7 @@ function SessionsShell(): React.JSX.Element {
         <SessionsPanel
           onSelect={select}
           onReopen={(id) => void reopen(id)}
+          onCloseSession={(id) => void close(id)}
           onNew={() => {
             setSessionsOpen(false);
             void create();
@@ -257,7 +298,7 @@ function SessionsShell(): React.JSX.Element {
       {error && (
         <div
           role="alert"
-          className="flex items-center justify-between gap-3 border-b border-line bg-danger-soft px-4 py-2 text-[12.5px] text-danger"
+          className="flex items-center justify-between gap-3 border-b border-line bg-danger-soft px-4 py-2 text-[length:calc(12.5px*var(--pf-text,1))] text-danger"
         >
           <span>{error}</span>
           <button type="button" onClick={() => setError(null)} aria-label="Dismiss" className="rounded p-0.5 hover:bg-danger-soft">
@@ -266,12 +307,12 @@ function SessionsShell(): React.JSX.Element {
         </div>
       )}
       {switching && (
-        <div className="flex items-center gap-2 border-b border-line bg-accent-soft px-4 py-2 text-[12.5px] text-fg">
+        <div className="flex items-center gap-2 border-b border-line bg-accent-soft px-4 py-2 text-[length:calc(12.5px*var(--pf-text,1))] text-fg">
           <span className="size-1.5 rounded-full bg-accent pf-pulse" /> Restarting open sessions in the new mode…
         </div>
       )}
 
-      <div className="flex min-h-0 flex-1">
+      <div className="relative flex min-h-0 flex-1">
       <main className={`relative min-h-0 min-w-0 flex-1 bg-surface ${files && filesMax && filesSession ? "hidden" : ""}`}>
         {list.map((s) => {
           const shown = view === "session" && s.id === activeId;
@@ -318,9 +359,9 @@ function SessionsShell(): React.JSX.Element {
               onClose={() => setFiles(false)}
             />
           ) : (
-            <div className="flex h-full flex-col items-center justify-center gap-3 px-8 text-center text-[13px] text-subtle">
+            <div className="flex h-full flex-col items-center justify-center gap-3 px-8 text-center text-[length:calc(13px*var(--pf-text,1))] text-subtle">
               Open a session to see and edit the files in its folder.
-              <button type="button" onClick={() => setFiles(false)} className="text-[12.5px] font-medium text-dim hover:text-fg">
+              <button type="button" onClick={() => setFiles(false)} className="text-[length:calc(12.5px*var(--pf-text,1))] font-medium text-dim hover:text-fg">
                 Close
               </button>
             </div>
@@ -328,9 +369,7 @@ function SessionsShell(): React.JSX.Element {
         </div>
       )}
       {microbrowser && (
-        <div className="w-[380px] shrink-0 border-l border-line">
-          <Microbrowser mode="docked" suggestUrl={live.runs.at(-1)?.base_url} onClose={() => setMicrobrowser(false)} />
-        </div>
+        <MicrobrowserPip runs={live.runs} suggestUrl={live.runs.at(-1)?.base_url} onClose={() => setMicrobrowser(false)} />
       )}
       </div>
     </div>
@@ -395,15 +434,15 @@ function Welcome(props: { onNew: () => void; onFolder: (cwd: string) => void; on
         <div className="flex flex-col items-start gap-4">
           <Logo size={40} />
           <div>
-            <h1 className="text-[22px] font-semibold tracking-tight text-balance">Start a Claude session</h1>
-            <p className="mt-1 text-[13.5px] text-dim">Each tab runs Claude Code in a folder. Switch tabs any time with ⌘1–9.</p>
+            <h1 className="text-[length:calc(22px*var(--pf-text,1))] font-semibold tracking-tight text-balance">Start a Claude session</h1>
+            <p className="mt-1 text-[length:calc(13.5px*var(--pf-text,1))] text-dim">Each tab runs Claude Code in a folder. Switch tabs any time with ⌘1–9.</p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
               data-testid="start-first"
               onClick={props.onNew}
-              className="flex items-center gap-1.5 rounded-lg bg-ink px-3.5 py-2 text-[13px] font-medium text-ink-fg hover:opacity-90"
+              className="flex items-center gap-1.5 rounded-lg bg-ink px-3.5 py-2 text-[length:calc(13px*var(--pf-text,1))] font-medium text-ink-fg hover:opacity-90"
             >
               <Plus size={15} strokeWidth={2} /> New session <kbd className="ml-1 border-transparent bg-white/15 text-ink-fg">⌘T</kbd>
             </button>
@@ -420,15 +459,17 @@ function Welcome(props: { onNew: () => void; onFolder: (cwd: string) => void; on
                 value={folder}
                 onChange={(e) => setFolder(e.target.value)}
                 placeholder="or a folder: ~/code/app"
-                className="w-52 bg-transparent py-2 pr-2.5 font-mono text-[12px] outline-none placeholder:text-subtle"
+                className="w-52 bg-transparent py-2 pr-2.5 font-mono text-[length:calc(12px*var(--pf-text,1))] outline-none placeholder:text-subtle"
               />
             </form>
           </div>
         </div>
 
+        <DashboardStrip />
+
         {recent.length > 0 && (
           <section>
-            <h2 className="mb-1 px-3 text-[11px] font-semibold tracking-[0.08em] text-subtle uppercase">Recent sessions</h2>
+            <h2 className="mb-1 px-3 text-[length:calc(11px*var(--pf-text,1))] font-semibold tracking-[0.08em] text-subtle uppercase">Recent sessions</h2>
             <div className="-mx-0">
               {recent.map((e) => (
                 <SessionRow key={e.id} entry={e} onOpen={() => props.onReopen(e.id)} />

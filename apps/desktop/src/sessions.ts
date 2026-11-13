@@ -17,10 +17,56 @@ export interface SessionInfo {
   cwd: string;
   mode: Mode;
   status: SessionStatus;
-  /** A Pathfinder agent session (▶): Claude with learning memory. */
+  /** A Hindwise agent session (▶): Claude with learning memory. */
   agent: boolean;
+  /** The coding agent it runs when not Claude Code (antigravity, opencode, kiro, codex, …). */
+  engine?: string;
+  /** A plain shell tab (the login shell), not Claude. Always a terminal. */
+  shell: boolean;
   /** Terminal mode: the menu Claude Code is showing (answer with `sessions.answer`). */
   prompt?: TerminalPrompt;
+}
+
+export type GradingMode = "shadow" | "careful" | "balanced" | "autonomous";
+
+export interface GradeStats {
+  answered: number;
+  would_save: number;
+  false_allows: number;
+  auto_allowed: number;
+}
+
+export interface TrustRecord {
+  approvals: number;
+  denials: number;
+  last_approved_at: string | null;
+  always: boolean;
+}
+
+export interface GradeLogEntry {
+  at: string;
+  session: string;
+  project: string;
+  tool: string;
+  signature: string;
+  grade: string;
+  reason: string;
+  would: "allow" | "ask" | "deny";
+  auto: "allow" | "ask" | "deny" | null;
+  answer: "allow" | "allow_always" | "deny" | null;
+}
+
+export interface PermissionsInfo {
+  mode: GradingMode;
+  stats: Record<string, GradeStats>;
+  projects: Record<string, Record<string, TrustRecord>>;
+  recent: GradeLogEntry[];
+}
+
+export interface EngineInfo {
+  id: string;
+  label: string;
+  installed: boolean;
 }
 
 export interface TerminalPrompt {
@@ -42,8 +88,12 @@ export interface Settings {
   auto_titles: boolean;
   /** Keep the Mac from sleeping on mains power, so a paired phone can reach it. */
   keep_awake: boolean;
-  /** Start Pathfinder in the background at login while a phone is paired. */
+  /** Start Hindwise in the background at login while a phone is paired. */
   open_at_login: boolean;
+  /** How agents' permission requests are graded and answered. */
+  permissions: GradingMode;
+  /** Where the phone web app is hosted (the pairing QR code links there); null = the default. */
+  phone_web_url: string | null;
 }
 
 export type ChatItem =
@@ -113,6 +163,8 @@ export interface HistoryEntry {
   last_active: number | null;
   /** The first prompt. */
   preview: string | null;
+  /** An open shell tab. */
+  shell: boolean;
 }
 
 /** A file the session read, edited or wrote (pf_session::files). */
@@ -212,7 +264,18 @@ export const sessions = {
   list: () => call<ListResult>("list"),
   /** Opens a tab and starts claude in it. `cwd` defaults to Settings → default folder. */
   create: (cwd?: string) => call<{ session: SessionInfo }>("create", { cwd: cwd ?? null }).then((r) => r.session),
-  /** Opens a Pathfinder agent tab: recall at start, write-back at end, team sync. */
+  /** Opens a tab running the login shell instead of Claude. */
+  createShell: (cwd?: string) =>
+    call<{ session: SessionInfo }>("create_shell", { cwd: cwd ?? null }).then((r) => r.session),
+  /** Opens a Hindwise agent tab: recall at start, write-back at end, team sync. */
+  /** Grading: mode, track record per grade, what was learned, recent decisions. */
+  permissions: () => call<PermissionsInfo>("permissions", { cwd: null }),
+  revokeTrust: (cwd: string, signature: string) => call<object>("revoke_trust", { cwd, signature }),
+  /** The coding agents a tab can run (Claude Code first), and which are installed. */
+  engines: () => call<{ engines: EngineInfo[] }>("engines").then((r) => r.engines),
+  /** A tab running another coding agent, with learning memory (over ACP in chat mode). */
+  createEngine: (engine: string, cwd?: string) =>
+    call<{ session: SessionInfo }>("create_engine", { engine, cwd: cwd ?? null }).then((r) => r.session),
   createAgent: (cwd?: string) =>
     call<{ session: SessionInfo }>("create_agent", { cwd: cwd ?? null }).then((r) => r.session),
   /** Remembers the tab in front, so it is in front after a restart. */

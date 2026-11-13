@@ -48,3 +48,86 @@ export function applyTheme(next: ThemePref): void {
       .catch(() => {}); // cosmetic: the page itself is already themed
   }
 }
+
+const PHONE_KEY = "pf.phone.theme";
+
+/** The phone's own theme choice (each phone keeps its own, not the Mac's). */
+export function phoneTheme(): ThemePref {
+  try {
+    const v = localStorage.getItem(PHONE_KEY);
+    return v === "light" || v === "dark" ? v : "system";
+  } catch {
+    return "system";
+  }
+}
+
+export function setPhoneTheme(next: ThemePref): void {
+  try {
+    localStorage.setItem(PHONE_KEY, next);
+  } catch {
+    // only a convenience: the theme still applies for this visit
+  }
+  applyTheme(next);
+}
+
+/** Text size as a percent of the default: only the text grows or shrinks, the layout stays put. */
+export const TEXT_SCALE_MIN = 80;
+export const TEXT_SCALE_MAX = 150;
+export const TEXT_SCALE_STEP = 5;
+const TEXT_SCALE_DEFAULT = 100;
+
+const PHONE_TEXT_KEY = "pf.phone.textScale";
+const DESKTOP_TEXT_KEY = "pf.desktop.textScale";
+/** Sizes saved before the percent control, so a choice made then still applies. */
+const NAMED_SIZES: Record<string, number> = { small: 90, medium: 100, large: 115, xlarge: 130 };
+
+function clampScale(n: number): number {
+  return Math.min(TEXT_SCALE_MAX, Math.max(TEXT_SCALE_MIN, Math.round(n / TEXT_SCALE_STEP) * TEXT_SCALE_STEP));
+}
+
+function readScale(key: string): number {
+  try {
+    const v = localStorage.getItem(key);
+    if (v === null) return TEXT_SCALE_DEFAULT;
+    const n = Number(v);
+    return Number.isFinite(n) ? clampScale(n) : (NAMED_SIZES[v] ?? TEXT_SCALE_DEFAULT);
+  } catch {
+    return TEXT_SCALE_DEFAULT;
+  }
+}
+
+function saveScale(key: string, scale: number): void {
+  try {
+    localStorage.setItem(key, String(scale));
+  } catch {
+    // only a convenience: the size still applies for this visit
+  }
+}
+
+/**
+ * Sets the text size for the whole app. Every text size in the UI is written as
+ * a multiple of `--pf-text`, so this changes the text and nothing else.
+ */
+export function applyTextScale(scale: number): void {
+  document.documentElement.style.setProperty("--pf-text", String(clampScale(scale) / 100));
+}
+
+/** The phone's own text size, as a percent (saved on this phone). */
+export function phoneTextScale(): number {
+  return readScale(PHONE_TEXT_KEY);
+}
+
+export function setPhoneTextScale(scale: number): void {
+  saveScale(PHONE_TEXT_KEY, clampScale(scale));
+  applyTextScale(scale);
+}
+
+/** The desktop app's text size, as a percent (saved on this Mac). */
+export function desktopTextScale(): number {
+  return readScale(DESKTOP_TEXT_KEY);
+}
+
+export function setDesktopTextScale(scale: number): void {
+  saveScale(DESKTOP_TEXT_KEY, clampScale(scale));
+  applyTextScale(scale);
+}

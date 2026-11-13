@@ -52,7 +52,7 @@ const colours = HighlightStyle.define([
 
 const look = (phone: boolean) =>
   EditorView.theme({
-    "&": { height: "100%", fontSize: phone ? "14px" : "12.5px", backgroundColor: "var(--surface)", color: "var(--fg)" },
+    "&": { height: "100%", fontSize: phone ? "calc(14px * var(--pf-text, 1))" : "calc(12.5px * var(--pf-text, 1))", backgroundColor: "var(--surface)", color: "var(--fg)" },
     ".cm-scroller": { fontFamily: "var(--font-code)", lineHeight: "1.6" },
     ".cm-content": { caretColor: "var(--fg)", padding: "6px 0" },
     ".cm-cursor": { borderLeftColor: "var(--fg)" },
@@ -70,7 +70,7 @@ const look = (phone: boolean) =>
     ".cm-foldGutter span": { color: "var(--subtle)" },
     ".cm-panels": { backgroundColor: "var(--canvas)", color: "var(--fg)", borderColor: "var(--line)" },
     ".cm-panels.cm-panels-top": { borderBottom: "1px solid var(--line)" },
-    ".cm-panel.cm-search": { padding: "6px 8px", fontFamily: "var(--font-ui)", fontSize: phone ? "14px" : "12.5px" },
+    ".cm-panel.cm-search": { padding: "6px 8px", fontFamily: "var(--font-ui)", fontSize: phone ? "calc(14px * var(--pf-text, 1))" : "calc(12.5px * var(--pf-text, 1))" },
     ".cm-panel.cm-search input, .cm-panel.cm-search button": { fontSize: "inherit" },
     ".cm-textfield": {
       backgroundColor: "var(--surface)",
@@ -88,7 +88,7 @@ const look = (phone: boolean) =>
       color: "var(--fg)",
     },
     ".cm-panel.cm-search label": { color: "var(--muted)" },
-    ".cm-panel.cm-search [name=close]": { color: "var(--subtle)", fontSize: "18px" },
+    ".cm-panel.cm-search [name=close]": { color: "var(--subtle)", fontSize: "calc(18px * var(--pf-text, 1))" },
   });
 
 /** The language for a file name, loaded on first use (none for unknown kinds). */

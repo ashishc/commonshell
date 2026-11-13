@@ -1,4 +1,4 @@
-# Pathfinder (working name)
+# Hindwise (working name)
 
 A local-first task agent that learns from past work. One native binary, no runtime to install.
 
@@ -25,6 +25,8 @@ crates/
     src/api.rs          JSON command API shared by the desktop app and `pf serve`
   pf-sync/              iroh transport: pairing, sync sessions, device registry
   pf-session/           agent tabs: runs `claude` in a PTY or as stream-json chat
+  pf-remote/            the phone link: session commands and events over iroh, web push
+  pf-web/               the phone web app's link (WebAssembly): pairing and sessions
   pf-memory/            learning memory: ledger, Graphiti MCP client, recall, write-back,
     src/sync/           team episode log in R2: push, pull, snapshots (via Worker URLs)
   pf-library/           team library: walk + index files, push/sync/read via the Worker, search
@@ -32,19 +34,20 @@ crates/
 memory/                 Docker Compose stack, Graphiti config, .env.example, hook wrapper
   worker/               Cloudflare Worker that issues scoped presigned URLs
 apps/desktop/           Tauri 2 app; React + Tailwind UI in src/, Rust shell in src-tauri/
+  src/pwa/              the phone web app: the phone UI on the browser (pwa.html, pwa-public/)
 specs/                  specs handed to the local model (see docs/local-llm.md)
 ```
 
 ## Install (macOS)
 
-`Pathfinder.app` is the whole product: the app binary is also the `pf`
+`Hindwise.app` is the whole product: the app binary is also the `pf`
 command-line tool. `Contents/Resources/bin/pf` is a small launcher that runs
 the app binary in CLI mode (`<app binary> pf ...`), and the app points Claude's
 hooks, MCP servers and web tests at it, so nothing else needs installing for
 them. To use `pf` in a terminal, link the launcher onto your PATH:
 
 ```
-ln -s /Applications/Pathfinder.app/Contents/Resources/bin/pf ~/.local/bin/pf
+ln -s /Applications/Hindwise.app/Contents/Resources/bin/pf ~/.local/bin/pf
 ```
 
 Claude Code is not bundled: install it with Anthropic's installer and sign in
@@ -93,7 +96,7 @@ the installed `claude` CLI (Claude Code) in a folder, and starts it as soon as
 the tab opens.
 
 - **⌘T** new session (in the default folder), **▶** next to **+** starts a
-  Pathfinder agent session (Claude with learning memory, see below),
+  Hindwise agent session (Claude with learning memory, see below),
   **⌘W** close, **⌘1–8** jump to a tab, **⌘9** last tab, **⌘⇧[ / ⌘⇧]** previous / next,
   double-click a tab to rename it, **⌘,** Settings.
 - **Mode** (Settings, applies to every tab):
@@ -132,9 +135,9 @@ the tab opens.
   question or a permission prompt), or when you asked Claude to tell you about
   something ("tell me when the build is done"): Claude then calls the
   `notify_user` tool or runs `pf notify "<message>"`. They go only to you: this
-  Mac when Pathfinder isn't the focused window, and the phones paired with it
+  Mac when Hindwise isn't the focused window, and the phones paired with it
   when the app isn't on screen and you're not at the Mac. Requests are accepted
-  only from sessions running in this Pathfinder, over its owner-only socket, and
+  only from sessions running in this Hindwise, over its owner-only socket, and
   the same message isn't repeated. A phone gets them while the app runs or was
   recently in the background; Android stops apps in the background after a
   while, and then they wait until you open it.
@@ -144,7 +147,7 @@ so a phone can later show chat mode by relaying them from the desktop over sync.
 
 ## Learning memory
 
-Pathfinder agent sessions (**▶**) remember what worked and what didn't. Each
+Hindwise agent sessions (**▶**) remember what worked and what didn't. Each
 learning is an *episode*; episodes go into a local temporal knowledge graph
 (Graphiti on FalkorDB, in Docker), are recalled at the start of the next
 session, and team learnings are shared through Cloudflare R2.
@@ -175,7 +178,7 @@ session end ─── SessionEnd hook ───▶ background: summarise transcr
    `.claude/settings.json` (put `pf` on your PATH or set `PF_BIN`), or run
    `pf memory claude-config` for the arguments to pass to `claude`.
 
-Sessions reach the graph only through Pathfinder's MCP server (`memory_search`,
+Sessions reach the graph only through Hindwise's MCP server (`memory_search`,
 `memory_record`), not through a Graphiti MCP server of their own: that keeps
 Graphiti's instructions and tool list (about 1.2k tokens) out of every request,
 and its write and delete tools out of reach. Digests list each fact once.
@@ -271,7 +274,7 @@ pf library sync | list | remove <id>
   stay in R2 until something reads them, are checked against their sha256 and
   cached in `~/.pathfinder/library/`.
 - Claude uses the same library through `library_search`, `library_read` and
-  `library_list` in Pathfinder agent sessions.
+  `library_list` in Hindwise agent sessions.
 - Offline, additions stay queued and upload on the next sync.
 
 ## Token usage
@@ -354,6 +357,36 @@ relay = true
 
 The desktop app and `pf serve` sync with paired devices every minute while open.
 
+## Phone web app
+
+The phone app also comes as a web app you add to your home screen, on iPhone
+(iOS 16.4 or later, for notifications) and Android. It is the same phone UI,
+talking to your Mac over the same encrypted link:
+
+- **Pairing**: open the web app, tap Scan the code and scan the code in
+  Hindwise → Settings → Phone (or paste it). The web app pairs as a
+  session-only device: your Mac trusts it but never syncs its data store with
+  it. Remove it on the Mac like any device. On iPhone, add the web app to the
+  home screen first and pair from there (Safari and the home screen app keep
+  separate storage).
+- **Connection**: browsers can't connect directly, so the link always goes
+  through iroh's relays (encrypted end to end; the relays see device ids only).
+  Waking a sleeping Mac (Wake-on-LAN) isn't possible from a browser.
+- **Notifications** arrive while the web app is closed, by web push: your Mac
+  encrypts each one for your phone's browser and sends it through the
+  browser's push service (Google, Apple, Mozilla or Microsoft), which can't
+  read it. Only the Mac the web app is connected to sends them.
+- **Hosting**: it's a static site (`apps/desktop/dist-pwa`). Whoever serves it
+  serves the code that runs your sessions from the phone, so host it yourself
+  or somewhere you trust.
+
+Build it with `npm run pwa:build` in `apps/desktop` (needs the
+`wasm32-unknown-unknown` Rust target, `wasm-bindgen-cli` at the version in
+`Cargo.lock`, and a clang that targets WebAssembly; the Android NDK's works,
+see `scripts/build-pf-web.sh`). `npm run pwa:dev` serves it on
+`127.0.0.1:1440` while you work on it, and `scripts/test-pwa.sh` tests it end
+to end against a stand-in Mac.
+
 ## Data
 
 Everything lives in `~/.pathfinder/` (override with `PATHFINDER_HOME`); on phones,
@@ -372,11 +405,11 @@ cargo build --release                       # target/release/pf
 cd apps/desktop && npm install && npm run build && npx tauri build
 ```
 
-**Live UI while you work on Pathfinder in Pathfinder.** Build the everyday app
+**Live UI while you work on Hindwise in Hindwise.** Build the everyday app
 without the embedded UI: `cargo build -p pf-desktop`, then run
 `target/debug/pf-desktop`. It loads its UI from this checkout's Vite dev server
 on `127.0.0.1:1420`, starting it if it isn't running (and stopping it on quit;
-its log is `dev-ui.log` in Pathfinder's data folder, `~/.pathfinder`). UI edits
+its log is `dev-ui.log` in Hindwise's data folder, `~/.pathfinder`). UI edits
 then show up at once with no restart, so open sessions keep running. Rust
 changes still need a rebuild and a restart. `npx tauri build` builds embed the
 UI and never do this.

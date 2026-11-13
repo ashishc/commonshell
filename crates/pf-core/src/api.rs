@@ -44,7 +44,8 @@ pub async fn dispatch(store: &mut Store, router: &Router, name: &str, args: &Val
         }
         "plan_goal" => {
             let r = planner::plan_goal(store, router, &str_arg(a, "goal_id")?, false).await?;
-            json!({"backend": r.backend.as_str(), "model": r.model, "tasks": r.tasks, "patterns_used": r.patterns_used})
+            json!({"backend": r.backend.as_str(), "model": r.model, "tasks": r.tasks, "patterns_used": r.patterns_used,
+                "from_goal": r.from_template.as_ref().map(|(g, _)| g)})
         }
         "complete_task" => {
             let outcome: Outcome = str_arg(a, "result")?.parse()?;

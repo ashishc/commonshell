@@ -1,0 +1,57 @@
+{
+  "version": "2.0",
+  "name": "Hindwise settings",
+  "url": "http://127.0.0.1:1420",
+  "tests": [
+    {
+      "name": "settings show the text size percent control",
+      "commands": [
+        {
+          "command": "open",
+          "target": "/tests/harness/knowledge.html?show=settings",
+          "value": ""
+        },
+        {
+          "command": "setWindowSize",
+          "target": "900x1100",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=settings-tab-general]",
+          "value": "15000"
+        },
+        {
+          "command": "verifyElementPresent",
+          "target": "xpath=//*[contains(text(),'Changes the text only. The layout stays the same.')]",
+          "value": ""
+        },
+        {
+          "command": "verifyText",
+          "target": "css=[data-testid=text-scale-value]",
+          "value": "100%"
+        },
+        {
+          "command": "click",
+          "target": "css=button[aria-label=\"Larger text\"]",
+          "value": ""
+        },
+        {
+          "command": "verifyText",
+          "target": "css=[data-testid=text-scale-value]",
+          "value": "105%"
+        },
+        {
+          "command": "click",
+          "target": "css=button[aria-label=\"Smaller text\"]",
+          "value": ""
+        },
+        {
+          "command": "verifyText",
+          "target": "css=[data-testid=text-scale-value]",
+          "value": "100%"
+        }
+      ]
+    }
+  ]
+}

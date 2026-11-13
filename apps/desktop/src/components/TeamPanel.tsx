@@ -1,298 +1,657 @@
-import { Check, Copy, FolderPlus, RefreshCw, Search, Trash2, UserPlus } from "lucide-react";
+import { Check, Copy, FolderPlus, LogOut, RefreshCw, Search, Trash2, UserPlus, Users } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
-import { library, team, teamAvailable, type Collection, type Hit, type Member, type TeamSettings } from "../team";
+import { timeAgo } from "../format";
+import { library, teamAvailable, type Collection, type Hit } from "../team";
+import { teams, type Role, type Team, type TeamInvite, type TeamMember } from "../teams";
 import { Card, Row, inputClass } from "./SettingsPanel";
 
 const buttonClass =
-  "flex items-center gap-1.5 rounded-lg bg-ink px-3 py-1.5 text-[13px] font-medium text-ink-fg hover:opacity-90 disabled:opacity-40";
+  "flex shrink-0 items-center gap-1.5 rounded-lg bg-ink px-3 py-1.5 text-[length:calc(13px*var(--pf-text,1))] font-medium text-ink-fg hover:opacity-90 disabled:opacity-40";
+const quietButtonClass =
+  "flex shrink-0 items-center gap-1.5 rounded-lg px-2.5 py-1 text-[length:calc(12.5px*var(--pf-text,1))] font-medium text-dim hover:bg-raised hover:text-fg disabled:opacity-50";
 
-const PROVIDERS = ["anthropic", "openai", "groq", "gemini", "azure_openai"];
+// The shared input style is wide; role pickers are narrow. A function, not a
+// constant: SettingsPanel imports this module, so `inputClass` isn't defined
+// yet while this one loads.
+const roleSelectClass = () => `${inputClass.replace("w-72 ", "")} w-28`;
 
-type Whoami = { team: string; user: string; role: "admin" | "member" };
+/** An error as a sentence (Rust errors start lower case). */
+function message(e: unknown): string {
+  const text = String(e);
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
 
-export function TeamPanel(): React.JSX.Element | null {
-  const [reloadKey, setReloadKey] = useState(0);
+/** How often the panel refreshes, to show members who joined and sync status. */
+const REFRESH_MS = 10_000;
+
+/** The teams, members, library and sync. On a phone (`phone`) the actions that
+ * take a path on the Mac (backup folder, restore, library add) are left out. */
+export function TeamPanel(props: { phone?: boolean }): React.JSX.Element | null {
   if (!teamAvailable) return null;
+  return <Teams phone={props.phone} />;
+}
+
+function Teams(props: { phone?: boolean }): React.JSX.Element {
+  const [list, setList] = useState<Team[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [adding, setAdding] = useState(false);
+
+  const load = useCallback(async () => {
+    try {
+      setList((await teams.list()).teams);
+      setError(null);
+    } catch (e) {
+      setError(message(e));
+    }
+  }, []);
+
+  useEffect(() => {
+    void load();
+    const timer = setInterval(() => void load(), REFRESH_MS);
+    return () => clearInterval(timer);
+  }, [load]);
+
+  if (!list) {
+    return (
+      <Card title="Team">
+        <p className={`px-4 py-3 text-[length:calc(12.5px*var(--pf-text,1))] ${error ? "text-danger" : "text-dim"}`}>{error ?? "Loading…"}</p>
+      </Card>
+    );
+  }
+
+  // The name you used before is the likely one for the next team.
+  const myName = list.flatMap((t) => t.members).find((m) => m.this_device)?.name ?? "";
+
   return (
-    <div className="flex flex-col gap-7">
-      <TeamSettingsCard onSaved={() => setReloadKey((k) => k + 1)} />
-      <MembersCard reloadKey={reloadKey} />
-      <LibraryCard reloadKey={reloadKey} />
+    <div data-testid="teams" className="flex flex-col gap-7">
+      {list.map((t) => (
+        <TeamCard key={t.id} team={t} onChange={load} phone={props.phone} />
+      ))}
+      {list.some((t) => t.role !== null) && (
+        <LibraryCard teams={list.filter((t) => t.role !== null)} phone={props.phone} />
+      )}
+      {list.length === 0 || adding ? (
+        <StartCard
+          phone={props.phone}
+          first={list.length === 0}
+          defaultName={myName}
+          onDone={() => {
+            setAdding(false);
+            void load();
+          }}
+          onCancel={() => setAdding(false)}
+        />
+      ) : (
+        <button
+          type="button"
+          data-testid="team-another"
+          onClick={() => setAdding(true)}
+          className={`${quietButtonClass} self-start`}
+        >
+          <Users size={14} /> Create or join another team
+        </button>
+      )}
     </div>
   );
 }
 
-function TeamSettingsCard({ onSaved }: { onSaved: () => void }): React.JSX.Element {
-  const [settings, setSettings] = useState<TeamSettings | null>(null);
-  const [form, setForm] = useState<Record<string, string>>({});
-  const [saving, setSaving] = useState(false);
-  const [saved, setSaved] = useState(false);
+/** Create a team, or join one with an invite link. */
+function StartCard(props: {
+  phone?: boolean;
+  first: boolean;
+  defaultName: string;
+  onDone: () => void;
+  onCancel: () => void;
+}): React.JSX.Element {
+  const [memberName, setMemberName] = useState(props.defaultName);
+  const [teamName, setTeamName] = useState("");
+  const [link, setLink] = useState("");
+  const [restorePath, setRestorePath] = useState("");
+  const [restoreKey, setRestoreKey] = useState("");
+  const [busy, setBusy] = useState<"create" | "join" | "restore" | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  const load = useCallback((s: TeamSettings) => {
-    setSettings(s);
-    setForm({
-      PF_TEAM_ID: s.PF_TEAM_ID,
-      PF_USER_ID: s.PF_USER_ID,
-      PF_MEMORY_WORKER_URL: s.PF_MEMORY_WORKER_URL,
-      LLM_PROVIDER: s.LLM_PROVIDER || "anthropic",
-      LLM_MODEL: s.LLM_MODEL,
-      PF_MEMORY_TOKEN: "",
-      LLM_API_KEY: "",
-    });
-  }, []);
-
-  useEffect(() => {
-    team
-      .get()
-      .then((r) => load(r.settings))
-      .catch((e) => setError(String(e)));
-  }, [load]);
-
-  const save = async () => {
-    setSaving(true);
+  const run = async (what: "create" | "join" | "restore") => {
+    if (!memberName.trim()) {
+      setError("Add your name first: it's how your teammates see you.");
+      return;
+    }
+    setBusy(what);
     setError(null);
     try {
-      load((await team.set(form)).settings);
-      setSaved(true);
-      setTimeout(() => setSaved(false), 2000);
-      onSaved();
+      if (what === "create") await teams.create(teamName.trim(), memberName.trim());
+      else if (what === "join") await teams.join(link.trim(), memberName.trim());
+      else await teams.restore(restorePath.trim(), restoreKey.trim(), memberName.trim());
+      props.onDone();
     } catch (e) {
-      setError(String(e));
+      setError(message(e));
     } finally {
-      setSaving(false);
+      setBusy(null);
     }
   };
 
-  const field = (key: string) => ({
-    value: form[key] ?? "",
-    onChange: (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) =>
-      setForm((prev) => ({ ...prev, [key]: e.target.value })),
-  });
+  return (
+    <Card title={props.first ? "Team" : "Another team"}>
+      <p className="px-4 py-3 text-[length:calc(12.5px*var(--pf-text,1))] text-dim">
+        Share what Claude learns with your teammates. Learnings go straight between your Macs, end-to-end encrypted,
+        with no account or server.
+      </p>
+      <Row label="Your name" hint="How your teammates see you." htmlFor="team-member-name">
+        <input
+          id="team-member-name"
+          data-testid="team-member-name"
+          placeholder="e.g. Priya"
+          value={memberName}
+          onChange={(e) => setMemberName(e.target.value)}
+          className={inputClass}
+        />
+      </Row>
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          void run("create");
+        }}
+        className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 px-4 py-3"
+      >
+        <div className="min-w-0">
+          <label htmlFor="team-new-name" className="block text-[length:calc(13px*var(--pf-text,1))] font-medium text-fg">
+            Create a team
+          </label>
+          <p className="mt-0.5 text-[length:calc(12px*var(--pf-text,1))] text-dim">You'll be its admin, and can invite people.</p>
+        </div>
+        <div className="flex w-72 max-w-full gap-2">
+          <input
+            id="team-new-name"
+            data-testid="team-new-name"
+            placeholder="Team name"
+            value={teamName}
+            onChange={(e) => setTeamName(e.target.value)}
+            className={`${inputClass} min-w-0 flex-1`}
+          />
+          <button
+            type="submit"
+            data-testid="team-create"
+            disabled={busy !== null || !teamName.trim()}
+            className={buttonClass}
+          >
+            {busy === "create" ? "Creating…" : "Create"}
+          </button>
+        </div>
+      </form>
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          void run("join");
+        }}
+        className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 px-4 py-3"
+      >
+        <div className="min-w-0">
+          <label htmlFor="team-link" className="block text-[length:calc(13px*var(--pf-text,1))] font-medium text-fg">
+            Join a team
+          </label>
+          <p className="mt-0.5 text-[length:calc(12px*var(--pf-text,1))] text-dim">Paste the invite link a team admin sent you.</p>
+        </div>
+        <div className="flex w-72 max-w-full gap-2">
+          <input
+            id="team-link"
+            data-testid="team-link"
+            placeholder="pf://team/…"
+            value={link}
+            onChange={(e) => setLink(e.target.value)}
+            className={`${inputClass} min-w-0 flex-1 font-mono`}
+          />
+          <button
+            type="submit"
+            data-testid="team-join"
+            disabled={busy !== null || !link.trim()}
+            className={buttonClass}
+          >
+            {busy === "join" ? "Joining…" : "Join"}
+          </button>
+        </div>
+      </form>
+{!props.phone && (
+      <details className="px-4 py-3">
+        <summary data-testid="team-restore-open" className="cursor-default text-[length:calc(12.5px*var(--pf-text,1))] font-medium text-dim">
+          Restore from a backup
+        </summary>
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            void run("restore");
+          }}
+          className="mt-3 flex flex-col gap-2"
+        >
+          <p className="text-[length:calc(12px*var(--pf-text,1))] text-dim">
+            Lost every Mac in the team? Point at the backup folder and paste the recovery key.
+          </p>
+          <input
+            data-testid="team-restore-path"
+            aria-label="Backup folder"
+            placeholder="Backup folder, e.g. ~/Library/Mobile Documents/com~apple~CloudDocs"
+            value={restorePath}
+            onChange={(e) => setRestorePath(e.target.value)}
+            className={`${inputClass} w-full font-mono`}
+          />
+          <div className="flex gap-2">
+            <input
+              data-testid="team-restore-key"
+              aria-label="Recovery key"
+              placeholder="pfkey1.…"
+              value={restoreKey}
+              onChange={(e) => setRestoreKey(e.target.value)}
+              className={`${inputClass} min-w-0 flex-1 font-mono`}
+            />
+            <button
+              type="submit"
+              data-testid="team-restore"
+              disabled={busy !== null || !restorePath.trim() || !restoreKey.trim()}
+              className={buttonClass}
+            >
+              {busy === "restore" ? "Restoring…" : "Restore"}
+            </button>
+          </div>
+        </form>
+      </details>
+)}
+      {(error || !props.first) && (
+        <div className="flex items-center justify-end gap-3 px-4 py-2.5">
+          {error && (
+            <p data-testid="team-error" className="mr-auto text-[length:calc(12.5px*var(--pf-text,1))] text-danger">
+              {error}
+            </p>
+          )}
+          {!props.first && (
+            <button type="button" onClick={props.onCancel} className={quietButtonClass}>
+              Cancel
+            </button>
+          )}
+        </div>
+      )}
+    </Card>
+  );
+}
 
-  if (!settings) {
+function TeamCard({
+  team,
+  onChange,
+  phone,
+}: {
+  team: Team;
+  onChange: () => Promise<void>;
+  phone?: boolean;
+}): React.JSX.Element {
+  const [invite, setInvite] = useState<TeamInvite | null>(null);
+  const [inviteRole, setInviteRole] = useState<Role>("member");
+  const [busy, setBusy] = useState(false);
+  const [syncing, setSyncing] = useState(false);
+  const [notice, setNotice] = useState<{ text: string; error: boolean } | null>(null);
+  const [copied, setCopied] = useState(false);
+  const isAdmin = team.role === "admin";
+  const others = team.members.filter((m) => !m.this_device).length;
+
+  // Run a change, then reload the team; errors show in the card.
+  const act = async (fn: () => Promise<unknown>, done?: string) => {
+    setBusy(true);
+    setNotice(null);
+    try {
+      await fn();
+      if (done) setNotice({ text: done, error: false });
+      await onChange();
+    } catch (e) {
+      setNotice({ text: message(e), error: true });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const sync = async () => {
+    setSyncing(true);
+    setNotice(null);
+    try {
+      const results = await teams.sync(team.id);
+      const failed = results.filter((r) => !r.ok);
+      const received = results.reduce((n, r) => n + (r.report?.received ?? 0), 0);
+      setNotice(
+        results.length === 0
+          ? { text: "No teammates yet. Invite someone to start sharing.", error: false }
+          : failed.length === results.length
+            ? { text: "Couldn't reach any teammate. They sync when you're both online.", error: true }
+            : { text: `Synced · ${received} new learning${received === 1 ? "" : "s"}`, error: false },
+      );
+      await onChange();
+    } catch (e) {
+      setNotice({ text: message(e), error: true });
+    } finally {
+      setSyncing(false);
+    }
+  };
+
+  const copy = async () => {
+    if (!invite) return;
+    await navigator.clipboard.writeText(invite.link);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2000);
+  };
+
+  if (team.role === null) {
     return (
-      <Card title="Team">
-        <p className={`px-4 py-3 text-[12.5px] ${error ? "text-danger" : "text-dim"}`}>{error ?? "Loading…"}</p>
+      <Card title={team.name}>
+        <div data-testid="team-removed" className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
+          <p className="text-[length:calc(12.5px*var(--pf-text,1))] text-dim">
+            You're no longer in this team. You keep the learnings you already had.
+          </p>
+          <button
+            type="button"
+            data-testid="team-forget"
+            onClick={() => void act(() => teams.forget(team.id))}
+            disabled={busy}
+            className={quietButtonClass}
+          >
+            <Trash2 size={14} /> Remove from this Mac
+          </button>
+        </div>
       </Card>
     );
   }
-  const secretHint = (set: boolean, otherwise: string) => (set ? "Saved. Leave blank to keep it." : otherwise);
 
   return (
-    <Card title="Team">
-      <Row label="Team ID" hint="Same for everyone in the team." htmlFor="team-id">
-        <input id="team-id" data-testid="team-id" className={`${inputClass} font-mono`} {...field("PF_TEAM_ID")} />
-      </Row>
-      <Row label="Your ID" hint="How your learnings and uploads are signed." htmlFor="team-user">
-        <input id="team-user" data-testid="team-user" className={`${inputClass} font-mono`} {...field("PF_USER_ID")} />
-      </Row>
-      <Row label="Worker URL" hint="From your team admin." htmlFor="team-worker">
-        <input
-          id="team-worker"
-          data-testid="team-worker"
-          placeholder="https://….workers.dev"
-          className={`${inputClass} font-mono`}
-          {...field("PF_MEMORY_WORKER_URL")}
+    <Card title={team.name}>
+      <div data-testid="team" data-team={team.name} className="flex items-center justify-between gap-3 px-4 py-2.5">
+        <span className="text-[length:calc(12.5px*var(--pf-text,1))] text-dim">
+          {team.members.length} member{team.members.length === 1 ? "" : "s"} · you're{" "}
+          {isAdmin ? "an admin" : "a member"}
+        </span>
+        <button
+          type="button"
+          data-testid="team-sync"
+          onClick={() => void sync()}
+          disabled={syncing || others === 0}
+          className={quietButtonClass}
+        >
+          <RefreshCw size={14} className={syncing ? "animate-spin" : ""} />
+          Sync now
+        </button>
+      </div>
+
+      {isAdmin && !invite && (
+        <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 px-4 py-3">
+          <div className="min-w-0">
+            <label htmlFor={`invite-role-${team.id}`} className="block text-[length:calc(13px*var(--pf-text,1))] font-medium text-fg">
+              Invite a teammate
+            </label>
+            <p className="mt-0.5 text-[length:calc(12px*var(--pf-text,1))] text-dim">Admins can invite and remove people; members share learnings.</p>
+          </div>
+          <div className="flex gap-2">
+            <select
+              id={`invite-role-${team.id}`}
+              data-testid="team-invite-role"
+              value={inviteRole}
+              onChange={(e) => setInviteRole(e.target.value as Role)}
+              className={roleSelectClass()}
+            >
+              <option value="member">Member</option>
+              <option value="admin">Admin</option>
+            </select>
+            <button
+              type="button"
+              data-testid="team-invite"
+              disabled={busy}
+              onClick={() => void act(async () => setInvite(await teams.invite(team.id, inviteRole)))}
+              className={buttonClass}
+            >
+              <UserPlus size={14} /> {busy ? "Creating…" : "Invite link"}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {invite && (
+        <div data-testid="team-invite-link" className="flex flex-wrap items-center gap-5 px-4 py-4">
+          {/* The QR is black on white in both themes so any camera reads it. */}
+          <div
+            className="size-40 shrink-0 overflow-hidden rounded-xl bg-white p-2 [&_svg]:size-full"
+            dangerouslySetInnerHTML={{ __html: invite.svg }}
+          />
+          <div className="flex min-w-0 flex-1 flex-col gap-2">
+            <p className="text-[length:calc(13px*var(--pf-text,1))] font-medium text-fg">
+              Send this link to your teammate{invite.role === "admin" ? " (they'll join as an admin)" : ""}
+            </p>
+            <div className="flex gap-2">
+              <input
+                readOnly
+                data-testid="team-invite-text"
+                value={invite.link}
+                onFocus={(e) => e.target.select()}
+                className={`${inputClass} min-w-0 flex-1 font-mono text-[length:calc(12px*var(--pf-text,1))]`}
+              />
+              <button type="button" data-testid="team-invite-copy" onClick={() => void copy()} className={buttonClass}>
+                {copied ? <Check size={14} /> : <Copy size={14} />} {copied ? "Copied" : "Copy"}
+              </button>
+            </div>
+            <p className="text-[length:calc(12px*var(--pf-text,1))] text-subtle">
+              They paste it in Settings → Team. It works once, for 7 days, while you or a teammate is online.
+            </p>
+            <button type="button" onClick={() => setInvite(null)} className={`${quietButtonClass} self-start`}>
+              Done
+            </button>
+          </div>
+        </div>
+      )}
+
+      {team.members.map((m) => (
+        <MemberRow
+          key={m.id}
+          member={m}
+          canManage={isAdmin && !m.this_device}
+          busy={busy}
+          onRole={(role) => void act(() => teams.setRole(team.id, m.id, role))}
+          onRemove={() => {
+            if (window.confirm(`Remove ${m.name} from ${team.name}? They keep the learnings they already have.`)) {
+              void act(() => teams.remove(team.id, m.id), `Removed ${m.name}.`);
+            }
+          }}
         />
-      </Row>
-      <Row label="Member token" hint={secretHint(settings.PF_MEMORY_TOKEN.set, "From your team admin.")} htmlFor="team-token">
-        <input
-          id="team-token"
-          data-testid="team-token"
-          type="password"
-          autoComplete="off"
-          placeholder={settings.PF_MEMORY_TOKEN.set ? "••••••••" : ""}
-          className={`${inputClass} font-mono`}
-          {...field("PF_MEMORY_TOKEN")}
-        />
-      </Row>
-      <Row label="LLM provider" htmlFor="team-llm-provider">
-        <select id="team-llm-provider" data-testid="team-llm-provider" className={inputClass} {...field("LLM_PROVIDER")}>
-          {PROVIDERS.map((p) => (
-            <option key={p} value={p}>
-              {p}
-            </option>
-          ))}
-        </select>
-      </Row>
-      <Row label="LLM model" htmlFor="team-llm-model">
-        <input
-          id="team-llm-model"
-          data-testid="team-llm-model"
-          placeholder="claude-haiku-5-5"
-          className={`${inputClass} font-mono`}
-          {...field("LLM_MODEL")}
-        />
-      </Row>
-      <Row label="LLM API key" hint={secretHint(settings.LLM_API_KEY.set, "Used for memory extraction and summaries.")} htmlFor="team-llm-key">
-        <input
-          id="team-llm-key"
-          data-testid="team-llm-key"
-          type="password"
-          autoComplete="off"
-          placeholder={settings.LLM_API_KEY.set ? "••••••••" : ""}
-          className={`${inputClass} font-mono`}
-          {...field("LLM_API_KEY")}
-        />
-      </Row>
-      <div className="flex items-center justify-end gap-3 px-4 py-3">
-        {error && (
-          <p data-testid="team-error" className="mr-auto text-[12.5px] text-danger">
-            {error}
+      ))}
+
+      {!phone && <BackupSection team={team} busy={busy} act={act} />}
+
+      <div className="flex min-h-11 items-center justify-end gap-3 px-4 py-2.5">
+        {notice && (
+          <p data-testid="team-notice" className={`mr-auto text-[length:calc(12.5px*var(--pf-text,1))] ${notice.error ? "text-danger" : "text-dim"}`}>
+            {notice.text}
           </p>
         )}
-        {saved && <span className="text-[12px] text-dim">Saved</span>}
-        <button type="button" data-testid="team-save" onClick={save} disabled={saving} className={buttonClass}>
-          {saving ? "Saving…" : "Save"}
+        <button
+          type="button"
+          data-testid="team-leave"
+          disabled={busy}
+          onClick={() => {
+            if (window.confirm(`Leave ${team.name}? You keep the learnings you already have.`)) {
+              void act(() => teams.leave(team.id));
+            }
+          }}
+          className={`${quietButtonClass} hover:text-danger`}
+        >
+          <LogOut size={14} /> Leave team
         </button>
       </div>
     </Card>
   );
 }
 
-function MembersCard({ reloadKey }: { reloadKey: number }): React.JSX.Element {
-  const [me, setMe] = useState<Whoami | null>(null);
-  const [members, setMembers] = useState<Member[]>([]);
-  const [offline, setOffline] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [newUser, setNewUser] = useState("");
-  const [newAdmin, setNewAdmin] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [issued, setIssued] = useState<{ user: string; token: string } | null>(null);
+/** Encrypted backup of the team from this Mac, and the recovery key. */
+function BackupSection(props: {
+  team: Team;
+  busy: boolean;
+  act: (fn: () => Promise<unknown>, done?: string) => Promise<void>;
+}): React.JSX.Element {
+  const { team, busy, act } = props;
+  const [dir, setDir] = useState("");
+  const [key, setKey] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
-
-  const reload = useCallback(async () => {
-    try {
-      const [who, list] = await Promise.all([team.whoami(), team.members()]);
-      setMe(who);
-      setMembers(list);
-      setOffline(false);
-    } catch {
-      setOffline(true);
-    }
-  }, []);
-
-  useEffect(() => {
-    void reload();
-  }, [reload, reloadKey]);
-
-  const add = async () => {
-    const user = newUser.trim();
-    if (!user) return;
-    setBusy(true);
-    setError(null);
-    try {
-      const r = await team.addMember(user, newAdmin);
-      setIssued({ user: r.user, token: r.token });
-      setNewUser("");
-      setNewAdmin(false);
-      await reload();
-    } catch (e) {
-      setError(String(e));
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const remove = async (user: string) => {
-    if (!window.confirm(`Remove ${user}? Their token stops working.`)) return;
-    setError(null);
-    try {
-      await team.removeMember(user);
-      setIssued((t) => (t?.user === user ? null : t));
-      await reload();
-    } catch (e) {
-      setError(String(e));
-    }
-  };
+  const b = team.backup;
 
   const copy = async () => {
-    if (!issued) return;
-    await navigator.clipboard.writeText(issued.token);
+    if (!key) return;
+    await navigator.clipboard.writeText(key);
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
   };
 
-  if (offline || !me) {
-    return (
-      <Card title="Members">
-        <p className="px-4 py-3 text-[12.5px] text-dim">
-          {offline ? "Connect to your team's Worker to see members." : "Loading…"}
-        </p>
-      </Card>
-    );
-  }
-
-  const isAdmin = me.role === "admin";
   return (
-    <Card title="Members">
-      {members.map((m) => (
-        <div key={m.user} data-testid={`member-${m.user}`} className="flex items-center justify-between gap-3 px-4 py-2.5">
-          <div className="flex min-w-0 items-center gap-2">
-            <span className="truncate font-mono text-[13px] font-medium">{m.user}</span>
-            {m.user === me.user && <span className="text-[12px] text-dim">(you)</span>}
-            <span className="rounded bg-raised px-1.5 py-0.5 text-[11px] text-dim">{m.role}</span>
-          </div>
-          {isAdmin && m.user !== me.user && (
+    <div data-testid="team-backup" className="flex flex-col gap-2 px-4 py-3">
+      <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
+        <div className="min-w-0">
+          <p className="text-[length:calc(13px*var(--pf-text,1))] font-medium text-fg">Backup</p>
+          <p data-testid="team-backup-status" className="mt-0.5 text-[length:calc(12px*var(--pf-text,1))] text-dim">
+            {!b
+              ? "Off. Back up to a folder your cloud drive syncs; it's encrypted on this Mac first."
+              : b.last_error
+                ? `Last backup failed: ${b.last_error}`
+                : `To ${b.dir}${b.last_at ? ` · last ${timeAgo(Date.parse(b.last_at) / 1000)}` : ""}`}
+          </p>
+        </div>
+        {b && (
+          <div className="flex gap-1">
             <button
               type="button"
-              data-testid={`member-remove-${m.user}`}
-              aria-label={`Remove ${m.user}`}
-              onClick={() => void remove(m.user)}
-              className="grid size-7 place-items-center rounded-md text-dim hover:bg-raised hover:text-danger"
+              data-testid="team-backup-now"
+              disabled={busy}
+              onClick={() => void act(() => teams.backupNow(team.id), "Backed up.")}
+              className={quietButtonClass}
             >
-              <Trash2 size={14} />
+              Back up now
             </button>
-          )}
-        </div>
-      ))}
-      {issued && (
-        <div data-testid="member-token" className="m-3 rounded-lg border border-line bg-canvas p-3 text-[12.5px]">
-          <p className="mb-1.5 text-dim">Token for {issued.user} — shown once. Send it to them privately:</p>
-          <div className="flex items-start gap-2">
-            <code className="min-w-0 flex-1 font-mono text-[12px] break-all">{issued.token}</code>
             <button
               type="button"
-              data-testid="member-token-copy"
-              aria-label="Copy token"
-              onClick={() => void copy()}
-              className="grid size-7 shrink-0 place-items-center rounded-md text-dim hover:bg-raised hover:text-fg"
+              data-testid="team-backup-off"
+              disabled={busy}
+              onClick={() => void act(() => teams.backupSet(team.id, null), "Backup is off on this Mac.")}
+              className={quietButtonClass}
             >
-              {copied ? <Check size={14} /> : <Copy size={14} />}
+              Turn off
             </button>
           </div>
-        </div>
-      )}
-      {isAdmin && (
+        )}
+      </div>
+      {!b && (
         <form
           onSubmit={(e) => {
             e.preventDefault();
-            void add();
+            void act(() => teams.backupSet(team.id, dir.trim()), "Backup is on.");
           }}
-          className="flex flex-wrap items-center gap-2 px-4 py-2.5"
+          className="flex gap-2"
         >
           <input
-            data-testid="member-new"
-            aria-label="New member id"
-            placeholder="new member id"
-            value={newUser}
-            onChange={(e) => setNewUser(e.target.value)}
-            className={`${inputClass} w-48 font-mono`}
+            data-testid="team-backup-dir"
+            aria-label="Backup folder"
+            placeholder="~/Library/Mobile Documents/com~apple~CloudDocs"
+            value={dir}
+            onChange={(e) => setDir(e.target.value)}
+            className={`${inputClass} min-w-0 flex-1 font-mono`}
           />
-          <label className="flex items-center gap-1.5 text-[12.5px] text-dim">
-            <input data-testid="member-new-admin" type="checkbox" checked={newAdmin} onChange={(e) => setNewAdmin(e.target.checked)} />
-            Admin
-          </label>
-          <button type="submit" data-testid="member-add" disabled={busy || !newUser.trim()} className={`${buttonClass} ml-auto`}>
-            <UserPlus size={14} />
-            Add
+          <button type="submit" data-testid="team-backup-on" disabled={busy || !dir.trim()} className={buttonClass}>
+            Turn on
           </button>
-          {error && <p className="w-full text-[12.5px] text-danger">{error}</p>}
         </form>
       )}
-      {!isAdmin && error && <p className="px-4 py-2.5 text-[12.5px] text-danger">{error}</p>}
-    </Card>
+      {key ? (
+        <div
+          data-testid="team-recovery-key"
+          className="flex flex-col gap-2 rounded-lg border border-line bg-canvas p-3"
+        >
+          <p className="text-[length:calc(12px*var(--pf-text,1))] text-dim">
+            Recovery key. Keep it somewhere safe, apart from the backup: with both, anyone can read the team's
+            learnings. It changes when someone leaves or is removed.
+          </p>
+          <div className="flex gap-2">
+            <input
+              readOnly
+              data-testid="team-recovery-key-text"
+              value={key}
+              onFocus={(e) => e.target.select()}
+              className={`${inputClass} min-w-0 flex-1 font-mono text-[length:calc(12px*var(--pf-text,1))]`}
+            />
+            <button type="button" onClick={() => void copy()} className={buttonClass}>
+              {copied ? <Check size={14} /> : <Copy size={14} />} {copied ? "Copied" : "Copy"}
+            </button>
+          </div>
+        </div>
+      ) : (
+        <button
+          type="button"
+          data-testid="team-recovery-show"
+          disabled={busy}
+          onClick={() => void act(async () => setKey(await teams.recoveryKey(team.id)))}
+          className={`${quietButtonClass} self-start`}
+        >
+          Show recovery key
+        </button>
+      )}
+    </div>
+  );
+}
+
+function MemberRow(props: {
+  member: TeamMember;
+  canManage: boolean;
+  busy: boolean;
+  onRole: (role: Role) => void;
+  onRemove: () => void;
+}): React.JSX.Element {
+  const m = props.member;
+  const status = m.this_device
+    ? "This Mac"
+    : m.last_error
+      ? "Not reachable right now"
+      : m.last_sync_at
+        ? `Synced ${timeAgo(Date.parse(m.last_sync_at) / 1000)}`
+        : "Not synced yet";
+  return (
+    <div data-testid="team-member" data-member={m.name} className="flex items-center gap-3 px-4 py-2.5">
+      <div className="min-w-0 flex-1">
+        <p className="truncate text-[length:calc(13px*var(--pf-text,1))] font-medium text-fg">
+          {m.name}
+          {m.this_device && <span className="font-normal text-subtle"> (you)</span>}
+        </p>
+        <p className="text-[length:calc(12px*var(--pf-text,1))] text-dim" title={m.last_error ?? undefined}>
+          {status}
+        </p>
+      </div>
+      {props.canManage ? (
+        <>
+          <select
+            aria-label={`${m.name}'s role`}
+            data-testid="team-role"
+            value={m.role}
+            disabled={props.busy}
+            onChange={(e) => props.onRole(e.target.value as Role)}
+            className={roleSelectClass()}
+          >
+            <option value="member">Member</option>
+            <option value="admin">Admin</option>
+          </select>
+          <button
+            type="button"
+            data-testid="team-remove"
+            aria-label={`Remove ${m.name}`}
+            disabled={props.busy}
+            onClick={props.onRemove}
+            className="grid size-7 shrink-0 place-items-center rounded-md text-dim hover:bg-raised hover:text-danger"
+          >
+            <Trash2 size={14} />
+          </button>
+        </>
+      ) : (
+        <span
+          data-testid="team-role-label"
+          className="rounded-md bg-raised px-2 py-0.5 text-[length:calc(11.5px*var(--pf-text,1))] font-medium text-dim"
+        >
+          {m.role === "admin" ? "Admin" : "Member"}
+        </span>
+      )}
+    </div>
   );
 }
 
@@ -302,7 +661,8 @@ function formatBytes(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
-function LibraryCard({ reloadKey }: { reloadKey: number }): React.JSX.Element {
+/** The team library: files and codebases shared with your teams, searchable here. */
+function LibraryCard({ teams: mine, phone }: { teams: Team[]; phone?: boolean }): React.JSX.Element {
   const [collections, setCollections] = useState<Collection[]>([]);
   const [chunks, setChunks] = useState(0);
   const [status, setStatus] = useState<{ text: string; error: boolean } | null>(null);
@@ -312,6 +672,7 @@ function LibraryCard({ reloadKey }: { reloadKey: number }): React.JSX.Element {
   const [id, setId] = useState("");
   const [query, setQuery] = useState("");
   const [hits, setHits] = useState<Hit[] | null>(null);
+  const [team, setTeam] = useState(mine[0]?.id ?? "");
 
   const reload = useCallback(async () => {
     try {
@@ -325,15 +686,21 @@ function LibraryCard({ reloadKey }: { reloadKey: number }): React.JSX.Element {
 
   useEffect(() => {
     void reload();
-  }, [reload, reloadKey]);
+  }, [reload]);
 
   const sync = async () => {
     setSyncing(true);
     setStatus(null);
     try {
-      const r = await library.sync();
-      const errors = r.synced.errors;
-      setStatus(errors.length ? { text: errors.join("; "), error: true } : { text: "Synced", error: false });
+      // The library syncs with teammates along with everything else.
+      const results = await teams.sync();
+      const failed = results.filter((r) => !r.ok || r.report?.library_error);
+      const updated = results.reduce((n, r) => n + (r.report?.collections ?? 0), 0);
+      setStatus(
+        results.length > 0 && failed.length === results.length
+          ? { text: "Couldn't reach any teammate. The library syncs when you're both online.", error: true }
+          : { text: `Synced · ${updated} collection${updated === 1 ? "" : "s"} updated`, error: false },
+      );
       await reload();
     } catch (e) {
       setStatus({ text: String(e), error: true });
@@ -347,7 +714,7 @@ function LibraryCard({ reloadKey }: { reloadKey: number }): React.JSX.Element {
     setAdding(true);
     setStatus(null);
     try {
-      const { added } = await library.add(path.trim(), id.trim() || undefined);
+      const { added } = await library.add(path.trim(), id.trim() || undefined, undefined, team || undefined);
       const skipped = added.skipped.length ? ` (${added.skipped.length} skipped)` : "";
       setStatus({ text: `Added ${added.collection}: ${added.files} files${skipped}`, error: false });
       setPath("");
@@ -386,7 +753,7 @@ function LibraryCard({ reloadKey }: { reloadKey: number }): React.JSX.Element {
   return (
     <Card title="Team library">
       <div className="flex items-center justify-between gap-3 px-4 py-2.5">
-        <span className="text-[12.5px] text-dim">
+        <span className="text-[length:calc(12.5px*var(--pf-text,1))] text-dim">
           {collections.length} collections · {chunks} searchable chunks
         </span>
         <button
@@ -394,13 +761,14 @@ function LibraryCard({ reloadKey }: { reloadKey: number }): React.JSX.Element {
           data-testid="library-sync"
           onClick={() => void sync()}
           disabled={syncing}
-          className="flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-[12.5px] font-medium text-dim hover:bg-raised hover:text-fg disabled:opacity-50"
+          className="flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-[length:calc(12.5px*var(--pf-text,1))] font-medium text-dim hover:bg-raised hover:text-fg disabled:opacity-50"
         >
           <RefreshCw size={14} className={syncing ? "animate-spin" : ""} />
           Sync
         </button>
       </div>
 
+{!phone && (
       <form
         onSubmit={(e) => {
           e.preventDefault();
@@ -416,6 +784,21 @@ function LibraryCard({ reloadKey }: { reloadKey: number }): React.JSX.Element {
           onChange={(e) => setPath(e.target.value)}
           className={`${inputClass} min-w-0 flex-1 font-mono`}
         />
+        {mine.length > 1 && (
+          <select
+            data-testid="library-team"
+            aria-label="Team to share with"
+            value={team}
+            onChange={(e) => setTeam(e.target.value)}
+            className={roleSelectClass()}
+          >
+            {mine.map((t) => (
+              <option key={t.id} value={t.id}>
+                {t.name}
+              </option>
+            ))}
+          </select>
+        )}
         <input
           data-testid="library-id"
           aria-label="Collection id"
@@ -429,11 +812,12 @@ function LibraryCard({ reloadKey }: { reloadKey: number }): React.JSX.Element {
           {adding ? "Indexing…" : "Add"}
         </button>
       </form>
+)}
 
       {status && (
         <p
           data-testid="library-status"
-          className={`px-4 py-2 text-[12.5px] ${status.error ? "text-danger" : "text-dim"}`}
+          className={`px-4 py-2 text-[length:calc(12.5px*var(--pf-text,1))] ${status.error ? "text-danger" : "text-dim"}`}
         >
           {status.text}
         </p>
@@ -452,15 +836,15 @@ function LibraryCard({ reloadKey }: { reloadKey: number }): React.JSX.Element {
             className={`${inputClass} w-full pl-8`}
           />
         </div>
-        {hits && hits.length === 0 && <p className="mt-2 text-[12.5px] text-dim">No matches.</p>}
+        {hits && hits.length === 0 && <p className="mt-2 text-[length:calc(12.5px*var(--pf-text,1))] text-dim">No matches.</p>}
         {hits?.map((h, i) => (
           <div key={`${h.collection}/${h.path}:${h.start_line}`} data-testid={`library-hit-${i}`} className="mt-2.5">
-            <div className="font-mono text-[12.5px] text-fg">
+            <div className="font-mono text-[length:calc(12.5px*var(--pf-text,1))] text-fg">
               {h.collection}/{h.path}
               {h.start_line > 0 && <span className="text-subtle">{`:${h.start_line}-${h.end_line}`}</span>}
             </div>
             {h.snippet && (
-              <pre className="mt-1 max-h-20 overflow-hidden text-[11.5px] whitespace-pre-wrap text-dim">
+              <pre className="mt-1 max-h-20 overflow-hidden text-[length:calc(11.5px*var(--pf-text,1))] whitespace-pre-wrap text-dim">
                 {h.snippet.split("\n").slice(0, 3).join("\n")}
               </pre>
             )}
@@ -469,17 +853,22 @@ function LibraryCard({ reloadKey }: { reloadKey: number }): React.JSX.Element {
       </div>
 
       {collections.map((c) => (
-        <div key={c.id} data-testid={`collection-${c.id}`} className="flex items-center justify-between gap-3 px-4 py-2.5">
+        <div
+          key={c.id}
+          data-testid={`collection-${c.id}`}
+          className="flex items-center justify-between gap-3 px-4 py-2.5"
+        >
           <div className="min-w-0">
             <div className="flex items-baseline gap-2">
-              <span className="truncate text-[13px] font-medium">{c.title}</span>
-              <span className="font-mono text-[11.5px] text-subtle">{c.id}</span>
+              <span className="truncate text-[length:calc(13px*var(--pf-text,1))] font-medium">{c.title}</span>
+              <span className="font-mono text-[length:calc(11.5px*var(--pf-text,1))] text-subtle">{c.id}</span>
             </div>
-            <p className="text-[12px] text-dim">
+            <p className="text-[length:calc(12px*var(--pf-text,1))] text-dim">
               {c.files} files · {formatBytes(c.bytes)} · by {c.author}
-              {c.pending && <span className="text-accent"> · not uploaded yet</span>}
+              {c.pending && <span className="text-accent"> · not shared yet</span>}
             </p>
           </div>
+{!phone && (
           <button
             type="button"
             data-testid={`collection-remove-${c.id}`}
@@ -489,6 +878,7 @@ function LibraryCard({ reloadKey }: { reloadKey: number }): React.JSX.Element {
           >
             <Trash2 size={14} />
           </button>
+)}
         </div>
       ))}
     </Card>

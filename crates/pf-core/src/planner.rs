@@ -10,7 +10,7 @@ use crate::graph::{self, Node};
 use crate::learn::{MatchContext, Pattern};
 use crate::llm::{BackendKind, JsonRequest, Purpose, Router};
 use crate::model::{Task, TaskStatus};
-use crate::store::{NewTask, Store};
+use crate::store::{NewTask, PlanTemplate, Store};
 
 const MAX_TASKS: usize = 40;
 
@@ -136,6 +136,55 @@ pub struct PlanResult {
     pub escalations: Vec<(BackendKind, String)>,
     /// Ids of the learned patterns included in the prompt.
     pub patterns_used: Vec<String>,
+    /// Fast-tracked: the earlier goal whose plan was reused, and how alike they are.
+    pub from_template: Option<(String, f32)>,
+}
+
+/// How alike a new goal must be to an earlier one to reuse its plan.
+pub const TEMPLATE_MATCH: f32 = 0.85;
+
+/// A template's plan for a new goal. When the two goals differ by exactly one
+/// word (`pf-team` for `pf-sync`), that word is swapped throughout.
+pub fn instantiate(template: &PlanTemplate, new_text: &str) -> Vec<NewTask> {
+    let words = |s: &str| -> Vec<String> {
+        s.split(|c: char| c.is_whitespace() || ",.;:!?()\"'`".contains(c))
+            .filter(|w| !w.is_empty())
+            .map(str::to_string)
+            .collect()
+    };
+    let (old, new) = (words(&template.goal_text), words(new_text));
+    let only_old: Vec<&String> = old.iter().filter(|w| !new.contains(w)).collect();
+    let only_new: Vec<&String> = new.iter().filter(|w| !old.contains(w)).collect();
+    let swap = |s: &str| -> String {
+        match (only_old.as_slice(), only_new.as_slice()) {
+            ([from], [to]) => {
+                // Whole words only.
+                let mut out = String::new();
+                let mut rest = s;
+                while let Some(i) = rest.find(from.as_str()) {
+                    let before_ok = rest[..i].chars().last().is_none_or(|c| !c.is_alphanumeric() && c != '-' && c != '_');
+                    let after = &rest[i + from.len()..];
+                    let after_ok = after.chars().next().is_none_or(|c| !c.is_alphanumeric() && c != '-' && c != '_');
+                    out.push_str(&rest[..i]);
+                    out.push_str(if before_ok && after_ok { to } else { from });
+                    rest = after;
+                }
+                out.push_str(rest);
+                out
+            }
+            _ => s.to_string(),
+        }
+    };
+    template
+        .tasks
+        .iter()
+        .map(|t| NewTask {
+            title: swap(&t.title),
+            description: swap(&t.description),
+            criteria: t.criteria.iter().map(|c| swap(c)).collect(),
+            ..t.clone()
+        })
+        .collect()
 }
 
 pub async fn plan_goal(store: &mut Store, router: &Router, goal_id: &str, replace: bool) -> Result<PlanResult> {
@@ -149,6 +198,31 @@ pub async fn plan_goal(store: &mut Store, router: &Router, goal_id: &str, replac
     }
     let done: Vec<Task> =
         store.tasks_for_goal(goal_id)?.into_iter().filter(|t| t.status == TaskStatus::Done).collect();
+    if replace {
+        // Replanning a reused plan: it didn't fit.
+        store.template_failed(goal_id)?;
+    }
+
+    // Fast-track: a goal like one that went well before reuses its plan, with
+    // no model call. Not for replans, which want a fresh plan.
+    let text = crate::store::goal_text(&goal.title, &goal.description);
+    if !replace
+        && done.is_empty()
+        && let Ok(Some((template, sim))) = store.match_template(&text, goal.repo.as_deref(), TEMPLATE_MATCH)
+    {
+        let tasks = store.insert_tasks(goal_id, &instantiate(&template, &text))?;
+        store.use_template(goal_id, &template.id)?;
+        store.set_goal_planned_by(goal_id, BackendKind::Cache.as_str())?;
+        let source = store.goal(&template.source_goal).map_or(template.goal_text.clone(), |g| g.title);
+        return Ok(PlanResult {
+            tasks,
+            backend: BackendKind::Cache,
+            model: String::new(),
+            escalations: Vec::new(),
+            patterns_used: Vec::new(),
+            from_template: Some((source, sim)),
+        });
+    }
 
     let ctx = MatchContext::for_goal(&goal);
     let hints: Vec<Pattern> =
@@ -183,7 +257,14 @@ pub async fn plan_goal(store: &mut Store, router: &Router, goal_id: &str, replac
     let patterns_used: Vec<String> = hints.iter().map(|p| p.id.clone()).collect();
     store.set_goal_patterns(goal_id, &patterns_used)?;
     store.set_goal_planned_by(goal_id, routed.backend.as_str())?;
-    Ok(PlanResult { tasks, backend: routed.backend, model: routed.model, escalations: routed.escalations, patterns_used })
+    Ok(PlanResult {
+        tasks,
+        backend: routed.backend,
+        model: routed.model,
+        escalations: routed.escalations,
+        patterns_used,
+        from_template: None,
+    })
 }
 
 #[cfg(test)]
@@ -191,6 +272,7 @@ mod tests {
     use super::*;
     use crate::config::LlmMode;
     use crate::llm::{Backend, MockBackend};
+    use crate::model::Outcome;
 
     fn task(key: &str, parent: &str, deps: &[&str]) -> Value {
         json!({
@@ -238,5 +320,58 @@ mod tests {
             .unwrap();
         let prompt = build_user_prompt("G", "", &[], &[p.pattern().clone()]);
         assert!(prompt.contains("When testing site X: wait for #app[data-ready]"));
+    }
+
+    #[tokio::test]
+    async fn a_goal_like_one_that_went_well_reuses_its_plan() {
+        let mut store = Store::open_in_memory().unwrap();
+        let ctx = crate::store::GoalContext { repo: Some("pathfinder".into()), ..Default::default() };
+        let step = |key: &str, title: &str, deps: &[&str]| {
+            json!({"key": key, "title": title, "description": format!("{title} in pf-team"), "parent": "",
+                "depends_on": deps, "acceptance_criteria": [format!("pf-team tests pass after: {title}")], "estimate_minutes": 20})
+        };
+        let plan = json!({"tasks": [
+            step("read", "Read the pf-team sync loop", &[]),
+            step("retry", "Add retries with backoff to pf-team sync", &["read"]),
+            step("test", "Test pf-team retries", &["retry"]),
+        ]});
+        let router = Router::new(LlmMode::Claude, None, Some(Backend::Mock(MockBackend::new([Ok(plan)]))));
+        let first = store.create_goal("Add retries to pf-team sync", "Retry failed syncs with backoff", &ctx).unwrap();
+        let r = plan_goal(&mut store, &router, &first.id, false).await.unwrap();
+        assert_eq!(r.backend, BackendKind::Claude);
+        for t in &r.tasks {
+            store.complete_task(&t.id, Outcome::Pass, "").unwrap();
+        }
+
+        // A goal like it, for another crate: planned from the template, with
+        // the crate name swapped, and no model call (the mock has nothing left).
+        let empty = Router::new(LlmMode::Claude, None, Some(Backend::Mock(MockBackend::new([]))));
+        let second = store.create_goal("Add retries to pf-sync sync", "Retry failed syncs with backoff", &ctx).unwrap();
+        let r = plan_goal(&mut store, &empty, &second.id, false).await.unwrap();
+        assert_eq!(r.backend, BackendKind::Cache);
+        let (from, sim) = r.from_template.clone().unwrap();
+        assert_eq!(from, "Add retries to pf-team sync");
+        assert!(sim >= TEMPLATE_MATCH, "{sim}");
+        let titles: Vec<_> = r.tasks.iter().map(|t| t.title.as_str()).collect();
+        assert_eq!(titles, ["Read the pf-sync sync loop", "Add retries with backoff to pf-sync sync", "Test pf-sync retries"]);
+        assert_eq!(r.tasks[1].depends_on, vec![r.tasks[0].id.clone()], "dependencies carry over");
+        assert_eq!(r.tasks[2].criteria[0].text, "pf-sync tests pass after: Test pf-sync retries");
+        assert_eq!(store.goal(&second.id).unwrap().planned_by.as_deref(), Some("cache"));
+
+        // Something unrelated still goes to the model.
+        let other = store.create_goal("Write the release notes", "", &ctx).unwrap();
+        assert!(plan_goal(&mut store, &empty, &other.id, false).await.is_err(), "no template, so the (empty) model is asked");
+
+        // A different repository doesn't reuse it.
+        let elsewhere = crate::store::GoalContext { repo: Some("other-repo".into()), ..Default::default() };
+        let g = store.create_goal("Add retries to pf-team sync", "Retry failed syncs with backoff", &elsewhere).unwrap();
+        assert!(plan_goal(&mut store, &empty, &g.id, false).await.is_err());
+
+        // Failures count against it: once they outweigh the successes it stops being used.
+        let tid = r.tasks[0].id.clone();
+        store.complete_task(&tid, Outcome::Fail, "wrong file").unwrap();
+        store.complete_task(&tid, Outcome::Fail, "still wrong").unwrap();
+        let third = store.create_goal("Add retries to pf-core sync", "Retry failed syncs with backoff", &ctx).unwrap();
+        assert!(plan_goal(&mut store, &empty, &third.id, false).await.is_err(), "a failing template isn't reused");
     }
 }

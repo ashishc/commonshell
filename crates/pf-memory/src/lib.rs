@@ -13,14 +13,26 @@
 
 pub mod config;
 pub mod features;
+pub mod grading;
 pub mod graphiti;
+pub mod guidance;
 pub mod hooks;
 pub mod ledger;
+pub mod knowledge;
+pub mod learnlog;
 pub mod llm;
+pub mod maintain;
 pub mod net;
+pub mod procedure;
 pub mod recall;
+pub mod research;
+pub mod search;
+pub mod secrets;
 pub mod stack;
 pub mod sync;
+pub mod tokens;
+pub mod trim;
+pub mod trust;
 pub mod writeback;
 
 use std::fmt;
@@ -80,6 +92,9 @@ pub enum Kind {
     Environment,
     /// Anything else worth remembering.
     Note,
+    /// A way to get something done here: steps that worked where the obvious
+    /// command failed, and how to verify (see [`procedure`]).
+    Procedure,
 }
 
 impl Kind {
@@ -90,6 +105,7 @@ impl Kind {
             Kind::Decision => "decision",
             Kind::Environment => "environment",
             Kind::Note => "note",
+            Kind::Procedure => "procedure",
         }
     }
 
@@ -99,6 +115,7 @@ impl Kind {
             "failed" | "failure" => Kind::Failed,
             "decision" => Kind::Decision,
             "environment" | "env" => Kind::Environment,
+            "procedure" => Kind::Procedure,
             _ => Kind::Note,
         }
     }
@@ -120,6 +137,51 @@ pub struct Episode {
     /// Project the learning came from (repository or folder name).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub project: Option<String>,
+    /// For a failed approach: what made it fail. Required when recording one;
+    /// episodes from older clients may not have it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub why: Option<String>,
+    /// For a failed approach: what to do instead, when known.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub instead: Option<String>,
+    /// For a team episode: the team it is shared with (see `pf-team`). Unset
+    /// until the episode is first shared.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub team: Option<String>,
+    /// For a team episode: the device key of whoever shared it, and their
+    /// signature over [`Episode::signed_bytes`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub by: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sig: Option<String>,
+    /// The coding agent it came from, when not Claude Code (`kiro`, `opencode`, …).
+    /// Informational: not signed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub agent: Option<String>,
+    /// For a procedure: the request, the steps that worked, and how to verify.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub procedure: Option<procedure::Procedure>,
+}
+
+/// Why a failed approach failed, and what to do instead.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Reason {
+    pub why: Option<String>,
+    pub instead: Option<String>,
+}
+
+impl Reason {
+    pub fn new(why: Option<&str>, instead: Option<&str>) -> Self {
+        let clean = |s: Option<&str>| {
+            s.map(str::trim)
+                .filter(|s| !s.is_empty())
+                .map(str::to_string)
+        };
+        Self {
+            why: clean(why),
+            instead: clean(instead),
+        }
+    }
 }
 
 fn default_kind() -> Kind {
@@ -142,7 +204,69 @@ impl Episode {
             text: text.trim().to_string(),
             kind,
             project,
+            why: None,
+            instead: None,
+            team: None,
+            by: None,
+            sig: None,
+            agent: None,
+            procedure: None,
         }
+    }
+
+    /// What a team member signs when sharing the episode: every field a
+    /// reader relies on, one per line, so the bytes don't depend on JSON
+    /// formatting. The author's name is not included: readers take it from
+    /// the team's member list.
+    pub fn signed_bytes(&self) -> Vec<u8> {
+        let opt = |o: &Option<String>| o.clone().unwrap_or_default();
+        [
+            "pathfinder-episode-v1".to_string(),
+            self.uuid.clone(),
+            opt(&self.team),
+            opt(&self.by),
+            self.created_at.clone(),
+            self.kind.as_str().to_string(),
+            opt(&self.project),
+            self.text.clone(),
+            opt(&self.why),
+            opt(&self.instead),
+        ]
+        .map(|f| f.replace('\\', "\\\\").replace('\n', "\\n"))
+        .join("\n")
+        .into_bytes()
+    }
+
+    pub fn with_reason(mut self, reason: Reason) -> Self {
+        self.why = reason.why;
+        self.instead = reason.instead;
+        self
+    }
+
+    /// Checks for a learning being recorded here (not for pulled ones, which
+    /// may predate a rule): a failed approach must say why it failed.
+    pub fn check_new(&self) -> Result<()> {
+        self.validate()?;
+        if self.kind == Kind::Failed && self.why.is_none() {
+            bail!("a failed learning needs `why`: what made the approach fail");
+        }
+        Ok(())
+    }
+
+    /// The learning with its reason, as shown in recall and listings.
+    pub fn full_text(&self) -> String {
+        let mut out = self.text.clone();
+        for (label, part) in [("Why it failed", &self.why), ("Instead", &self.instead)] {
+            if let Some(p) = part {
+                let sep = if out.ends_with(['.', '!', '?']) {
+                    " "
+                } else {
+                    ". "
+                };
+                out = format!("{out}{sep}{label}: {p}");
+            }
+        }
+        out
     }
 
     /// Reject records that could not have come from a well-behaved client.
@@ -175,13 +299,13 @@ impl Episode {
                 "[{}] In project {p}, {} noted: {}",
                 self.kind.as_str(),
                 self.author,
-                self.text
+                self.full_text()
             ),
             None => format!(
                 "[{}] {} noted: {}",
                 self.kind.as_str(),
                 self.author,
-                self.text
+                self.full_text()
             ),
         }
     }
@@ -226,6 +350,44 @@ mod tests {
         let back: Episode = serde_json::from_str(&line).unwrap();
         assert_eq!(back, e);
         assert!(e.graph_name().ends_with(&e.uuid));
+    }
+
+    #[test]
+    fn failed_learnings_keep_why() {
+        let e = Episode::new(
+            "alice",
+            Space::Team,
+            Kind::Failed,
+            None,
+            "cargo fmt on pf-core",
+        );
+        assert!(
+            e.check_new().is_err(),
+            "a failure without a reason is refused"
+        );
+        e.validate().unwrap(); // but one pulled from an older client is still accepted
+
+        let e = e.with_reason(Reason::new(
+            Some(" it reformats 40 files "),
+            Some("rustfmt the touched files"),
+        ));
+        e.check_new().unwrap();
+        assert_eq!(
+            e.full_text(),
+            "cargo fmt on pf-core. Why it failed: it reformats 40 files. Instead: rustfmt the touched files"
+        );
+        let back: Episode = serde_json::from_str(&serde_json::to_string(&e).unwrap()).unwrap();
+        assert_eq!(back, e);
+
+        // Older episodes have neither field and still parse.
+        let old = r#"{"uuid":"6f1c1b8e-2b7a-4f7e-9d44-0c3f5d8e9a10","author":"bob","created_at":"2026-11-01T00:00:00Z","space":"team","text":"x","kind":"failed"}"#;
+        let old: Episode = serde_json::from_str(old).unwrap();
+        assert_eq!((old.why, old.instead), (None, None));
+        assert!(
+            !serde_json::to_string(&Episode::new("a", Space::Team, Kind::Note, None, "x"))
+                .unwrap()
+                .contains("why")
+        );
     }
 
     #[test]

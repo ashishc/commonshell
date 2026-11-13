@@ -1,22 +1,31 @@
-import { Check, Smartphone, Trash2 } from "lucide-react";
+import { Check, Copy, Smartphone, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "../api";
 import { timeAgo } from "../format";
 import type { Device } from "../types";
 
+/** Where the phone web app is hosted unless set in Settings. */
+export const DEFAULT_PHONE_WEB = "https://pathfinder-app-g3z.pages.dev";
+
 /**
- * Settings → Phone: pair an Android phone to continue sessions from it. The
+ * Settings → Phone: pair a phone to continue sessions from it, in the phone
+ * web app (any iPhone or Android browser, installable to the home screen). The
  * phone connects peer to peer over the sync link (iroh): end-to-end encrypted,
  * from any network, no account or server of ours.
  */
 export function PhonePairing(props: {
+  /** Where the phone web app is (Settings → Phone). */
+  webUrl: string;
+  onWebUrl: (url: string | null) => void;
   keepAwake: boolean;
   onKeepAwake: (on: boolean) => void;
   openAtLogin: boolean;
   onOpenAtLogin: (on: boolean) => void;
 }): React.JSX.Element {
   const [devices, setDevices] = useState<Device[] | null>(null);
-  const [invite, setInvite] = useState<{ svg: string; code: string; expires: number } | null>(null);
+  const [invite, setInvite] = useState<{ svg: string; code: string; link?: string; expires: number } | null>(null);
+  const [copied, setCopied] = useState(false);
+  const [web, setWeb] = useState(props.webUrl);
   const [justPaired, setJustPaired] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -62,7 +71,7 @@ export function PhonePairing(props: {
     setError(null);
     setJustPaired(null);
     try {
-      const r = await api.syncInvite();
+      const r = await api.syncInvite(props.webUrl);
       setInvite({ ...r, expires: Date.now() + 10 * 60 * 1000 });
     } catch (e) {
       setError(String(e));
@@ -84,13 +93,14 @@ export function PhonePairing(props: {
 
   return (
     <section className="flex flex-col gap-2">
-      <h3 className="px-1 text-[11px] font-semibold tracking-[0.08em] text-subtle uppercase">Phone</h3>
+      <h3 className="px-1 text-[length:calc(11px*var(--pf-text,1))] font-semibold tracking-[0.08em] text-subtle uppercase">Phone</h3>
       <div className="divide-y divide-line rounded-xl border border-line bg-surface">
         <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 px-4 py-3">
           <div className="min-w-0">
-            <p className="text-[13px] font-medium text-fg">Continue sessions from your phone</p>
-            <p className="mt-0.5 max-w-md text-[12px] text-dim">
-              Your phone connects straight to this Mac, end-to-end encrypted, from any network. No account or server.
+            <p className="text-[length:calc(13px*var(--pf-text,1))] font-medium text-fg">Continue sessions from your phone</p>
+            <p className="mt-0.5 max-w-md text-[length:calc(12px*var(--pf-text,1))] text-dim">
+              In your phone's browser, on iPhone or Android: no app store. It connects straight to this Mac, end-to-end
+              encrypted, from any network. No account or server.
             </p>
           </div>
           {!invite && (
@@ -99,12 +109,46 @@ export function PhonePairing(props: {
               data-testid="pair-phone"
               onClick={() => void pair()}
               disabled={busy}
-              className="flex items-center gap-1.5 rounded-lg bg-ink px-3 py-1.5 text-[12.5px] font-medium text-ink-fg hover:opacity-90 disabled:opacity-50"
+              className="flex items-center gap-1.5 rounded-lg bg-ink px-3 py-1.5 text-[length:calc(12.5px*var(--pf-text,1))] font-medium text-ink-fg hover:opacity-90 disabled:opacity-50"
             >
               <Smartphone size={14} strokeWidth={1.9} /> {busy ? "Preparing…" : "Pair a phone"}
             </button>
           )}
         </div>
+
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            const url = web.trim();
+            props.onWebUrl(url === "" || url === DEFAULT_PHONE_WEB ? null : url);
+          }}
+          className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 px-4 py-3"
+        >
+          <div className="min-w-0">
+            <label htmlFor="phone-web" className="block text-[length:calc(13px*var(--pf-text,1))] font-medium text-fg">
+              Web app address
+            </label>
+            <p className="mt-0.5 text-[length:calc(12px*var(--pf-text,1))] text-dim">Where the phone app is hosted. The pairing code links here.</p>
+          </div>
+          <div className="flex gap-2">
+            <input
+              id="phone-web"
+              data-testid="phone-web"
+              value={web}
+              onChange={(e) => setWeb(e.target.value)}
+              className="w-64 max-w-full rounded-lg border border-line bg-canvas px-2.5 py-1.5 font-mono text-[length:calc(12.5px*var(--pf-text,1))] text-fg outline-none focus:border-accent"
+            />
+            {web.trim() !== props.webUrl && (
+              <button
+                type="submit"
+                data-testid="phone-web-save"
+                className="rounded-lg bg-ink px-3 py-1.5 text-[length:calc(12.5px*var(--pf-text,1))] font-medium text-ink-fg hover:opacity-90"
+              >
+                Save
+              </button>
+            )}
+          </div>
+        </form>
 
         {invite && (
           <div data-testid="pair-code" className="flex flex-wrap items-center gap-5 px-4 py-4">
@@ -114,19 +158,37 @@ export function PhonePairing(props: {
               dangerouslySetInnerHTML={{ __html: invite.svg }}
             />
             <div className="flex min-w-0 flex-1 flex-col gap-2">
-              <p className="text-[13px] font-medium text-fg">Scan this with Pathfinder on your phone</p>
-              <ol className="list-decimal space-y-1 pl-4 text-[12.5px] text-dim">
-                <li>Open Pathfinder on your Android phone.</li>
-                <li>Tap Pair with your Mac, then point the camera at this code.</li>
+              <p className="text-[length:calc(13px*var(--pf-text,1))] font-medium text-fg">Scan this with your phone's camera</p>
+              <ol data-testid="pair-steps" className="list-decimal space-y-1 pl-4 text-[length:calc(12.5px*var(--pf-text,1))] text-dim">
+                <li>
+                  <span className="text-fg">Android:</span> open the link the camera shows. Hindwise opens in the
+                  browser and pairs; then choose Install app (or Add to Home screen).
+                </li>
+                <li>
+                  <span className="text-fg">iPhone:</span> open the link, tap Share → Add to Home Screen, open
+                  Hindwise from the home screen, and paste the code there.
+                </li>
               </ol>
-              <p className="flex items-center gap-1.5 text-[12px] text-subtle">
+              <button
+                type="button"
+                data-testid="pair-copy"
+                onClick={() => {
+                  void navigator.clipboard.writeText(invite.code);
+                  setCopied(true);
+                  setTimeout(() => setCopied(false), 2000);
+                }}
+                className="flex items-center gap-1.5 self-start rounded-lg bg-raised px-2.5 py-1 text-[length:calc(12.5px*var(--pf-text,1))] font-medium text-fg hover:opacity-90"
+              >
+                {copied ? <Check size={13} /> : <Copy size={13} />} {copied ? "Copied" : "Copy pairing code"}
+              </button>
+              <p className="flex items-center gap-1.5 text-[length:calc(12px*var(--pf-text,1))] text-subtle">
                 <span className="size-1.5 rounded-full bg-accent pf-pulse" /> Waiting for your phone · works once, for 10
                 minutes
               </p>
               <button
                 type="button"
                 onClick={() => setInvite(null)}
-                className="self-start rounded-lg px-2.5 py-1 text-[12.5px] font-medium text-dim hover:bg-raised hover:text-fg"
+                className="self-start rounded-lg px-2.5 py-1 text-[length:calc(12.5px*var(--pf-text,1))] font-medium text-dim hover:bg-raised hover:text-fg"
               >
                 Cancel
               </button>
@@ -136,10 +198,10 @@ export function PhonePairing(props: {
 
         <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 px-4 py-3">
           <div className="min-w-0">
-            <label htmlFor="keep-awake" className="block text-[13px] font-medium text-fg">
+            <label htmlFor="keep-awake" className="block text-[length:calc(13px*var(--pf-text,1))] font-medium text-fg">
               Keep this Mac awake while plugged in
             </label>
-            <p className="mt-0.5 max-w-md text-[12px] text-dim">
+            <p className="mt-0.5 max-w-md text-[length:calc(12px*var(--pf-text,1))] text-dim">
               A sleeping Mac can't answer your phone. The screen still turns off; on battery the Mac sleeps as usual. On
               the same Wi-Fi, your phone can also wake a sleeping Mac.
             </p>
@@ -163,14 +225,14 @@ export function PhonePairing(props: {
 
         <SwitchRow
           id="open-at-login"
-          label="Open Pathfinder at login"
+          label="Open Hindwise at login"
           hint="Starts in the background with no window, so your phone works after a restart. Closing the window keeps it running; quit from the menu bar."
           on={props.openAtLogin}
           onChange={props.onOpenAtLogin}
         />
 
         {justPaired && (
-          <p className="flex items-center gap-2 px-4 py-2.5 text-[12.5px] text-ok">
+          <p className="flex items-center gap-2 px-4 py-2.5 text-[length:calc(12.5px*var(--pf-text,1))] text-ok">
             <Check size={14} strokeWidth={2.2} /> Paired with {justPaired}. Your sessions are now on your phone.
           </p>
         )}
@@ -179,8 +241,8 @@ export function PhonePairing(props: {
           <div key={d.id} data-testid="paired-device" className="flex items-center gap-3 px-4 py-2.5">
             <Smartphone size={15} strokeWidth={1.8} className="shrink-0 text-dim" />
             <div className="min-w-0 flex-1">
-              <p className="truncate text-[13px] text-fg">{d.name}</p>
-              <p className="text-[11.5px] text-subtle">
+              <p className="truncate text-[length:calc(13px*var(--pf-text,1))] text-fg">{d.name}</p>
+              <p className="text-[length:calc(11.5px*var(--pf-text,1))] text-subtle">
                 Paired {timeAgo(Date.parse(d.added_at) / 1000) || "recently"}
               </p>
             </div>
@@ -189,14 +251,14 @@ export function PhonePairing(props: {
               aria-label={`Remove ${d.name}`}
               title="Remove this device. It can no longer reach your sessions."
               onClick={() => void remove(d)}
-              className="flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-[12px] font-medium text-dim hover:bg-danger-soft hover:text-danger"
+              className="flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-[length:calc(12px*var(--pf-text,1))] font-medium text-dim hover:bg-danger-soft hover:text-danger"
             >
               <Trash2 size={13} strokeWidth={1.8} /> Remove
             </button>
           </div>
         ))}
 
-        {error && <p className="px-4 py-2.5 text-[12.5px] text-danger">{error}</p>}
+        {error && <p className="px-4 py-2.5 text-[length:calc(12.5px*var(--pf-text,1))] text-danger">{error}</p>}
       </div>
     </section>
   );
@@ -206,10 +268,10 @@ function SwitchRow(props: { id: string; label: string; hint: string; on: boolean
   return (
     <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 px-4 py-3">
       <div className="min-w-0">
-        <label htmlFor={props.id} className="block text-[13px] font-medium text-fg">
+        <label htmlFor={props.id} className="block text-[length:calc(13px*var(--pf-text,1))] font-medium text-fg">
           {props.label}
         </label>
-        <p className="mt-0.5 max-w-md text-[12px] text-dim">{props.hint}</p>
+        <p className="mt-0.5 max-w-md text-[length:calc(12px*var(--pf-text,1))] text-dim">{props.hint}</p>
       </div>
       <button
         id={props.id}

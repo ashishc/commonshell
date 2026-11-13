@@ -83,6 +83,7 @@ pub fn dispatch(name: &str, args: &Value) -> Result<Value> {
                 std::path::Path::new(&path),
                 s(args, "id"),
                 s(args, "title"),
+                s(args, "team"),
             )?;
             // Upload right away; if offline it stays queued for the next sync.
             let pushed = if lib.cfg.sync_enabled() {

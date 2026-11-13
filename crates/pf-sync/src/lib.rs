@@ -63,15 +63,34 @@ impl Invite {
         )
     }
 
+    /// The code itself, or a link to the phone web app with it after `#pair=`.
     pub fn decode(code: &str) -> Result<Self> {
+        let code = code.trim();
         let body = code
-            .trim()
+            .rsplit_once("#pair=")
+            .map_or(code, |(_, c)| c)
             .strip_prefix(INVITE_PREFIX)
             .context("not a pairing code")?;
         let bytes = URL_SAFE_NO_PAD
             .decode(body)
             .context("pairing code is damaged")?;
         serde_json::from_slice(&bytes).context("pairing code is damaged")
+    }
+
+    /// A link to the phone web app at `web` that pairs with this invite:
+    /// any phone camera opens it straight into the web app.
+    pub fn link(&self, web: &str) -> String {
+        format!("{}/#pair={}", web.trim().trim_end_matches('/'), self.encode())
+    }
+
+    /// The QR code of [`Invite::link`].
+    pub fn link_qr_svg(&self, web: &str) -> Result<String> {
+        let code = qrcode::QrCode::new(self.link(web))?;
+        Ok(code
+            .render::<qrcode::render::svg::Color>()
+            .min_dimensions(240, 240)
+            .quiet_zone(true)
+            .build())
     }
 
     pub fn qr_svg(&self) -> Result<String> {
@@ -116,6 +135,10 @@ pub struct DeviceView {
 struct PairRequest {
     token: String,
     name: String,
+    /// A device that only continues sessions and has no store to sync (the
+    /// phone web app): paired and trusted, but never synced with.
+    #[serde(default)]
+    session_only: bool,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -144,6 +167,27 @@ impl std::fmt::Debug for Inner {
 }
 
 impl Inner {
+    /// Devices paired as session only (see `PairRequest::session_only`).
+    fn session_only_path(&self) -> PathBuf {
+        self.replica_path.with_file_name("session-only.json")
+    }
+
+    fn session_only(&self) -> Vec<String> {
+        std::fs::read(self.session_only_path())
+            .ok()
+            .and_then(|b| serde_json::from_slice(&b).ok())
+            .unwrap_or_default()
+    }
+
+    fn mark_session_only(&self, peer: &str) -> Result<()> {
+        let mut ids = self.session_only();
+        if !ids.iter().any(|i| i == peer) {
+            ids.push(peer.to_string());
+        }
+        std::fs::write(self.session_only_path(), serde_json::to_vec(&ids)?)?;
+        Ok(())
+    }
+
     /// Tokens are single use.
     fn take_token(&self, token: &str) -> bool {
         let mut invites = self.invites.lock().unwrap();
@@ -328,7 +372,9 @@ impl Node {
         &self.inner.name
     }
 
-    fn endpoint(&self) -> &Endpoint {
+    /// The device's endpoint, for protocols other crates run on it (they do
+    /// their own trust checks, see `pf-team`).
+    pub fn endpoint(&self) -> &Endpoint {
         self.router.endpoint()
     }
 
@@ -366,6 +412,7 @@ impl Node {
         let req = PairRequest {
             token: invite.token.clone(),
             name: self.inner.name.clone(),
+            session_only: false,
         };
         write_frame(&mut send, &serde_json::to_vec(&req)?).await?;
         send.finish()?;
@@ -417,6 +464,9 @@ impl Node {
                 .map(|d| d.id)
                 .collect()
         };
+        // Session-only devices (the phone web app) have nothing to sync.
+        let skip = self.inner.session_only();
+        let peers: Vec<String> = peers.into_iter().filter(|p| !skip.contains(p)).collect();
         let mut out = Vec::new();
         for p in peers {
             let r = self.sync_with(&p).await;
@@ -551,7 +601,16 @@ async fn accept_pair(inner: &Inner, conn: &Connection) -> Result<()> {
     let reply = if inner.take_token(&req.token) {
         let mut store = inner.store.lock().await;
         let peer = EndpointAddr::from(conn.remote_id());
-        match inner.add_paired(&mut store, &peer, &req.name).await {
+        let added = match req.session_only {
+            true => inner.mark_session_only(&peer.id.to_string()),
+            false => Ok(()),
+        };
+        match async {
+            added?;
+            inner.add_paired(&mut store, &peer, &req.name).await
+        }
+        .await
+        {
             Ok(()) => PairReply {
                 ok: true,
                 name: inner.name.clone(),
@@ -640,13 +699,20 @@ async fn open_for_write(path: &Path) -> Result<(Replica, std::fs::File)> {
     }
 }
 
-async fn write_frame(send: &mut SendStream, bytes: &[u8]) -> Result<()> {
+/// This device's key, as [`Node::start`] uses it (created on first use), for
+/// signing without starting a node.
+pub fn device_key(data_dir: &Path) -> Result<SecretKey> {
+    load_or_create_key(&data_dir.join("sync").join("device.key"))
+}
+
+/// Length-prefixed frames, as every protocol on the endpoint uses them.
+pub async fn write_frame(send: &mut SendStream, bytes: &[u8]) -> Result<()> {
     send.write_all(&(bytes.len() as u32).to_be_bytes()).await?;
     send.write_all(bytes).await?;
     Ok(())
 }
 
-async fn read_frame(recv: &mut RecvStream) -> Result<Vec<u8>> {
+pub async fn read_frame(recv: &mut RecvStream) -> Result<Vec<u8>> {
     let mut len = [0u8; 4];
     recv.read_exact(&mut len)
         .await
