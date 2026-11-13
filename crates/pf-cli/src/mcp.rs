@@ -15,7 +15,7 @@ use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 const PROTOCOL_VERSIONS: [&str; 3] = ["2025-06-18", "2025-03-26", "2024-11-05"];
 const MAX_NEXT: u64 = 20;
 
-const INSTRUCTIONS: &str = "Pathfinder tracks goals broken into tasks with acceptance criteria. \
+const INSTRUCTIONS: &str = "Hindwise tracks goals broken into tasks with acceptance criteria. \
 Call get_next_task to find the next actionable task, set_task_status with in_progress when you start, \
 and complete_task with result pass or fail (plus notes) when you finish. Use create_goal with plan=true \
 to turn a new goal into tasks.";
@@ -142,7 +142,7 @@ impl McpServer {
     async fn call(&mut self, name: &str, args: &Map<String, Value>) -> Result<Value, CallError> {
         if let Some(f) = Feature::of_tool(name).filter(|f| !self.features().on(*f)) {
             return Err(anyhow!(
-                "`{name}` is turned off in Pathfinder (turn it on with `pf agent on {}`)",
+                "`{name}` is turned off in Hindwise (turn it on with `pf agent on {}`)",
                 f.name()
             )
             .into());
@@ -193,7 +193,14 @@ impl McpServer {
                         .context("count must be a positive integer")?,
                 };
                 let goal_id = opt_str(args, "goal_id")?;
-                json!({"tasks": store.next_tasks(goal_id, count.min(MAX_NEXT) as usize)?})
+                let tasks = store.next_tasks(goal_id, count.min(MAX_NEXT) as usize)?;
+                // What was learned about work like the first task, failures with
+                // their reasons first, so the agent starts past the known dead ends.
+                let learnings = tasks
+                    .first()
+                    .map(|t| task_learnings(&format!("{}\n{}", t.title, t.description)))
+                    .unwrap_or_default();
+                json!({"tasks": tasks, "learnings": learnings})
             }
             "get_task" => json!({"task": store.task(&req_str(args, "task_id")?)?}),
             "set_task_status" => {
@@ -293,15 +300,27 @@ impl McpServer {
                 let space = pf_memory::Space::parse(opt_str(args, "space")?.unwrap_or("private"))?;
                 let kind = pf_memory::Kind::parse(opt_str(args, "kind")?.unwrap_or("note"));
                 let project = opt_str(args, "project")?.map(str::to_string);
-                tokio::task::spawn_blocking(move || record_learning(space, kind, project, &text))
-                    .await
-                    .map_err(anyhow::Error::from)??
+                let reason =
+                    pf_memory::Reason::new(opt_str(args, "why")?, opt_str(args, "instead")?);
+                let team = opt_str(args, "team")?.map(str::to_string);
+                tokio::task::spawn_blocking(move || {
+                    record_learning(space, kind, project, &text, reason, team.as_deref())
+                })
+                .await
+                .map_err(anyhow::Error::from)??
             }
             "notify_user" => {
                 let title = opt_str(args, "title")?.map(str::to_string);
                 let message = req_str(args, "message")?;
                 // Socket I/O with a timeout: keep it off the async runtime.
                 tokio::task::spawn_blocking(move || notify_user(title.as_deref(), &message))
+                    .await
+                    .map_err(anyhow::Error::from)??
+            }
+            "prior_work" => {
+                let query = req_str(args, "query")?;
+                let limit = args.get("limit").and_then(Value::as_u64).unwrap_or(3).clamp(1, 5) as usize;
+                tokio::task::spawn_blocking(move || prior_work(&query, limit))
                     .await
                     .map_err(anyhow::Error::from)??
             }
@@ -339,11 +358,52 @@ impl McpServer {
     }
 }
 
+/// Learnings relevant to a task (local search), failures first, as text.
+fn task_learnings(task: &str) -> Vec<String> {
+    let Ok(cfg) = pf_memory::Config::load() else { return Vec::new() };
+    let Ok(ledger) = pf_memory::Ledger::open(&cfg.ledger_path()) else { return Vec::new() };
+    let project = std::env::current_dir().ok().map(|d| pf_memory::project_name(&d));
+    let mut hits = pf_memory::search::search(&ledger, task, None, project.as_deref(), 5).unwrap_or_default();
+    hits.sort_by_key(|h| h.episode.kind != pf_memory::Kind::Failed);
+    hits.into_iter()
+        .take(3)
+        .map(|h| format!("[{}] {}", h.episode.kind.as_str(), h.episode.full_text()))
+        .collect()
+}
+
+/// Earlier research like `query` (fresh, best first), for `prior_work`.
+fn prior_work(query: &str, limit: usize) -> Result<Value> {
+    let cfg = pf_memory::Config::load()?;
+    let ledger = pf_memory::Ledger::open(&cfg.ledger_path())?;
+    let project = std::env::current_dir().ok().map(|d| pf_memory::project_name(&d));
+    let session = std::env::var("CLAUDE_CODE_SESSION_ID").ok();
+    let hits = pf_memory::research::find(&ledger, query, project.as_deref(), 0.55, limit)?;
+    let found: Vec<Value> = hits
+        .iter()
+        .map(|(r, sim)| {
+            let _ = pf_memory::research::record_use(&ledger, &r.learning, session.as_deref(), query, "tool");
+            json!({
+                "question": r.question,
+                "researched_at": r.date(),
+                "source_url": r.sources.first(),
+                "days_ago": r.age_days(),
+                "conclusion": r.conclusion,
+                "sources": r.sources,
+                "searches": r.queries,
+                "similarity": (sim * 100.0).round() / 100.0,
+            })
+        })
+        .collect();
+    Ok(json!({"research": found, "note": if found.is_empty() { "Nothing researched on this recently." } else { "Earlier findings: check they still hold before relying on them." }}))
+}
+
 fn plan_json(r: PlanResult) -> Value {
     json!({
         "backend": r.backend.as_str(),
         "model": r.model,
         "escalations": r.escalations.iter().map(|(b, e)| format!("{}: {e}", b.as_str())).collect::<Vec<_>>(),
+        // Fast-tracked: the earlier goal whose plan was reused (no model call).
+        "from_goal": r.from_template.as_ref().map(|(g, _)| g),
         "tasks": r.tasks,
     })
 }
@@ -403,7 +463,7 @@ fn opt_bool(args: &Map<String, Value>, key: &str) -> Result<Option<bool>> {
 /// (queued for the next sync if the graph is down).
 const MAX_MEMORY_RESULTS: u64 = 30;
 
-/// Search the memory graph through Pathfinder, so agent sessions need no
+/// Search the memory graph through Hindwise, so agent sessions need no
 /// Graphiti MCP server of their own (its instructions and tool list would be
 /// in every request) and never see its write or delete tools.
 fn search_memory(
@@ -413,24 +473,53 @@ fn search_memory(
     entities: bool,
 ) -> Result<Value> {
     let cfg = pf_memory::Config::load()?;
-    let groups = match space {
-        Some(s) => vec![s.as_str()],
-        None => vec!["private", "team"],
-    };
-    anyhow::ensure!(
-        cfg.features.on(Feature::MemoryGraph),
-        "the memory graph is turned off; turn it on with `pf agent on memory_graph`"
-    );
-    let mut g = pf_memory::graphiti::Graphiti::connect(&cfg)
-        .context("memory graph unreachable (is the memory stack running? `pf memory up`)")?;
-    let facts = pf_memory::recall::distinct(g.search_facts(query, &groups, limit)?, &[]);
-    let mut out = json!({"facts": facts});
-    if entities {
-        let nodes = g.search_nodes(query, &groups, limit.min(5))?;
-        out["entities"] = nodes
+    let ledger = pf_memory::Ledger::open(&cfg.ledger_path())?;
+    let project = std::env::current_dir()
+        .ok()
+        .map(|d| pf_memory::project_name(&d));
+    // Local search always: no network, no LLM.
+    let hits = pf_memory::search::search(&ledger, query, space, project.as_deref(), limit)?;
+    // Counted for the Knowledge screen: learnings put to use.
+    let given: Vec<String> = hits.iter().map(|h| h.episode.uuid.clone()).collect();
+    let _ = pf_memory::knowledge::record_uses(&ledger, &given, "search");
+    let learnings: Vec<Value> = hits
             .into_iter()
-            .map(|(name, summary)| json!({"name": name, "summary": summary}))
+            .map(|h| {
+                let e = &h.episode;
+                json!({
+                    "text": e.full_text(),
+                    "kind": e.kind.as_str(),
+                    "space": e.space,
+                    "author": e.author,
+                    "project": e.project,
+                    "created_at": e.created_at,
+                    "older": h.older,
+                })
+            })
             .collect();
+    let mut out = json!({"learnings": learnings});
+    // The memory graph adds its facts when it is turned on and reachable.
+    if cfg.features.on(Feature::MemoryGraph) {
+        let groups = match space {
+            Some(s) => vec![s.as_str()],
+            None => vec!["private", "team"],
+        };
+        match pf_memory::graphiti::Graphiti::connect(&cfg) {
+            Ok(mut g) => {
+                out["facts"] = json!(pf_memory::recall::distinct(
+                    g.search_facts(query, &groups, limit)?,
+                    &[]
+                ));
+                if entities {
+                    let nodes = g.search_nodes(query, &groups, limit.min(5))?;
+                    out["entities"] = nodes
+                        .into_iter()
+                        .map(|(name, summary)| json!({"name": name, "summary": summary}))
+                        .collect();
+                }
+            }
+            Err(e) => out["graph"] = json!(format!("memory graph unreachable: {e:#}")),
+        }
     }
     Ok(out)
 }
@@ -440,7 +529,10 @@ fn record_learning(
     kind: pf_memory::Kind,
     project: Option<String>,
     text: &str,
+    reason: pf_memory::Reason,
+    team: Option<&str>,
 ) -> Result<Value> {
+    let (team, sync) = crate::teams::team_for_learning(space, team)?;
     let cfg = pf_memory::Config::load()?;
     let ledger = pf_memory::Ledger::open(&cfg.ledger_path())?;
     let project = project.or_else(|| {
@@ -449,15 +541,23 @@ fn record_learning(
             .map(|d| pf_memory::project_name(&d))
     });
     let session = std::env::var("CLAUDE_CODE_SESSION_ID").ok();
-    let e = pf_memory::writeback::record(
+    let mut e = pf_memory::writeback::record(
         &cfg,
         &ledger,
         space,
         kind,
         project,
         text,
+        reason,
         session.as_deref(),
     )?;
+    // Which coding agent this MCP server serves (set for agents other than Claude).
+    let agent = std::env::var("PF_AGENT_ENGINE").ok().filter(|a| !a.is_empty() && a != "claude");
+    if team.is_some() || agent.is_some() {
+        e.team = team;
+        e.agent = agent;
+        ledger.update(&e)?;
+    }
     let graph = if !cfg.features.on(Feature::MemoryGraph) {
         "kept in the local ledger (the memory graph is turned off)".to_string()
     } else {
@@ -465,11 +565,6 @@ fn record_learning(
             Ok(_) => "added to the memory graph".to_string(),
             Err(err) => format!("memory graph offline, queued: {err:#}"),
         }
-    };
-    let sync = if space == pf_memory::Space::Team {
-        "shared with the team at session end"
-    } else {
-        "private: stays on this machine"
     };
     Ok(json!({"episode": e, "graph": graph, "sync": sync}))
 }
@@ -578,7 +673,7 @@ fn tools() -> Vec<Value> {
                 "task_id": id("Task"),
                 "visual": {"type": "boolean", "default": true},
                 "mobile": {"type": "boolean", "default": false, "description": "Test the mobile web: phone-sized screen, touch, mobile user agent"},
-                "shared_browser": {"type": "boolean", "default": false, "description": "Run in the browser the user has open in Pathfinder, so they watch it and can take over"},
+                "shared_browser": {"type": "boolean", "default": false, "description": "Run in the browser the user has open in Hindwise, so they watch it and can take over"},
             }),
             &[],
         ),
@@ -593,11 +688,15 @@ fn tools() -> Vec<Value> {
         ),
         tool(
             "memory_record",
-            "Record a learning in Pathfinder's learning memory: an approach that worked, one that failed and why, \
-a decision, or an environment fact. Use space=private by default; team only for learnings the whole team should reuse \
-(team episodes are uploaded to the team log at session end).",
+            "Record a learning in Hindwise's learning memory: an approach that worked, one that failed and why, \
+a decision, or an environment fact. A failed learning must give `why` (what made it fail) and should give `instead` \
+when known; it is kept even after a later fix. Use space=private by default; team only for learnings the whole team \
+should reuse (team episodes are shared with your teammates peer to peer).",
             json!({
                 "text": {"type": "string", "description": "Self-contained: approach taken, outcome, and why"},
+                "why": {"type": "string", "description": "kind=failed (required): what made the approach fail"},
+                "instead": {"type": "string", "description": "kind=failed: what worked or should be done instead"},
+                "team": {"type": "string", "description": "space=team: which team (name), when you're in several"},
                 "kind": {"type": "string", "enum": ["worked", "failed", "decision", "environment", "note"]},
                 "space": {"type": "string", "enum": ["private", "team"], "default": "private"},
                 "project": {"type": "string", "description": "Defaults to the current repository"},
@@ -606,13 +705,25 @@ a decision, or an environment fact. Use space=private by default; team only for 
         ),
         tool(
             "memory_search",
-            "Search Pathfinder's learning memory (the knowledge graph of what worked and what didn't, in this and \
-other projects) for facts relevant to a question. entities=true also returns summaries of the matching entities.",
+            "Search Hindwise's learning memory (what worked and what didn't, and why, in this and other projects, \
+yours and your team's) for learnings relevant to a question. Results marked older have a newer learning on the same \
+topic. entities=true also returns entity summaries when the optional memory graph is on.",
             json!({
                 "query": {"type": "string", "description": "What you want to know, e.g. 'how to run the tests in demo-app'"},
                 "space": {"type": "string", "enum": ["private", "team"], "description": "Only this space (default: both)"},
                 "limit": {"type": "integer", "minimum": 1, "maximum": MAX_MEMORY_RESULTS, "default": 10},
                 "entities": {"type": "boolean", "default": false},
+            }),
+            &["query"],
+        ),
+        tool(
+            "prior_work",
+            "Before researching something on the web, check whether it was researched before: earlier research \
+(the question, sources and conclusion, dated) from this and other sessions. Use it if it answers the question and is \
+recent enough; search again if it may be out of date.",
+            json!({
+                "query": {"type": "string", "description": "What you are about to research"},
+                "limit": {"type": "integer", "minimum": 1, "maximum": 5, "default": 3},
             }),
             &["query"],
         ),
@@ -659,24 +770,24 @@ a question: questions and permission prompts notify the user by themselves.",
     ]
 }
 
-/// Ask the Pathfinder app to notify the user (see the app's `notify`). Only
+/// Ask the Hindwise app to notify the user (see the app's `notify`). Only
 /// a session the app is running can, and only over its owner-only socket.
 pub(crate) fn notify_user(title: Option<&str>, message: &str) -> Result<Value> {
     use std::io::{BufRead, BufReader, Write};
     let session = std::env::var("CLAUDE_CODE_SESSION_ID")
         .ok()
         .filter(|s| !s.is_empty())
-        .context("notifications work only in sessions started in Pathfinder")?;
+        .context("notifications work only in sessions started in Hindwise")?;
     let mut stream = std::os::unix::net::UnixStream::connect(pf_core::webtest::live_socket_path()?)
-        .context("Pathfinder isn't running, so it can't show a notification")?;
+        .context("Hindwise isn't running, so it can't show a notification")?;
     stream.set_read_timeout(Some(std::time::Duration::from_secs(3)))?;
     let request = json!({"type": "notify", "session": session, "title": title, "message": message});
     writeln!(stream, "{request}")?;
     let mut line = String::new();
     BufReader::new(&stream)
         .read_line(&mut line)
-        .context("Pathfinder didn't answer")?;
-    let reply: Value = serde_json::from_str(&line).context("Pathfinder didn't answer")?;
+        .context("Hindwise didn't answer")?;
+    let reply: Value = serde_json::from_str(&line).context("Hindwise didn't answer")?;
     if reply["ok"] != true {
         bail!("not sent: {}", reply["error"].as_str().unwrap_or("refused"));
     }
@@ -756,6 +867,8 @@ mod tests {
         // SAFETY: only this test reads these variables.
         unsafe {
             std::env::set_var("PF_MEMORY_HOME", dir.path());
+            // Teams (for the team learning below) live in the data directory.
+            std::env::set_var("PATHFINDER_HOME", dir.path());
             std::env::set_var("PF_USER_ID", "tester");
             // Nothing listens here: the graph is "down".
             std::env::set_var("GRAPHITI_MCP_URL", "http://127.0.0.1:9/mcp");
@@ -771,7 +884,8 @@ mod tests {
         let v = &r["structuredContent"];
         assert_eq!(v["episode"]["space"], "team");
         assert_eq!(v["episode"]["author"], "tester");
-        assert!(v["graph"].as_str().unwrap().contains("queued"));
+        // The memory graph is off by default: learnings stay in the local ledger.
+        assert!(v["graph"].as_str().unwrap().contains("local ledger"), "{v}");
         let bad = call(
             &mut s,
             "memory_record",
@@ -781,6 +895,55 @@ mod tests {
         assert_eq!(bad["isError"], true);
         let ledger = pf_memory::Ledger::open(&dir.path().join("ledger.db")).unwrap();
         assert_eq!(ledger.count(Some(pf_memory::Space::Team)).unwrap(), 1);
+
+        // A failure is only stored with its reason.
+        let no_why = call(
+            &mut s,
+            "memory_record",
+            json!({"text": "cargo fmt on pf-core", "kind": "failed"}),
+        )
+        .await;
+        assert_eq!(no_why["isError"], true, "{no_why}");
+        let failed = call(
+            &mut s,
+            "memory_record",
+            json!({"text": "cargo fmt on pf-core", "kind": "failed", "why": "it reformats 40 files",
+                   "instead": "rustfmt the touched files"}),
+        )
+        .await;
+        assert_eq!(failed["isError"], false, "{failed}");
+        assert_eq!(
+            failed["structuredContent"]["episode"]["why"],
+            "it reformats 40 files"
+        );
+        assert_eq!(
+            failed["structuredContent"]["episode"]["instead"],
+            "rustfmt the touched files"
+        );
+        assert_eq!(ledger.count(Some(pf_memory::Space::Private)).unwrap(), 1);
+
+        // Picking up a task like it brings that failure along, with its reason.
+        let goal = s.store.create_goal("Tidy formatting", "", &GoalContext::default()).unwrap();
+        s.store
+            .insert_tasks(
+                &goal.id,
+                &[pf_core::store::NewTask {
+                    key: "fmt".into(),
+                    parent_key: None,
+                    title: "Format the pf-core crate".into(),
+                    description: "Run the formatter over pf-core".into(),
+                    depends_on: Vec::new(),
+                    criteria: Vec::new(),
+                    estimate_minutes: None,
+                }],
+            )
+            .unwrap();
+        let next = call(&mut s, "get_next_task", json!({})).await;
+        let learnings = next["structuredContent"]["learnings"].to_string();
+        assert!(
+            learnings.contains("cargo fmt on pf-core. Why it failed: it reformats 40 files"),
+            "{next}"
+        );
     }
 
     #[tokio::test]
@@ -803,6 +966,7 @@ mod tests {
                 "run_web_test",
                 "memory_record",
                 "memory_search",
+                "prior_work",
                 "notify_user"
             ]
         );
@@ -843,6 +1007,7 @@ mod tests {
                 "search_patterns",
                 "memory_record",
                 "memory_search",
+                "prior_work",
                 "library_search",
                 "library_read",
                 "library_list",

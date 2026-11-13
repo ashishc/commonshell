@@ -42,8 +42,8 @@ file.
 ## Managing the team
 
 After that, nobody needs wrangler: admins add people in **Settings → Team →
-Members** (or `pf team add-member <id> [--admin]`), which shows the new token
-once to send privately, and remove them there (`pf team remove-member <id>`).
+Members** (or `pf team cloud add-member <id> [--admin]`), which shows the new token
+once to send privately, and remove them there (`pf team cloud remove-member <id>`).
 Members listed in the `MEMBERS` secret are admins and are changed with wrangler.
 
 Tests: `npm test`. Local run against any S3-compatible store: put `R2_*` and

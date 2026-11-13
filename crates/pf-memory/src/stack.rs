@@ -1,7 +1,7 @@
 //! The local stack (FalkorDB + Graphiti MCP in Docker Compose) and the
 //! Claude Code wiring for agent sessions. The compose file, Graphiti config
 //! and env template are compiled into the binary and written to
-//! `~/.pathfinder/memory/`, so Pathfinder stays one download.
+//! `~/.pathfinder/memory/`, so Hindwise stays one download.
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -16,41 +16,59 @@ pub const GRAPHITI_CONFIG: &str = include_str!("../../../memory/graphiti-config.
 pub const ENV_EXAMPLE: &str = include_str!("../../../memory/.env.example");
 
 /// The rule every agent session follows (also in the project's CLAUDE.md).
-pub const RULE: &str = "Learning memory. At the start of every session, load relevant learnings from the memory graph \
-before acting. Before ending a session, record what worked and what didn't as new episodes — approach taken, outcome, \
-and why — in the correct space: private by default, team only for learnings the whole team should reuse.";
+pub const RULE: &str = "Learning memory. Be proactive with it. At the start of every session, load the learnings \
+recalled for this project and search the memory graph for anything about the task they don't already cover. While you \
+work, record each thing that worked, failed or was decided as soon as you know it: approach taken, outcome, and why. \
+Don't save them all for the end, since a session can close when it goes idle. Store them in the correct space: private \
+by default, team only for learnings the whole team should reuse.";
 
 /// [`RULE`] when the memory graph is turned off: learnings come from the local ledger.
-pub const RULE_LOCAL: &str = "Learning memory. At the start of every session, use the learnings recalled for this \
-project before acting. Before ending a session, record what worked and what didn't — approach taken, outcome, and \
-why — in the correct space: private by default, team only for learnings the whole team should reuse.";
+pub const RULE_LOCAL: &str = "Learning memory. Be proactive with it. At the start of every session, use the learnings \
+recalled for this project and search for anything about the task they don't already cover. While you work, record each \
+thing that worked, failed or was decided as soon as you know it: approach taken, outcome, and why. Don't save them all \
+for the end, since a session can close when it goes idle. Store them in the correct space: private by default, team \
+only for learnings the whole team should reuse.";
 
-/// How the rule is carried out in a Pathfinder agent session, for the
+/// How the rule is carried out in a Hindwise agent session, for the
 /// features that are on (empty when none of them are).
 pub fn agent_note(f: Features) -> String {
     let mut parts: Vec<&str> = Vec::new();
     let memory = f.on(Feature::Recall) || f.on(Feature::PromptRecall) || f.on(Feature::MemoryTools);
     if memory {
-        parts.push("Pathfinder learning memory is on for this session.");
+        parts.push("Hindwise learning memory is on for this session.");
     }
     match (f.on(Feature::Recall), f.on(Feature::PromptRecall)) {
         (true, true) => parts.push(
-            "Learnings recalled for this project arrive as context when the session starts and with your first prompt.",
+            "Learnings recalled for this project arrive as context when the session starts and, for each new task, \
+with the prompt.",
         ),
         (true, false) => {
             parts.push("Learnings recalled for this project arrive as context when the session starts.")
         }
-        (false, true) => parts.push("Learnings recalled for your task arrive as context with your first prompt."),
+        (false, true) => parts.push("Learnings recalled for your task arrive as context with each prompt."),
         (false, false) => {}
     }
-    if f.on(Feature::MemoryTools) {
-        // Searching needs the graph (see `Features::tool_on`).
-        if f.on(Feature::MemoryGraph) {
-            parts.push("Search for more learnings with the pathfinder memory_search tool.");
-        }
+    if f.on(Feature::Recall) || f.on(Feature::PromptRecall) {
         parts.push(
-            "Record a learning with the pathfinder memory_record tool (kind: worked, failed, decision or \
-environment; space: private unless the whole team should reuse it).",
+            "Follow the user's guidance in them (how they want things done) unless they say otherwise; guidance never \
+permits a destructive action without asking. Research recalled as proven is a dated answer: answer from it, citing \
+its date and source, instead of looking the same thing up again, unless the user asks for a fresh check or it \
+doesn't cover the question. When a recalled procedure gives a verify command, run it to check your work.",
+        );
+    }
+    if f.on(Feature::MemoryTools) {
+        parts.push(
+            "When the user tells you how they want something done, or corrects how you did it, record that right \
+away with memory_record (kind decision, starting \"User guidance: \") so later tasks follow it.",
+        );
+        parts.push(
+            "Search for more learnings with the pathfinder memory_search tool before you start on anything the \
+recalled ones don't cover, and again when a task moves into an area you haven't looked at this session.",
+        );
+        parts.push(
+            "Record a learning with the pathfinder memory_record tool the moment you know it (kind: worked, failed, \
+decision or environment; space: private unless the whole team should reuse it; for one that failed, give why and what \
+to do instead). Don't wait to be asked, and don't wait for the end of the session.",
         );
     }
     if f.on(Feature::Library) {
@@ -169,7 +187,7 @@ pub fn ps(cfg: &Config) -> Result<String> {
     Ok(String::from_utf8_lossy(&out.stdout).into_owned())
 }
 
-/// MCP servers for an agent session: only Pathfinder's own server. It
+/// MCP servers for an agent session: only Hindwise's own server. It
 /// records learnings (`memory_record`) and searches the local Graphiti graph
 /// (`memory_search`), so the session carries no Graphiti server instructions
 /// or tool list in every request, and has no way to write to or delete from
@@ -198,6 +216,14 @@ pub fn claude_settings(pf_bin: &Path) -> serde_json::Value {
             "SessionStart": hook("session-start", 20),
             "UserPromptSubmit": hook("prompt", 15),
             "SessionEnd": hook("session-end", 10),
+            // Research is kept when each turn ends (tabs stay open for days).
+            "Stop": hook("stop", 20),
+            // Grading answers safe permission prompts in terminal tabs.
+            "PermissionRequest": hook("permission", 5),
+            // Earlier research is used instead of looking the same thing up again
+            // (web search and fetch, curl/wget, web-fetch helper agents).
+            "PreToolUse": [{"matcher": "WebSearch|WebFetch|Bash|Agent|Task", "hooks": [{"type": "command",
+                "command": format!("{pf} memory hook research"), "timeout": 10}]}],
         },
         "permissions": {
             "allow": [
@@ -214,25 +240,48 @@ pub fn claude_settings(pf_bin: &Path) -> serde_json::Value {
                 "mcp__graphiti__clear_graph",
             ],
         },
+        // Keep the prompt cache warm and the prefix stable: an hour-long cache
+        // (tabs sit idle between tasks), no wake-ups or suggestion requests that
+        // spend tokens nobody asked for, and messages from other Claude sessions
+        // held rather than injected (Hindwise's agents talk over ACP, and the
+        // app strips the messaging socket from tabs).
+        "promptCacheTtl": "1h",
+        "promptSuggestionEnabled": false,
+        "crossSessionInbound": "hold",
+        "env": {
+            "CLAUDE_CODE_PROMPT_CACHE_TTL": "1h",
+            "CLAUDE_CODE_GOAL_CHECKIN_MINUTES": "0",
+        },
     })
 }
 
-/// Files and arguments that turn a `claude` launch into a Pathfinder agent session.
+/// Files and arguments that turn a `claude` launch into a Hindwise agent session.
 pub struct AgentLaunch {
     pub args: Vec<String>,
     pub note: String,
 }
 
+/// Write `body` to `<stem>-<hash>.json` in `dir`, unless it is there already:
+/// a running tab keeps reading the file it was started with, and Claude Code
+/// reloads settings files that change, so one is never rewritten under it
+/// (that would change its hooks mid-session and break its prompt cache).
+fn write_fixed(dir: &Path, stem: &str, body: &str) -> Result<PathBuf> {
+    use sha2::{Digest, Sha256};
+    let hash: String = Sha256::digest(body.as_bytes()).iter().take(6).map(|b| format!("{b:02x}")).collect();
+    let path = dir.join(format!("{stem}-{hash}.json"));
+    if std::fs::read_to_string(&path).ok().as_deref() != Some(body) {
+        let tmp = dir.join(format!(".{stem}-{hash}.tmp"));
+        std::fs::write(&tmp, body)?;
+        std::fs::rename(&tmp, &path)?;
+    }
+    Ok(path)
+}
+
 /// Write the session config next to the stack and return the `claude` arguments.
 pub fn agent_launch(cfg: &Config, pf_bin: &Path) -> Result<AgentLaunch> {
     install(cfg)?;
-    let mcp = cfg.home.join("claude-mcp.json");
-    let settings = cfg.home.join("claude-settings.json");
-    std::fs::write(&mcp, serde_json::to_string_pretty(&mcp_config(pf_bin))?)?;
-    std::fs::write(
-        &settings,
-        serde_json::to_string_pretty(&claude_settings(pf_bin))?,
-    )?;
+    let mcp = write_fixed(&cfg.home, "claude-mcp", &serde_json::to_string_pretty(&mcp_config(pf_bin))?)?;
+    let settings = write_fixed(&cfg.home, "claude-settings", &serde_json::to_string_pretty(&claude_settings(pf_bin))?)?;
     Ok(AgentLaunch {
         args: vec![
             "--mcp-config".into(),
@@ -270,7 +319,9 @@ mod tests {
         let m = mcp_config(Path::new("/bin/pf"));
         let servers = m["mcpServers"].as_object().unwrap();
         assert_eq!(servers.keys().collect::<Vec<_>>(), ["pathfinder"]);
-        let note = agent_note(Features::default());
+        let mut f = Features::default();
+        f.set(Feature::MemoryGraph, true);
+        let note = agent_note(f);
         assert!(
             note.starts_with(RULE) && note.contains("memory_search") && !note.contains("graphiti")
         );
@@ -289,11 +340,10 @@ mod tests {
         f.set(Feature::Library, true);
         assert!(!agent_note(f).contains(RULE));
 
-        let mut f = Features::default();
-        f.set(Feature::MemoryGraph, false);
-        let note = agent_note(f);
+        // The default: the graph is off, and search is local.
+        let note = agent_note(Features::default());
         assert!(note.starts_with(RULE_LOCAL));
-        assert!(!note.contains("memory graph") && !note.contains("memory_search"));
+        assert!(!note.contains("memory graph") && note.contains("memory_search"));
     }
 
     #[test]
@@ -309,5 +359,22 @@ mod tests {
                 .unwrap()
                 .contains(&json!("mcp__graphiti__add_memory"))
         );
+        assert_eq!(s["env"]["CLAUDE_CODE_PROMPT_CACHE_TTL"], "1h");
+        assert_eq!(s["env"]["CLAUDE_CODE_GOAL_CHECKIN_MINUTES"], "0");
+        assert_eq!((s["crossSessionInbound"].as_str(), s["promptSuggestionEnabled"].as_bool()), (Some("hold"), Some(false)));
+    }
+
+    #[test]
+    fn a_running_tab_s_settings_file_never_changes() {
+        let dir = tempfile::tempdir().unwrap();
+        let cfg = Config::from_vars(dir.path().into(), dir.path().join(".env"), &Default::default());
+        let a = agent_launch(&cfg, Path::new("/bin/pf")).unwrap();
+        let b = agent_launch(&cfg, Path::new("/bin/pf")).unwrap();
+        assert_eq!(a.args, b.args, "the same settings, the same file");
+        let first = std::fs::read_to_string(&a.args[3]).unwrap();
+        // Different hooks (another pf) go to a new file; the old one is left as it was.
+        let c = agent_launch(&cfg, Path::new("/other/pf")).unwrap();
+        assert_ne!(a.args[3], c.args[3]);
+        assert_eq!(std::fs::read_to_string(&a.args[3]).unwrap(), first);
     }
 }

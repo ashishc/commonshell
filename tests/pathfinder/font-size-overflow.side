@@ -1,0 +1,757 @@
+{
+  "version": "2.0",
+  "name": "Font size overflow diagnostic",
+  "url": "http://127.0.0.1:1420",
+  "tests": [
+    {
+      "name": "phone 150% session",
+      "commands": [
+        {
+          "command": "open",
+          "target": "/tests/harness/knowledge.html?show=phoneapp&tab=session&ptext=150",
+          "value": ""
+        },
+        {
+          "command": "setWindowSize",
+          "target": "390x844",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=phone-tab-settings]",
+          "value": "15000"
+        },
+        {
+          "command": "pause",
+          "target": "800",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "const W=document.documentElement.clientWidth;const bad=[...document.querySelectorAll('body *')].filter(el=>{const r=el.getBoundingClientRect();return r.width>0&&r.right>W+1}).slice(0,6).map(el=>el.tagName.toLowerCase()+' '+(el.getAttribute('data-testid')||'')+' right='+Math.round(el.getBoundingClientRect().right));const sw=document.documentElement.scrollWidth;if(sw>W)throw new Error('scrollWidth '+sw+' > '+W+' :: '+bad.join(' | '));return 1;",
+          "value": ""
+        }
+      ]
+    },
+    {
+      "name": "phone 150% schedule",
+      "commands": [
+        {
+          "command": "open",
+          "target": "/tests/harness/knowledge.html?show=phoneapp&tab=schedule&ptext=150",
+          "value": ""
+        },
+        {
+          "command": "setWindowSize",
+          "target": "390x844",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=phone-tab-settings]",
+          "value": "15000"
+        },
+        {
+          "command": "pause",
+          "target": "800",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "const W=document.documentElement.clientWidth;const bad=[...document.querySelectorAll('body *')].filter(el=>{const r=el.getBoundingClientRect();return r.width>0&&r.right>W+1}).slice(0,6).map(el=>el.tagName.toLowerCase()+' '+(el.getAttribute('data-testid')||'')+' right='+Math.round(el.getBoundingClientRect().right));const sw=document.documentElement.scrollWidth;if(sw>W)throw new Error('scrollWidth '+sw+' > '+W+' :: '+bad.join(' | '));return 1;",
+          "value": ""
+        }
+      ]
+    },
+    {
+      "name": "phone 150% memory",
+      "commands": [
+        {
+          "command": "open",
+          "target": "/tests/harness/knowledge.html?show=phoneapp&tab=memory&ptext=150",
+          "value": ""
+        },
+        {
+          "command": "setWindowSize",
+          "target": "390x844",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=phone-tab-settings]",
+          "value": "15000"
+        },
+        {
+          "command": "pause",
+          "target": "800",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "const W=document.documentElement.clientWidth;const bad=[...document.querySelectorAll('body *')].filter(el=>{const r=el.getBoundingClientRect();return r.width>0&&r.right>W+1}).slice(0,6).map(el=>el.tagName.toLowerCase()+' '+(el.getAttribute('data-testid')||'')+' right='+Math.round(el.getBoundingClientRect().right));const sw=document.documentElement.scrollWidth;if(sw>W)throw new Error('scrollWidth '+sw+' > '+W+' :: '+bad.join(' | '));return 1;",
+          "value": ""
+        }
+      ]
+    },
+    {
+      "name": "phone 150% team",
+      "commands": [
+        {
+          "command": "open",
+          "target": "/tests/harness/knowledge.html?show=phoneapp&tab=team&ptext=150",
+          "value": ""
+        },
+        {
+          "command": "setWindowSize",
+          "target": "390x844",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=phone-tab-settings]",
+          "value": "15000"
+        },
+        {
+          "command": "pause",
+          "target": "800",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "const W=document.documentElement.clientWidth;const bad=[...document.querySelectorAll('body *')].filter(el=>{const r=el.getBoundingClientRect();return r.width>0&&r.right>W+1}).slice(0,6).map(el=>el.tagName.toLowerCase()+' '+(el.getAttribute('data-testid')||'')+' right='+Math.round(el.getBoundingClientRect().right));const sw=document.documentElement.scrollWidth;if(sw>W)throw new Error('scrollWidth '+sw+' > '+W+' :: '+bad.join(' | '));return 1;",
+          "value": ""
+        }
+      ]
+    },
+    {
+      "name": "phone 150% settings",
+      "commands": [
+        {
+          "command": "open",
+          "target": "/tests/harness/knowledge.html?show=phoneapp&tab=settings&ptext=150",
+          "value": ""
+        },
+        {
+          "command": "setWindowSize",
+          "target": "390x844",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=phone-tab-settings]",
+          "value": "15000"
+        },
+        {
+          "command": "pause",
+          "target": "800",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "const W=document.documentElement.clientWidth;const bad=[...document.querySelectorAll('body *')].filter(el=>{const r=el.getBoundingClientRect();return r.width>0&&r.right>W+1}).slice(0,6).map(el=>el.tagName.toLowerCase()+' '+(el.getAttribute('data-testid')||'')+' right='+Math.round(el.getBoundingClientRect().right));const sw=document.documentElement.scrollWidth;if(sw>W)throw new Error('scrollWidth '+sw+' > '+W+' :: '+bad.join(' | '));return 1;",
+          "value": ""
+        }
+      ]
+    },
+    {
+      "name": "desktop 150% settings 360",
+      "commands": [
+        {
+          "command": "open",
+          "target": "/tests/harness/knowledge.html?show=settings",
+          "value": ""
+        },
+        {
+          "command": "setWindowSize",
+          "target": "360x900",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "document.documentElement.style.setProperty('--pf-text','1.5');return 1",
+          "value": ""
+        },
+        {
+          "command": "pause",
+          "target": "800",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "const W=document.documentElement.clientWidth;const bad=[...document.querySelectorAll('body *')].filter(el=>{const r=el.getBoundingClientRect();return r.width>0&&r.right>W+1}).slice(0,6).map(el=>el.tagName.toLowerCase()+' '+(el.getAttribute('data-testid')||'')+' right='+Math.round(el.getBoundingClientRect().right));const sw=document.documentElement.scrollWidth;if(sw>W)throw new Error('scrollWidth '+sw+' > '+W+' :: '+bad.join(' | '));return 1;",
+          "value": ""
+        }
+      ]
+    },
+    {
+      "name": "desktop 150% settings 640",
+      "commands": [
+        {
+          "command": "open",
+          "target": "/tests/harness/knowledge.html?show=settings",
+          "value": ""
+        },
+        {
+          "command": "setWindowSize",
+          "target": "640x900",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "document.documentElement.style.setProperty('--pf-text','1.5');return 1",
+          "value": ""
+        },
+        {
+          "command": "pause",
+          "target": "800",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "const W=document.documentElement.clientWidth;const bad=[...document.querySelectorAll('body *')].filter(el=>{const r=el.getBoundingClientRect();return r.width>0&&r.right>W+1}).slice(0,6).map(el=>el.tagName.toLowerCase()+' '+(el.getAttribute('data-testid')||'')+' right='+Math.round(el.getBoundingClientRect().right));const sw=document.documentElement.scrollWidth;if(sw>W)throw new Error('scrollWidth '+sw+' > '+W+' :: '+bad.join(' | '));return 1;",
+          "value": ""
+        }
+      ]
+    },
+    {
+      "name": "desktop 150% settings 900",
+      "commands": [
+        {
+          "command": "open",
+          "target": "/tests/harness/knowledge.html?show=settings",
+          "value": ""
+        },
+        {
+          "command": "setWindowSize",
+          "target": "900x900",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "document.documentElement.style.setProperty('--pf-text','1.5');return 1",
+          "value": ""
+        },
+        {
+          "command": "pause",
+          "target": "800",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "const W=document.documentElement.clientWidth;const bad=[...document.querySelectorAll('body *')].filter(el=>{const r=el.getBoundingClientRect();return r.width>0&&r.right>W+1}).slice(0,6).map(el=>el.tagName.toLowerCase()+' '+(el.getAttribute('data-testid')||'')+' right='+Math.round(el.getBoundingClientRect().right));const sw=document.documentElement.scrollWidth;if(sw>W)throw new Error('scrollWidth '+sw+' > '+W+' :: '+bad.join(' | '));return 1;",
+          "value": ""
+        }
+      ]
+    },
+    {
+      "name": "desktop 150% settings 1100",
+      "commands": [
+        {
+          "command": "open",
+          "target": "/tests/harness/knowledge.html?show=settings",
+          "value": ""
+        },
+        {
+          "command": "setWindowSize",
+          "target": "1100x900",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "document.documentElement.style.setProperty('--pf-text','1.5');return 1",
+          "value": ""
+        },
+        {
+          "command": "pause",
+          "target": "800",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "const W=document.documentElement.clientWidth;const bad=[...document.querySelectorAll('body *')].filter(el=>{const r=el.getBoundingClientRect();return r.width>0&&r.right>W+1}).slice(0,6).map(el=>el.tagName.toLowerCase()+' '+(el.getAttribute('data-testid')||'')+' right='+Math.round(el.getBoundingClientRect().right));const sw=document.documentElement.scrollWidth;if(sw>W)throw new Error('scrollWidth '+sw+' > '+W+' :: '+bad.join(' | '));return 1;",
+          "value": ""
+        }
+      ]
+    },
+    {
+      "name": "desktop 150% sessions 360",
+      "commands": [
+        {
+          "command": "open",
+          "target": "/tests/harness/knowledge.html?show=sessions",
+          "value": ""
+        },
+        {
+          "command": "setWindowSize",
+          "target": "360x900",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "document.documentElement.style.setProperty('--pf-text','1.5');return 1",
+          "value": ""
+        },
+        {
+          "command": "pause",
+          "target": "800",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "const W=document.documentElement.clientWidth;const bad=[...document.querySelectorAll('body *')].filter(el=>{const r=el.getBoundingClientRect();return r.width>0&&r.right>W+1}).slice(0,6).map(el=>el.tagName.toLowerCase()+' '+(el.getAttribute('data-testid')||'')+' right='+Math.round(el.getBoundingClientRect().right));const sw=document.documentElement.scrollWidth;if(sw>W)throw new Error('scrollWidth '+sw+' > '+W+' :: '+bad.join(' | '));return 1;",
+          "value": ""
+        }
+      ]
+    },
+    {
+      "name": "desktop 150% sessions 640",
+      "commands": [
+        {
+          "command": "open",
+          "target": "/tests/harness/knowledge.html?show=sessions",
+          "value": ""
+        },
+        {
+          "command": "setWindowSize",
+          "target": "640x900",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "document.documentElement.style.setProperty('--pf-text','1.5');return 1",
+          "value": ""
+        },
+        {
+          "command": "pause",
+          "target": "800",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "const W=document.documentElement.clientWidth;const bad=[...document.querySelectorAll('body *')].filter(el=>{const r=el.getBoundingClientRect();return r.width>0&&r.right>W+1}).slice(0,6).map(el=>el.tagName.toLowerCase()+' '+(el.getAttribute('data-testid')||'')+' right='+Math.round(el.getBoundingClientRect().right));const sw=document.documentElement.scrollWidth;if(sw>W)throw new Error('scrollWidth '+sw+' > '+W+' :: '+bad.join(' | '));return 1;",
+          "value": ""
+        }
+      ]
+    },
+    {
+      "name": "desktop 150% sessions 900",
+      "commands": [
+        {
+          "command": "open",
+          "target": "/tests/harness/knowledge.html?show=sessions",
+          "value": ""
+        },
+        {
+          "command": "setWindowSize",
+          "target": "900x900",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "document.documentElement.style.setProperty('--pf-text','1.5');return 1",
+          "value": ""
+        },
+        {
+          "command": "pause",
+          "target": "800",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "const W=document.documentElement.clientWidth;const bad=[...document.querySelectorAll('body *')].filter(el=>{const r=el.getBoundingClientRect();return r.width>0&&r.right>W+1}).slice(0,6).map(el=>el.tagName.toLowerCase()+' '+(el.getAttribute('data-testid')||'')+' right='+Math.round(el.getBoundingClientRect().right));const sw=document.documentElement.scrollWidth;if(sw>W)throw new Error('scrollWidth '+sw+' > '+W+' :: '+bad.join(' | '));return 1;",
+          "value": ""
+        }
+      ]
+    },
+    {
+      "name": "desktop 150% sessions 1100",
+      "commands": [
+        {
+          "command": "open",
+          "target": "/tests/harness/knowledge.html?show=sessions",
+          "value": ""
+        },
+        {
+          "command": "setWindowSize",
+          "target": "1100x900",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "document.documentElement.style.setProperty('--pf-text','1.5');return 1",
+          "value": ""
+        },
+        {
+          "command": "pause",
+          "target": "800",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "const W=document.documentElement.clientWidth;const bad=[...document.querySelectorAll('body *')].filter(el=>{const r=el.getBoundingClientRect();return r.width>0&&r.right>W+1}).slice(0,6).map(el=>el.tagName.toLowerCase()+' '+(el.getAttribute('data-testid')||'')+' right='+Math.round(el.getBoundingClientRect().right));const sw=document.documentElement.scrollWidth;if(sw>W)throw new Error('scrollWidth '+sw+' > '+W+' :: '+bad.join(' | '));return 1;",
+          "value": ""
+        }
+      ]
+    },
+    {
+      "name": "desktop 150% schedule 360",
+      "commands": [
+        {
+          "command": "open",
+          "target": "/tests/harness/knowledge.html?show=schedule",
+          "value": ""
+        },
+        {
+          "command": "setWindowSize",
+          "target": "360x900",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "document.documentElement.style.setProperty('--pf-text','1.5');return 1",
+          "value": ""
+        },
+        {
+          "command": "pause",
+          "target": "800",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "const W=document.documentElement.clientWidth;const bad=[...document.querySelectorAll('body *')].filter(el=>{const r=el.getBoundingClientRect();return r.width>0&&r.right>W+1}).slice(0,6).map(el=>el.tagName.toLowerCase()+' '+(el.getAttribute('data-testid')||'')+' right='+Math.round(el.getBoundingClientRect().right));const sw=document.documentElement.scrollWidth;if(sw>W)throw new Error('scrollWidth '+sw+' > '+W+' :: '+bad.join(' | '));return 1;",
+          "value": ""
+        }
+      ]
+    },
+    {
+      "name": "desktop 150% schedule 640",
+      "commands": [
+        {
+          "command": "open",
+          "target": "/tests/harness/knowledge.html?show=schedule",
+          "value": ""
+        },
+        {
+          "command": "setWindowSize",
+          "target": "640x900",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "document.documentElement.style.setProperty('--pf-text','1.5');return 1",
+          "value": ""
+        },
+        {
+          "command": "pause",
+          "target": "800",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "const W=document.documentElement.clientWidth;const bad=[...document.querySelectorAll('body *')].filter(el=>{const r=el.getBoundingClientRect();return r.width>0&&r.right>W+1}).slice(0,6).map(el=>el.tagName.toLowerCase()+' '+(el.getAttribute('data-testid')||'')+' right='+Math.round(el.getBoundingClientRect().right));const sw=document.documentElement.scrollWidth;if(sw>W)throw new Error('scrollWidth '+sw+' > '+W+' :: '+bad.join(' | '));return 1;",
+          "value": ""
+        }
+      ]
+    },
+    {
+      "name": "desktop 150% schedule 900",
+      "commands": [
+        {
+          "command": "open",
+          "target": "/tests/harness/knowledge.html?show=schedule",
+          "value": ""
+        },
+        {
+          "command": "setWindowSize",
+          "target": "900x900",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "document.documentElement.style.setProperty('--pf-text','1.5');return 1",
+          "value": ""
+        },
+        {
+          "command": "pause",
+          "target": "800",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "const W=document.documentElement.clientWidth;const bad=[...document.querySelectorAll('body *')].filter(el=>{const r=el.getBoundingClientRect();return r.width>0&&r.right>W+1}).slice(0,6).map(el=>el.tagName.toLowerCase()+' '+(el.getAttribute('data-testid')||'')+' right='+Math.round(el.getBoundingClientRect().right));const sw=document.documentElement.scrollWidth;if(sw>W)throw new Error('scrollWidth '+sw+' > '+W+' :: '+bad.join(' | '));return 1;",
+          "value": ""
+        }
+      ]
+    },
+    {
+      "name": "desktop 150% schedule 1100",
+      "commands": [
+        {
+          "command": "open",
+          "target": "/tests/harness/knowledge.html?show=schedule",
+          "value": ""
+        },
+        {
+          "command": "setWindowSize",
+          "target": "1100x900",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "document.documentElement.style.setProperty('--pf-text','1.5');return 1",
+          "value": ""
+        },
+        {
+          "command": "pause",
+          "target": "800",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "const W=document.documentElement.clientWidth;const bad=[...document.querySelectorAll('body *')].filter(el=>{const r=el.getBoundingClientRect();return r.width>0&&r.right>W+1}).slice(0,6).map(el=>el.tagName.toLowerCase()+' '+(el.getAttribute('data-testid')||'')+' right='+Math.round(el.getBoundingClientRect().right));const sw=document.documentElement.scrollWidth;if(sw>W)throw new Error('scrollWidth '+sw+' > '+W+' :: '+bad.join(' | '));return 1;",
+          "value": ""
+        }
+      ]
+    },
+    {
+      "name": "desktop 150% titlebar 360",
+      "commands": [
+        {
+          "command": "open",
+          "target": "/tests/harness/knowledge.html?show=titlebar",
+          "value": ""
+        },
+        {
+          "command": "setWindowSize",
+          "target": "360x900",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "document.documentElement.style.setProperty('--pf-text','1.5');return 1",
+          "value": ""
+        },
+        {
+          "command": "pause",
+          "target": "800",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "const W=document.documentElement.clientWidth;const bad=[...document.querySelectorAll('body *')].filter(el=>{const r=el.getBoundingClientRect();return r.width>0&&r.right>W+1}).slice(0,6).map(el=>el.tagName.toLowerCase()+' '+(el.getAttribute('data-testid')||'')+' right='+Math.round(el.getBoundingClientRect().right));const sw=document.documentElement.scrollWidth;if(sw>W)throw new Error('scrollWidth '+sw+' > '+W+' :: '+bad.join(' | '));return 1;",
+          "value": ""
+        }
+      ]
+    },
+    {
+      "name": "desktop 150% titlebar 640",
+      "commands": [
+        {
+          "command": "open",
+          "target": "/tests/harness/knowledge.html?show=titlebar",
+          "value": ""
+        },
+        {
+          "command": "setWindowSize",
+          "target": "640x900",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "document.documentElement.style.setProperty('--pf-text','1.5');return 1",
+          "value": ""
+        },
+        {
+          "command": "pause",
+          "target": "800",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "const W=document.documentElement.clientWidth;const bad=[...document.querySelectorAll('body *')].filter(el=>{const r=el.getBoundingClientRect();return r.width>0&&r.right>W+1}).slice(0,6).map(el=>el.tagName.toLowerCase()+' '+(el.getAttribute('data-testid')||'')+' right='+Math.round(el.getBoundingClientRect().right));const sw=document.documentElement.scrollWidth;if(sw>W)throw new Error('scrollWidth '+sw+' > '+W+' :: '+bad.join(' | '));return 1;",
+          "value": ""
+        }
+      ]
+    },
+    {
+      "name": "desktop 150% titlebar 900",
+      "commands": [
+        {
+          "command": "open",
+          "target": "/tests/harness/knowledge.html?show=titlebar",
+          "value": ""
+        },
+        {
+          "command": "setWindowSize",
+          "target": "900x900",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "document.documentElement.style.setProperty('--pf-text','1.5');return 1",
+          "value": ""
+        },
+        {
+          "command": "pause",
+          "target": "800",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "const W=document.documentElement.clientWidth;const bad=[...document.querySelectorAll('body *')].filter(el=>{const r=el.getBoundingClientRect();return r.width>0&&r.right>W+1}).slice(0,6).map(el=>el.tagName.toLowerCase()+' '+(el.getAttribute('data-testid')||'')+' right='+Math.round(el.getBoundingClientRect().right));const sw=document.documentElement.scrollWidth;if(sw>W)throw new Error('scrollWidth '+sw+' > '+W+' :: '+bad.join(' | '));return 1;",
+          "value": ""
+        }
+      ]
+    },
+    {
+      "name": "desktop 150% titlebar 1100",
+      "commands": [
+        {
+          "command": "open",
+          "target": "/tests/harness/knowledge.html?show=titlebar",
+          "value": ""
+        },
+        {
+          "command": "setWindowSize",
+          "target": "1100x900",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "document.documentElement.style.setProperty('--pf-text','1.5');return 1",
+          "value": ""
+        },
+        {
+          "command": "pause",
+          "target": "800",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "const W=document.documentElement.clientWidth;const bad=[...document.querySelectorAll('body *')].filter(el=>{const r=el.getBoundingClientRect();return r.width>0&&r.right>W+1}).slice(0,6).map(el=>el.tagName.toLowerCase()+' '+(el.getAttribute('data-testid')||'')+' right='+Math.round(el.getBoundingClientRect().right));const sw=document.documentElement.scrollWidth;if(sw>W)throw new Error('scrollWidth '+sw+' > '+W+' :: '+bad.join(' | '));return 1;",
+          "value": ""
+        }
+      ]
+    },
+    {
+      "name": "desktop 150% dashboard 360",
+      "commands": [
+        {
+          "command": "open",
+          "target": "/tests/harness/knowledge.html?show=dashboard",
+          "value": ""
+        },
+        {
+          "command": "setWindowSize",
+          "target": "360x900",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "document.documentElement.style.setProperty('--pf-text','1.5');return 1",
+          "value": ""
+        },
+        {
+          "command": "pause",
+          "target": "800",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "const W=document.documentElement.clientWidth;const bad=[...document.querySelectorAll('body *')].filter(el=>{const r=el.getBoundingClientRect();return r.width>0&&r.right>W+1}).slice(0,6).map(el=>el.tagName.toLowerCase()+' '+(el.getAttribute('data-testid')||'')+' right='+Math.round(el.getBoundingClientRect().right));const sw=document.documentElement.scrollWidth;if(sw>W)throw new Error('scrollWidth '+sw+' > '+W+' :: '+bad.join(' | '));return 1;",
+          "value": ""
+        }
+      ]
+    },
+    {
+      "name": "desktop 150% dashboard 640",
+      "commands": [
+        {
+          "command": "open",
+          "target": "/tests/harness/knowledge.html?show=dashboard",
+          "value": ""
+        },
+        {
+          "command": "setWindowSize",
+          "target": "640x900",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "document.documentElement.style.setProperty('--pf-text','1.5');return 1",
+          "value": ""
+        },
+        {
+          "command": "pause",
+          "target": "800",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "const W=document.documentElement.clientWidth;const bad=[...document.querySelectorAll('body *')].filter(el=>{const r=el.getBoundingClientRect();return r.width>0&&r.right>W+1}).slice(0,6).map(el=>el.tagName.toLowerCase()+' '+(el.getAttribute('data-testid')||'')+' right='+Math.round(el.getBoundingClientRect().right));const sw=document.documentElement.scrollWidth;if(sw>W)throw new Error('scrollWidth '+sw+' > '+W+' :: '+bad.join(' | '));return 1;",
+          "value": ""
+        }
+      ]
+    },
+    {
+      "name": "desktop 150% dashboard 900",
+      "commands": [
+        {
+          "command": "open",
+          "target": "/tests/harness/knowledge.html?show=dashboard",
+          "value": ""
+        },
+        {
+          "command": "setWindowSize",
+          "target": "900x900",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "document.documentElement.style.setProperty('--pf-text','1.5');return 1",
+          "value": ""
+        },
+        {
+          "command": "pause",
+          "target": "800",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "const W=document.documentElement.clientWidth;const bad=[...document.querySelectorAll('body *')].filter(el=>{const r=el.getBoundingClientRect();return r.width>0&&r.right>W+1}).slice(0,6).map(el=>el.tagName.toLowerCase()+' '+(el.getAttribute('data-testid')||'')+' right='+Math.round(el.getBoundingClientRect().right));const sw=document.documentElement.scrollWidth;if(sw>W)throw new Error('scrollWidth '+sw+' > '+W+' :: '+bad.join(' | '));return 1;",
+          "value": ""
+        }
+      ]
+    },
+    {
+      "name": "desktop 150% dashboard 1100",
+      "commands": [
+        {
+          "command": "open",
+          "target": "/tests/harness/knowledge.html?show=dashboard",
+          "value": ""
+        },
+        {
+          "command": "setWindowSize",
+          "target": "1100x900",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "document.documentElement.style.setProperty('--pf-text','1.5');return 1",
+          "value": ""
+        },
+        {
+          "command": "pause",
+          "target": "800",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "const W=document.documentElement.clientWidth;const bad=[...document.querySelectorAll('body *')].filter(el=>{const r=el.getBoundingClientRect();return r.width>0&&r.right>W+1}).slice(0,6).map(el=>el.tagName.toLowerCase()+' '+(el.getAttribute('data-testid')||'')+' right='+Math.round(el.getBoundingClientRect().right));const sw=document.documentElement.scrollWidth;if(sw>W)throw new Error('scrollWidth '+sw+' > '+W+' :: '+bad.join(' | '));return 1;",
+          "value": ""
+        }
+      ]
+    }
+  ]
+}

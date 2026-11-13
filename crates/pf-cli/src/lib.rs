@@ -4,6 +4,7 @@ mod memory;
 mod serve;
 mod sync;
 mod team;
+mod teams;
 mod usage;
 
 use std::io::{IsTerminal, Read};
@@ -150,7 +151,7 @@ enum Command {
         /// Test the mobile web: a phone-sized screen with touch and a mobile user agent
         #[arg(long, conflicts_with = "shared_browser")]
         mobile: bool,
-        /// Run in the browser open in the Pathfinder app (Microbrowser → Browse),
+        /// Run in the browser open in the Hindwise app (Microbrowser → Browse),
         /// so the user watches it there and can take over
         #[arg(long, conflicts_with = "headed")]
         shared_browser: bool,
@@ -192,10 +193,10 @@ enum Command {
         #[command(subcommand)]
         action: memory::MemoryAction,
     },
-    /// Team settings and members
+    /// Teams: share learnings with teammates, peer to peer
     Team {
         #[command(subcommand)]
-        action: team::TeamAction,
+        action: teams::TeamAction,
     },
     /// Team library: files and codebases shared with your team, indexed for search
     Library {
@@ -204,7 +205,7 @@ enum Command {
     },
     /// Where your Claude Code tokens go: billed totals and the sources filling the context
     Usage(usage::UsageArgs),
-    /// Notify the user on their Mac and phone (from a Pathfinder session, when they asked to be told)
+    /// Notify the user on their Mac and phone (from a Hindwise session, when they asked to be told)
     Notify {
         message: String,
         #[arg(long)]
@@ -252,6 +253,16 @@ enum PatternAction {
         #[arg(short = 'n', long, default_value_t = 5)]
         count: usize,
     },
+    /// Write a proven pattern as an Agent Skill (SKILL.md) any coding agent can use
+    ExportSkill {
+        id: String,
+        /// Skills folder (default: .agents/skills in this repository)
+        #[arg(long)]
+        dir: Option<PathBuf>,
+        /// Export even if not proven yet, or replace an existing skill
+        #[arg(long)]
+        force: bool,
+    },
 }
 
 #[derive(Subcommand)]
@@ -285,7 +296,7 @@ fn router() -> Result<Router> {
 }
 
 /// Run `pf` with these arguments (the first is the program name) and
-/// return its exit code. The `pf` binary and the Pathfinder app, which is
+/// return its exit code. The `pf` binary and the Hindwise app, which is
 /// also `pf` when started as `<app> pf ...`, both start here.
 pub fn main_with_args<I, T>(args: I) -> std::process::ExitCode
 where
@@ -309,6 +320,8 @@ where
 }
 
 async fn run(cli: Cli) -> Result<()> {
+    // Team library files nobody here has cached come from teammates.
+    teams::install_library_fetcher();
     match cli.command {
         Command::Add {
             title,
@@ -519,7 +532,7 @@ async fn run(cli: Cli) -> Result<()> {
                 reflect: !no_reflect,
                 cwd: std::env::current_dir()?,
                 mobile,
-                // Shown live in the Pathfinder app's microbrowser when it's open.
+                // Shown live in the Hindwise app's microbrowser when it's open.
                 live: webtest::connect_live(),
                 shared: shared_browser,
             };
@@ -574,7 +587,7 @@ async fn run(cli: Cli) -> Result<()> {
         }
         Command::Sync { action } => sync::run(open_store()?, action).await?,
         Command::Memory { action } => memory::run(action).await?,
-        Command::Team { action } => team::team(action).await?,
+        Command::Team { action } => teams::run(action).await?,
         Command::Library { action } => team::library(action).await?,
         Command::Usage(args) => usage::run(args)?,
         Command::Agent { action } => agent::run(action)?,
@@ -648,6 +661,19 @@ fn patterns(action: PatternAction) -> Result<()> {
         PatternAction::Delete { id } => {
             store.delete_pattern(&id)?;
             println!("Deleted pattern {id}.");
+        }
+        PatternAction::ExportSkill { id, dir, force } => {
+            let p = store.pattern(&id)?;
+            let dir = match dir {
+                Some(d) => d,
+                None => {
+                    let cwd = std::env::current_dir()?;
+                    let root = cwd.ancestors().find(|d| d.join(".git").exists()).unwrap_or(&cwd).to_path_buf();
+                    root.join(".agents").join("skills")
+                }
+            };
+            let path = pf_core::learn::skills::export(&p, &dir, force)?;
+            println!("Wrote {}. Review it; agents that read skills will use it.", path.display());
         }
         PatternAction::Search { query, count } => {
             // Searching from a repo also matches that repo's and its languages' patterns.
@@ -752,6 +778,7 @@ fn print_plan(r: &PlanResult) {
     let via = match r.backend {
         BackendKind::Local => "local model",
         BackendKind::Claude => "Claude",
+        BackendKind::Cache => "an earlier plan (no model)",
     };
     let learned = match r.patterns_used.len() {
         0 => String::new(),
@@ -760,11 +787,18 @@ fn print_plan(r: &PlanResult) {
             if n == 1 { "" } else { "s" }
         ),
     };
-    println!(
-        "Planned {} tasks with {via} ({}){learned}:",
-        r.tasks.len(),
-        r.model
-    );
+    match &r.from_template {
+        Some((from, sim)) => println!(
+            "Planned {} tasks from an earlier goal like this one: \"{from}\" ({:.0}% alike), no model needed:",
+            r.tasks.len(),
+            sim * 100.0
+        ),
+        None => println!(
+            "Planned {} tasks with {via} ({}){learned}:",
+            r.tasks.len(),
+            r.model
+        ),
+    }
     for t in &r.tasks {
         let indent = if t.parent_id.is_some() {
             "      "

@@ -7,10 +7,13 @@ license.workspace = true
 [dependencies]
 anyhow = "1.0.104"
 chrono = { version = "0.4.45", features = ["serde"] }
+# The built-in embedding model, for local search.
+pf-core = { path = "../pf-core" }
 reqwest = { version = "0.13.5", default-features = false, features = ["blocking", "json", "rustls"] }
 rusqlite = { version = "0.41.1", features = ["bundled"] }
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.154"
+sha2 = "0.11.1"
 uuid = { version = "1.29.1", features = ["v4"] }
 
 [dev-dependencies]

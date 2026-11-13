@@ -1,0 +1,262 @@
+{
+  "version": "2.0",
+  "name": "Pathfinder coding agents",
+  "url": "http://127.0.0.1:4871",
+  "tests": [
+    {
+      "name": "agents: pick another agent, chat, approve its edit",
+      "commands": [
+        {
+          "command": "setWindowSize",
+          "target": "1100x800",
+          "value": ""
+        },
+        {
+          "command": "open",
+          "target": "/",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=agent-menu]",
+          "value": ""
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=agent-menu]",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=engine-fake]",
+          "value": ""
+        },
+        {
+          "command": "assertElementPresent",
+          "target": "css=[data-testid=engine-claude]",
+          "value": ""
+        },
+        {
+          "command": "assertElementPresent",
+          "target": "css=[data-testid=engine-opencode]",
+          "value": ""
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=engine-fake]",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=session-engine-0]",
+          "value": ""
+        },
+        {
+          "command": "assertText",
+          "target": "css=[data-testid=session-engine-0]",
+          "value": "FAKE"
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=session-active] [data-testid=chat-input]",
+          "value": ""
+        },
+        {
+          "command": "type",
+          "target": "css=[data-testid=session-active] [data-testid=chat-input]",
+          "value": "make a file"
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=session-active] [data-testid=chat-send]:not([disabled])",
+          "value": ""
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=session-active] [data-testid=chat-send]",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=session-active] [data-testid=permission]",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "return [...document.querySelectorAll('[data-testid=session-active] [data-testid=chat-reply]')].some(e => e.textContent.includes('On it: make a file'))",
+          "value": "replied"
+        },
+        {
+          "command": "assert",
+          "target": "replied",
+          "value": "true"
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=session-active] [data-testid=permission-allow]",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=session-active] [data-testid=turn-footer]",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "return [...document.querySelectorAll('[data-testid=session-active] [data-testid=tool-row]')].some(e => e.textContent.includes('Write hello.txt'))",
+          "value": "tool"
+        },
+        {
+          "command": "assert",
+          "target": "tool",
+          "value": "true"
+        }
+      ]
+    },
+    {
+      "name": "agents: balanced grading lets a project edit through",
+      "commands": [
+        {
+          "command": "open",
+          "target": "/",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=view-settings]",
+          "value": ""
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=view-settings]",
+          "value": ""
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=settings-tab-permissions]",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=grading-shadow]:checked",
+          "value": ""
+        },
+        {
+          "command": "assertElementPresent",
+          "target": "css=[data-testid=grading-autonomous]:not([disabled])",
+          "value": ""
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=grading-balanced]",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=grading-balanced]:checked",
+          "value": ""
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=settings-close]",
+          "value": ""
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=agent-menu]",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=engine-fake]",
+          "value": ""
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=engine-fake]",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=session-engine-1]",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=session-active] [data-testid=chat-input]",
+          "value": ""
+        },
+        {
+          "command": "type",
+          "target": "css=[data-testid=session-active] [data-testid=chat-input]",
+          "value": "make a file"
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=session-active] [data-testid=chat-send]:not([disabled])",
+          "value": "30000"
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=session-active] [data-testid=chat-send]",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=session-active] [data-testid=turn-footer]",
+          "value": ""
+        },
+        {
+          "command": "assertElementNotPresent",
+          "target": "css=[data-testid=session-active] [data-testid=permission]",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "return document.querySelector('[data-testid=session-active]').textContent.includes('Allowed Write hello.txt (G1: edits a file in the project')",
+          "value": "auto"
+        },
+        {
+          "command": "assert",
+          "target": "auto",
+          "value": "true"
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=view-settings]",
+          "value": ""
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=settings-tab-permissions]",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=decision-row]",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "return document.querySelector('[data-testid=decision-row]').textContent.includes('allowed automatically')",
+          "value": "logged"
+        },
+        {
+          "command": "assert",
+          "target": "logged",
+          "value": "true"
+        },
+        {
+          "command": "executeScript",
+          "target": "return document.querySelector('[data-testid=grade-G1]').textContent.includes('1 auto')",
+          "value": "counted"
+        },
+        {
+          "command": "assert",
+          "target": "counted",
+          "value": "true"
+        }
+      ]
+    }
+  ]
+}

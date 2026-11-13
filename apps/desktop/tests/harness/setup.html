@@ -15,7 +15,7 @@
         chrome: { found: false, path: null },
         docker: { found: false, running: false },
         memory_graph: { up: false, url: "http://127.0.0.1:8000/mcp" },
-        pf: { launcher: "/Applications/Pathfinder.app/Contents/Resources/bin/pf", bundled: true, on_path: false },
+        pf: { launcher: "/Applications/Hindwise.app/Contents/Resources/bin/pf", bundled: true, on_path: false },
       };
       const failInstall = new URLSearchParams(location.search).has("fail-install");
       const wait = (ms) => new Promise((r) => setTimeout(r, ms));

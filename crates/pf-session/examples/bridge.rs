@@ -33,6 +33,7 @@ const SHIM: &str = r#"(() => {
         return body.value;
       }
       if (cmd === "microbrowser_browse") return window.__TAURI_INTERNALS__.invoke("session", { name: "browse", args: args.args });
+      if (cmd === "knowledge") return window.__TAURI_INTERNALS__.invoke("session", { name: "knowledge", args: {} });
       if (cmd === "microbrowser_replay") return window.__TAURI_INTERNALS__.invoke("session", { name: "microbrowser_replay", args: {} });
       throw `bridge: unsupported command ${cmd}`;
     },
@@ -49,6 +50,9 @@ const SHIM: &str = r#"(() => {
 })();"#;
 
 type Clients = Arc<Mutex<Vec<Sender<String>>>>;
+
+static PICKED: std::sync::LazyLock<Mutex<String>> =
+    std::sync::LazyLock::new(|| Mutex::new("bridge".into()));
 
 fn main() -> anyhow::Result<()> {
     let args: Vec<String> = std::env::args().collect();
@@ -70,6 +74,9 @@ fn main() -> anyhow::Result<()> {
             .retain(|tx| tx.send(line.clone()).is_ok());
     });
     let manager = Manager::open(state, sink)?;
+
+    // Like the desktop app: close a shared browser left by one that was killed.
+    tokio::runtime::Runtime::new()?.block_on(pf_core::webtest::browse::reap_stale());
 
     // Like the desktop app: `pf test` streams live progress to this socket.
     let live_path = pf_core::webtest::live_socket_path()?;
@@ -149,16 +156,36 @@ fn handle(
             let args = &req["args"];
             let result = match name.as_str() {
                 // The phone app's own commands (src-tauri/src/phone.rs).
-                "phone_status" => Ok(json!({
-                    "paired": true,
-                    "mac": {"id": "bridge", "name": "Bridge Mac"},
-                    "connected": true,
-                })),
-                "link" => Ok(json!({"state": "connected", "mac": "Bridge Mac", "error": null})),
+                // Two paired Macs (both this bridge), to try switching.
+                "phone_status" => {
+                    let macs = [("bridge", "Bridge Mac"), ("studio", "Studio Mac")]
+                        .map(|(id, name)| json!({"id": id, "name": name}));
+                    let picked = PICKED.lock().unwrap().clone();
+                    let mac = macs.iter().find(|m| m["id"] == picked).cloned();
+                    Ok(json!({"paired": true, "mac": mac, "macs": macs, "connected": true}))
+                }
+                "select_mac" => {
+                    *PICKED.lock().unwrap() = args["id"].as_str().unwrap_or("bridge").to_string();
+                    Ok(json!({}))
+                }
+                "link" => {
+                    let name = if *PICKED.lock().unwrap() == "studio" {
+                        "Studio Mac"
+                    } else {
+                        "Bridge Mac"
+                    };
+                    Ok(json!({"state": "connected", "mac": name, "error": null}))
+                }
                 "connect" => Ok(json!({})),
                 "microbrowser_replay" => Ok(json!({ "events": feed.replay() })),
                 "test_runs" | "screenshot" => core_api(&name, args),
                 "browse" => browse(args),
+                // Like the app (src-tauri/src/memory.rs): upkeep, then the summary.
+                "knowledge" => (|| {
+                    let ledger = pf_memory::Ledger::open(&pf_memory::Config::load()?.ledger_path())?;
+                    let _ = pf_memory::maintain::run(&ledger);
+                    pf_memory::knowledge::summary(&ledger)
+                })(),
                 _ => pf_session::api::dispatch(m, &name, args),
             };
             let reply = match result {

@@ -24,6 +24,13 @@ pub const POPOUT: &str = "microbrowser";
 /// Listen for live test progress and forward it to every window and to
 /// `feed`, for phones.
 pub fn start(app: &tauri::App, feed: Arc<LiveFeed>) -> Result<()> {
+    // A browser left by an app that was killed would run tests where nobody
+    // sees them; close it before this app opens its own.
+    let slot = tauri::Manager::state::<Browser>(app.handle()).inner().clone();
+    tauri::async_runtime::spawn(async move {
+        let _held = slot.lock().await;
+        pf_core::webtest::browse::reap_stale().await;
+    });
     let path = pf_core::webtest::live_socket_path()?;
     let _ = std::fs::remove_file(&path); // a stale socket from a previous run
     let listener = UnixListener::bind(&path)?;
@@ -138,7 +145,7 @@ async fn browse(app: &AppHandle, args: &Value) -> Result<Value> {
     pf_core::webtest::browse::dispatch(&slot, &cfg, args).await
 }
 
-/// Quit Chrome when Pathfinder quits.
+/// Quit Chrome when Hindwise quits.
 pub fn shutdown(app: &AppHandle) {
     if let Some(slot) = tauri::Manager::try_state::<Browser>(app) {
         let slot = slot.inner().clone();
@@ -172,12 +179,12 @@ otherwise: questions and permission prompts notify them by themselves."
         return manager.set_note(Some(notify));
     }
     manager.set_note(Some(format!(
-        "Pathfinder microbrowser: the user watches web integration tests run live in Pathfinder, in a desktop browser. \
+        "Hindwise microbrowser: the user watches web integration tests run live in Hindwise, in a desktop browser. \
 When asked to write, run or fix integration tests for a web app, write Selenium IDE .side files (JSON, \"version\": \"2.0\", \
 with \"url\" and \"tests\": [{{\"name\", \"commands\": [{{\"command\", \"target\", \"value\"}}]}}]) under tests/pathfinder/ \
 in the project, then run `{pf} test --side <file> --shared-browser --no-visual --no-reflect` (add --test <name> to run one test); \
 `{pf} runs` lists past runs. \
-Always add --shared-browser: your .side file then runs in the browser shown in Pathfinder (opened for you on the \
+Always add --shared-browser: your .side file then runs in the browser shown in Hindwise (opened for you on the \
 test's site if it isn't open), so the user watches every step and can take over; if they are already on a page there, it \
 runs from that page. What the user did by hand in that browser is recorded as a .side file at {recording}; read it when \
 they refer to what they just did or ask to turn it into a test. \

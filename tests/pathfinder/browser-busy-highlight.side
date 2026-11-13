@@ -1,0 +1,62 @@
+{
+  "version": "2.0",
+  "name": "Browser busy highlight",
+  "url": "http://127.0.0.1:1420",
+  "tests": [
+    {
+      "name": "browser button highlights while a test runs",
+      "commands": [
+        {
+          "command": "open",
+          "target": "/tests/harness/knowledge.html?show=titlebar&busy=1",
+          "value": ""
+        },
+        {
+          "command": "setWindowSize",
+          "target": "1100x700",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=microbrowser-toggle]",
+          "value": "15000"
+        },
+        {
+          "command": "assertElementPresent",
+          "target": "css=[data-testid=microbrowser-toggle-busy]",
+          "value": ""
+        },
+        {
+          "command": "assertElementPresent",
+          "target": "css=[data-testid=microbrowser-toggle].bg-accent-soft",
+          "value": ""
+        }
+      ]
+    },
+    {
+      "name": "browser button is plain when idle",
+      "commands": [
+        {
+          "command": "open",
+          "target": "/tests/harness/knowledge.html?show=titlebar",
+          "value": ""
+        },
+        {
+          "command": "setWindowSize",
+          "target": "1100x700",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=microbrowser-toggle]",
+          "value": "15000"
+        },
+        {
+          "command": "assertElementNotPresent",
+          "target": "css=[data-testid=microbrowser-toggle-busy]",
+          "value": ""
+        }
+      ]
+    }
+  ]
+}

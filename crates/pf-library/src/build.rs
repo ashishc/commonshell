@@ -34,6 +34,7 @@ pub fn add(
     path: &Path,
     id: Option<&str>,
     title: Option<&str>,
+    team: Option<&str>,
 ) -> Result<AddReport> {
     let path = path
         .canonicalize()
@@ -128,15 +129,22 @@ pub fn add(
         .map(str::to_string)
         .or_else(|| lib.store.manifest(&id).ok().flatten().map(|m| m.title))
         .unwrap_or(default_name);
+    // An update stays in the collection's team unless told otherwise.
+    let team = team
+        .map(str::to_string)
+        .or_else(|| lib.store.manifest(&id).ok().flatten().and_then(|m| m.team));
     let manifest = Manifest {
         version: 1,
         collection: id,
         title,
         author: lib.cfg.user_id.clone(),
-        created_at: chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, true),
+        created_at: chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Millis, true),
         model: MODEL.into(),
         deleted: false,
         files: entries,
+        team,
+        by: None,
+        sig: None,
     };
     lib.store
         .put_collection(&manifest, Some(&path.display().to_string()), true, None)?;
@@ -152,7 +160,10 @@ pub fn remove(lib: &mut Library, id: &str) -> Result<()> {
     m.deleted = true;
     m.files.clear();
     m.author = lib.cfg.user_id.clone();
-    m.created_at = chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, true);
+    m.created_at = chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Millis, true);
+    // A new, unsigned version (signed when shared).
+    m.by = None;
+    m.sig = None;
     // Kept (hidden) as pending until the tombstone is uploaded.
     lib.store.put_collection(&m, None, true, None)
 }

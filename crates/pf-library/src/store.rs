@@ -103,11 +103,9 @@ impl Store {
     ) -> Result<()> {
         let tx = self.conn.transaction()?;
         tx.execute("DELETE FROM files WHERE collection = ?1", [&m.collection])?;
-        // A removal from the team drops the row; a local removal keeps it
-        // (hidden) until its tombstone is uploaded.
-        if m.deleted && !pending {
-            tx.execute("DELETE FROM collections WHERE id = ?1", [&m.collection])?;
-        } else {
+        // A removal stays as a hidden tombstone, so it can be passed on to
+        // teammates and an older copy from one of them can't bring it back.
+        {
             tx.execute(
                 "INSERT INTO collections (id, manifest, source, pending, version_key) VALUES (?1, ?2, ?3, ?4, ?5)
                  ON CONFLICT(id) DO UPDATE SET manifest = excluded.manifest,
@@ -153,16 +151,37 @@ impl Store {
     }
 
     pub fn mark_pushed(&self, m: &Manifest, version_key: &str) -> Result<()> {
-        if m.deleted {
-            self.conn
-                .execute("DELETE FROM collections WHERE id = ?1", [&m.collection])?;
-        } else {
-            self.conn.execute(
-                "UPDATE collections SET pending = 0, version_key = ?2 WHERE id = ?1",
-                params![m.collection, version_key],
-            )?;
-        }
+        self.conn.execute(
+            "UPDATE collections SET pending = 0, version_key = ?2 WHERE id = ?1",
+            params![m.collection, version_key],
+        )?;
         self.mark_seen(version_key)
+    }
+
+    /// The current version of every collection, removals included.
+    pub fn all_manifests(&self) -> Result<Vec<Manifest>> {
+        let mut stmt = self
+            .conn
+            .prepare("SELECT manifest FROM collections ORDER BY id")?;
+        let rows = stmt.query_map([], |r| r.get::<_, String>(0))?;
+        let mut out = Vec::new();
+        for j in rows {
+            out.push(serde_json::from_str(&j?)?);
+        }
+        Ok(out)
+    }
+
+    /// Any version of `id`, a removal included.
+    pub fn any_manifest(&self, id: &str) -> Result<Option<Manifest>> {
+        let json: Option<String> = self
+            .conn
+            .query_row(
+                "SELECT manifest FROM collections WHERE id = ?1",
+                [id],
+                |r| r.get(0),
+            )
+            .optional()?;
+        Ok(json.map(|j| serde_json::from_str(&j)).transpose()?)
     }
 
     pub fn collections(&self) -> Result<Vec<CollectionInfo>> {

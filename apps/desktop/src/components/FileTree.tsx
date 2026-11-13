@@ -151,15 +151,15 @@ export function FileTree(props: {
     const l = lists.get(dir);
     const pad = { paddingLeft: 12 + depth * (phone ? 16 : 14) };
     if (!l) {
-      rows.push(<p key={dir + "#loading"} style={pad} className="py-1.5 text-[12px] text-subtle">Loading…</p>);
+      rows.push(<p key={dir + "#loading"} style={pad} className="py-1.5 text-[length:calc(12px*var(--pf-text,1))] text-subtle">Loading…</p>);
       return;
     }
     if ("error" in l) {
-      rows.push(<p key={dir + "#error"} style={pad} className="py-1.5 pr-3 text-[12px] text-danger">{l.error}</p>);
+      rows.push(<p key={dir + "#error"} style={pad} className="py-1.5 pr-3 text-[length:calc(12px*var(--pf-text,1))] text-danger">{l.error}</p>);
       return;
     }
     if (!l.entries.length) {
-      rows.push(<p key={dir + "#empty"} style={pad} className="py-1.5 text-[12px] text-subtle">Empty folder</p>);
+      rows.push(<p key={dir + "#empty"} style={pad} className="py-1.5 text-[length:calc(12px*var(--pf-text,1))] text-subtle">Empty folder</p>);
     }
     for (const e of l.entries) {
       rows.push(
@@ -184,13 +184,13 @@ export function FileTree(props: {
       );
       if (e.dir && expanded.has(e.path)) walk(e.path, depth + 1);
     }
-    if (l.more) rows.push(<p key={dir + "#more"} style={pad} className="py-1.5 text-[12px] text-subtle">{l.more} more not shown</p>);
+    if (l.more) rows.push(<p key={dir + "#more"} style={pad} className="py-1.5 text-[length:calc(12px*var(--pf-text,1))] text-subtle">{l.more} more not shown</p>);
   };
   if (root) walk(root, 0);
   else {
     const failed = [...lists.values()].find((l): l is { error: string } => "error" in l);
     rows.push(
-      <p key="root" className="px-4 py-6 text-center text-[13px] text-subtle">
+      <p key="root" className="px-4 py-6 text-center text-[length:calc(13px*var(--pf-text,1))] text-subtle">
         {failed ? <span className="text-danger">{failed.error}</span> : "Loading…"}
       </p>,
     );
@@ -242,7 +242,7 @@ function Row(props: {
       }}
       style={{ paddingLeft: 6 + props.depth * (phone ? 16 : 14) }}
       className={`group flex cursor-default items-center gap-1.5 pr-1.5 outline-none select-none focus-visible:ring-1 focus-visible:ring-accent ${
-        phone ? "min-h-11 text-[15px]" : "h-[26px] text-[13px]"
+        phone ? "min-h-11 text-[length:calc(15px*var(--pf-text,1))]" : "h-[26px] text-[length:calc(13px*var(--pf-text,1))]"
       } ${props.dropping ? "bg-accent-soft" : props.current ? "bg-raised" : props.selected ? "bg-accent-soft" : "hover:bg-raised"} ${
         e.ignored ? "opacity-55" : ""
       }`}
@@ -258,7 +258,7 @@ function Row(props: {
       {props.dirty && <span data-testid="tree-dirty" aria-label="Unsaved changes" className="size-1.5 shrink-0 rounded-full bg-accent" />}
       {e.dir && e.changed && <span aria-label="Has changes" className="size-1.5 shrink-0 rounded-full bg-accent/70" />}
       {b && (
-        <span data-testid="tree-git" title={b.title} className={`w-3 shrink-0 text-center text-[11px] font-semibold ${b.className}`}>
+        <span data-testid="tree-git" title={b.title} className={`w-3 shrink-0 text-center text-[length:calc(11px*var(--pf-text,1))] font-semibold ${b.className}`}>
           {b.letter}
         </span>
       )}

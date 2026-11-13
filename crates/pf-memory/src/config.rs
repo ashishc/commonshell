@@ -40,6 +40,9 @@ pub struct Config {
     pub stack_name: String,
     /// What agent sessions do (see [`crate::features`]).
     pub features: Features,
+    /// How earlier research is used before a web search (`PF_RESEARCH_REUSE`:
+    /// offer, skip or off; see [`crate::research`]).
+    pub research_reuse: crate::research::ReuseMode,
 }
 
 #[derive(Debug, Clone)]
@@ -124,6 +127,7 @@ impl Config {
                 .map(|s| sanitize_id(&s))
                 .unwrap_or_else(|| "pathfinder-memory".into()),
             features: Features::from_vars(vars),
+            research_reuse: crate::research::ReuseMode::parse(get("PF_RESEARCH_REUSE").as_deref()),
         }
     }
 
@@ -212,6 +216,21 @@ pub fn update_env_file(path: &Path, updates: &[(String, String)]) -> Result<()> 
 }
 
 /// [`update_env_file`] for any key (callers check which keys they write).
+/// The memory settings the app can change, with the values each accepts.
+pub const SETTINGS: &[(&str, &str, &[&str])] = &[
+    ("research_reuse", "PF_RESEARCH_REUSE", &["auto", "skip", "offer", "off"]),
+    ("summary_model", "PF_SUMMARY_MODEL", &["haiku", "sonnet", "opus"]),
+];
+
+/// Save one memory setting (`name` as in [`SETTINGS`]) to the settings file.
+pub fn save_setting(path: &Path, name: &str, value: &str) -> Result<()> {
+    let Some((_, key, values)) = SETTINGS.iter().find(|(n, _, _)| *n == name) else {
+        anyhow::bail!("unknown memory setting `{name}`");
+    };
+    anyhow::ensure!(values.contains(&value), "`{value}` is not a value for {name} ({})", values.join(", "));
+    write_env_keys(path, &[(key.to_string(), value.to_string())])
+}
+
 pub(crate) fn write_env_keys(path: &Path, updates: &[(String, String)]) -> Result<()> {
     for (k, v) in updates {
         anyhow::ensure!(!v.contains(['\n', '\r']), "`{k}` must be one line");
@@ -372,5 +391,18 @@ mod tests {
     fn ids_are_safe_for_object_keys() {
         assert_eq!(sanitize_id(" Bob/../Smith "), "bob----smith");
         assert_eq!(sanitize_id("a.b@c"), "a-b-c");
+    }
+
+    #[test]
+    fn memory_settings_save_only_known_names_and_values() {
+        let dir = tempfile::tempdir().unwrap();
+        let env = dir.path().join(".env");
+        save_setting(&env, "research_reuse", "skip").unwrap();
+        save_setting(&env, "summary_model", "sonnet").unwrap();
+        let text = std::fs::read_to_string(&env).unwrap();
+        assert!(text.contains("PF_RESEARCH_REUSE=skip") && text.contains("PF_SUMMARY_MODEL=sonnet"), "{text}");
+        assert!(save_setting(&env, "research_reuse", "always").is_err());
+        assert!(save_setting(&env, "api_key", "x").is_err());
+        assert!(save_setting(&env, "summary_model", "gpt").is_err());
     }
 }

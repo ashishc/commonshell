@@ -270,7 +270,7 @@ pub struct GraphEpisode {
 }
 
 impl GraphEpisode {
-    /// The ledger UUID carried in the name, for episodes Pathfinder wrote.
+    /// The ledger UUID carried in the name, for episodes Hindwise wrote.
     pub fn ledger_uuid(&self) -> Option<&str> {
         self.name
             .rsplit_once("ep-")

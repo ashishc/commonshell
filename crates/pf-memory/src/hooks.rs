@@ -3,7 +3,12 @@
 //! - `SessionStart`: start the background job (pull, push leftovers, write
 //!   back earlier sessions), then print the recall digest. Never waits on the network:
 //!   the digest has its own time budget and falls back to the cache.
-//! - `UserPromptSubmit` (first prompt only): a digest for the task itself.
+//! - `UserPromptSubmit`: grade what the last turn served (see [`crate::grading`]),
+//!   a digest for the task (later prompts only add what is new), the user's
+//!   guidance in the prompt kept for later tasks, and a hint to start fresh
+//!   when the prompt changes topic in a long session.
+//! - `Stop`: keep the research and procedures the turn found, grade what it
+//!   served, and summarise the work when there is something an LLM is needed for.
 //! - `SessionEnd`: queue the session for write-back and start the background
 //!   job (summarise, ingest, push). Returns at once.
 //!
@@ -48,6 +53,10 @@ impl HookInput {
             .unwrap_or_else(|| "/".into())
     }
 }
+
+/// Set for the `claude` that writes session summaries, so Hindwise's hooks
+/// never run inside it (they would summarise the summary).
+pub const HOOKS_OFF: &str = "PF_MEMORY_HOOKS_OFF";
 
 /// Append a line to `memory.log`. Nothing secret is ever passed here.
 pub fn log(cfg: &Config, msg: &str) {
@@ -107,7 +116,7 @@ fn context_output(event: &str, text: &str) -> String {
 
 pub fn session_start(cfg: &Config, input: &HookInput, pf_bin: &Path) -> Result<Option<String>> {
     // Sync (and its one LIST) only when a session really starts, not when one
-    // is resumed (Pathfinder resumes on every mode switch) or compacted.
+    // is resumed (Hindwise resumes on every mode switch) or compacted.
     if matches!(input.source.as_deref(), None | Some("startup")) {
         spawn_worker(cfg, pf_bin, Phase::Start);
     }
@@ -115,11 +124,13 @@ pub fn session_start(cfg: &Config, input: &HookInput, pf_bin: &Path) -> Result<O
         return Ok(None);
     }
     let ledger = Ledger::open(&cfg.ledger_path())?;
+    // What the start digest serves belongs to the first turn (for grading).
+    ledger.set_meta(&format!("started_at:{}", input.session_id), &stamp())?;
     let project = crate::project_name(&input.cwd());
     let query = format!(
         "{project}: how to build, test and work in this project; what worked and what failed"
     );
-    let d = recall::digest(cfg, &ledger, &project, &query, "session", &[])?;
+    let d = recall::digest_for(cfg, &ledger, &project, &query, "session", &[], Some(&input.session_id))?;
     log(
         cfg,
         &format!(
@@ -131,7 +142,7 @@ pub fn session_start(cfg: &Config, input: &HookInput, pf_bin: &Path) -> Result<O
     Ok(Some(context_output("SessionStart", &d.text)))
 }
 
-/// What a session's start digest listed, so the first prompt's digest only
+/// What a session was shown (start digest and prompts), so each prompt's digest only
 /// adds what is new.
 fn shown_path(cfg: &Config, session_id: &str) -> PathBuf {
     cfg.cache_dir()
@@ -139,7 +150,7 @@ fn shown_path(cfg: &Config, session_id: &str) -> PathBuf {
         .join(format!("{}.json", crate::config::sanitize_id(session_id)))
 }
 
-/// How long a session's shown list is kept (it is only read by the first prompt).
+/// How long a session's shown list is kept after its last prompt.
 const SHOWN_TTL: Duration = Duration::from_secs(2 * 86_400);
 
 fn save_shown(cfg: &Config, session_id: &str, shown: &[String]) {
@@ -175,52 +186,232 @@ fn load_shown(cfg: &Config, session_id: &str) -> Vec<String> {
         .unwrap_or_default()
 }
 
-/// Only the first prompt of a session gets a digest.
+fn stamp() -> String {
+    chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Micros, true)
+}
+
+/// Every prompt: grades for what the last turn served, learnings and research
+/// for the task that this session wasn't shown yet (a long-lived tab gets new
+/// tasks long after it started), then the user's guidance in the prompt is
+/// kept for later tasks.
 pub fn prompt_submit(cfg: &Config, input: &HookInput) -> Result<Option<String>> {
-    if !cfg.features.on(Feature::PromptRecall) {
+    let full = input.prompt.as_deref().unwrap_or_default();
+    if input.session_id.is_empty() || full.trim().is_empty() {
         return Ok(None);
     }
-    let ledger = Ledger::open(&cfg.ledger_path())?;
-    if input.session_id.is_empty()
-        || !ledger.first_time(&format!("prompted:{}", input.session_id))?
-    {
-        return Ok(None);
-    }
-    let prompt: String = input
-        .prompt
-        .as_deref()
-        .unwrap_or_default()
-        .chars()
-        .take(500)
-        .collect();
-    if prompt.trim().is_empty() {
-        return Ok(None);
-    }
+    let sid = &input.session_id;
     let project = crate::project_name(&input.cwd());
-    // Without a start digest (it failed, or the session predates this), the
-    // first prompt gets a full one.
-    let seen = load_shown(cfg, &input.session_id);
-    let d = recall::digest(
-        cfg,
-        &ledger,
-        &project,
-        &format!("{project}: {prompt}"),
-        "task",
-        &seen,
-    )?;
-    log(
-        cfg,
-        &format!(
-            "recall task {} project {project}: {:?}, {} new",
-            input.session_id,
-            d.source,
-            d.shown.len()
-        ),
-    );
-    if d.text.is_empty() {
-        return Ok(None);
+    let ledger = match Ledger::open(&cfg.ledger_path()) {
+        Ok(l) => l,
+        // Never block the prompt on memory: say recall failed, and carry on.
+        Err(e) => {
+            log_err(cfg, "recall", &e);
+            return Ok(Some(context_output(
+                "UserPromptSubmit",
+                &format!("Hindwise's learning memory could not be read ({e:#}); no learnings were recalled for this task."),
+            )));
+        }
+    };
+    let prompt: String = full.chars().take(500).collect();
+    save_prompt(cfg, sid, &prompt);
+    let at_key = format!("prompt_at:{sid}");
+    if let Some(prev) = ledger.get_meta(&at_key)? {
+        match crate::grading::on_prompt(&ledger, sid, full, &prev) {
+            Ok(g) if !g.is_empty() => log(cfg, &format!("graded {sid}: {g:?}")),
+            Ok(_) => {}
+            Err(e) => log_err(cfg, "grading", &e),
+        }
     }
-    Ok(Some(context_output("UserPromptSubmit", &d.text)))
+    // The turn starts now; the first one also covers what the session start served.
+    let turn_from = match (ledger.get_meta(&at_key)?, ledger.get_meta(&format!("started_at:{sid}"))?) {
+        (None, Some(start)) => start,
+        _ => stamp(),
+    };
+    ledger.set_meta(&at_key, &turn_from)?;
+    let first = ledger.first_time(&format!("prompted:{sid}"))?;
+    let mut seen = load_shown(cfg, sid);
+    let mut parts: Vec<String> = Vec::new();
+    if cfg.features.on(Feature::PromptRecall) {
+        // Without a start digest (it failed, or the session predates this), the
+        // first prompt gets a full one; later prompts only ever add what is new.
+        let given = if seen.is_empty() && !first {
+            vec![String::new()]
+        } else {
+            seen.clone()
+        };
+        match recall::digest_for(cfg, &ledger, &project, &format!("{project}: {prompt}"), "task", &given, Some(sid)) {
+            Ok(d) => {
+                log(cfg, &format!("recall task {sid} project {project}: {:?}, {} new, {} chars", d.source, d.shown.len(), d.text.chars().count()));
+                seen.extend(d.shown);
+                if !d.text.is_empty() {
+                    parts.push(d.text);
+                }
+            }
+            Err(e) => {
+                log_err(cfg, "recall", &e);
+                parts.push(format!("Hindwise's learning memory could not be searched ({e:#}); no learnings were recalled for this task."));
+            }
+        }
+    }
+    if cfg.features.on(Feature::Writeback) {
+        match crate::guidance::capture(cfg, &ledger, &project, full, sid) {
+            Ok(c) if !c.added.is_empty() || !c.repeated.is_empty() => {
+                log(cfg, &format!("guidance {sid} project {project}: {} kept, {} confirmed", c.added.len(), c.repeated.len()));
+                // Not echoed back to the session that said it.
+                seen.extend(c.added.into_iter().map(|e| e.text));
+            }
+            Ok(_) => {}
+            Err(e) => log_err(cfg, "guidance", &e),
+        }
+    }
+    if let Some(hint) = topic_change(cfg, sid, full, input.transcript_path.as_deref()) {
+        parts.push(hint);
+    }
+    save_shown(cfg, sid, &seen);
+    Ok((!parts.is_empty()).then(|| context_output("UserPromptSubmit", &parts.join("\n\n"))))
+}
+
+/// Below this likeness to every one of the last [`TOPIC_WINDOW`] prompts, a
+/// prompt is on a new topic. Measured on 147 real prompts (MiniLM, best of the
+/// 3 before): median 0.29, 10th percentile 0.12; under 0.10 they were mostly
+/// real switches ("ensure mac won't sleep…" after UI work), with short
+/// follow-ups ("I am okay with Rust code.") the misses.
+pub const TOPIC_SHIFT: f32 = 0.10;
+const TOPIC_WINDOW: usize = 3;
+/// Only worth a fresh start when the session has this much to re-read (bytes of transcript).
+const TOPIC_MIN_TRANSCRIPT: u64 = 400_000;
+
+/// A one-line hint to start a fresh session, when the prompt changes topic in a long session.
+fn topic_change(cfg: &Config, session: &str, prompt: &str, transcript: Option<&str>) -> Option<String> {
+    if prompt.split_whitespace().count() < 5 {
+        return None; // "yes", "go on": no topic of their own
+    }
+    // Claude Code's own continuation messages aren't topics either.
+    let p = prompt.trim_start();
+    if ["This session is being continued", "Your claude.ai usage limit", "[Request interrupted"].iter().any(|x| p.starts_with(x)) {
+        return None;
+    }
+    let path = cfg.cache_dir().join("topic").join(format!("{}.json", crate::config::sanitize_id(session)));
+    let mut recent: Vec<Vec<f32>> = std::fs::read_to_string(&path).ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default();
+    let v = pf_core::embed::embed(&prompt.chars().take(600).collect::<String>()).ok()?;
+    let best = recent.iter().map(|r| pf_core::embed::cosine(r, &v)).fold(f32::MIN, f32::max);
+    let long = transcript.and_then(|t| std::fs::metadata(t).ok()).is_some_and(|m| m.len() >= TOPIC_MIN_TRANSCRIPT);
+    let shifted = recent.len() >= 2 && best < TOPIC_SHIFT;
+    recent.push(v);
+    if recent.len() > TOPIC_WINDOW {
+        recent.remove(0);
+    }
+    if shifted {
+        recent = recent.split_off(recent.len() - 1); // the new topic starts here
+    }
+    let _ = std::fs::create_dir_all(path.parent()?).and_then(|_| std::fs::write(&path, json!(recent).to_string()));
+    (shifted && long).then(|| {
+        log(cfg, &format!("topic change {session}: best likeness {best:.2}"));
+        "This prompt looks unrelated to the earlier work in this session. If so, suggest to the user (in one line, \
+at the end of your answer) that /clear or a new tab would start fresh with less context to re-read. Don't clear \
+anything yourself."
+            .to_string()
+    })
+}
+
+/// The session's latest prompt, so a web lookup can be matched to the task it serves.
+fn prompt_path(cfg: &Config, session_id: &str) -> PathBuf {
+    cfg.cache_dir()
+        .join("prompt")
+        .join(format!("{}.txt", crate::config::sanitize_id(session_id)))
+}
+
+fn save_prompt(cfg: &Config, session_id: &str, prompt: &str) {
+    let path = prompt_path(cfg, session_id);
+    let r = path
+        .parent()
+        .map_or(Ok(()), std::fs::create_dir_all)
+        .and_then(|_| std::fs::write(&path, prompt));
+    if let Err(e) = r {
+        log(cfg, &format!("could not save prompt for {session_id}: {e}"));
+    }
+}
+
+/// What the session was last asked (see [`save_prompt`]).
+pub fn last_prompt(cfg: &Config, session_id: &str) -> Option<String> {
+    if session_id.is_empty() {
+        return None;
+    }
+    std::fs::read_to_string(prompt_path(cfg, session_id))
+        .ok()
+        .filter(|p| !p.trim().is_empty())
+}
+
+/// `Stop` (a turn finished): keep the research and procedures it found right
+/// away, rather than when the session ends (Hindwise tabs stay open for
+/// days), grade what it served, and start the summary of the work since the
+/// last one in the background when it needs an LLM.
+pub fn turn_end(cfg: &Config, input: &HookInput, pf_bin: &Path) -> Result<()> {
+    let Some(transcript) = input.transcript_path.as_deref().map(PathBuf::from) else {
+        return Ok(());
+    };
+    if input.session_id.is_empty() || !transcript.is_file() {
+        return Ok(());
+    }
+    let sid = &input.session_id;
+    let ledger = Ledger::open(&cfg.ledger_path())?;
+    let project = crate::project_name(&input.cwd());
+    let text = std::fs::read_to_string(&transcript)?;
+    let n = crate::research::store(&ledger, &crate::research::extract(&text, sid, Some(&project)))?;
+    if n > 0 {
+        log(cfg, &format!("research {sid}: {n} kept at turn end"));
+    }
+    if let Some(since) = ledger.get_meta(&format!("prompt_at:{sid}"))? {
+        match crate::grading::on_turn_end(&ledger, sid, &since, &crate::grading::last_turn(&text)) {
+            Ok(g) if !g.is_empty() => log(cfg, &format!("graded {sid}: {} correct at turn end", g.len())),
+            Ok(_) => {}
+            Err(e) => log_err(cfg, "grading", &e),
+        }
+    }
+    if cfg.features.on(Feature::Writeback) {
+        match writeback::keep_procedures(cfg, &ledger, sid, &text, &project) {
+            Ok(p) if !p.is_empty() => log(cfg, &format!("procedures {sid}: {} kept (no LLM)", p.len())),
+            Ok(_) => {}
+            Err(e) => log_err(cfg, "procedures", &e),
+        }
+        if crate::llm::available(cfg) && writeback::needs_summary(&ledger, sid, &text, writeback::MIN_TURN_WORK)? {
+            spawn_summary(cfg, pf_bin, sid, &transcript, &input.cwd());
+        }
+    }
+    Ok(())
+}
+
+/// Start `pf memory summarise-turn` detached, so the turn ends at once.
+fn spawn_summary(cfg: &Config, pf_bin: &Path, session_id: &str, transcript: &Path, cwd: &Path) {
+    use std::os::unix::process::CommandExt;
+    let log_file = OpenOptions::new().create(true).append(true).open(cfg.log_path());
+    let mut cmd = Command::new(pf_bin);
+    cmd.args(["memory", "summarise-turn", "--session", session_id])
+        .arg("--transcript")
+        .arg(transcript)
+        .arg("--cwd")
+        .arg(cwd)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .process_group(0);
+    match log_file {
+        Ok(f) => cmd.stderr(f),
+        Err(_) => cmd.stderr(Stdio::null()),
+    };
+    if let Err(e) = cmd.spawn() {
+        log_err(cfg, "spawn summary", &e.into());
+    }
+}
+
+/// The background summary of a session's latest work.
+pub fn summarise_turn(cfg: &Config, session_id: &str, transcript: &Path, cwd: &Path) -> Result<String> {
+    let ledger = Ledger::open(&cfg.ledger_path())?;
+    let eps = writeback::summarise_new(cfg, &ledger, session_id, transcript, cwd, writeback::MIN_TURN_WORK)?;
+    let line = format!("summary {session_id}: {} learning(s)", eps.len());
+    if !eps.is_empty() {
+        log(cfg, &line);
+    }
+    Ok(line)
 }
 
 pub fn session_end(cfg: &Config, input: &HookInput, pf_bin: &Path) -> Result<()> {
@@ -306,6 +497,13 @@ pub fn run_worker(cfg: &Config, phase: Phase) -> Result<String> {
             notes.push(format!("write-back {}: no transcript yet", w.session_id));
             continue;
         };
+        // Research the session did, kept to offer instead of redoing it (no LLM).
+        let project = crate::project_name(Path::new(&w.cwd));
+        match crate::research::capture(&ledger, &transcript, &w.session_id, Some(&project)) {
+            Ok(0) => {}
+            Ok(n) => notes.push(format!("research {}: {n} kept", w.session_id)),
+            Err(e) => notes.push(format!("research {}: {e:#}", w.session_id)),
+        }
         match writeback::summarise_session(
             cfg,
             &ledger,
@@ -322,6 +520,16 @@ pub fn run_worker(cfg: &Config, phase: Phase) -> Result<String> {
         }
     }
 
+    // Upkeep: duplicates, stale learnings, topics, old research (no LLM).
+    match crate::maintain::run(&ledger) {
+        Ok(r) if r.duplicates + r.stale + r.research_dropped > 0 => notes.push(format!(
+            "upkeep: {} duplicate(s), {} stale, {} old research dropped",
+            r.duplicates, r.stale, r.research_dropped
+        )),
+        Ok(_) => {}
+        Err(e) => notes.push(format!("upkeep: {e:#}")),
+    }
+
     // With the graph off, episodes stay in the ledger until it is turned on.
     if cfg.features.on(Feature::MemoryGraph) {
         ingest(&ledger, &mut notes);
@@ -330,4 +538,19 @@ pub fn run_worker(cfg: &Config, phase: Phase) -> Result<String> {
     let line = format!("worker {phase:?}: {}", notes.join(" | "));
     log(cfg, &line);
     Ok(line)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_broken_store_never_blocks_a_prompt() {
+        let dir = tempfile::tempdir().unwrap();
+        let cfg = Config::from_vars(dir.path().into(), dir.path().join(".env"), &Default::default());
+        std::fs::write(cfg.ledger_path(), b"not a database, just some bytes long enough to look like a page header").unwrap();
+        let input = HookInput { session_id: "s".into(), prompt: Some("how do I notarize the app?".into()), cwd: Some("/x/app".into()), ..Default::default() };
+        let out = prompt_submit(&cfg, &input).unwrap().unwrap();
+        assert!(out.contains("could not be read") && out.contains("UserPromptSubmit"), "{out}");
+    }
 }

@@ -8,6 +8,7 @@
 mod episodes;
 mod patterns;
 mod reflector;
+pub mod skills;
 
 use anyhow::Result;
 use chrono::{DateTime, Utc};

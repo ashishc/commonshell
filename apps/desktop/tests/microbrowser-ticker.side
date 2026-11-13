@@ -1,0 +1,65 @@
+{
+  "version": "2.0",
+  "name": "ticker",
+  "url": "http://127.0.0.1:4871",
+  "tests": [
+    {
+      "name": "ticker: a short run to watch",
+      "commands": [
+        {
+          "command": "open",
+          "target": "/",
+          "value": "",
+          "comment": ""
+        },
+        {
+          "command": "pause",
+          "target": "1500",
+          "value": "",
+          "comment": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=session-new]",
+          "value": "5000",
+          "comment": ""
+        },
+        {
+          "command": "pause",
+          "target": "1500",
+          "value": "",
+          "comment": ""
+        },
+        {
+          "command": "assertElementPresent",
+          "target": "css=[data-testid=view-settings]",
+          "value": "",
+          "comment": ""
+        }
+      ]
+    },
+    {
+      "name": "ticker: a run that fails",
+      "commands": [
+        {
+          "command": "open",
+          "target": "/",
+          "value": "",
+          "comment": ""
+        },
+        {
+          "command": "pause",
+          "target": "1000",
+          "value": "",
+          "comment": ""
+        },
+        {
+          "command": "assertElementPresent",
+          "target": "css=[data-testid=no-such-thing]",
+          "value": "",
+          "comment": "Fails on purpose"
+        }
+      ]
+    }
+  ]
+}

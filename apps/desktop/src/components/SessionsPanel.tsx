@@ -1,4 +1,5 @@
-import { Clock, FolderOpen, MoreHorizontal, Plus, Search, Trash2 } from "lucide-react";
+import { SavingsChip } from "./SavingsChip";
+import { Clock, FolderOpen, MoreHorizontal, Plus, Search, Trash2, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { prettyPath, timeAgo } from "../format";
 import { sessions, type HistoryEntry } from "../sessions";
@@ -28,6 +29,8 @@ export function SessionRow(props: {
   selected?: boolean;
   onOpen: () => void;
   onForget?: () => void;
+  /** Close this open session (it stays in history). */
+  onClose?: () => void;
   onHover?: () => void;
   /** Touch: a ⋯ button for session actions (rename, close). */
   onMore?: () => void;
@@ -51,16 +54,33 @@ export function SessionRow(props: {
       </div>
       <div className="min-w-0 flex-1">
         <div className="flex items-baseline gap-3">
-          <span className="min-w-0 truncate text-[13px] font-medium text-fg">{e.title}</span>
-          <span className="ml-auto shrink-0 text-[11px] text-subtle tabular-nums">
+          <span className="min-w-0 truncate text-[length:calc(13px*var(--pf-text,1))] font-medium text-fg">{e.title}</span>
+          <span className="ml-auto shrink-0 text-[length:calc(11px*var(--pf-text,1))] text-subtle tabular-nums">
             {e.open ? "Open" : timeAgo(e.last_active)}
           </span>
         </div>
-        {e.preview && <p className="mt-0.5 line-clamp-2 text-[12px] leading-snug text-dim">{e.preview}</p>}
-        <p className="mt-1 truncate font-mono text-[10.5px] text-subtle" title={e.cwd}>
+        {e.preview && <p className="mt-0.5 line-clamp-2 text-[length:calc(12px*var(--pf-text,1))] leading-snug text-dim">{e.preview}</p>}
+        <p className="mt-1 truncate font-mono text-[length:calc(10.5px*var(--pf-text,1))] text-subtle" title={e.cwd}>
           {prettyPath(e.cwd)}
         </p>
       </div>
+      {props.onClose && (
+        <button
+          type="button"
+          aria-label={`Close ${e.title}`}
+          title="Close session"
+          data-testid="session-row-close"
+          onClick={(ev) => {
+            ev.stopPropagation();
+            props.onClose?.();
+          }}
+          className={`grid size-6 shrink-0 place-items-center self-start rounded-md text-subtle hover:bg-surface hover:text-fg ${
+            props.selected ? "" : "opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
+          }`}
+        >
+          <X size={13} strokeWidth={2} />
+        </button>
+      )}
       {props.onMore && (
         <button
           type="button"
@@ -98,6 +118,8 @@ export function SessionRow(props: {
 export function SessionsPanel(props: {
   onSelect: (id: string) => void;
   onReopen: (id: string) => void;
+  /** Close an open session from the list. */
+  onCloseSession: (id: string) => void;
   onNew: () => void;
   onClose: () => void;
 }): React.JSX.Element {
@@ -137,7 +159,7 @@ export function SessionsPanel(props: {
       data-testid="sessions-panel"
       role="dialog"
       aria-label="Sessions"
-      className="absolute top-12 left-[min(140px,10vw)] z-40 flex max-h-[min(560px,75vh)] w-[460px] max-w-[calc(100vw-24px)] flex-col overflow-hidden rounded-xl border border-line bg-surface shadow-pop"
+      className="absolute top-12 left-[min(140px,10vw)] z-40 flex max-h-[min(560px,75vh)] w-[460px] max-w-[calc(100vw-min(140px,10vw)-12px)] flex-col overflow-hidden rounded-xl border border-line bg-surface shadow-pop"
     >
       <div className="flex items-center gap-2 border-b border-line px-3">
         <Search size={14} strokeWidth={1.8} className="text-subtle" />
@@ -157,21 +179,29 @@ export function SessionsPanel(props: {
             } else if (e.key === "Enter" && ordered[cursor]) choose(ordered[cursor]);
           }}
           placeholder="Search sessions by name, folder or prompt"
-          className="h-11 min-w-0 flex-1 bg-transparent text-[13px] outline-none placeholder:text-subtle"
+          className="h-11 min-w-0 flex-1 bg-transparent text-[length:calc(13px*var(--pf-text,1))] outline-none placeholder:text-subtle"
         />
+        <SavingsChip />
         <kbd>esc</kbd>
       </div>
 
       <div role="listbox" className="min-h-0 flex-1 overflow-y-auto p-1.5">
-        {entries === null && <p className="px-3 py-6 text-center text-[12.5px] text-subtle">Loading sessions…</p>}
+        {entries === null && <p className="px-3 py-6 text-center text-[length:calc(12.5px*var(--pf-text,1))] text-subtle">Loading sessions…</p>}
         {entries !== null && ordered.length === 0 && (
-          <p className="px-3 py-8 text-center text-[12.5px] text-subtle">
+          <p className="px-3 py-8 text-center text-[length:calc(12.5px*var(--pf-text,1))] text-subtle">
             {query ? `No sessions match “${query}”.` : "No sessions yet. Start one with ⌘T."}
           </p>
         )}
         {open.length > 0 && <GroupLabel>Open</GroupLabel>}
         {open.map((e, i) => (
-          <SessionRow key={e.id} entry={e} selected={cursor === i} onHover={() => setCursor(i)} onOpen={() => choose(e)} />
+          <SessionRow
+            key={e.id}
+            entry={e}
+            selected={cursor === i}
+            onHover={() => setCursor(i)}
+            onOpen={() => choose(e)}
+            onClose={e.open && !e.shell ? () => props.onCloseSession(e.id) : undefined}
+          />
         ))}
         {recent.length > 0 && <GroupLabel>Recent</GroupLabel>}
         {recent.map((e, i) => (
@@ -186,7 +216,7 @@ export function SessionsPanel(props: {
         ))}
       </div>
 
-      <div className="flex items-center justify-between border-t border-line bg-canvas px-3 py-2 text-[11.5px] text-subtle">
+      <div className="flex items-center justify-between border-t border-line bg-canvas px-3 py-2 text-[length:calc(11.5px*var(--pf-text,1))] text-subtle">
         <span className="flex items-center gap-1.5">
           <FolderOpen size={12} strokeWidth={1.8} /> Reopening resumes the conversation
         </span>
@@ -204,6 +234,6 @@ export function SessionsPanel(props: {
 
 function GroupLabel({ children }: { children: React.ReactNode }): React.JSX.Element {
   return (
-    <div className="px-3 pt-2.5 pb-1 text-[10.5px] font-semibold tracking-[0.08em] text-subtle uppercase">{children}</div>
+    <div className="px-3 pt-2.5 pb-1 text-[length:calc(10.5px*var(--pf-text,1))] font-semibold tracking-[0.08em] text-subtle uppercase">{children}</div>
   );
 }

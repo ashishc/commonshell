@@ -12,19 +12,19 @@ const LEVELS: Record<Level, { icon: typeof CircleCheck; className: string }> = {
 };
 
 const buttonClass =
-  "rounded-lg border border-line px-3 py-1 text-[12.5px] font-medium text-fg hover:bg-raised disabled:opacity-40";
+  "rounded-lg border border-line px-3 py-1 text-[length:calc(12.5px*var(--pf-text,1))] font-medium text-fg hover:bg-raised disabled:opacity-40";
 
 function Badge(props: { id: string; level: Level; label: string }): React.JSX.Element {
   const { icon: Icon, className } = LEVELS[props.level];
   return (
-    <span data-testid={`setup-${props.id}-status`} className={`flex items-center gap-1 text-[12.5px] ${className}`}>
+    <span data-testid={`setup-${props.id}-status`} className={`flex items-center gap-1 text-[length:calc(12.5px*var(--pf-text,1))] ${className}`}>
       <Icon size={14} strokeWidth={1.9} />
       {props.label}
     </span>
   );
 }
 
-/** What Pathfinder needs on this Mac, and buttons to get what's missing. */
+/** What Hindwise needs on this Mac, and buttons to get what's missing. */
 export function SetupCard(props: { claudePath: string | null }): React.JSX.Element | null {
   return setupAvailable ? <Setup claudePath={props.claudePath} /> : null;
 }
@@ -78,12 +78,12 @@ function Setup(props: { claudePath: string | null }): React.JSX.Element {
   const footer = (
     <div className="flex items-center justify-end gap-3 px-4 py-3">
       {error ? (
-        <p data-testid="setup-error" className="mr-auto text-[12.5px] whitespace-pre-wrap text-danger">
+        <p data-testid="setup-error" className="mr-auto text-[length:calc(12.5px*var(--pf-text,1))] whitespace-pre-wrap text-danger">
           {error}
         </p>
       ) : (
         message && (
-          <p data-testid="setup-message" className="mr-auto text-[12.5px] whitespace-pre-wrap text-dim">
+          <p data-testid="setup-message" className="mr-auto text-[length:calc(12.5px*var(--pf-text,1))] whitespace-pre-wrap text-dim">
             {message}
           </p>
         )
@@ -125,7 +125,7 @@ function Setup(props: { claudePath: string | null }): React.JSX.Element {
 
   return (
     <Card title="Setup">
-      <Row label="macOS" hint={`Pathfinder and Claude Code need macOS ${macos.minimum} or later.`}>
+      <Row label="macOS" hint={`Hindwise and Claude Code need macOS ${macos.minimum} or later.`}>
         <div className="flex items-center gap-2">
           <Badge
             id="macos"
@@ -140,7 +140,7 @@ function Setup(props: { claudePath: string | null }): React.JSX.Element {
         hint={
           claude.found
             ? claude.path
-            : "Pathfinder runs Claude Code. Install it with Anthropic's installer, then sign in with your own Claude account in a new session."
+            : "Hindwise runs Claude Code. Install it with Anthropic's installer, then sign in with your own Claude account in a new session."
         }
       >
         <div className="flex items-center gap-2">
@@ -201,7 +201,7 @@ function Setup(props: { claudePath: string | null }): React.JSX.Element {
       </Row>
 
       {pf.bundled && (
-        <Row label="pf command" hint="Use Pathfinder from a terminal.">
+        <Row label="pf command" hint="Use Hindwise from a terminal.">
           <div className="flex items-center gap-2">
             <Badge id="pf" level={pf.on_path ? "ok" : "optional"} label={pf.on_path ? "On your PATH" : "Not linked"} />
             {!pf.on_path && (

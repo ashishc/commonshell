@@ -1,0 +1,97 @@
+{
+  "version": "2.0",
+  "name": "Sessions panel fit",
+  "url": "http://127.0.0.1:1420",
+  "tests": [
+    {
+      "name": "sessions panel fits at 500",
+      "commands": [
+        {
+          "command": "open",
+          "target": "/tests/harness/knowledge.html?show=sessions",
+          "value": ""
+        },
+        {
+          "command": "setWindowSize",
+          "target": "500x900",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=sessions-panel]",
+          "value": "15000"
+        },
+        {
+          "command": "pause",
+          "target": "800",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "const p=document.querySelector('[data-testid=sessions-panel]');const r=p.getBoundingClientRect();const sw=document.documentElement.scrollWidth;if(r.right>window.innerWidth+1||r.left<0||sw>window.innerWidth)throw new Error('panel '+Math.round(r.left)+'..'+Math.round(r.right)+' viewport '+window.innerWidth+' scroll '+sw);return 1;",
+          "value": ""
+        }
+      ]
+    },
+    {
+      "name": "sessions panel fits at 640",
+      "commands": [
+        {
+          "command": "open",
+          "target": "/tests/harness/knowledge.html?show=sessions",
+          "value": ""
+        },
+        {
+          "command": "setWindowSize",
+          "target": "640x900",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=sessions-panel]",
+          "value": "15000"
+        },
+        {
+          "command": "pause",
+          "target": "800",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "const p=document.querySelector('[data-testid=sessions-panel]');const r=p.getBoundingClientRect();const sw=document.documentElement.scrollWidth;if(r.right>window.innerWidth+1||r.left<0||sw>window.innerWidth)throw new Error('panel '+Math.round(r.left)+'..'+Math.round(r.right)+' viewport '+window.innerWidth+' scroll '+sw);return 1;",
+          "value": ""
+        }
+      ]
+    },
+    {
+      "name": "sessions panel fits at 900",
+      "commands": [
+        {
+          "command": "open",
+          "target": "/tests/harness/knowledge.html?show=sessions",
+          "value": ""
+        },
+        {
+          "command": "setWindowSize",
+          "target": "900x900",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=sessions-panel]",
+          "value": "15000"
+        },
+        {
+          "command": "pause",
+          "target": "800",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "const p=document.querySelector('[data-testid=sessions-panel]');const r=p.getBoundingClientRect();const sw=document.documentElement.scrollWidth;if(r.right>window.innerWidth+1||r.left<0||sw>window.innerWidth)throw new Error('panel '+Math.round(r.left)+'..'+Math.round(r.right)+' viewport '+window.innerWidth+' scroll '+sw);return 1;",
+          "value": ""
+        }
+      ]
+    }
+  ]
+}

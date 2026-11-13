@@ -23,7 +23,28 @@ pub struct SessionServer {
     /// This device's endpoint, so `wake_info` can include current addresses.
     endpoint: Option<iroh::Endpoint>,
     microbrowser: Option<(Arc<LiveFeed>, History)>,
+    memory: Option<Memory>,
+    team: Option<Team>,
+    scheduling: Option<Scheduling>,
+    push: Option<Arc<crate::Push>>,
 }
+
+/// Answers the phone's team calls (`team`, `teams`): `(command, payload)` in,
+/// the reply out. The desktop checks each call against what a phone may do.
+pub type Team = Arc<
+    dyn Fn(&str, &Value) -> Pin<Box<dyn Future<Output = Result<Value>> + Send>> + Send + Sync,
+>;
+
+/// Answers the phone's scheduled-session calls (`schedule`): `(command, payload)`
+/// in, the reply out. The desktop runs the scheduler's commands.
+pub type Scheduling = Arc<
+    dyn Fn(&str, &Value) -> Pin<Box<dyn Future<Output = Result<Value>> + Send>> + Send + Sync,
+>;
+
+/// Answers the phone's learning-memory calls (`knowledge`, `usage`,
+/// `memory_settings`, `memory_set`) from the desktop's memory store. The
+/// desktop supplies it, so this crate doesn't depend on the memory crate.
+pub type Memory = Arc<dyn Fn(&str, &Value) -> Result<Value> + Send + Sync>;
 
 /// Answers the phone's `test_runs` and `screenshot` from the desktop's test
 /// run history, and `browse` by driving the desktop's hands-on browser.
@@ -97,6 +118,9 @@ impl LiveFeed {
 /// so a big session fits one message and a phone screen.
 const PHONE_LOG_ITEMS: usize = 400;
 const PHONE_TOOL_OUTPUT: usize = 8000;
+/// The transcript read for a phone's conversation: its latest part, enough for
+/// `PHONE_LOG_ITEMS`. A long session is megabytes; reading all of it is slow.
+const PHONE_LOG_BYTES: u64 = 4 << 20;
 
 impl std::fmt::Debug for SessionServer {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -113,6 +137,10 @@ impl SessionServer {
             trust,
             endpoint: None,
             microbrowser: None,
+            memory: None,
+            team: None,
+            scheduling: None,
+            push: None,
         }
     }
 
@@ -122,8 +150,32 @@ impl SessionServer {
         self
     }
 
+    /// Answer the phone's learning-memory calls with `memory`.
+    pub fn with_memory(mut self, memory: Memory) -> Self {
+        self.memory = Some(memory);
+        self
+    }
+
+    /// Answer the phone's scheduled-session calls with `scheduling`.
+    pub fn with_scheduling(mut self, scheduling: Scheduling) -> Self {
+        self.scheduling = Some(scheduling);
+        self
+    }
+
+    /// Answer the phone's team calls with `team`.
+    pub fn with_team(mut self, team: Team) -> Self {
+        self.team = Some(team);
+        self
+    }
+
+    /// Let paired web apps subscribe to web push (see `Push`).
+    pub fn with_push(mut self, push: Arc<crate::Push>) -> Self {
+        self.push = Some(push);
+        self
+    }
+
     /// Report this endpoint's current direct addresses in `wake_info`, so a
-    /// phone can tell "Pathfinder closed" from "Mac away" after the Mac's IP
+    /// phone can tell "Hindwise closed" from "Mac away" after the Mac's IP
     /// changes.
     pub fn with_endpoint(mut self, endpoint: iroh::Endpoint) -> Self {
         self.endpoint = Some(endpoint);
@@ -201,7 +253,7 @@ impl SessionServer {
                     conn.close(2u32.into(), b"revoked");
                     bail!("device {peer} was revoked");
                 } else {
-                    match self.run(&req).await {
+                    match self.run(&req, &peer).await {
                         Ok(value) => json!({"id": id, "ok": true, "value": value}),
                         Err(e) => json!({"id": id, "ok": false, "error": format!("{e:#}")}),
                     }
@@ -218,12 +270,25 @@ impl SessionServer {
         result
     }
 
-    async fn run(&self, req: &Value) -> Result<Value> {
+    async fn run(&self, req: &Value, peer: &str) -> Result<Value> {
         let name = req["name"].as_str().unwrap_or_default().to_string();
         if !PHONE_COMMANDS.contains(&name.as_str()) {
             bail!("`{name}` is not available from a phone");
         }
         let args = req.get("args").cloned().unwrap_or_else(|| json!({}));
+        if let Some(rest) = name.strip_prefix("push_") {
+            let push = self
+                .push
+                .as_ref()
+                .ok_or_else(|| anyhow!("this Mac doesn't send web push"))?;
+            return match rest {
+                "key" => Ok(json!({ "key": push.public_key() })),
+                "subscribe" => push
+                    .subscribe(peer, args["subscription"].clone())
+                    .map(|()| json!({})),
+                _ => push.unsubscribe(peer).map(|()| json!({})),
+            };
+        }
         if matches!(
             name.as_str(),
             "microbrowser_replay" | "test_runs" | "screenshot" | "browse"
@@ -236,6 +301,21 @@ impl SessionServer {
                 "microbrowser_replay" => Ok(json!({ "events": feed.replay() })),
                 _ => history(name, args).await,
             };
+        }
+        if name == "schedule" {
+            let scheduling = self.scheduling.clone().ok_or_else(|| anyhow!("scheduled sessions are off on this desktop"))?;
+            return scheduling(args["name"].as_str().unwrap_or_default(), &args["args"]).await;
+        }
+        if matches!(name.as_str(), "team" | "teams") {
+            let team = self.team.clone().ok_or_else(|| anyhow!("teams are off on this desktop"))?;
+            return team(&name, &args).await;
+        }
+        if matches!(name.as_str(), "knowledge" | "usage" | "memory_settings" | "memory_set") {
+            let memory = self
+                .memory
+                .clone()
+                .ok_or_else(|| anyhow!("learning memory is off on this desktop"))?;
+            return tokio::task::spawn_blocking(move || memory(&name, &args)).await?;
         }
         let manager = self.manager.clone();
         let addrs: Vec<String> = match (&self.endpoint, name.as_str()) {
@@ -252,6 +332,13 @@ impl SessionServer {
                 manager.set_settings(settings)?;
                 return Ok(json!({ "sessions": manager.list(), "settings": manager.settings() }));
             }
+            if name == "chat_log" {
+                let id = args["id"].as_str().unwrap_or_default();
+                let (items, truncated) = manager.chat_log_tail(id, PHONE_LOG_BYTES)?;
+                let mut value = json!({ "items": items, "truncated": truncated });
+                trim_log(&mut value);
+                return Ok(value);
+            }
             let mut value = pf_session::api::dispatch(&manager, &name, &args)?;
             match name.as_str() {
                 "wake_info" => value["addrs"] = json!(addrs),
@@ -266,12 +353,16 @@ impl SessionServer {
 
 fn trim_log(value: &mut Value) {
     let mut skipped = 0;
+    let truncated = value["truncated"].as_bool().unwrap_or(false);
     if let Some(items) = value["items"].as_array_mut() {
         if items.len() > PHONE_LOG_ITEMS {
             skipped = items.len() - PHONE_LOG_ITEMS;
             items.drain(..skipped);
             let note = format!("{skipped} earlier messages are on your Mac.");
             items.insert(0, json!({"kind": "notice", "text": note}));
+        } else if truncated {
+            // The transcript was read from its end only: say so, without a count.
+            items.insert(0, json!({"kind": "notice", "text": "Earlier messages are on your Mac."}));
         }
         for item in items.iter_mut() {
             if item["kind"] == "tool_result"

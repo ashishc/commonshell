@@ -1,0 +1,348 @@
+import { Check, Circle, ListChecks, ShieldAlert } from "lucide-react";
+import { useEffect, useState } from "react";
+import {
+  type Correction,
+  type Guidance,
+  type Knowledge,
+  type MemorySettings,
+  type Procedure,
+  loadMemorySettings,
+  saveMemorySetting,
+} from "../knowledge";
+import { Card } from "./SettingsPanel";
+
+// The parts of Settings → Knowledge → Learnings that show how far each lesson
+// can be trusted, what the user asked agents to do, the procedures learned
+// from failed commands, the corrections made, and how agents reuse research.
+
+/** Trust levels, from the learning log (`pf_memory::trust`). Index = level. */
+const LEVELS = [
+  { label: "Wrong before", hint: "Corrected: not handed out" },
+  { label: "Unproven", hint: "Offered, the lookup still runs" },
+  { label: "Proven", hint: "Handed out in place of a search" },
+  { label: "Proven well", hint: "Confirmed again and again" },
+] as const;
+
+/** One step of the single-hue ramp: the danger status for "wrong", then the learning hue, darker as trust grows. */
+function levelFill(level: number): React.CSSProperties {
+  if (level === 0) return { background: "var(--danger)" };
+  // Mixed with the surface, so each step stays visible in light and dark.
+  const share = [0, 40, 70, 100][level];
+  return { background: `color-mix(in srgb, var(--viz-learning) ${share}%, var(--surface))` };
+}
+
+function day(iso?: string | null): string {
+  if (!iso) return "";
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? "" : d.toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
+}
+
+/** How far each lesson can be trusted: one bar per kind, segments by level. */
+export function TrustCard(props: { trust: Knowledge["trust"]; grades: Knowledge["grades"] }): React.JSX.Element {
+  return (
+    <Card title="How far to trust it">
+      <div data-testid="knowledge-trust" className="flex flex-col gap-4 px-4 py-3.5">
+        <TrustBar label="Learnings" counts={props.trust.learnings} testid="knowledge-trust-learnings" />
+        <TrustBar label="Research" counts={props.trust.research} testid="knowledge-trust-research" />
+        <div className="grid grid-cols-3 gap-2 border-t border-line pt-3 text-center">
+          <Grade label="Right" value={props.grades.correct} testid="knowledge-grade-correct" />
+          <Grade label="Partly right" value={props.grades.partial} testid="knowledge-grade-partial" />
+          <Grade label="Corrected" value={props.grades.wrong} testid="knowledge-grade-wrong" />
+        </div>
+        <p className="text-[length:calc(11.5px*var(--pf-text,1))] leading-relaxed text-subtle">
+          A lesson earns trust when a session uses it and the work checks out (a test passes, nothing is redirected). One correction
+          drops it back to wrong, until it's proven again.
+        </p>
+      </div>
+    </Card>
+  );
+}
+
+function TrustBar(props: { label: string; counts: number[]; testid: string }): React.JSX.Element {
+  const total = props.counts.reduce((a, b) => a + b, 0);
+  return (
+    <div className="flex flex-col gap-2" data-testid={props.testid}>
+      <div className="flex items-baseline justify-between text-[length:calc(12px*var(--pf-text,1))]">
+        <span className="font-medium">{props.label}</span>
+        <span className="tabular-nums text-dim">{total === 0 ? "none yet" : `${total.toLocaleString()} in total`}</span>
+      </div>
+      {total > 0 ? (
+        <div role="img" aria-label={LEVELS.map((l, i) => `${l.label} ${props.counts[i]}`).join(", ")} className="flex h-3 gap-0.5 overflow-hidden rounded-full">
+          {props.counts.map((n, i) =>
+            n > 0 ? <span key={i} style={{ ...levelFill(i), width: `${(n / total) * 100}%` }} className="min-w-1.5 rounded-full" /> : null,
+          )}
+        </div>
+      ) : (
+        <div className="h-3 rounded-full bg-raised" />
+      )}
+      <ul className="grid grid-cols-2 gap-x-4 gap-y-1 text-[length:calc(11.5px*var(--pf-text,1))] sm:grid-cols-4">
+        {LEVELS.map((l, i) => (
+          <li key={l.label} title={l.hint} className="flex items-center gap-1.5">
+            <span className="size-2.5 shrink-0 rounded-sm" style={levelFill(i)} aria-hidden="true" />
+            <span className="text-dim">{l.label}</span>
+            <span className="ml-auto tabular-nums">{props.counts[i] ?? 0}</span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+function Grade(props: { label: string; value: number; testid: string }): React.JSX.Element {
+  return (
+    <div data-testid={props.testid} className="flex flex-col gap-0.5">
+      <span className="text-[length:calc(18px*var(--pf-text,1))] font-semibold tabular-nums">{props.value.toLocaleString()}</span>
+      <span className="text-[length:calc(11px*var(--pf-text,1))] text-dim">{props.label}</span>
+    </div>
+  );
+}
+
+/** The standing instructions the user gave, and whether they've been confirmed. */
+export function GuidanceCard(props: { guidance: Knowledge["guidance"] }): React.JSX.Element {
+  const g = props.guidance;
+  return (
+    <Card title="What you asked for">
+      <div data-testid="knowledge-guidance" className="flex flex-col">
+        <div className="flex items-center gap-2 px-4 py-2.5 text-[length:calc(12px*var(--pf-text,1))] text-dim">
+          <span className="tabular-nums">
+            <b className="text-fg">{g.confirmed}</b> of {g.total} confirmed
+          </span>
+        </div>
+        {g.items.length === 0 ? (
+          <p className="px-4 py-3 text-[length:calc(12.5px*var(--pf-text,1))] leading-relaxed text-dim">
+            Say how you want things done ("always…", "never…", "from now on…") and it's kept here and handed to every later task.
+          </p>
+        ) : (
+          <ul className="flex flex-col divide-y divide-line">
+            {g.items.map((item, i) => (
+              <GuidanceRow key={i} item={item} />
+            ))}
+          </ul>
+        )}
+      </div>
+    </Card>
+  );
+}
+
+function GuidanceRow(props: { item: Guidance }): React.JSX.Element {
+  const c = props.item.confirmed;
+  return (
+    <li className="flex items-start gap-3 px-4 py-2.5 text-[length:calc(12.5px*var(--pf-text,1))]">
+      <span
+        className={`mt-0.5 inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-[length:calc(11px*var(--pf-text,1))] font-medium ${
+          c ? "bg-accent-soft text-fg" : "bg-raised text-dim"
+        }`}
+      >
+        {c ? <Check size={11} strokeWidth={2.4} /> : <Circle size={9} strokeWidth={2.2} />}
+        {c ? "Confirmed" : "Unconfirmed"}
+      </span>
+      <span className="line-clamp-2 min-w-0 flex-1 leading-snug">{props.item.text}</span>
+      {props.item.uses > 0 && <span className="shrink-0 tabular-nums text-subtle">{props.item.uses}×</span>}
+    </li>
+  );
+}
+
+/** Procedures learned from commands that failed and what worked instead. */
+export function ProceduresCard(props: { procedures: Procedure[] }): React.JSX.Element {
+  return (
+    <Card title="Procedures learned">
+      <div data-testid="knowledge-procedures" className="flex flex-col">
+        {props.procedures.length === 0 ? (
+          <p className="px-4 py-3 text-[length:calc(12.5px*var(--pf-text,1))] leading-relaxed text-dim">
+            When a command fails and a changed form works, or a check passes only with settings in front of it, the working form is
+            kept here with a command to check it.
+          </p>
+        ) : (
+          <ul className="flex flex-col divide-y divide-line">
+            {props.procedures.map((p, i) => (
+              <ProcedureRow key={i} p={p} />
+            ))}
+          </ul>
+        )}
+      </div>
+    </Card>
+  );
+}
+
+function ProcedureRow(props: { p: Procedure }): React.JSX.Element {
+  const p = props.p;
+  return (
+    <li className="flex flex-col gap-1.5 px-4 py-3 text-[length:calc(12.5px*var(--pf-text,1))]">
+      <span className="flex items-center gap-1.5 text-[length:calc(11.5px*var(--pf-text,1))] text-subtle">
+        <ListChecks size={13} className="shrink-0" />
+        <span className="min-w-0 truncate">{p.request || p.project || "Learned in a session"}</span>
+        {p.uses > 0 && <span className="ml-auto shrink-0 tabular-nums">{p.uses}×</span>}
+      </span>
+      {p.failed ? (
+        <p className="leading-snug">
+          Instead of <Code>{p.failed}</Code>, run {p.steps.map((s, i) => (
+            <span key={i}>
+              {i > 0 && " then "}
+              <Code>{s}</Code>
+            </span>
+          ))}
+          .
+        </p>
+      ) : (
+        <p className="leading-snug">
+          Run {p.steps.map((s, i) => (
+            <span key={i}>
+              {i > 0 && " then "}
+              <Code>{s}</Code>
+            </span>
+          ))}
+          : it passed, and the settings in front of it are needed.
+        </p>
+      )}
+      {p.error && <p className="line-clamp-1 text-[length:calc(11.5px*var(--pf-text,1))] text-subtle">It failed with: {p.error}</p>}
+      {p.verify && (
+        <p className="text-[length:calc(11.5px*var(--pf-text,1))] text-dim">
+          Check with <Code>{p.verify}</Code>
+        </p>
+      )}
+    </li>
+  );
+}
+
+function Code(props: { children: React.ReactNode }): React.JSX.Element {
+  return <code className="rounded bg-raised px-1 py-px font-mono text-[length:calc(11.5px*var(--pf-text,1))] text-fg">{props.children}</code>;
+}
+
+/** Corrections: lessons that were wrong when used, and what showed it. */
+export function CorrectionsCard(props: { corrections: Correction[] }): React.JSX.Element {
+  return (
+    <Card title="Corrections">
+      <div data-testid="knowledge-corrections" className="flex flex-col">
+        {props.corrections.length === 0 ? (
+          <p className="px-4 py-3 text-[length:calc(12.5px*var(--pf-text,1))] leading-relaxed text-dim">
+            Nothing has been corrected. When you say a lesson or answer was wrong, or ask for a fresh check that disagrees, it's
+            listed here with what showed it.
+          </p>
+        ) : (
+          <ul className="flex flex-col divide-y divide-line">
+            {props.corrections.map((c, i) => (
+              <li key={i} className="flex flex-col gap-1 px-4 py-2.5 text-[length:calc(12.5px*var(--pf-text,1))]">
+                <span className="flex items-center gap-1.5 text-[length:calc(11.5px*var(--pf-text,1))] text-danger">
+                  <ShieldAlert size={13} className="shrink-0" />
+                  <span className="font-medium">Corrected</span>
+                  <span className="text-subtle">· {day(c.at)}</span>
+                </span>
+                <span className="line-clamp-2 leading-snug">{c.text}</span>
+                <span className="line-clamp-1 text-[length:calc(11.5px*var(--pf-text,1))] text-subtle">{c.signal}</span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+    </Card>
+  );
+}
+
+const REUSE: { value: string; label: string; hint: string }[] = [
+  { value: "auto", label: "By trust", hint: "Proven answers are handed over in place of a search; the rest is offered." },
+  { value: "skip", label: "Always", hint: "Earlier answers stand in for a repeat search, whatever their trust." },
+  { value: "offer", label: "Offer", hint: "Earlier answers are shown, but the search still runs." },
+  { value: "off", label: "Off", hint: "Never reuse earlier research." },
+];
+
+const MODELS: { value: string; label: string; hint: string }[] = [
+  { value: "haiku", label: "Haiku", hint: "Fastest and cheapest." },
+  { value: "sonnet", label: "Sonnet", hint: "A balance of speed and care." },
+  { value: "opus", label: "Opus", hint: "Most careful, slowest." },
+];
+
+/** How agents reuse research, and which model writes the learnings. Saved to the settings file. */
+export function ReuseSettings(): React.JSX.Element {
+  const [s, setS] = useState<MemorySettings | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState<string | null>(null);
+  useEffect(() => {
+    loadMemorySettings()
+      .then(setS)
+      .catch((e) => setError(String(e)));
+  }, []);
+
+  const save = (name: keyof MemorySettings, value: string) => {
+    setSaving(name);
+    setError(null);
+    saveMemorySetting(name, value)
+      .then(setS)
+      .catch((e) => setError(String(e)))
+      .finally(() => setSaving(null));
+  };
+
+  if (!s) {
+    return (
+      <Card title="How agents reuse it">
+        <p className="px-4 py-3 text-[length:calc(12.5px*var(--pf-text,1))] text-dim">{error ?? "Reading the settings…"}</p>
+      </Card>
+    );
+  }
+  return (
+    <Card title="How agents reuse it">
+      <div className="flex flex-col gap-4 px-4 py-3.5">
+        <Choice
+          testid="knowledge-reuse-research"
+          legend="Earlier research"
+          value={s.research_reuse.value}
+          options={REUSE}
+          disabled={s.research_reuse.overridden || saving !== null}
+          overridden={s.research_reuse.overridden ? s.research_reuse.env : null}
+          onChange={(v) => save("research_reuse", v)}
+        />
+        <Choice
+          testid="knowledge-reuse-model"
+          legend="Model that writes learnings"
+          value={s.summary_model.value}
+          options={MODELS}
+          disabled={s.summary_model.overridden || saving !== null}
+          overridden={s.summary_model.overridden ? s.summary_model.env : null}
+          onChange={(v) => save("summary_model", v)}
+        />
+        {error && <p className="text-[length:calc(12px*var(--pf-text,1))] text-danger">Couldn't save that: {error}</p>}
+      </div>
+    </Card>
+  );
+}
+
+function Choice(props: {
+  testid: string;
+  legend: string;
+  value: string;
+  options: { value: string; label: string; hint: string }[];
+  disabled: boolean;
+  overridden: string | null;
+  onChange: (value: string) => void;
+}): React.JSX.Element {
+  const current = props.options.find((o) => o.value === props.value);
+  return (
+    <div data-testid={props.testid} className="flex flex-col gap-2">
+      <div className="flex items-baseline justify-between gap-3">
+        <span className="text-[length:calc(12.5px*var(--pf-text,1))] font-medium">{props.legend}</span>
+        {props.overridden && <span className="text-[length:calc(11px*var(--pf-text,1))] text-subtle">Set by {props.overridden}</span>}
+      </div>
+      <div role="radiogroup" aria-label={props.legend} className="flex flex-wrap gap-1 rounded-lg bg-canvas p-0.5">
+        {props.options.map((o) => {
+          const on = o.value === props.value;
+          return (
+            <button
+              key={o.value}
+              type="button"
+              role="radio"
+              aria-checked={on}
+              disabled={props.disabled}
+              data-testid={`${props.testid}-${o.value}`}
+              onClick={() => !on && props.onChange(o.value)}
+              className={`min-w-0 flex-auto rounded-md px-2.5 py-1.5 text-[length:calc(12px*var(--pf-text,1))] font-medium whitespace-nowrap transition-colors disabled:cursor-default ${
+                on ? "bg-surface text-fg shadow-sm" : "text-dim hover:text-fg"
+              }`}
+            >
+              {o.label}
+            </button>
+          );
+        })}
+      </div>
+      {current && <p className="text-[length:calc(11.5px*var(--pf-text,1))] leading-snug text-subtle">{current.hint}</p>}
+    </div>
+  );
+}

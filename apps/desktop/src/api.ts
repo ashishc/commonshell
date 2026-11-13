@@ -48,7 +48,8 @@ export const api = {
   // Sync. These reject with "sync is not running" if the device's sync endpoint is off.
   syncStatus: () => call<{ id: string; name: string; devices: Device[] }>("sync_status"),
   /** A one-time pairing code (valid 10 minutes) and its QR code as an SVG document string. */
-  syncInvite: () => call<{ code: string; svg: string }>("sync_invite"),
+  /** A one-time pairing code; with `web`, its QR code is a link to the phone web app there. */
+  syncInvite: (web?: string) => call<{ code: string; svg: string; link?: string }>("sync_invite", { web: web ?? null }),
   /** Pair with the device showing `code`, then sync with it. Can take up to 30 s. */
   syncJoin: (code: string) => call<unknown>("sync_join", { code }),
   syncNow: () => call<{ results: SyncResult[] }>("sync_now").then((r) => r.results),

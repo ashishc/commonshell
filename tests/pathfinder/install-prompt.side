@@ -1,0 +1,57 @@
+{
+  "version": "2.0",
+  "name": "Install prompt",
+  "url": "http://127.0.0.1:1420",
+  "tests": [
+    {
+      "name": "install popup shows on every open until installed",
+      "commands": [
+        {
+          "command": "open",
+          "target": "/pwa.html",
+          "value": ""
+        },
+        {
+          "command": "setWindowSize",
+          "target": "390x844",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=install-prompt]",
+          "value": "20000"
+        },
+        {
+          "command": "verifyElementPresent",
+          "target": "css=[data-testid=install-steps]",
+          "value": ""
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=install-dismiss]",
+          "value": ""
+        },
+        {
+          "command": "waitForElementNotPresent",
+          "target": "css=[data-testid=install-prompt]",
+          "value": "5000"
+        },
+        {
+          "command": "open",
+          "target": "/pwa.html",
+          "value": ""
+        },
+        {
+          "command": "setWindowSize",
+          "target": "390x844",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=install-prompt]",
+          "value": "20000"
+        }
+      ]
+    }
+  ]
+}

@@ -18,6 +18,106 @@ pub fn complete(cfg: &Config, system: &str, user: &str) -> Result<String> {
     })
 }
 
+/// Whether session summaries can run: an API key in `.env`, or the person's
+/// own Claude Code login (see [`claude_cli`]).
+pub fn available(cfg: &Config) -> bool {
+    cfg.llm.api_key.is_some() || claude_bin().is_some()
+}
+
+/// The summary model: the configured API, else Claude Code itself.
+pub fn summarise(cfg: &Config, system: &str, user: &str) -> Result<String> {
+    if cfg.llm.api_key.is_some() {
+        return complete(cfg, system, user);
+    }
+    let model = summary_model();
+    let (text, usage) = claude_cli(&model, system, user, cfg.llm_timeout.max(std::time::Duration::from_secs(180)))?;
+    crate::tokens::log_summary_usage(cfg, &model, &usage);
+    Ok(text)
+}
+
+/// The model summaries run on with the Claude login: `PF_SUMMARY_MODEL`, else Haiku
+/// (the job is short extraction from a condensed transcript).
+pub fn summary_model() -> String {
+    std::env::var("PF_SUMMARY_MODEL")
+        .ok()
+        .filter(|m| !m.trim().is_empty())
+        .unwrap_or_else(|| "haiku".into())
+}
+
+/// `claude`: `PF_CLAUDE_BIN`, else on PATH, else where Anthropic's installer and Homebrew put it.
+pub fn claude_bin() -> Option<std::path::PathBuf> {
+    if let Some(p) = std::env::var_os("PF_CLAUDE_BIN").map(std::path::PathBuf::from) {
+        return p.is_file().then_some(p);
+    }
+    let on_path = std::env::var_os("PATH")
+        .map(|p| std::env::split_paths(&p).map(|d| d.join("claude")).collect::<Vec<_>>())
+        .unwrap_or_default();
+    let home = std::env::home_dir().unwrap_or_default();
+    on_path
+        .into_iter()
+        .chain([home.join(".local/bin/claude"), home.join(".claude/local/claude")])
+        .chain(["/opt/homebrew/bin/claude", "/usr/local/bin/claude"].map(std::path::PathBuf::from))
+        .find(|p| p.is_file())
+}
+
+/// One answer from Claude Code with the person's own login: no tools, no MCP
+/// servers, no settings (so none of Hindwise's hooks run inside it), and no
+/// transcript kept. Returns the answer and the request's token usage.
+pub fn claude_cli(model: &str, system: &str, user: &str, timeout: std::time::Duration) -> Result<(String, Value)> {
+    use std::io::Write;
+    use std::process::{Command, Stdio};
+    let bin = claude_bin().context("Claude Code is not installed")?;
+    let mut cmd = Command::new(bin);
+    cmd.args(["-p", "--model", model, "--no-session-persistence", "--strict-mcp-config", "--tools", ""])
+        .args(["--setting-sources", "", "--system-prompt", system, "--output-format", "json"])
+        .current_dir(std::env::temp_dir())
+        .env(crate::hooks::HOOKS_OFF, "1")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    // A child of a Claude Code session would otherwise act as one.
+    for (k, _) in std::env::vars_os() {
+        let k = k.to_string_lossy().to_string();
+        if k == "CLAUDECODE" || (k.starts_with("CLAUDE_CODE_") && k != "CLAUDE_CODE_OAUTH_TOKEN") {
+            cmd.env_remove(k);
+        }
+    }
+    let mut child = cmd.spawn().context("start claude")?;
+    let mut stdin = child.stdin.take().context("claude stdin")?;
+    let input = user.to_string();
+    let writer = std::thread::spawn(move || {
+        let _ = stdin.write_all(input.as_bytes());
+    });
+    let pid = child.id();
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let _ = tx.send(child.wait_with_output());
+    });
+    let out = match rx.recv_timeout(timeout) {
+        Ok(out) => out?,
+        Err(_) => {
+            let _ = Command::new("kill").arg(pid.to_string()).status();
+            bail!("claude did not answer within {}s", timeout.as_secs());
+        }
+    };
+    let _ = writer.join();
+    let raw = String::from_utf8_lossy(&out.stdout).trim().to_string();
+    // `--output-format json`: one object with the answer and its usage (a plain
+    // answer from a stand-in binary is taken as is).
+    let (text, usage) = match serde_json::from_str::<Value>(&raw) {
+        Ok(v) if v.get("result").is_some() => (
+            v["result"].as_str().unwrap_or_default().trim().to_string(),
+            v["usage"].clone(),
+        ),
+        _ => (raw, Value::Null),
+    };
+    if !out.status.success() || text.is_empty() {
+        let err: String = String::from_utf8_lossy(&out.stderr).chars().take(300).collect();
+        bail!("claude failed: {} {err}", out.status);
+    }
+    Ok((text, usage))
+}
+
 fn key(llm: &LlmConfig) -> Result<&str> {
     llm.api_key.as_deref().context("LLM_API_KEY is not set")
 }

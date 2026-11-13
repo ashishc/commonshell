@@ -103,6 +103,13 @@ CREATE TABLE IF NOT EXISTS meta (
     k TEXT PRIMARY KEY,
     v TEXT NOT NULL
 );
+-- Local search (see search.rs): each episode's embedding, and its text for
+-- full-text matching. Filled lazily; an episode's text never changes.
+CREATE TABLE IF NOT EXISTS vectors (
+    uuid TEXT PRIMARY KEY,
+    vec BLOB NOT NULL
+);
+CREATE VIRTUAL TABLE IF NOT EXISTS episodes_fts USING fts5(uuid UNINDEXED, text);
 ";
 
 fn now() -> String {
@@ -134,6 +141,10 @@ impl Ledger {
         conn.busy_timeout(Duration::from_secs(5))?;
         conn.pragma_update(None, "journal_mode", "WAL")?;
         conn.execute_batch(SCHEMA)?;
+        conn.execute_batch(crate::research::SCHEMA)?;
+        conn.execute_batch(crate::learnlog::SCHEMA)?;
+        conn.execute_batch(crate::maintain::SCHEMA)?;
+        conn.execute_batch(crate::knowledge::SCHEMA)?;
         Ok(Self { conn })
     }
 
@@ -156,7 +167,96 @@ impl Ledger {
                 session_id,
             ],
         )?;
+        if n == 1 {
+            // And in the learning log, where what happens to it is recorded.
+            crate::learnlog::learned_episode(self, e)?;
+        }
         Ok(n == 1)
+    }
+
+    /// Replace a stored episode with a newer copy of itself (same UUID), say
+    /// once it has been signed for sharing.
+    pub fn update(&self, e: &Episode) -> Result<()> {
+        self.conn.execute(
+            "UPDATE episodes SET json = ?2 WHERE uuid = ?1",
+            params![e.uuid, serde_json::to_string(e)?],
+        )?;
+        Ok(())
+    }
+
+    /// Team episodes recorded on this machine, oldest first.
+    pub fn local_team(&self) -> Result<Vec<Episode>> {
+        self.episodes_where(
+            "space = 'team' AND origin = 'local' ORDER BY created_at",
+            [],
+        )
+    }
+
+    pub fn get(&self, uuid: &str) -> Result<Option<Episode>> {
+        Ok(self.episodes_where("uuid = ?1", [uuid])?.pop())
+    }
+
+    /// Episodes not yet in the search index.
+    pub fn unindexed(&self) -> Result<Vec<Episode>> {
+        self.episodes_where(
+            "uuid NOT IN (SELECT uuid FROM vectors) ORDER BY created_at",
+            [],
+        )
+    }
+
+    /// Add an episode to the search index.
+    pub fn index(&self, e: &Episode, vec: &[f32]) -> Result<()> {
+        let blob: Vec<u8> = vec.iter().flat_map(|f| f.to_le_bytes()).collect();
+        self.conn.execute(
+            "INSERT OR REPLACE INTO vectors (uuid, vec) VALUES (?1, ?2)",
+            params![e.uuid, blob],
+        )?;
+        self.conn
+            .execute("DELETE FROM episodes_fts WHERE uuid = ?1", [&e.uuid])?;
+        self.conn.execute(
+            "INSERT INTO episodes_fts (uuid, text) VALUES (?1, ?2)",
+            params![e.uuid, e.full_text()],
+        )?;
+        Ok(())
+    }
+
+    /// Every indexed episode's embedding.
+    pub fn vectors(&self) -> Result<Vec<(String, Vec<f32>)>> {
+        let mut stmt = self.conn.prepare("SELECT uuid, vec FROM vectors")?;
+        let rows = stmt.query_map([], |r| {
+            let blob: Vec<u8> = r.get(1)?;
+            Ok((
+                r.get::<_, String>(0)?,
+                blob.as_chunks::<4>()
+                    .0
+                    .iter()
+                    .map(|b| f32::from_le_bytes(*b))
+                    .collect(),
+            ))
+        })?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
+    /// Full-text matches for any of the query's words, best first (UUIDs).
+    pub fn fts(&self, query: &str, limit: usize) -> Result<Vec<String>> {
+        let terms: Vec<String> = query
+            .split(|c: char| !c.is_alphanumeric() && c != '_')
+            .filter(|t| t.len() > 1)
+            .map(|t| format!("\"{t}\""))
+            .collect();
+        if terms.is_empty() {
+            return Ok(Vec::new());
+        }
+        let mut stmt = self.conn.prepare(
+            "SELECT uuid FROM episodes_fts WHERE episodes_fts MATCH ?1 ORDER BY bm25(episodes_fts) LIMIT ?2",
+        )?;
+        let rows = stmt.query_map(params![terms.join(" OR "), limit as i64], |r| r.get(0))?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
+    /// For the modules that keep their own tables here (`research`, `maintain`).
+    pub(crate) fn conn(&self) -> &Connection {
+        &self.conn
     }
 
     pub fn contains(&self, uuid: &str) -> Result<bool> {
@@ -409,6 +509,12 @@ impl Ledger {
             .conn
             .query_row("SELECT v FROM meta WHERE k = ?1", [k], |r| r.get(0))
             .optional()?)
+    }
+
+    /// Add one to a counter kept in meta (a missing counter starts at 0).
+    pub fn bump_meta(&self, k: &str) -> Result<()> {
+        let n: u64 = self.get_meta(k)?.and_then(|v| v.parse().ok()).unwrap_or(0);
+        self.set_meta(k, &(n + 1).to_string())
     }
 
     pub fn set_meta(&self, k: &str, v: &str) -> Result<()> {

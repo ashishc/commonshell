@@ -1,0 +1,67 @@
+{
+  "version": "2.0",
+  "name": "Pathfinder team restore",
+  "url": "http://127.0.0.1:1420",
+  "tests": [
+    {
+      "name": "team: restore on a new Mac",
+      "commands": [
+        {
+          "command": "setWindowSize",
+          "target": "1000x900",
+          "value": ""
+        },
+        {
+          "command": "open",
+          "target": "/tests/harness/team.html",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=team-member-name]",
+          "value": ""
+        },
+        {
+          "command": "type",
+          "target": "css=[data-testid=team-member-name]",
+          "value": "Carol"
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=team-restore-open]",
+          "value": ""
+        },
+        {
+          "command": "type",
+          "target": "css=[data-testid=team-restore-path]",
+          "value": "__DIR__"
+        },
+        {
+          "command": "type",
+          "target": "css=[data-testid=team-restore-key]",
+          "value": "__KEY__"
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=team-restore]",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=team][data-team=Payments]",
+          "value": ""
+        },
+        {
+          "command": "assertText",
+          "target": "css=[data-testid=team]",
+          "value": "1 member \u00b7 you're an admin\nSync now"
+        },
+        {
+          "command": "assertText",
+          "target": "css=[data-testid=team-member][data-member=Carol] p",
+          "value": "Carol (you)"
+        }
+      ]
+    }
+  ]
+}

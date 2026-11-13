@@ -1,8 +1,11 @@
-//! `pf team` (settings and members) and `pf library` (shared, indexed files).
-//! Both go through `pf_library::api`, the same commands the Team screen uses.
+//! `pf team cloud` (the Worker-based team settings and members the team
+//! library still uses) and `pf library` (shared, indexed files). Both go
+//! through `pf_library::api`, the same commands the Team screen uses. Teams
+//! themselves are peer to peer: see `teams.rs`.
 
 use std::io::{IsTerminal, Read};
 use std::path::PathBuf;
+use std::sync::Arc;
 
 use anyhow::{Context, Result};
 use clap::Subcommand;
@@ -10,7 +13,7 @@ use pf_library::api::dispatch;
 use serde_json::{Value, json};
 
 #[derive(Subcommand)]
-pub enum TeamAction {
+pub enum CloudAction {
     /// Show team settings (secrets show only whether they are set)
     Show,
     /// Change team settings (written to ~/.pathfinder/memory/.env)
@@ -65,6 +68,9 @@ pub enum LibraryAction {
         id: Option<String>,
         #[arg(long)]
         title: Option<String>,
+        /// The team to share it with, when you're in several
+        #[arg(long)]
+        team: Option<String>,
     },
     /// Collections known here
     List,
@@ -97,11 +103,12 @@ pub enum LibraryAction {
     Remove { id: String },
 }
 
-pub async fn team(action: TeamAction) -> Result<()> {
-    tokio::task::spawn_blocking(move || team_blocking(action)).await?
+pub async fn cloud(action: CloudAction) -> Result<()> {
+    tokio::task::spawn_blocking(move || cloud_blocking(action)).await?
 }
 
 pub async fn library(action: LibraryAction) -> Result<()> {
+    // Syncing peer to peer needs the runtime from the blocking thread.
     tokio::task::spawn_blocking(move || library_blocking(action)).await?
 }
 
@@ -146,10 +153,10 @@ fn show(v: &Value) {
     );
 }
 
-fn team_blocking(action: TeamAction) -> Result<()> {
+fn cloud_blocking(action: CloudAction) -> Result<()> {
     match action {
-        TeamAction::Show => show(&dispatch("team_get", &json!({}))?),
-        TeamAction::Set {
+        CloudAction::Show => show(&dispatch("team_get", &json!({}))?),
+        CloudAction::Set {
             team,
             user,
             worker,
@@ -177,7 +184,7 @@ fn team_blocking(action: TeamAction) -> Result<()> {
             }
             show(&dispatch("team_set", &json!({ "values": values }))?);
         }
-        TeamAction::Whoami => {
+        CloudAction::Whoami => {
             let v = dispatch("team_whoami", &json!({}))?;
             println!(
                 "{} in team {} ({})",
@@ -186,7 +193,7 @@ fn team_blocking(action: TeamAction) -> Result<()> {
                 v["role"].as_str().unwrap_or("member")
             );
         }
-        TeamAction::Members => {
+        CloudAction::Members => {
             let v = dispatch("team_members", &json!({}))?;
             for m in v["members"].as_array().into_iter().flatten() {
                 println!(
@@ -198,10 +205,10 @@ fn team_blocking(action: TeamAction) -> Result<()> {
                 );
             }
         }
-        TeamAction::AddMember { user, admin } => {
+        CloudAction::AddMember { user, admin } => {
             let v = dispatch("team_member_add", &json!({ "user": user, "admin": admin }))?;
             println!(
-                "{} {} as {}. Their token (shown once; they paste it into Pathfinder → Settings → Team):\n  {}",
+                "{} {} as {}. Their token (shown once; they paste it into Hindwise → Settings → Team):\n  {}",
                 if v["replaced"].as_bool() == Some(true) {
                     "Replaced the token of"
                 } else {
@@ -212,11 +219,11 @@ fn team_blocking(action: TeamAction) -> Result<()> {
                 v["token"].as_str().context("no token in reply")?
             );
         }
-        TeamAction::Api { name, args } => {
+        CloudAction::Api { name, args } => {
             let args: Value = serde_json::from_str(&args).context("args must be JSON")?;
             println!("{}", dispatch(&name, &args)?);
         }
-        TeamAction::RemoveMember { user } => {
+        CloudAction::RemoveMember { user } => {
             dispatch("team_member_remove", &json!({ "user": user }))?;
             println!("Removed {user}; their token no longer works.");
         }
@@ -226,7 +233,9 @@ fn team_blocking(action: TeamAction) -> Result<()> {
 
 fn print_push(p: &Value) {
     if p.is_null() {
-        println!("Team sync is not configured (pf team set …); kept locally, uploaded once it is.");
+        println!(
+            "Team library sync is not configured (pf team cloud set …); kept locally, uploaded once it is."
+        );
         return;
     }
     for c in p["collections"].as_array().into_iter().flatten() {
@@ -250,11 +259,17 @@ fn print_push(p: &Value) {
 
 fn library_blocking(action: LibraryAction) -> Result<()> {
     match action {
-        LibraryAction::Add { path, id, title } => {
+        LibraryAction::Add {
+            path,
+            id,
+            title,
+            team,
+        } => {
+            let team = crate::teams::team_id(team.as_deref())?;
             eprintln!("Indexing {}…", path.display());
             let v = dispatch(
                 "library_add",
-                &json!({ "path": path, "id": id, "title": title }),
+                &json!({ "path": path, "id": id, "title": title, "team": team }),
             )?;
             let a = &v["added"];
             println!(
@@ -288,6 +303,32 @@ fn library_blocking(action: LibraryAction) -> Result<()> {
                 );
             }
             println!("{} chunk(s) searchable", v["chunks"]);
+        }
+        LibraryAction::Sync if !pf_memory::Config::load()?.sync_enabled() => {
+            // Peer to peer: the library syncs along with the team.
+            let v = tokio::runtime::Handle::current().block_on(async {
+                let teams = Arc::new(crate::teams::open_teams()?);
+                let node = crate::teams::start(&teams).await?;
+                let r = teams.sync_all(node.endpoint()).await;
+                node.shutdown().await;
+                r
+            })?;
+            if v.is_empty() {
+                println!("No teammates to sync with yet.");
+            }
+            for (_, peer, r) in v {
+                match r {
+                    Ok(r) => println!(
+                        "✓ {}…: {} collection(s) updated{}",
+                        &peer[..8],
+                        r.collections,
+                        r.library_error
+                            .map(|e| format!(" (library: {e})"))
+                            .unwrap_or_default()
+                    ),
+                    Err(e) => println!("✗ {}…: {e:#}", &peer[..8]),
+                }
+            }
         }
         LibraryAction::Sync => {
             let v = dispatch("library_sync", &json!({}))?;

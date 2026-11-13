@@ -1,5 +1,6 @@
-//! What a Pathfinder agent session does, picked at run time. Each feature is
-//! `PF_AGENT_<NAME>=on|off` in the memory `.env` (all on by default), and the
+//! What a Hindwise agent session does, picked at run time. Each feature is
+//! `PF_AGENT_<NAME>=on|off` in the memory `.env` (all on by default except the
+//! memory graph, which needs Docker and LLM keys), and the
 //! process environment overrides the file, so one launch can differ:
 //! `PF_AGENT_RECALL=off pf ...`.
 //!
@@ -18,12 +19,13 @@ use serde_json::{Value, json};
 pub enum Feature {
     /// Learnings recalled for the project when a session starts.
     Recall,
-    /// Learnings recalled for the task with the first prompt.
+    /// Learnings recalled for the task with each prompt (only what is new after the first).
     PromptRecall,
     /// What worked and what failed, summarised when a session ends.
     Writeback,
-    /// The memory graph (Graphiti in Docker). Off: memory uses the local
-    /// ledger and cached digests only, and Docker is never started.
+    /// The memory graph (Graphiti in Docker, with LLM and embedding keys).
+    /// Off by default: memory uses local search over the ledger, and Docker
+    /// is never started.
     MemoryGraph,
     /// The `memory_record` and `memory_search` tools.
     MemoryTools,
@@ -63,10 +65,10 @@ impl Feature {
     pub fn describe(self) -> &'static str {
         match self {
             Feature::Recall => "Recall learnings for the project when a session starts",
-            Feature::PromptRecall => "Recall learnings for the task with the first prompt",
-            Feature::Writeback => "Record what worked and what failed when a session ends",
+            Feature::PromptRecall => "Recall learnings for the task with each prompt",
+            Feature::Writeback => "Record what worked and what failed as work finishes (summarised with your Claude login)",
             Feature::MemoryGraph => {
-                "Search and store learnings in the memory graph (Docker); off keeps them local"
+                "Also send learnings to the memory graph (Docker and LLM keys); off keeps search local"
             }
             Feature::MemoryTools => "Let Claude record and search learnings (memory tools)",
             Feature::Library => "Let Claude search and read the team library",
@@ -94,7 +96,7 @@ impl Feature {
     /// Which feature an MCP tool belongs to.
     pub fn of_tool(tool: &str) -> Option<Self> {
         match tool {
-            "memory_record" | "memory_search" => Some(Feature::MemoryTools),
+            "memory_record" | "memory_search" | "prior_work" => Some(Feature::MemoryTools),
             "library_search" | "library_read" | "library_list" => Some(Feature::Library),
             "run_web_test" => Some(Feature::WebTests),
             "create_goal" | "plan_goal" | "list_goals" | "get_next_task" | "get_task"
@@ -113,9 +115,11 @@ pub struct Features {
 }
 
 impl Default for Features {
-    /// Everything on.
+    /// Everything on but the memory graph.
     fn default() -> Self {
-        Self { off: 0 }
+        Self {
+            off: bit(Feature::MemoryGraph),
+        }
     }
 }
 
@@ -123,7 +127,7 @@ fn bit(f: Feature) -> u16 {
     1 << f as u16
 }
 
-/// `on`/`off` and the usual spellings; anything else is ignored (default on).
+/// `on`/`off` and the usual spellings; anything else is ignored (the default stays).
 fn parse_switch(v: &str) -> Option<bool> {
     match v.trim().to_ascii_lowercase().as_str() {
         "on" | "1" | "true" | "yes" => Some(true),
@@ -156,10 +160,9 @@ impl Features {
     }
 
     /// Whether the MCP tool `name` may be listed and called (tools that
-    /// belong to no feature always may). Searching needs the graph too.
+    /// belong to no feature always may).
     pub fn tool_on(self, name: &str) -> bool {
         Feature::of_tool(name).is_none_or(|f| self.on(f))
-            && (name != "memory_search" || self.on(Feature::MemoryGraph))
     }
 
     /// `[{name, key, description, on}]`, for the CLI and the Settings card.
@@ -194,9 +197,15 @@ mod tests {
     use super::*;
 
     #[test]
-    fn all_on_by_default_and_switchable_by_key() {
+    fn on_by_default_but_the_graph_and_switchable_by_key() {
         let f = Features::from_vars(&HashMap::new());
-        assert!(Feature::ALL.iter().all(|x| f.on(*x)));
+        assert!(
+            Feature::ALL
+                .iter()
+                .all(|x| f.on(*x) == (*x != Feature::MemoryGraph))
+        );
+        let graph = HashMap::from([("PF_AGENT_MEMORY_GRAPH".to_string(), "on".to_string())]);
+        assert!(Features::from_vars(&graph).on(Feature::MemoryGraph));
 
         let vars = HashMap::from([
             ("PF_AGENT_PROMPT_RECALL".to_string(), "off".to_string()),
@@ -208,9 +217,9 @@ mod tests {
         assert!(f.on(Feature::Recall) && f.on(Feature::Goals));
         assert!(!f.tool_on("library_read") && f.tool_on("get_next_task") && f.tool_on("other"));
 
-        let mut f = Features::default();
-        f.set(Feature::MemoryGraph, false);
-        assert!(f.tool_on("memory_record") && !f.tool_on("memory_search"));
+        // Search is local: it works with the graph off.
+        let f = Features::default();
+        assert!(f.tool_on("memory_record") && f.tool_on("memory_search"));
     }
 
     #[test]

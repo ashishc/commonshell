@@ -59,7 +59,7 @@ impl Session {
         Ok(Self { http, base: format!("{server}/session/{id}"), id: id.to_string(), server })
     }
 
-    /// Join a session someone else started (the Pathfinder app's shared browser).
+    /// Join a session someone else started (the Hindwise app's shared browser).
     pub fn attach(server: &str, id: &str) -> Result<Self> {
         let http = reqwest::Client::builder().timeout(Duration::from_secs(120)).build()?;
         let server = server.trim_end_matches('/').to_string();
@@ -168,6 +168,32 @@ impl Session {
         base64::engine::general_purpose::STANDARD
             .decode(b64.as_str().context("screenshot was not a string")?)
             .context("decoding screenshot")
+    }
+
+    /// Every window (tab) of the session, in the order they opened.
+    pub async fn window_handles(&self) -> Result<Vec<String>> {
+        let v = self.get("/window/handles").await?;
+        Ok(v.as_array().map(|a| a.iter().filter_map(|h| h.as_str().map(String::from)).collect()).unwrap_or_default())
+    }
+
+    /// The window (tab) commands go to.
+    pub async fn window_handle(&self) -> Result<String> {
+        Ok(self.get("/window").await?.as_str().unwrap_or_default().to_string())
+    }
+
+    pub async fn switch_to_window(&self, handle: &str) -> Result<()> {
+        self.post("/window", json!({"handle": handle})).await.map(|_| ())
+    }
+
+    /// Open a blank tab (not switched to) and return its handle.
+    pub async fn new_tab(&self) -> Result<String> {
+        let v = self.post("/window/new", json!({"type": "tab"})).await?;
+        Ok(v["handle"].as_str().context("WebDriver returned no window handle")?.to_string())
+    }
+
+    /// Close the current window (tab).
+    pub async fn close_window(&self) -> Result<()> {
+        self.cmd(reqwest::Method::DELETE, "/window", None).await.map(|_| ())
     }
 
     pub async fn set_window_size(&self, width: u32, height: u32) -> Result<()> {

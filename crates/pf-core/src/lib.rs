@@ -1,4 +1,4 @@
-//! Pathfinder core: task model, local store, LLM routing and planning.
+//! Hindwise core: task model, local store, LLM routing and planning.
 
 pub mod api;
 pub mod config;

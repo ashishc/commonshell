@@ -1,4 +1,4 @@
-// What Pathfinder needs on this Mac (desktop only). Mirrors
+// What Hindwise needs on this Mac (desktop only). Mirrors
 // apps/desktop/src-tauri/src/setup.rs; keep in sync.
 
 import { sessionsAvailable } from "./sessions";

@@ -6,10 +6,15 @@
 //! conversation carries over. Nothing here knows about Tauri: events go to a
 //! sink, so a phone relay can drive chat mode through the same manager.
 
+pub mod acp;
 pub mod api;
 pub mod chat;
+pub mod engines;
 pub mod files;
+pub mod grade;
+pub mod observe;
 pub mod power;
+pub mod sandbox;
 pub mod spawn;
 pub mod terminal;
 pub mod titles;
@@ -80,10 +85,17 @@ pub struct Settings {
     /// While on mains power, keep the Mac from sleeping so a paired phone can
     /// reach it (see `power`). Applies once `enable_power` is called.
     pub keep_awake: bool,
-    /// Start Pathfinder in the background at login, so a paired phone can
+    /// Start Hindwise in the background at login, so a paired phone can
     /// reach sessions after a restart. Applied by the desktop app, and only
     /// while a phone is paired.
     pub open_at_login: bool,
+    /// Coding agents besides the built-in ones, or overrides of them (see `engines`).
+    pub engines: Vec<engines::Engine>,
+    /// How permission requests are graded and answered (see `grade`).
+    pub permissions: grade::Mode,
+    /// Where the phone web app is hosted; the pairing QR code links there.
+    /// Unset: the app's default address.
+    pub phone_web_url: Option<String>,
 }
 
 impl Default for Settings {
@@ -98,6 +110,9 @@ impl Default for Settings {
             auto_titles: true,
             keep_awake: true,
             open_at_login: true,
+            engines: Vec::new(),
+            permissions: grade::Mode::default(),
+            phone_web_url: None,
         }
     }
 }
@@ -128,8 +143,17 @@ pub struct SessionInfo {
     /// Mode of the current (or last) process.
     pub mode: Mode,
     pub status: Status,
-    /// A Pathfinder agent session: learning memory is wired in (see [`Manager::set_agent`]).
+    /// A Hindwise agent session: learning memory is wired in (see [`Manager::set_agent`]).
     pub agent: bool,
+    /// A plain shell (the login shell), not Claude: always a terminal,
+    /// whatever the mode.
+    pub shell: bool,
+    /// The coding agent it runs when not Claude Code (an `engines` id).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub engine: Option<String>,
+    /// That agent's own id for the conversation, to load it again.
+    #[serde(skip)]
+    pub engine_session: Option<String>,
     /// Terminal mode: the menu Claude Code is showing, for answering from a phone.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub prompt: Option<TerminalPrompt>,
@@ -189,7 +213,7 @@ pub enum SessionEvent {
         body: String,
         /// `waiting` (a question or permission prompt) or `asked`.
         reason: String,
-        /// Pathfinder was the focused window on the Mac, so the person is
+        /// Hindwise was the focused window on the Mac, so the person is
         /// there and has seen it: phones stay quiet.
         at_mac: bool,
     },
@@ -214,6 +238,8 @@ pub struct HistoryEntry {
     pub last_active: Option<u64>,
     /// The first prompt, as a preview.
     pub preview: Option<String>,
+    /// A shell tab (open ones only; closed shells aren't listed).
+    pub shell: bool,
 }
 
 #[derive(Serialize)]
@@ -245,6 +271,12 @@ struct SavedSession {
     cwd: String,
     #[serde(default)]
     agent: bool,
+    #[serde(default)]
+    shell: bool,
+    #[serde(default)]
+    engine: Option<String>,
+    #[serde(default)]
+    engine_session: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -257,10 +289,17 @@ struct RecentSession {
     closed_at: u64,
     #[serde(default)]
     agent: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    engine: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    engine_session: Option<String>,
 }
 
 /// Called with (session id, cwd) after an agent tab is closed.
 pub type OnAgentClose = Arc<dyn Fn(&str, &str) + Send + Sync>;
+
+/// The learnings to recall for a task: (cwd, the first message) -> a digest.
+pub type RecallFn = Arc<dyn Fn(&str, &str) -> Option<String> + Send + Sync>;
 
 /// How agent sessions launch and what happens when one closes (set by the app).
 #[derive(Clone)]
@@ -271,6 +310,12 @@ pub struct AgentSetup {
     pub note: String,
     /// Called with (session id, cwd) after an agent tab is closed.
     pub on_close: Option<OnAgentClose>,
+    /// MCP servers every other coding agent gets with each session (ACP),
+    /// so learning memory works whichever agent a tab runs.
+    pub mcp: Vec<acp::McpServer>,
+    /// Recall for other coding agents' first message (Claude gets it from
+    /// its hooks).
+    pub recall: Option<RecallFn>,
 }
 
 enum Proc {
@@ -282,6 +327,15 @@ enum Proc {
     Chat {
         stdin: Option<ChildStdin>,
         child: Arc<Mutex<Child>>,
+    },
+    /// Another coding agent over ACP; `session` once `session/new` answered.
+    Acp {
+        conn: Arc<acp::Conn>,
+        session: Option<String>,
+        /// Hindwise's note, sent ahead of the first prompt of a new conversation.
+        intro: Option<String>,
+        /// Runs inside the macOS sandbox (Autonomous mode, see `sandbox`).
+        sandboxed: bool,
     },
 }
 
@@ -298,6 +352,8 @@ struct Session {
     size: PtySize,
     /// The terminal as drawn, to see prompts without a view open.
     screen: Screen,
+    /// Lessons noticed in the last turn, offered with the next message (`observe`).
+    lessons: Vec<String>,
 }
 
 struct Inner {
@@ -328,6 +384,8 @@ pub struct Manager {
     /// Only the desktop app manages power (see `enable_power`).
     power: Arc<Mutex<Option<power::KeepAwake>>>,
     has_phone: Arc<std::sync::atomic::AtomicBool>,
+    /// Permission grading: learned trust and the decision log (`grade`).
+    grades: Arc<Mutex<grade::Store>>,
 }
 
 impl Manager {
@@ -337,6 +395,7 @@ impl Manager {
         let state_file = state_dir.join("sessions.json");
         let saved = load_state(&state_file);
         let mode = saved.settings.mode;
+        let permissions = saved.settings.permissions;
         let sessions = saved
             .sessions
             .into_iter()
@@ -346,10 +405,13 @@ impl Manager {
                     title: s.title,
                     title_source: s.title_source,
                     cwd: s.cwd,
-                    mode,
+                    mode: if s.shell { Mode::Terminal } else { mode },
                     status: Status::Stopped,
                     agent: s.agent,
+                    shell: s.shell,
                     prompt: None,
+                    engine: s.engine,
+                    engine_session: s.engine_session,
                 })
             })
             .collect();
@@ -366,6 +428,11 @@ impl Manager {
             state_file,
             power: Arc::default(),
             has_phone: Arc::default(),
+            grades: Arc::new(Mutex::new({
+                let mut st = grade::Store::open(&state_dir);
+                st.mode = permissions;
+                st
+            })),
         })
         .inspect(Manager::spawn_title_watcher)
         .inspect(Manager::spawn_terminal_watcher)
@@ -379,7 +446,8 @@ impl Manager {
         let state = json!({
             "settings": inner.settings,
             "sessions": inner.sessions.iter().map(|s| json!({
-                "id": s.info.id, "title": s.info.title, "title_source": s.info.title_source, "cwd": s.info.cwd, "agent": s.info.agent,
+                "id": s.info.id, "title": s.info.title, "title_source": s.info.title_source, "cwd": s.info.cwd, "agent": s.info.agent, "shell": s.info.shell,
+                "engine": s.info.engine, "engine_session": s.info.engine_session,
             })).collect::<Vec<_>>(),
             "recent": inner.recent,
             "active": inner.active,
@@ -426,16 +494,46 @@ impl Manager {
 
     /// Open a new tab and start the agent in it right away.
     pub fn create(&self, cwd: Option<String>) -> Result<SessionInfo> {
-        self.create_with(cwd, false)
+        self.create_with(cwd, false, false, None)
     }
 
-    /// Open a Pathfinder agent tab: Claude with learning memory (recall at
+    /// Open a tab running another coding agent (an `engines` id; `claude`
+    /// is the same as [`Manager::create_agent`]). It gets learning memory
+    /// through the MCP servers in [`AgentSetup::mcp`].
+    pub fn create_engine(&self, cwd: Option<String>, engine: &str) -> Result<SessionInfo> {
+        if engine == engines::CLAUDE {
+            return self.create_agent(cwd);
+        }
+        let custom = self.lock().settings.engines.clone();
+        engines::find(&custom, engine)
+            .with_context(|| format!("no coding agent called {engine}"))?;
+        self.create_with(cwd, true, false, Some(engine.to_string()))
+    }
+
+    /// The coding agents a tab can run, and which are installed here.
+    pub fn engines(&self) -> Vec<engines::EngineView> {
+        let custom = self.lock().settings.engines.clone();
+        engines::views(&custom, spawn::login_path())
+    }
+
+    /// Open a tab running the login shell instead of Claude.
+    pub fn create_shell(&self, cwd: Option<String>) -> Result<SessionInfo> {
+        self.create_with(cwd, false, true, None)
+    }
+
+    /// Open a Hindwise agent tab: Claude with learning memory (recall at
     /// start, write-back at end) wired in through [`Manager::set_agent`].
     pub fn create_agent(&self, cwd: Option<String>) -> Result<SessionInfo> {
-        self.create_with(cwd, true)
+        self.create_with(cwd, true, false, None)
     }
 
-    fn create_with(&self, cwd: Option<String>, agent: bool) -> Result<SessionInfo> {
+    fn create_with(
+        &self,
+        cwd: Option<String>,
+        agent: bool,
+        shell: bool,
+        engine: Option<String>,
+    ) -> Result<SessionInfo> {
         let info = {
             let mut inner = self.lock();
             let cwd = cwd
@@ -453,10 +551,17 @@ impl Manager {
                 title_source: TitleSource::Folder,
                 id,
                 cwd,
-                mode: inner.settings.mode,
+                mode: if shell {
+                    Mode::Terminal
+                } else {
+                    inner.settings.mode
+                },
                 status: Status::Starting,
                 agent,
+                shell,
                 prompt: None,
+                engine,
+                engine_session: None,
             };
             inner.sessions.push(new_session(info.clone()));
             self.save(&inner);
@@ -492,17 +597,22 @@ impl Manager {
                 .ok_or_else(|| anyhow!("no session {id}"))?;
             let s = inner.sessions.remove(i);
             inner.recent.retain(|r| r.id != id);
-            inner.recent.insert(
-                0,
-                RecentSession {
-                    id: s.info.id.clone(),
-                    title: s.info.title.clone(),
-                    title_source: s.info.title_source,
-                    cwd: s.info.cwd.clone(),
-                    closed_at: now_secs(),
-                    agent: s.info.agent,
-                },
-            );
+            // A shell has no conversation to resume.
+            if !s.info.shell {
+                inner.recent.insert(
+                    0,
+                    RecentSession {
+                        id: s.info.id.clone(),
+                        title: s.info.title.clone(),
+                        title_source: s.info.title_source,
+                        cwd: s.info.cwd.clone(),
+                        closed_at: now_secs(),
+                        agent: s.info.agent,
+                        engine: s.info.engine.clone(),
+                        engine_session: s.info.engine_session.clone(),
+                    },
+                );
+            }
             inner.recent.truncate(RECENT_LIMIT);
             self.save(&inner);
             let on_close = inner
@@ -536,6 +646,7 @@ impl Manager {
                 preview: chat::first_prompt(&s.id),
                 status: Some(s.status),
                 open: true,
+                shell: s.shell,
                 id: s.id,
                 title: s.title,
                 cwd: s.cwd,
@@ -550,6 +661,7 @@ impl Manager {
                     preview: Some(preview),
                     status: None,
                     open: false,
+                    shell: false,
                     id: r.id,
                     title: r.title,
                     cwd: r.cwd,
@@ -583,7 +695,10 @@ impl Manager {
                 mode: inner.settings.mode,
                 status: Status::Starting,
                 agent: r.agent,
+                shell: false,
                 prompt: None,
+                engine: r.engine,
+                engine_session: r.engine_session,
             };
             inner.sessions.push(new_session(info.clone()));
             self.save(&inner);
@@ -682,12 +797,13 @@ impl Manager {
     /// take the title Claude Code writes into the transcript; restored chat
     /// tabs with a conversation get one generated.
     fn spawn_title_watcher(&self) {
-        let (weak, sink, state_file, power, has_phone) = (
+        let (weak, sink, state_file, power, has_phone, grades) = (
             Arc::downgrade(&self.inner),
             self.sink.clone(),
             self.state_file.clone(),
             self.power.clone(),
             self.has_phone.clone(),
+            self.grades.clone(),
         );
         thread::spawn(move || {
             loop {
@@ -699,6 +815,7 @@ impl Manager {
                     state_file: state_file.clone(),
                     power: power.clone(),
                     has_phone: has_phone.clone(),
+                    grades: grades.clone(),
                 };
                 let pending: Vec<(String, Mode)> = {
                     let inner = me.lock();
@@ -709,7 +826,10 @@ impl Manager {
                         .sessions
                         .iter()
                         .filter(|s| {
-                            s.info.title_source.replaceable() && !s.naming && s.proc.is_some()
+                            s.info.title_source.replaceable()
+                                && !s.naming
+                                && !s.info.shell
+                                && s.proc.is_some()
                         })
                         .map(|s| (s.info.id.clone(), s.info.mode))
                         .collect()
@@ -753,7 +873,7 @@ impl Manager {
                     let mut inner = inner.lock().unwrap_or_else(|e| e.into_inner());
                     let mut running = Vec::new();
                     for s in inner.sessions.iter_mut() {
-                        if !matches!(s.proc, Some(Proc::Pty { .. })) {
+                        if s.info.shell || !matches!(s.proc, Some(Proc::Pty { .. })) {
                             continue;
                         }
                         running.push(s.info.id.clone());
@@ -868,6 +988,7 @@ impl Manager {
     }
 
     pub fn set_settings(&self, settings: Settings) -> Result<()> {
+        self.grades.lock().unwrap_or_else(|e| e.into_inner()).mode = settings.permissions;
         let result = self.set_settings_inner(settings);
         self.apply_power();
         result
@@ -886,10 +1007,11 @@ impl Manager {
                 .sessions
                 .iter()
                 .filter(|s| {
-                    matches!(
-                        s.info.status,
-                        Status::Starting | Status::Ready | Status::Busy | Status::Waiting
-                    )
+                    !s.info.shell
+                        && matches!(
+                            s.info.status,
+                            Status::Starting | Status::Ready | Status::Busy | Status::Waiting
+                        )
                 })
                 .map(|s| s.info.id.clone())
                 .collect()
@@ -949,10 +1071,26 @@ impl Manager {
         if text.is_empty() {
             bail!("message is empty");
         }
-        let line =
-            json!({"type": "user", "message": {"role": "user", "content": text}}).to_string();
+        // A new conversation with another coding agent starts with recall
+        // (computed before taking the lock: it searches the ledger).
+        let recall = {
+            let mut inner = self.lock();
+            let recall = inner.agent.as_ref().and_then(|a| a.recall.clone());
+            let s = inner.get(id)?;
+            let first = matches!(&s.proc, Some(Proc::Acp { intro: Some(_), .. }));
+            recall.filter(|_| first).map(|f| (f, s.info.cwd.clone()))
+        };
+        let recalled = recall.and_then(|(f, cwd)| f(&cwd, text));
         let mut inner = self.lock();
         let s = inner.get(id)?;
+        let offered =
+            (!s.lessons.is_empty()).then(|| observe::offer(&std::mem::take(&mut s.lessons)));
+        let content = match &offered {
+            Some(o) => format!("{o}\n\n{text}"),
+            None => text.to_string(),
+        };
+        let line =
+            json!({"type": "user", "message": {"role": "user", "content": content}}).to_string();
         if matches!(s.proc, Some(Proc::Pty { .. })) && s.info.prompt.is_some() {
             // Enter would pick whatever the menu has selected.
             bail!("Claude is asking something on screen; answer that first");
@@ -971,15 +1109,42 @@ impl Manager {
             });
             return Ok(());
         }
-        let Some(Proc::Chat {
-            stdin: Some(stdin), ..
+        if let Some(Proc::Acp {
+            conn,
+            session,
+            intro,
+            ..
         }) = &mut s.proc
-        else {
-            bail!("session is not running in chat mode");
-        };
-        writeln!(stdin, "{line}")
-            .and_then(|_| stdin.flush())
-            .context("claude is not reading input")?;
+        {
+            let session = session.clone().context("the agent is still starting")?;
+            let mut prompt = Vec::new();
+            if let Some(note) = intro.take() {
+                prompt.push(json!({"type": "text", "text": note}));
+            }
+            if let Some(digest) = recalled.filter(|d| !d.trim().is_empty()) {
+                prompt.push(json!({"type": "text", "text": digest}));
+            }
+            if let Some(o) = &offered {
+                prompt.push(json!({"type": "text", "text": o}));
+            }
+            prompt.push(json!({"type": "text", "text": text}));
+            let (me, sid, generation) = (self.clone(), id.to_string(), s.generation);
+            conn.request_then(
+                "session/prompt",
+                json!({"sessionId": session, "prompt": prompt}),
+                move |reply| me.acp_turn_done(&sid, generation, reply),
+            )?;
+        } else {
+            let Some(Proc::Chat {
+                stdin: Some(stdin), ..
+            }) = &mut s.proc
+            else {
+                bail!("session is not running in chat mode");
+            };
+            writeln!(stdin, "{line}")
+                .and_then(|_| stdin.flush())
+                .context("claude is not reading input")?;
+        }
         let item = ChatItem::User {
             text: text.to_string(),
         };
@@ -1016,19 +1181,39 @@ impl Manager {
         else {
             unreachable!()
         };
-        let reply = chat::permission_response(request_id, decision, input, suggestions).to_string();
-        let Some(Proc::Chat {
-            stdin: Some(stdin), ..
-        }) = &mut s.proc
-        else {
-            bail!("session is not running in chat mode");
-        };
-        writeln!(stdin, "{reply}")
-            .and_then(|_| stdin.flush())
-            .context("claude is not reading input")?;
+        if let Some(Proc::Acp { conn, .. }) = &s.proc {
+            // The JSON-RPC id of the agent's request, kept as JSON text.
+            let rid: serde_json::Value =
+                serde_json::from_str(request_id).context("bad request id")?;
+            conn.respond(&rid, acp::permission_outcome(Some(decision), suggestions))?;
+        } else {
+            let reply =
+                chat::permission_response(request_id, decision, input, suggestions).to_string();
+            let Some(Proc::Chat {
+                stdin: Some(stdin), ..
+            }) = &mut s.proc
+            else {
+                bail!("session is not running in chat mode");
+            };
+            writeln!(stdin, "{reply}")
+                .and_then(|_| stdin.flush())
+                .context("claude is not reading input")?;
+        }
         if let ChatItem::Permission { decision: d, .. } = &mut s.log[seq] {
             *d = Some(decision);
         }
+        self.grades
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .answered(
+                id,
+                request_id,
+                match decision {
+                    Decision::Allow => grade::Answer::Allow,
+                    Decision::AllowSession => grade::Answer::AllowAlways,
+                    Decision::Deny => grade::Answer::Deny,
+                },
+            );
         let item = s.log[seq].clone();
         let still_waiting = s
             .log
@@ -1058,11 +1243,34 @@ impl Manager {
         let mut inner = self.lock();
         let s = inner.get(id)?;
         let busy = matches!(s.info.status, Status::Busy | Status::Waiting);
+        let key: &[u8] = if s.info.shell { b"\x03" } else { b"\x1b" };
         match &mut s.proc {
             Some(Proc::Pty { writer, .. }) => {
-                writer.write_all(b"\x1b")?;
+                writer.write_all(key)?;
                 writer.flush()?;
                 return Ok(());
+            }
+            Some(Proc::Acp {
+                conn,
+                session: Some(session),
+                ..
+            }) => {
+                if !busy {
+                    return Ok(());
+                }
+                conn.notify("session/cancel", json!({"sessionId": session}))?;
+                // Permission questions it was waiting on are answered "cancelled".
+                for i in &s.log {
+                    if let ChatItem::Permission {
+                        request_id,
+                        decision: None,
+                        ..
+                    } = i
+                        && let Ok(rid) = serde_json::from_str::<serde_json::Value>(request_id)
+                    {
+                        let _ = conn.respond(&rid, acp::permission_outcome(None, &[]));
+                    }
+                }
             }
             Some(Proc::Chat {
                 stdin: Some(stdin), ..
@@ -1090,8 +1298,17 @@ impl Manager {
             .map(|(n, _)| n)
             .collect();
         for seq in open {
-            if let ChatItem::Permission { decision, .. } = &mut s.log[seq] {
+            if let ChatItem::Permission {
+                decision,
+                request_id,
+                ..
+            } = &mut s.log[seq]
+            {
                 *decision = Some(Decision::Deny);
+                self.grades
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .dropped(id, request_id);
             }
             let item = s.log[seq].clone();
             (self.sink)(SessionEvent::ChatUpdate {
@@ -1153,6 +1370,21 @@ impl Manager {
     /// The conversation as chat items. In terminal mode (or before a chat
     /// process has run) it comes from Claude Code's transcript, so a phone can
     /// read any session.
+    /// The latest part of a conversation, reading at most `max_bytes` of the
+    /// transcript. Returns the items and whether earlier ones were left out.
+    pub fn chat_log_tail(&self, id: &str, max_bytes: u64) -> Result<(Vec<ChatItem>, bool)> {
+        let log = {
+            let mut inner = self.lock();
+            let s = inner.get(id)?;
+            let never_ran = s.log.is_empty() && s.info.status == Status::Stopped;
+            (s.info.mode == Mode::Chat && !never_ran).then(|| s.log.clone())
+        };
+        Ok(match log {
+            Some(items) => (items, false),
+            None => chat::load_history_tail(id, max_bytes).unwrap_or_default(),
+        })
+    }
+
     pub fn chat_log(&self, id: &str) -> Result<Vec<ChatItem>> {
         let log = {
             let mut inner = self.lock();
@@ -1217,15 +1449,55 @@ impl Manager {
         };
         stop(old);
 
-        let (settings, cwd, size, generation) = {
+        let (settings, cwd, size, generation, shell) = {
             let mut inner = self.lock();
             let settings = inner.settings.clone();
             let s = inner.get(id)?;
-            s.info.mode = settings.mode;
+            s.info.mode = if s.info.shell {
+                Mode::Terminal
+            } else {
+                settings.mode
+            };
             s.info.status = Status::Starting;
-            (settings, s.info.cwd.clone(), s.size, s.generation)
+            (
+                settings,
+                s.info.cwd.clone(),
+                s.size,
+                s.generation,
+                s.info.shell,
+            )
         };
         self.emit_status(id);
+        if shell {
+            let bin = spawn::login_shell();
+            let launched = self.launch_pty(
+                id,
+                generation,
+                &bin,
+                &["-l".into()],
+                &spawn::usable_cwd(&cwd),
+                size,
+            );
+            if let Err(e) = &launched {
+                let mut inner = self.lock();
+                if let Ok(s) = inner.get(id) {
+                    s.info.status = Status::Exited;
+                    let msg = format!(
+                        "\x1b[31mCould not start {}: {e:#}\x1b[0m\r\n",
+                        bin.display()
+                    );
+                    push_pty(&self.sink, s, msg.as_bytes());
+                }
+                drop(inner);
+                self.emit_status(id);
+            }
+            return launched;
+        }
+
+        let engine = self.lock().get(id)?.info.engine.clone();
+        if let Some(engine) = engine {
+            return self.start_engine(id, generation, &settings, &cwd, size, &engine);
+        }
 
         let resume = spawn::should_resume(id);
         let (note, agent) = {
@@ -1243,6 +1515,7 @@ impl Manager {
                 spawn::claude_args_with(settings.mode, id, resume, &settings, note.as_deref());
             if let Some(a) = &agent {
                 args.extend(a.args.iter().cloned());
+                args.extend(spawn::pin_model_and_effort(&args));
             }
             let cwd = spawn::usable_cwd(&cwd);
             match settings.mode {
@@ -1288,6 +1561,10 @@ impl Manager {
         cmd.env("PATH", spawn::login_path());
         cmd.env("TERM", "xterm-256color");
         cmd.env("COLORTERM", "truecolor");
+        // Not Terminal.app's: its shell startup would save and restore sessions.
+        cmd.env("TERM_PROGRAM", "Pathfinder");
+        cmd.env_remove("TERM_PROGRAM_VERSION");
+        cmd.env_remove("TERM_SESSION_ID");
         for var in spawn::PARENT_SESSION_VARS {
             cmd.env_remove(var);
         }
@@ -1349,9 +1626,10 @@ impl Manager {
             {
                 s.proc = None;
                 s.info.status = Status::Exited;
+                let what = if s.info.shell { "shell" } else { "claude" };
                 let msg = match code {
-                    Some(c) => format!("\r\n\x1b[2m[claude exited with code {c}]\x1b[0m\r\n"),
-                    None => "\r\n\x1b[2m[claude exited]\x1b[0m\r\n".to_string(),
+                    Some(c) => format!("\r\n\x1b[2m[{what} exited with code {c}]\x1b[0m\r\n"),
+                    None => format!("\r\n\x1b[2m[{what} exited]\x1b[0m\r\n"),
                 };
                 push_pty(&me.sink, s, msg.as_bytes());
                 drop(inner);
@@ -1439,8 +1717,42 @@ impl Manager {
                 if s.generation != generation {
                     return;
                 }
+                let (awaiting, turn_done, ready) =
+                    (parsed.awaiting, parsed.turn_done, parsed.ready);
                 for item in parsed.items {
+                    if let Some(answer) = me.grade_item(s, &item) {
+                        // Answered without asking: reply to Claude, show the line.
+                        if let ChatItem::Permission {
+                            request_id,
+                            input,
+                            suggestions,
+                            ..
+                        } = &item
+                            && let Some(Proc::Chat {
+                                stdin: Some(stdin), ..
+                            }) = &mut s.proc
+                        {
+                            let reply =
+                                chat::permission_response(request_id, answer.0, input, suggestions);
+                            let _ = writeln!(stdin, "{reply}").and_then(|_| stdin.flush());
+                        }
+                        push_answered(&me.sink, s, item, answer);
+                        continue;
+                    }
                     push_item(&me.sink, s, item);
+                }
+                // Still waiting only if a question is left for the person.
+                let parsed = chat::Parsed {
+                    items: Vec::new(),
+                    awaiting: awaiting
+                        && s.log
+                            .iter()
+                            .any(|i| matches!(i, ChatItem::Permission { decision: None, .. })),
+                    turn_done,
+                    ready,
+                };
+                if parsed.turn_done {
+                    note_lessons(&me.sink, s);
                 }
                 let next = if parsed.awaiting {
                     Some(Status::Waiting)
@@ -1492,6 +1804,466 @@ impl Manager {
         Ok(())
     }
 
+    /// Grade a permission question. `Some` when it is answered without
+    /// asking (allowed or denied), with the line to show; `None` to ask.
+    fn grade_item(&self, s: &Session, item: &ChatItem) -> Option<(Decision, String)> {
+        let ChatItem::Permission {
+            request_id,
+            tool_name,
+            input,
+            ..
+        } = item
+        else {
+            return None;
+        };
+        // ACP tool names are titles: grade by kind and raw input.
+        let tool = if input.get("_kind").is_some() {
+            ""
+        } else {
+            tool_name.as_str()
+        };
+        let cwd = PathBuf::from(&s.info.cwd);
+        // Autonomous only where the agent is sandboxed; elsewhere it is Balanced.
+        let sandboxed = matches!(
+            &s.proc,
+            Some(Proc::Acp {
+                sandboxed: true,
+                ..
+            })
+        );
+        let d = {
+            let mut st = self.grades.lock().unwrap_or_else(|e| e.into_inner());
+            let mode = match st.mode {
+                grade::Mode::Autonomous if !sandboxed => grade::Mode::Balanced,
+                m => m,
+            };
+            st.judge(&s.info.id, request_id, &cwd, tool, input, mode)
+        };
+        let grade = format!("{:?}", d.grade);
+        match d.verdict {
+            grade::Verdict::Allow => {
+                let earned = if d.approvals > 0 {
+                    format!(", approved {}× before", d.approvals)
+                } else {
+                    String::new()
+                };
+                Some((
+                    Decision::Allow,
+                    format!("Allowed {tool_name} ({grade}: {}{earned}).", d.reason),
+                ))
+            }
+            grade::Verdict::Deny => {
+                Some((Decision::Deny, format!("Denied {tool_name}: {}.", d.reason)))
+            }
+            grade::Verdict::Ask => None,
+        }
+    }
+
+    /// Learned trust for a project, the grading stats, and recent decisions.
+    pub fn permissions(&self, cwd: Option<&str>) -> serde_json::Value {
+        let st = self.grades.lock().unwrap_or_else(|e| e.into_inner());
+        let stats: serde_json::Map<String, serde_json::Value> = st
+            .stats()
+            .into_iter()
+            .map(|(g, s)| (format!("{g:?}"), json!(s)))
+            .collect();
+        json!({
+            "mode": self.settings().permissions,
+            "trusted": cwd.map(|c| json!(st.trusted(c))),
+            "projects": st.all_trust(),
+            "stats": stats,
+            "recent": st.recent(50),
+        })
+    }
+
+    /// Forget what was learned about a kind of action in a project.
+    pub fn revoke_trust(&self, cwd: &str, signature: &str) -> Result<()> {
+        if !self
+            .grades
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .revoke(cwd, signature)
+        {
+            bail!("nothing learned about {signature} there");
+        }
+        Ok(())
+    }
+
+    /// Start a tab's coding agent other than Claude: its terminal UI in
+    /// terminal mode, ACP in chat mode.
+    fn start_engine(
+        &self,
+        id: &str,
+        generation: u64,
+        settings: &Settings,
+        cwd: &str,
+        size: PtySize,
+        engine_id: &str,
+    ) -> Result<()> {
+        let cwd = spawn::usable_cwd(cwd);
+        let launched = engines::find(&settings.engines, engine_id)
+            .with_context(|| format!("no coding agent called {engine_id}"))
+            .and_then(|engine| match settings.mode {
+                Mode::Terminal => {
+                    let (bin, args) = engine.pty.split_first().with_context(|| {
+                        format!("{} has no terminal UI; use chat mode", engine.label)
+                    })?;
+                    let bin = engines::resolve(bin, spawn::login_path()).with_context(|| {
+                        format!("{} is not installed ({bin} not found)", engine.label)
+                    })?;
+                    self.launch_pty(id, generation, &bin, args, &cwd, size)
+                }
+                Mode::Chat => self.launch_acp(id, generation, &engine, &cwd),
+            });
+        if let Err(e) = &launched {
+            let mut inner = self.lock();
+            if let Ok(s) = inner.get(id) {
+                s.info.status = Status::Exited;
+                let msg = format!("Could not start the agent: {e:#}");
+                match settings.mode {
+                    Mode::Chat => push_item(&self.sink, s, ChatItem::Notice { text: msg }),
+                    Mode::Terminal => push_pty(
+                        &self.sink,
+                        s,
+                        format!("\x1b[31m{msg}\x1b[0m\r\n").as_bytes(),
+                    ),
+                }
+            }
+            drop(inner);
+            self.emit_status(id);
+        }
+        launched
+    }
+
+    /// Chat mode for another coding agent: start it, then (on a thread) the
+    /// ACP handshake, loading the earlier conversation when it can.
+    fn launch_acp(
+        &self,
+        id: &str,
+        generation: u64,
+        engine: &engines::Engine,
+        cwd: &std::path::Path,
+    ) -> Result<()> {
+        let mut argv = engine.acp.clone();
+        let first = argv.first().cloned().context("the agent has no command")?;
+        argv[0] = engines::resolve(&first, spawn::login_path())
+            .with_context(|| format!("{} is not installed ({first} not found)", engine.label))?
+            .display()
+            .to_string();
+        // Autonomous mode runs the agent in a sandbox: writes only inside the project.
+        let sandboxed =
+            self.lock().settings.permissions == grade::Mode::Autonomous && sandbox::available();
+        if sandboxed {
+            let home = std::env::home_dir().unwrap_or_default();
+            argv = sandbox::wrap(&argv, cwd, &home);
+        }
+        let handler: acp::Handler = {
+            let (me, sid, label) = (self.clone(), id.to_string(), engine.label.clone());
+            Arc::new(move |conn, msg| me.on_acp(&sid, generation, &label, conn, msg))
+        };
+        let conn = acp::Conn::spawn(&argv, cwd, spawn::login_path(), handler)?;
+        {
+            let mut inner = self.lock();
+            let s = inner.get(id)?;
+            if s.generation != generation {
+                conn.kill();
+                return Ok(());
+            }
+            // Rebuilt from the agent's replay when it loads the conversation.
+            s.log.clear();
+            s.proc = Some(Proc::Acp {
+                conn: conn.clone(),
+                session: None,
+                intro: None,
+                sandboxed,
+            });
+        }
+        (self.sink)(SessionEvent::ChatReset { id: id.into() });
+        let (me, sid, cwd, label) = (
+            self.clone(),
+            id.to_string(),
+            cwd.to_path_buf(),
+            engine.label.clone(),
+        );
+        thread::spawn(move || {
+            let started = me.acp_handshake(&sid, generation, &conn, &cwd);
+            let mut inner = me.lock();
+            let Ok(s) = inner.get(&sid) else { return };
+            if s.generation != generation {
+                return;
+            }
+            match started {
+                Ok(()) => s.info.status = Status::Ready,
+                Err(e) => {
+                    conn.kill();
+                    s.proc = None;
+                    s.info.status = Status::Exited;
+                    push_item(
+                        &me.sink,
+                        s,
+                        ChatItem::Notice {
+                            text: format!("Could not start {label}: {e:#}"),
+                        },
+                    );
+                }
+            }
+            drop(inner);
+            me.emit_status(&sid);
+        });
+        Ok(())
+    }
+
+    /// `initialize`, then `session/load` (same conversation, when the agent
+    /// can) or `session/new`. Every session gets the app's MCP servers.
+    fn acp_handshake(
+        &self,
+        id: &str,
+        generation: u64,
+        conn: &Arc<acp::Conn>,
+        cwd: &std::path::Path,
+    ) -> Result<()> {
+        let init = conn.request(
+            "initialize",
+            acp::initialize_params(),
+            Duration::from_secs(60),
+        )?;
+        let can_load = init["agentCapabilities"]["loadSession"].as_bool() == Some(true);
+        let (mcp, note, previous) = {
+            let mut inner = self.lock();
+            let mcp = inner
+                .agent
+                .as_ref()
+                .map(|a| a.mcp.clone())
+                .unwrap_or_default();
+            let note = match (&inner.note, inner.agent.as_ref().map(|a| &a.note)) {
+                (Some(n), Some(a)) => Some(format!("{n}\n\n{a}")),
+                (Some(n), None) => Some(n.clone()),
+                (None, Some(a)) => Some(a.clone()),
+                (None, None) => None,
+            };
+            (mcp, note, inner.get(id)?.info.engine_session.clone())
+        };
+        let params = |extra: serde_json::Value| {
+            let engine = self
+                .lock()
+                .get(id)
+                .ok()
+                .and_then(|s| s.info.engine.clone())
+                .unwrap_or_default();
+            let mut p = json!({"cwd": cwd, "mcpServers": acp::mcp_servers_json(&mcp, &engine)});
+            if let Some(o) = extra.as_object() {
+                for (k, v) in o {
+                    p[k] = v.clone();
+                }
+            }
+            p
+        };
+        let loaded = match previous.filter(|_| can_load) {
+            Some(prev) => conn
+                .request(
+                    "session/load",
+                    params(json!({"sessionId": prev})),
+                    Duration::from_secs(120),
+                )
+                .ok()
+                .map(|_| prev),
+            None => None,
+        };
+        let (session, fresh) = match loaded {
+            Some(s) => (s, false),
+            None => {
+                let r = conn.request("session/new", params(json!({})), Duration::from_secs(120))?;
+                let s = r["sessionId"]
+                    .as_str()
+                    .context("the agent gave no session id")?
+                    .to_string();
+                (s, true)
+            }
+        };
+        let mut inner = self.lock();
+        let s = inner.get(id)?;
+        if s.generation != generation {
+            return Ok(());
+        }
+        s.info.engine_session = Some(session.clone());
+        if let Some(Proc::Acp {
+            session: slot,
+            intro,
+            ..
+        }) = &mut s.proc
+        {
+            *slot = Some(session);
+            if fresh {
+                *intro = note;
+            }
+        }
+        self.save(&inner);
+        Ok(())
+    }
+
+    /// Something an ACP agent sent: chat updates, permission questions, file
+    /// access through Hindwise, or its exit.
+    fn on_acp(
+        &self,
+        id: &str,
+        generation: u64,
+        label: &str,
+        conn: &Arc<acp::Conn>,
+        msg: acp::Incoming,
+    ) {
+        match msg {
+            acp::Incoming::Notification { method, params } if method == "session/update" => {
+                let mut inner = self.lock();
+                let Ok(s) = inner.get(id) else { return };
+                if s.generation != generation {
+                    return;
+                }
+                for change in acp::update_items(&params) {
+                    apply_change(&self.sink, s, change);
+                }
+            }
+            acp::Incoming::Notification { .. } => {}
+            acp::Incoming::Request {
+                id: rid,
+                method,
+                params,
+            } => match method.as_str() {
+                "session/request_permission" => {
+                    let mut inner = self.lock();
+                    let Ok(s) = inner.get(id) else { return };
+                    if s.generation != generation {
+                        let _ = conn.respond(&rid, acp::permission_outcome(None, &[]));
+                        return;
+                    }
+                    let item = acp::permission_item(&rid, &params);
+                    if let Some(answer) = self.grade_item(s, &item) {
+                        let options = params["options"].as_array().cloned().unwrap_or_default();
+                        let _ =
+                            conn.respond(&rid, acp::permission_outcome(Some(answer.0), &options));
+                        push_answered(&self.sink, s, item, answer);
+                        return;
+                    }
+                    push_item(&self.sink, s, item);
+                    s.info.status = Status::Waiting;
+                    drop(inner);
+                    self.emit_status(id);
+                }
+                "fs/read_text_file" => {
+                    let _ = match acp::read_text_file(&params) {
+                        Ok(v) => conn.respond(&rid, v),
+                        Err(e) => conn.respond_error(&rid, -32603, &format!("{e:#}")),
+                    };
+                }
+                "fs/write_text_file" => {
+                    // Writes go through Hindwise: protected paths never, and in
+                    // Autonomous mode nothing outside the project either.
+                    let (cwd, autonomous) = {
+                        let mut inner = self.lock();
+                        let auto = inner.settings.permissions == grade::Mode::Autonomous;
+                        (
+                            inner
+                                .get(id)
+                                .map(|s| PathBuf::from(&s.info.cwd))
+                                .unwrap_or_default(),
+                            auto,
+                        )
+                    };
+                    let target = params["path"].as_str().unwrap_or_default();
+                    let home = std::env::home_dir().unwrap_or_default();
+                    let refused = match grade::classify(
+                        &grade::Action::Edit(PathBuf::from(target)),
+                        &cwd,
+                        &home,
+                    ) {
+                        Err(why) => Some(why),
+                        Ok((g, _, why)) if autonomous && g >= grade::Grade::G4 => Some(why),
+                        Ok(_) => None,
+                    };
+                    if let Some(why) = refused {
+                        let _ =
+                            conn.respond_error(&rid, -32603, &format!("Hindwise refused: {why}"));
+                        return;
+                    }
+                    let _ = match acp::write_text_file(&params) {
+                        Ok(_) => {
+                            (self.sink)(SessionEvent::Files { id: id.into() });
+                            conn.respond(&rid, json!({}))
+                        }
+                        Err(e) => conn.respond_error(&rid, -32603, &format!("{e:#}")),
+                    };
+                }
+                _ => {
+                    let _ = conn.respond_error(&rid, -32601, &format!("{method} is not supported"));
+                }
+            },
+            acp::Incoming::Closed { code, stderr } => {
+                let mut inner = self.lock();
+                let Ok(s) = inner.get(id) else { return };
+                if s.generation != generation {
+                    return;
+                }
+                s.proc = None;
+                s.info.status = Status::Exited;
+                let mut text = match code {
+                    Some(c) => format!("{label} exited with code {c}."),
+                    None => format!("{label} exited."),
+                };
+                if !stderr.is_empty() {
+                    text.push_str("\n\n");
+                    text.push_str(&stderr);
+                }
+                push_item(&self.sink, s, ChatItem::Notice { text });
+                drop(inner);
+                self.emit_status(id);
+            }
+        }
+    }
+
+    /// A prompt turn ended (`session/prompt` answered).
+    fn acp_turn_done(
+        &self,
+        id: &str,
+        generation: u64,
+        reply: std::result::Result<serde_json::Value, String>,
+    ) {
+        let mut inner = self.lock();
+        let Ok(s) = inner.get(id) else { return };
+        if s.generation != generation {
+            return;
+        }
+        let (is_error, result) = match &reply {
+            Ok(v) => match v["stopReason"].as_str() {
+                Some("end_turn") | None => (false, None),
+                Some("cancelled") => (false, Some("Stopped.".to_string())),
+                Some(other) => (true, Some(format!("Stopped: {}", other.replace('_', " ")))),
+            },
+            Err(e) => (true, Some(e.clone())),
+        };
+        note_lessons(&self.sink, s);
+        let usage = reply
+            .as_ref()
+            .ok()
+            .map(|v| v["usage"].clone())
+            .unwrap_or_default();
+        push_item(
+            &self.sink,
+            s,
+            ChatItem::Done {
+                is_error,
+                result,
+                input_tokens: usage["inputTokens"].as_u64(),
+                output_tokens: usage["outputTokens"].as_u64(),
+                duration_ms: None,
+                denied: Vec::new(),
+            },
+        );
+        if matches!(s.info.status, Status::Busy | Status::Waiting) {
+            s.info.status = Status::Ready;
+        }
+        drop(inner);
+        self.emit_status(id);
+    }
+
     fn emit_status(&self, id: &str) {
         if let Some(info) = self.info(id) {
             (self.sink)(SessionEvent::Status {
@@ -1513,6 +2285,7 @@ fn new_session(info: SessionInfo) -> Session {
         scrollback: VecDeque::new(),
         pty_total: 0,
         screen: Screen::new(30, 100),
+        lessons: Vec::new(),
         size: PtySize {
             rows: 30,
             cols: 100,
@@ -1550,6 +2323,58 @@ fn push_item(sink: &Sink, s: &mut Session, item: ChatItem) {
 
 /// Stop a process: terminal processes get a hangup; chat processes get EOF
 /// and a moment to exit before being killed.
+/// A permission question answered without asking: shown answered, with the reason.
+fn push_answered(sink: &Sink, s: &mut Session, mut item: ChatItem, answer: (Decision, String)) {
+    if let ChatItem::Permission { decision, .. } = &mut item {
+        *decision = Some(answer.0);
+    }
+    push_item(sink, s, item);
+    push_item(sink, s, ChatItem::Notice { text: answer.1 });
+}
+
+/// At the end of a turn: what it taught, shown now and offered to the agent
+/// with the next message.
+fn note_lessons(sink: &Sink, s: &mut Session) {
+    let found = observe::lessons(observe::last_turn(&s.log));
+    if found.is_empty() {
+        return;
+    }
+    let text = format!("Hindwise noticed: {}", found.join("; "));
+    s.lessons = found;
+    push_item(sink, s, ChatItem::Notice { text });
+}
+
+/// Apply one ACP update: stream chunks extend the reply (or replayed user
+/// message) being built; anything else is a new item.
+fn apply_change(sink: &Sink, s: &mut Session, change: acp::Change) {
+    let seq = s.log.len().wrapping_sub(1);
+    match (change, s.log.last_mut()) {
+        (acp::Change::AppendText(more), Some(ChatItem::Text { text }))
+            if !text.starts_with("Plan:\n") =>
+        {
+            text.push_str(&more);
+            let item = s.log[seq].clone();
+            sink(SessionEvent::ChatUpdate {
+                id: s.info.id.clone(),
+                seq,
+                item,
+            });
+        }
+        (acp::Change::AppendUser(more), Some(ChatItem::User { text })) => {
+            text.push_str(&more);
+            let item = s.log[seq].clone();
+            sink(SessionEvent::ChatUpdate {
+                id: s.info.id.clone(),
+                seq,
+                item,
+            });
+        }
+        (acp::Change::AppendText(text), _) => push_item(sink, s, ChatItem::Text { text }),
+        (acp::Change::AppendUser(text), _) => push_item(sink, s, ChatItem::User { text }),
+        (acp::Change::Push(item), _) => push_item(sink, s, item),
+    }
+}
+
 fn stop(proc: Option<Proc>) {
     match proc {
         None => {}
@@ -1574,6 +2399,7 @@ fn stop(proc: Option<Proc>) {
             let _ = child.kill();
             let _ = child.wait();
         }
+        Some(Proc::Acp { conn, .. }) => conn.kill(),
     }
 }
 
@@ -1643,6 +2469,9 @@ fn folder_name(cwd: &str) -> String {
         .map(|n| n.to_string_lossy().into_owned())
         .unwrap_or_else(|| cwd.to_string())
 }
+
+#[cfg(test)]
+mod acp_tests;
 
 #[cfg(test)]
 mod tests {
@@ -1750,6 +2579,8 @@ esac
         m.set_agent(Some(AgentSetup {
             args: vec!["--mcp-config".into(), "/m.json".into()],
             note: "MEMORY RULE".into(),
+            mcp: Vec::new(),
+            recall: None,
             on_close: Some(Arc::new(move |id, _cwd| {
                 c.lock().unwrap().push(id.to_string())
             })),
@@ -1863,6 +2694,48 @@ esac
             let t = pty_text(&m, &s.id);
             t.contains("GOT") && t.contains("from my phone")
         });
+    }
+
+    #[test]
+    fn shell_tabs_run_the_shell_and_ignore_the_mode() {
+        let dir = tempfile::tempdir().unwrap();
+        let (m, _) = manager(dir.path());
+        m.set_settings(Settings {
+            mode: Mode::Chat,
+            claude_path: Some(fake_claude(dir.path())),
+            ..Settings::default()
+        })
+        .unwrap();
+        let s = m
+            .create_shell(Some(dir.path().to_string_lossy().into()))
+            .unwrap();
+        assert!(s.shell);
+        assert_eq!(
+            s.mode,
+            Mode::Terminal,
+            "a shell is a terminal even in chat mode"
+        );
+        m.write(&s.id, b"echo $((6 * 7))\r").unwrap();
+        wait_for(|| pty_text(&m, &s.id).contains("42"));
+
+        // Switching mode restarts Claude tabs, not shells.
+        m.set_settings(Settings {
+            mode: Mode::Terminal,
+            claude_path: Some(fake_claude(dir.path())),
+            ..Settings::default()
+        })
+        .unwrap();
+        assert!(
+            pty_text(&m, &s.id).contains("42"),
+            "same shell, same output"
+        );
+        assert_eq!(m.list()[0].status, Status::Ready);
+
+        // Saved as a shell; closed, it isn't offered for reopening.
+        let (again, _) = manager(dir.path());
+        assert!(again.list()[0].shell);
+        m.close(&s.id).unwrap();
+        assert!(m.history().is_empty());
     }
 
     #[test]

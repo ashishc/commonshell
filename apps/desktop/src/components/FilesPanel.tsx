@@ -430,7 +430,7 @@ export function FilesPanel(props: {
   const list = (
     <div data-testid="files-panel" className="flex h-full min-h-0 flex-col bg-surface" onKeyDown={onKey}>
       <div className={`flex shrink-0 items-center gap-0.5 border-b border-line pr-1.5 pl-3 ${phone ? "h-14" : "h-11"}`}>
-        <span className={`min-w-0 flex-1 truncate font-semibold ${phone ? "text-[16px]" : "text-[13px]"}`} title={root ?? session.cwd}>
+        <span className={`min-w-0 flex-1 truncate font-semibold ${phone ? "text-[length:calc(16px*var(--pf-text,1))]" : "text-[length:calc(13px*var(--pf-text,1))]"}`} title={root ?? session.cwd}>
           {root ? nameOf(root) || root : "Files"}
         </span>
         <button type="button" aria-label="New file" title="New file" data-testid="files-new-file" className={iconButton} onClick={() => setDialog({ kind: "create", dir: false, in: newIn })}>
@@ -469,7 +469,7 @@ export function FilesPanel(props: {
             autoCapitalize="off"
             autoCorrect="off"
             spellCheck={false}
-            className={`min-w-0 flex-1 bg-transparent text-fg outline-none placeholder:text-subtle ${phone ? "text-[15.5px]" : "text-[13px]"}`}
+            className={`min-w-0 flex-1 bg-transparent text-fg outline-none placeholder:text-subtle ${phone ? "text-[length:calc(15.5px*var(--pf-text,1))]" : "text-[length:calc(13px*var(--pf-text,1))]"}`}
           />
           {query && (
             <button type="button" aria-label="Clear search" onClick={() => setQuery("")} className="grid size-6 place-items-center rounded text-subtle hover:text-fg">
@@ -483,7 +483,7 @@ export function FilesPanel(props: {
             <Regex size={phone ? 17 : 14} strokeWidth={1.8} />
           </Toggle>
         </div>
-        <div className={`mt-2 flex gap-1 rounded-lg bg-canvas p-0.5 ${phone ? "text-[14.5px]" : "text-[12px]"}`} role="tablist">
+        <div className={`mt-2 flex gap-1 rounded-lg bg-canvas p-0.5 ${phone ? "text-[length:calc(14.5px*var(--pf-text,1))]" : "text-[length:calc(12px*var(--pf-text,1))]"}`} role="tablist">
           {query.trim()
             ? (
                 [
@@ -554,7 +554,7 @@ export function FilesPanel(props: {
         )}
       </div>
       {status && (
-        <p data-testid="files-status" role="status" className={`shrink-0 border-t border-line bg-canvas px-3 py-2 text-fg ${phone ? "text-[14px]" : "text-[12px]"}`}>
+        <p data-testid="files-status" role="status" className={`shrink-0 border-t border-line bg-canvas px-3 py-2 text-fg ${phone ? "text-[length:calc(14px*var(--pf-text,1))]" : "text-[length:calc(12px*var(--pf-text,1))]"}`}>
           {status}
         </p>
       )}
@@ -593,10 +593,10 @@ export function FilesPanel(props: {
           />
           <div className="h-full min-h-0 min-w-0 flex-1">
             {detail ?? (
-              <div className="flex h-full flex-col items-center justify-center gap-2 px-8 text-center text-[13px] text-subtle">
+              <div className="flex h-full flex-col items-center justify-center gap-2 px-8 text-center text-[length:calc(13px*var(--pf-text,1))] text-subtle">
                 <FileText size={24} strokeWidth={1.5} />
                 Pick a file to see or edit it.
-                {!phone && <span className="text-[12px]">Drop files here from Finder to upload them.</span>}
+                {!phone && <span className="text-[length:calc(12px*var(--pf-text,1))]">Drop files here from Finder to upload them.</span>}
               </div>
             )}
           </div>
@@ -619,7 +619,7 @@ export function FilesPanel(props: {
       />
       {/* Narrow, a file open: messages still show. */}
       {!split && open && status && (
-        <p data-testid="files-status" role="status" className="absolute inset-x-3 bottom-3 rounded-lg bg-ink px-3 py-2 text-[14px] text-ink-fg shadow-pop">
+        <p data-testid="files-status" role="status" className="absolute inset-x-3 bottom-3 rounded-lg bg-ink px-3 py-2 text-[length:calc(14px*var(--pf-text,1))] text-ink-fg shadow-pop">
           {status}
         </p>
       )}
@@ -754,14 +754,14 @@ function SearchResults(props: {
     }
     return out;
   }, [found]);
-  if (props.error) return <p className="px-4 py-3 text-[12.5px] text-danger">{props.error}</p>;
-  if (!found) return <p className="px-4 py-6 text-center text-[13px] text-subtle">{props.searching ? "Searching…" : ""}</p>;
+  if (props.error) return <p className="px-4 py-3 text-[length:calc(12.5px*var(--pf-text,1))] text-danger">{props.error}</p>;
+  if (!found) return <p className="px-4 py-6 text-center text-[length:calc(13px*var(--pf-text,1))] text-subtle">{props.searching ? "Searching…" : ""}</p>;
   const summary = props.contents
     ? `${found.hits.length} ${found.hits.length === 1 ? "match" : "matches"} in ${found.files} ${found.files === 1 ? "file" : "files"}`
     : `${found.hits.length} ${found.hits.length === 1 ? "file" : "files"}`;
   return (
     <div data-testid="search-results">
-      <p className={`px-3 py-1.5 text-subtle ${phone ? "text-[13px]" : "text-[11.5px]"}`}>
+      <p className={`px-3 py-1.5 text-subtle ${phone ? "text-[length:calc(13px*var(--pf-text,1))]" : "text-[length:calc(11.5px*var(--pf-text,1))]"}`}>
         {found.hits.length ? summary : "Nothing found."}
         {found.truncated && " (stopped early: narrow the search)"}
         {" · "}files git ignores aren't searched
@@ -769,7 +769,7 @@ function SearchResults(props: {
       {props.contents
         ? groups.map((g) => (
             <div key={g.path}>
-              <p className={`truncate px-3 pt-2 pb-0.5 font-medium text-fg ${phone ? "text-[14px]" : "text-[12.5px]"}`} title={g.path}>
+              <p className={`truncate px-3 pt-2 pb-0.5 font-medium text-fg ${phone ? "text-[length:calc(14px*var(--pf-text,1))]" : "text-[length:calc(12.5px*var(--pf-text,1))]"}`} title={g.path}>
                 {g.display}
               </p>
               {g.hits.map((h, i) => (
@@ -780,8 +780,8 @@ function SearchResults(props: {
                   onClick={() => props.onOpen(h)}
                   className={`flex w-full items-baseline gap-2 px-3 text-left hover:bg-raised active:bg-raised ${phone ? "py-2" : "py-0.5"}`}
                 >
-                  <span className={`w-8 shrink-0 text-right font-mono text-subtle ${phone ? "text-[12px]" : "text-[11px]"}`}>{h.line}</span>
-                  <span className={`min-w-0 flex-1 truncate font-mono text-dim ${phone ? "text-[13px]" : "text-[11.5px]"}`}>
+                  <span className={`w-8 shrink-0 text-right font-mono text-subtle ${phone ? "text-[length:calc(12px*var(--pf-text,1))]" : "text-[length:calc(11px*var(--pf-text,1))]"}`}>{h.line}</span>
+                  <span className={`min-w-0 flex-1 truncate font-mono text-dim ${phone ? "text-[length:calc(13px*var(--pf-text,1))]" : "text-[length:calc(11.5px*var(--pf-text,1))]"}`}>
                     {(h.text ?? "").slice(0, h.start).trimStart()}
                     <mark className="rounded-sm bg-[var(--syn-match)] text-fg">{(h.text ?? "").slice(h.start, h.start + h.len)}</mark>
                     {(h.text ?? "").slice(h.start + h.len)}
@@ -802,8 +802,8 @@ function SearchResults(props: {
                   h.path === props.openPath ? "bg-raised" : ""
                 }`}
               >
-                <span className={`truncate font-medium text-fg ${phone ? "text-[14.5px]" : "text-[13px]"}`}>{h.display.slice(i + 1)}</span>
-                {i > 0 && <span className="truncate text-[11.5px] text-subtle">{h.display.slice(0, i)}</span>}
+                <span className={`truncate font-medium text-fg ${phone ? "text-[length:calc(14.5px*var(--pf-text,1))]" : "text-[length:calc(13px*var(--pf-text,1))]"}`}>{h.display.slice(i + 1)}</span>
+                {i > 0 && <span className="truncate text-[length:calc(11.5px*var(--pf-text,1))] text-subtle">{h.display.slice(0, i)}</span>}
               </button>
             );
           })}
@@ -827,10 +827,10 @@ function TouchedList(props: { sessionId: string; tick: number; phone: boolean; o
       (e) => mine === request.current && setError(String(e)),
     );
   }, [props.sessionId, props.tick]);
-  if (error) return <p className="px-3 py-2 text-[12.5px] text-danger">{error}</p>;
-  if (!files) return <p className="px-4 py-6 text-center text-[13px] text-subtle">Loading…</p>;
+  if (error) return <p className="px-3 py-2 text-[length:calc(12.5px*var(--pf-text,1))] text-danger">{error}</p>;
+  if (!files) return <p className="px-4 py-6 text-center text-[length:calc(13px*var(--pf-text,1))] text-subtle">Loading…</p>;
   if (!files.length) {
-    return <p className="px-6 py-8 text-center text-[13px] leading-relaxed text-subtle">Files Claude reads, edits or writes in this session show up here.</p>;
+    return <p className="px-6 py-8 text-center text-[length:calc(13px*var(--pf-text,1))] leading-relaxed text-subtle">Files Claude reads, edits or writes in this session show up here.</p>;
   }
   return (
     <div>
@@ -860,13 +860,13 @@ function FileRow(props: { file: TouchedFile; phone: boolean; current: boolean; o
     >
       <Icon size={14} strokeWidth={1.8} className="shrink-0 text-subtle" aria-label={did} />
       <span className="min-w-0 flex-1">
-        <span className={`block truncate font-medium text-fg ${props.phone ? "text-[14.5px]" : "text-[13px]"}`}>{name}</span>
-        {dir && <span className="block truncate text-[11.5px] text-subtle">{dir}</span>}
+        <span className={`block truncate font-medium text-fg ${props.phone ? "text-[length:calc(14.5px*var(--pf-text,1))]" : "text-[length:calc(13px*var(--pf-text,1))]"}`}>{name}</span>
+        {dir && <span className="block truncate text-[length:calc(11.5px*var(--pf-text,1))] text-subtle">{dir}</span>}
       </span>
       {label && (
         <span
           data-testid="file-git"
-          className={`shrink-0 rounded px-1.5 py-0.5 text-[11px] font-medium ${
+          className={`shrink-0 rounded px-1.5 py-0.5 text-[length:calc(11px*var(--pf-text,1))] font-medium ${
             label === "Deleted" ? "bg-danger-soft text-danger" : label === "New" || label === "Added" ? "bg-ok/15 text-ok" : "bg-accent-soft text-accent"
           }`}
         >

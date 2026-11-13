@@ -23,12 +23,16 @@ use serde_json::Value;
 
 mod client;
 #[cfg(feature = "server")]
+mod push;
+#[cfg(feature = "server")]
 mod server;
 pub mod wake;
 
 pub use client::RemoteClient;
 #[cfg(feature = "server")]
-pub use server::{History, LiveFeed, SessionServer};
+pub use push::Push;
+#[cfg(feature = "server")]
+pub use server::{History, LiveFeed, Scheduling, SessionServer, Team};
 
 pub const ALPN_SESSION: &[u8] = b"pathfinder/session/1";
 
@@ -66,6 +70,23 @@ pub const PHONE_COMMANDS: &[&str] = &[
     "test_runs",
     "screenshot",
     "browse",
+    // Team management: the desktop's Teams screen (answered by the desktop, see
+    // `SessionServer::with_team`). `team` is the team library and sync; `teams`
+    // is the teams' own calls (create, invite, members, roles, sync).
+    "team",
+    "teams",
+    // Scheduled sessions (answered by the desktop, see `SessionServer::with_scheduling`).
+    "schedule",
+    // Learning memory: what the agents learned, token use, and the memory
+    // settings (answered by the desktop, see `SessionServer::with_memory`).
+    "knowledge",
+    "usage",
+    "memory_settings",
+    "memory_set",
+    // Web push for the phone web app, per device (`Push`).
+    "push_key",
+    "push_subscribe",
+    "push_unsubscribe",
 ];
 
 const MAX_FRAME: usize = 16 << 20;

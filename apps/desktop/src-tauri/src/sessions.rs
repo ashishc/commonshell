@@ -47,7 +47,7 @@ pub fn init(app: &tauri::App) -> Result<(Manager, Events), Box<dyn std::error::E
 /// Passed by the login item: start without showing the window.
 pub const BACKGROUND_ARG: &str = "--background";
 
-/// A menu-bar icon while Pathfinder runs, and the window shown at launch
+/// A menu-bar icon while Hindwise runs, and the window shown at launch
 /// unless the login item started it in the background.
 pub fn background(app: &tauri::App) -> tauri::Result<()> {
     use tauri::image::Image;
@@ -60,14 +60,14 @@ pub fn background(app: &tauri::App) -> tauri::Result<()> {
         false,
         None::<&str>,
     )?;
-    let open = MenuItem::with_id(handle, "tray:open", "Open Pathfinder", true, None::<&str>)?;
-    let quit = MenuItem::with_id(handle, "tray:quit", "Quit Pathfinder", true, None::<&str>)?;
+    let open = MenuItem::with_id(handle, "tray:open", "Open Hindwise", true, None::<&str>)?;
+    let quit = MenuItem::with_id(handle, "tray:quit", "Quit Hindwise", true, None::<&str>)?;
     let sep = PredefinedMenuItem::separator(handle)?;
     let menu = Menu::with_items(handle, &[&note, &sep, &open, &quit])?;
     TrayIconBuilder::with_id("main")
         .icon(Image::from_bytes(include_bytes!("../icons/tray.png"))?)
         .icon_as_template(true)
-        .tooltip("Pathfinder")
+        .tooltip("Hindwise")
         .menu(&menu)
         .show_menu_on_left_click(true)
         .on_menu_event(|app, event| match event.id().as_ref() {
@@ -147,7 +147,7 @@ fn menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
         |id: &str, label: &str, accel: &str| MenuItem::with_id(app, id, label, true, Some(accel));
     let app_menu = Submenu::with_items(
         app,
-        "Pathfinder",
+        "Hindwise",
         true,
         &[
             &PredefinedMenuItem::about(app, None, Some(AboutMetadata::default()))?,
@@ -176,6 +176,7 @@ fn menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
     )?;
     let mut tabs: Vec<MenuItem<Wry>> = vec![
         item("session:new", "New Session", "CmdOrCtrl+T")?,
+        item("session:shell", "New Shell", "CmdOrCtrl+Alt+T")?,
         item("session:list", "Sessions…", "CmdOrCtrl+O")?,
         item("session:close", "Close Session", "CmdOrCtrl+W")?,
         item("session:next", "Next Session", "CmdOrCtrl+Shift+]")?,
@@ -190,10 +191,10 @@ fn menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
     }
     let sep = PredefinedMenuItem::separator(app)?;
     let mut entries: Vec<&dyn tauri::menu::IsMenuItem<Wry>> =
-        tabs[..5].iter().map(|i| i as _).collect();
+        tabs[..6].iter().map(|i| i as _).collect();
     entries.push(&sep);
     entries.extend(
-        tabs[5..]
+        tabs[6..]
             .iter()
             .map(|i| i as &dyn tauri::menu::IsMenuItem<Wry>),
     );

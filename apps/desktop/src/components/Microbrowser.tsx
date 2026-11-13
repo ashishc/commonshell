@@ -2,12 +2,16 @@ import {
   ArrowLeft,
   ArrowRight,
   Check,
+  ChevronDown,
+  ChevronUp,
   CircleDashed,
   Camera,
   Globe,
   Loader2,
   Maximize2,
   Minimize2,
+  Minus,
+  Plus,
   PanelRight,
   PictureInPicture2,
   RotateCw,
@@ -21,11 +25,12 @@ import { createPortal } from "react-dom";
 // The microbrowser: one desktop browser, shared by the user (who uses it
 // like any browser, full screen) and Claude (whose .side tests run in it with
 // `pf test --shared-browser`). Test progress still streams to the app
-// (src-tauri/src/microbrowser.rs), which opens this panel when a run starts.
+// (src-tauri/src/microbrowser.rs), which opens the picture-in-picture window
+// when a run starts, with the test's commands ticking along its bottom.
 
 type StepState = "pending" | "running" | "ok" | "fail";
 type LiveStep = { index: number; command: string; target: string; value: string; state: StepState; error?: string | null; ms?: number };
-type LiveRun = {
+export type LiveRun = {
   run_id: string;
   name: string;
   base_url: string;
@@ -62,7 +67,11 @@ export type BrowseState = {
   recording?: number | null;
   /** The screenshot or video just saved (on the Mac). */
   captured?: { kind: "screenshot" | "video"; path: string };
+  /** Its tabs, in the order they opened; `active` is the one showing. */
+  tabs?: BrowserTab[];
 };
+
+export type BrowserTab = { id: string; title: string; url: string; active: boolean };
 
 function clock(seconds: number): string {
   const s = Math.floor(seconds);
@@ -75,7 +84,7 @@ function CaptureNotice(props: { captured: NonNullable<BrowseState["captured"]>; 
   const reveal = () =>
     void import("@tauri-apps/plugin-opener").then(({ revealItemInDir }) => revealItemInDir(props.captured.path)).catch(() => {});
   return (
-    <div data-testid="mb-captured" className="flex min-w-0 items-center gap-2 rounded-lg bg-[color-mix(in_srgb,var(--ok)_12%,transparent)] px-3 py-1.5 text-[11.5px]">
+    <div data-testid="mb-captured" className="flex min-w-0 items-center gap-2 rounded-lg bg-[color-mix(in_srgb,var(--ok)_12%,transparent)] px-3 py-1.5 text-[length:calc(11.5px*var(--pf-text,1))]">
       {props.captured.kind === "video" ? <Video size={13} className="shrink-0 text-ok" /> : <Camera size={13} className="shrink-0 text-ok" />}
       <span className="min-w-0 flex-1 truncate" title={props.captured.path}>
         {props.phone ? "Saved on your Mac: " : "Saved "}
@@ -206,7 +215,11 @@ function hostOf(url: string): string {
   }
 }
 
-/** The browser in a window frame; `children` is the page (or `empty`). */
+/** Height of the Device's address bar. */
+const DEVICE_BAR = 34;
+
+/** The browser in a window frame; `children` is the page (or `empty`). It
+ * fills its area as far as the page's shape allows (the area is positioned). */
 function Device(props: {
   url: string;
   empty?: React.ReactNode;
@@ -215,15 +228,31 @@ function Device(props: {
   busy?: boolean;
   children?: React.ReactNode;
 }): React.JSX.Element {
+  const area = useRef<HTMLDivElement>(null);
+  const [room, setRoom] = useState<{ w: number; h: number } | null>(null);
+  useEffect(() => {
+    const el = area.current;
+    if (!el) return;
+    const observer = new ResizeObserver(() => setRoom({ w: el.clientWidth, h: el.clientHeight }));
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+  const aspect = props.aspect ?? 1280 / 800;
+  const width = room ? Math.max(40, Math.min(room.w, (room.h - DEVICE_BAR) * aspect)) : undefined;
   return (
-    <div data-testid="mb-device" className="flex w-full flex-col overflow-hidden rounded-xl bg-[#0f1211] shadow-card ring-1 ring-line-strong">
+    <div ref={area} className="absolute inset-0 flex items-start justify-center">
+    <div
+      data-testid="mb-device"
+      style={{ width: width ?? "100%" }}
+      className="flex flex-col overflow-hidden rounded-xl bg-[#0f1211] shadow-card ring-1 ring-line-strong"
+    >
       <div className="flex items-center gap-2 px-2.5 py-1.5">
         <span className="flex gap-1">
           <span className="size-2 rounded-full bg-[#ff5f57]" />
           <span className="size-2 rounded-full bg-[#febc2e]" />
           <span className="size-2 rounded-full bg-[#28c840]" />
         </span>
-        <div className="flex min-w-0 flex-1 items-center gap-1.5 rounded-full border border-line bg-canvas px-3 py-1 text-[11.5px] text-dim">
+        <div className="flex min-w-0 flex-1 items-center gap-1.5 rounded-full border border-line bg-canvas px-3 py-1 text-[length:calc(11.5px*var(--pf-text,1))] text-dim">
           <Globe size={12} strokeWidth={1.8} className="shrink-0 text-subtle" />
           <span data-testid="mb-url" className="min-w-0 truncate font-mono">
             {props.url ? hostOf(props.url) : "about:blank"}
@@ -231,11 +260,63 @@ function Device(props: {
           {props.busy && <Loader2 size={12} className="ml-auto shrink-0 animate-spin text-subtle" />}
         </div>
       </div>
-      <div className="relative overflow-hidden bg-white" style={{ aspectRatio: String(props.aspect ?? 1280 / 800) }}>
-        {props.children ?? <div className="absolute inset-0 grid place-items-center bg-canvas p-6 text-center">{props.empty}</div>}
+      <div className="relative overflow-hidden bg-white" style={{ aspectRatio: String(aspect) }}>
+        {props.children ?? <div className="absolute inset-0 grid place-items-center overflow-hidden bg-canvas p-6 text-center">{props.empty}</div>}
       </div>
     </div>
+    </div>
   );
+}
+
+/** Page sizes to try a site at, in CSS pixels. */
+const PAGE_SIZES = [
+  { label: "Desktop", w: 1280, h: 800 },
+  { label: "Laptop", w: 1440, h: 900 },
+  { label: "Tablet", w: 768, h: 1024 },
+  { label: "Phone", w: 390, h: 844 },
+] as const;
+const SIZE_KEY = "pf.microbrowser.size";
+const RECENT_KEY = "pf.microbrowser.recent";
+
+function readRecent(): string[] {
+  try {
+    const v = JSON.parse(localStorage.getItem(RECENT_KEY) ?? "[]") as unknown;
+    return Array.isArray(v) ? v.filter((u): u is string => typeof u === "string").slice(0, 5) : [];
+  } catch {
+    return [];
+  }
+}
+
+function readSize(): { w: number; h: number } {
+  try {
+    const v = JSON.parse(localStorage.getItem(SIZE_KEY) ?? "null") as { w: number; h: number } | null;
+    if (v && Number.isFinite(v.w) && Number.isFinite(v.h)) return v;
+  } catch {
+    // unreadable or no storage
+  }
+  return { w: 1280, h: 800 };
+}
+
+/** The command panel: shown or hidden, and how tall. */
+const COMMANDS_KEY = "pf.microbrowser.commands";
+const COMMANDS_MIN = 80;
+
+function readCommands(): { hidden: boolean; height: number } {
+  try {
+    const v = JSON.parse(localStorage.getItem(COMMANDS_KEY) ?? "null") as { hidden: boolean; height: number } | null;
+    if (v && typeof v.hidden === "boolean" && Number.isFinite(v.height)) return v;
+  } catch {
+    // unreadable or no storage
+  }
+  return { hidden: false, height: 220 };
+}
+
+function saveLocal(key: string, value: unknown): void {
+  try {
+    localStorage.setItem(key, JSON.stringify(value));
+  } catch {
+    // not remembered this time
+  }
 }
 
 function StepIcon({ state }: { state: StepState }): React.JSX.Element {
@@ -251,24 +332,111 @@ function StepIcon({ state }: { state: StepState }): React.JSX.Element {
   }
 }
 
-function StepList({ steps }: { steps: LiveStep[] }): React.JSX.Element {
+function StepList({ steps, testid = "mb-steps" }: { steps: LiveStep[]; testid?: string }): React.JSX.Element {
   return (
-    <ol data-testid="mb-steps" className="flex flex-col">
+    <ol data-testid={testid} className="flex flex-col">
       {steps.map((s) => (
         <li key={s.index} data-state={s.state} className="flex flex-col gap-0.5 border-b border-line px-1 py-1.5 last:border-0">
-          <div className="flex items-center gap-2 text-[12px]">
+          <div className="flex items-center gap-2 text-[length:calc(12px*var(--pf-text,1))]">
             <StepIcon state={s.state} />
             <span className={`shrink-0 font-medium ${s.state === "pending" ? "text-subtle" : "text-fg"}`}>{s.command}</span>
-            <span className="min-w-0 flex-1 truncate font-mono text-[11px] text-subtle" title={s.target}>
+            <span className="min-w-0 flex-1 truncate font-mono text-[length:calc(11px*var(--pf-text,1))] text-subtle" title={s.target}>
               {s.target}
               {s.value ? ` · ${s.value}` : ""}
             </span>
-            {s.ms !== undefined && <span className="shrink-0 text-[10.5px] text-subtle tabular-nums">{s.ms} ms</span>}
+            {s.ms !== undefined && <span className="shrink-0 text-[length:calc(10.5px*var(--pf-text,1))] text-subtle tabular-nums">{s.ms} ms</span>}
           </div>
-          {s.error && <p className="pl-[22px] text-[11.5px] leading-snug text-danger">{s.error}</p>}
+          {s.error && <p className="pl-[22px] text-[length:calc(11.5px*var(--pf-text,1))] leading-snug text-danger">{s.error}</p>}
         </li>
       ))}
     </ol>
+  );
+}
+
+/** The shared browser's tabs: pick one, close one, or open another. */
+function TabStrip(props: { tabs: BrowserTab[]; act: Act; onNew: () => void }): React.JSX.Element {
+  return (
+    <div role="tablist" data-testid="mb-tabs" className="flex min-w-0 items-center gap-1 overflow-x-auto overflow-y-hidden [scrollbar-width:none]">
+      {props.tabs.map((t, i) => (
+        <div
+          key={t.id}
+          role="tab"
+          aria-selected={t.active}
+          data-testid={`mb-tab-${i}`}
+          title={t.url || "New tab"}
+          onClick={() => !t.active && void props.act({ action: "tab_switch", id: t.id })}
+          className={`group flex h-7 max-w-44 min-w-20 shrink-0 cursor-default items-center gap-1 rounded-md pr-0.5 pl-2.5 text-[length:calc(11.5px*var(--pf-text,1))] ${
+            t.active ? "bg-canvas text-fg ring-1 ring-line" : "text-dim hover:bg-raised hover:text-fg"
+          }`}
+        >
+          <span className="min-w-0 flex-1 truncate">{t.title || hostOf(t.url) || "New tab"}</span>
+          <button
+            type="button"
+            data-testid={`mb-tab-close-${i}`}
+            aria-label={`Close ${t.title || "tab"}`}
+            title={props.tabs.length === 1 ? "Close tab (closes the browser)" : "Close tab"}
+            onClick={(e) => {
+              e.stopPropagation();
+              void props.act({ action: "tab_close", id: t.id });
+            }}
+            className={`grid size-5 shrink-0 place-items-center rounded text-subtle hover:bg-raised hover:text-fg ${
+              t.active ? "" : "opacity-0 group-hover:opacity-100"
+            }`}
+          >
+            <X size={11} strokeWidth={2} />
+          </button>
+        </div>
+      ))}
+      <button
+        type="button"
+        data-testid="mb-tab-new"
+        title="New tab"
+        aria-label="New tab"
+        onClick={props.onNew}
+        className="grid size-7 shrink-0 place-items-center rounded-md text-dim hover:bg-raised hover:text-fg"
+      >
+        <Plus size={14} strokeWidth={2} />
+      </button>
+    </div>
+  );
+}
+
+/** The commands of the tests Claude is running (or just ran), as they tick. */
+function RunSteps({ runs }: { runs: LiveRun[] }): React.JSX.Element {
+  const list = useRef<HTMLDivElement>(null);
+  const running = runs.flatMap((r) => r.steps.filter((s) => s.state === "running" || s.state === "fail").map((s) => `${r.run_id}:${s.index}:${s.state}`)).at(-1);
+  // Keep the command running now in sight, or the one that failed.
+  useEffect(() => {
+    list.current?.querySelector('[data-state="running"], [data-state="fail"]')?.scrollIntoView({ block: "nearest" });
+  }, [running]);
+  return (
+    <div ref={list} data-testid="mb-run" className="flex flex-col gap-2">
+      {runs.map((r) => {
+        const finished = r.steps.filter((s) => s.state === "ok" || s.state === "fail").length;
+        const status = !r.done ? "Running" : r.passed ? "Passed" : "Failed";
+        return (
+          <div key={r.run_id} className="flex flex-col gap-1">
+            <div className="flex items-center gap-2 text-[length:calc(11.5px*var(--pf-text,1))]">
+              <span className="min-w-0 flex-1 truncate font-medium text-fg" title={r.name}>
+                {r.name}
+              </span>
+              <span className="shrink-0 text-subtle tabular-nums">
+                {finished}/{r.steps.length}
+              </span>
+              <span
+                data-testid="mb-run-status"
+                className={`shrink-0 rounded px-1.5 py-0.5 text-[length:calc(10.5px*var(--pf-text,1))] font-semibold ${
+                  !r.done ? "bg-accent-soft text-accent" : r.passed ? "bg-ok/15 text-ok" : "bg-danger-soft text-danger"
+                }`}
+              >
+                {status}
+              </span>
+            </div>
+            <StepList steps={r.steps} testid="mb-run-steps" />
+          </div>
+        );
+      })}
+    </div>
   );
 }
 
@@ -554,7 +722,7 @@ function BrowserScreen(props: {
           data-testid="mb-zoom-reset"
           onPointerDown={(e) => e.stopPropagation()}
           onClick={() => setZoom({ s: 1, tx: 0, ty: 0 })}
-          className="absolute top-2 right-2 rounded-full bg-[#0f1211]/80 px-2.5 py-1 text-[11px] font-medium text-white"
+          className="absolute top-2 right-2 rounded-full bg-[#0f1211]/80 px-2.5 py-1 text-[length:calc(11px*var(--pf-text,1))] font-medium text-white"
         >
           {zoom.s.toFixed(1)}× · Reset
         </button>
@@ -607,10 +775,52 @@ function useBrowser(source: RunSource): {
   return { state, act, busy, error, setError };
 }
 
-function BrowseView(props: { source: RunSource; suggestUrl: string; phone: boolean }): React.JSX.Element {
+function BrowseView(props: { source: RunSource; suggestUrl: string; phone: boolean; runs: LiveRun[] }): React.JSX.Element {
   const { state, act, busy, error } = useBrowser(props.source);
   const [address, setAddress] = useState("");
-  const [editingAddress, setEditingAddress] = useState(false);
+  // What you type stays until it's opened (or Escape): a page loading or a
+  // click elsewhere doesn't swap it for the current address.
+  const [typed, setTyped] = useState(false);
+  const [size, setSize] = useState(readSize);
+  const [commands, setCommands] = useState(readCommands);
+  const changeCommands = (c: { hidden: boolean; height: number }) => {
+    setCommands(c);
+    saveLocal(COMMANDS_KEY, c);
+  };
+  const pickSize = (w: number, h: number) => {
+    setSize({ w, h });
+    saveLocal(SIZE_KEY, { w, h });
+    void act({ action: "resize", width: w, height: h });
+  };
+  const body = useRef<HTMLDivElement>(null);
+  // A test that fails shows its commands, even if they were hidden.
+  const failedRun = props.runs.find((r) => r.done && r.passed === false)?.run_id;
+  useEffect(() => {
+    if (failedRun) setCommands((c) => (c.hidden ? { ...c, hidden: false } : c));
+  }, [failedRun]);
+  /** Drag the bar above the commands: up makes them taller and the page smaller. */
+  const dragCommands = (e: React.PointerEvent) => {
+    if (e.button !== 0 || (e.target as HTMLElement).closest("button")) return;
+    e.preventDefault();
+    const [y0, h0] = [e.clientY, commands.hidden ? 0 : commands.height];
+    const most = Math.max(COMMANDS_MIN, (body.current?.clientHeight ?? 600) - 200);
+    let last = commands;
+    const move = (ev: PointerEvent) => {
+      const h = h0 + (y0 - ev.clientY);
+      // Dragged nearly shut: hidden.
+      last = h < COMMANDS_MIN / 2 ? { hidden: true, height: commands.height } : { hidden: false, height: Math.min(most, Math.max(COMMANDS_MIN, h)) };
+      setCommands(last);
+    };
+    const up = () => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+      document.body.style.userSelect = "";
+      saveLocal(COMMANDS_KEY, last);
+    };
+    document.body.style.userSelect = "none";
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+  };
   const [full, setFull] = useState(false);
   const [captured, setCaptured] = useState<BrowseState["captured"] | null>(null);
   const addressBox = useRef<HTMLInputElement>(null);
@@ -633,15 +843,33 @@ function BrowseView(props: { source: RunSource; suggestUrl: string; phone: boole
   }, [open, act, props.phone]);
 
   useEffect(() => {
-    if (!editingAddress) setAddress(state?.url || props.suggestUrl);
-  }, [state?.url, props.suggestUrl, editingAddress]);
+    if (!typed) setAddress(state?.url || props.suggestUrl);
+  }, [state?.url, props.suggestUrl, typed]);
 
+  const [recent, setRecent] = useState(readRecent);
+  const [dismissed, setDismissed] = useState<string | null>(null);
+  const lastRun = props.runs.at(-1)?.run_id ?? null;
+  const wasOpen = useRef(open);
+  useEffect(() => {
+    // Closing the browser clears the screen: a finished test's last page with it.
+    if (wasOpen.current && !open) setDismissed(lastRun);
+    wasOpen.current = open;
+  }, [open, lastRun]);
+  const visit = (url: string) =>
+    void act(open ? { action: "go", url } : { action: "open", url })
+      .then((st) => {
+        // Remembered for the empty browser's quick picks.
+        if (!st?.url) return;
+        const next = [url, ...recent.filter((u) => u !== url)].slice(0, 5);
+        setRecent(next);
+        saveLocal(RECENT_KEY, next);
+      })
+      .finally(() => setTyped(false));
   const go = (e: React.FormEvent) => {
     e.preventDefault();
-    setEditingAddress(false);
     addressBox.current?.blur();
     if (!address.trim()) return;
-    void act(open ? { action: "go", url: address } : { action: "open", url: address });
+    visit(address.trim());
   };
 
   const setFullscreen = (on: boolean) => {
@@ -650,8 +878,8 @@ function BrowseView(props: { source: RunSource; suggestUrl: string; phone: boole
     void import("@tauri-apps/api/window")
       .then(({ getCurrentWindow }) => getCurrentWindow().setFullscreen(on))
       .catch(() => {}); // still fills the window
-    // Back to the usual size; full screen sizes the page to fit as it opens.
-    if (!on) void act({ action: "resize", width: 1280, height: 800 });
+    // Back to the chosen size; full screen sizes the page to fit as it opens.
+    if (!on) void act({ action: "resize", width: size.w, height: size.h });
   };
   const shortcut = (s: "address" | "fullscreen") => {
     if (s === "fullscreen") setFullscreen(!full);
@@ -685,22 +913,32 @@ function BrowseView(props: { source: RunSource; suggestUrl: string; phone: boole
         ref={addressBox}
         data-testid="mb-address"
         value={address}
-        onChange={(e) => setAddress(e.target.value)}
-        onFocus={(e) => {
-          setEditingAddress(true);
-          e.currentTarget.select();
+        onChange={(e) => {
+          setAddress(e.target.value);
+          setTyped(true);
         }}
-        onBlur={() => setEditingAddress(false)}
+        onFocus={(e) => e.currentTarget.select()}
+        onKeyDown={(e) => {
+          if (e.key === "Escape") {
+            setTyped(false);
+            e.currentTarget.blur();
+          }
+        }}
         inputMode="url"
         autoCapitalize="none"
         autoCorrect="off"
         spellCheck={false}
         placeholder="Enter a web address"
-        className={`min-w-0 flex-1 rounded-lg border border-line bg-canvas px-2.5 font-mono outline-none focus:border-line-strong ${props.phone ? "h-10 text-[14px]" : "h-8 text-[12px]"}`}
+        className={`min-w-0 flex-1 rounded-lg border border-line bg-canvas px-2.5 font-mono outline-none focus:border-line-strong ${props.phone ? "h-10 text-[length:calc(14px*var(--pf-text,1))]" : "h-8 text-[length:calc(12px*var(--pf-text,1))]"}`}
       />
-      <button type="submit" data-testid="mb-go" className="h-8 shrink-0 rounded-lg bg-ink px-3 text-[12px] font-medium text-ink-fg">
+      <button type="submit" data-testid="mb-go" className="h-8 shrink-0 rounded-lg bg-ink px-3 text-[length:calc(12px*var(--pf-text,1))] font-medium text-ink-fg">
         {open ? "Go" : "Open"}
       </button>
+    </form>
+  );
+  // Capture and full screen: beside the page size, below the page.
+  const tools = (
+    <div className="flex shrink-0 items-center">
       <button type="button" data-testid="mb-screenshot" title="Take a screenshot" aria-label="Take a screenshot" disabled={!open} onClick={() => capture("screenshot")} className={iconButton}>
         <Camera size={15} strokeWidth={2} />
       </button>
@@ -715,7 +953,7 @@ function BrowseView(props: { source: RunSource; suggestUrl: string; phone: boole
           title="Stop recording"
           aria-label="Stop recording"
           onClick={() => capture("record_stop")}
-          className="flex h-8 shrink-0 items-center gap-1.5 rounded-md bg-danger-soft px-2 text-[11.5px] font-medium text-danger tabular-nums"
+          className="flex h-8 shrink-0 items-center gap-1.5 rounded-md bg-danger-soft px-2 text-[length:calc(11.5px*var(--pf-text,1))] font-medium text-danger tabular-nums"
         >
           <span className="size-2 rounded-full bg-danger pf-pulse" />
           {clock(recording)}
@@ -735,15 +973,32 @@ function BrowseView(props: { source: RunSource; suggestUrl: string; phone: boole
           {full ? <Minimize2 size={15} strokeWidth={2} /> : <Maximize2 size={15} strokeWidth={2} />}
         </button>
       )}
-    </form>
+    </div>
   );
   const screen = state?.open && state.frame ? <BrowserScreen state={state} act={act} touch={props.phone} onShortcut={shortcut} /> : undefined;
   const save = () => void act({ action: "save", name: state?.title || "recorded" });
+  // A blank tab, with the address box ready for where to go.
+  const newTab = () =>
+    void act({ action: "tab_new" }).then(() => {
+      setAddress("");
+      setTyped(true);
+      addressBox.current?.focus();
+    });
+  const tabs = open && state?.tabs?.length ? <TabStrip tabs={state.tabs} act={act} onNew={newTab} /> : null;
+  // A test running in a browser of its own (not this one): show its pages as
+  // it goes, to watch. A finished one stays until dismissed or the browser closes.
+  const watched = open ? undefined : [...props.runs].reverse().find((r) => r.frame && (!r.done || r.run_id !== dismissed));
 
   if (full && open) {
     return createPortal(
       <FullscreenBrowser
-        toolbar={toolbar}
+        toolbar={
+          <div className="flex items-center gap-1">
+            <div className="min-w-0 flex-1">{toolbar}</div>
+            {tools}
+          </div>
+        }
+        tabs={tabs}
         notice={notice}
         steps={steps.length}
         saved={state?.saved}
@@ -757,59 +1012,131 @@ function BrowseView(props: { source: RunSource; suggestUrl: string; phone: boole
     );
   }
 
+  const quick = [...new Set([props.suggestUrl, ...recent].filter(Boolean))].slice(0, 4);
+  const commandCount = props.runs.reduce((n, r) => n + r.steps.length, 0) + steps.length;
+  const current = PAGE_SIZES.find((p) => p.w === state?.viewport?.[0] && p.h === state?.viewport?.[1]);
+  // The page fills the space; below it the test's commands (and recorded
+  // steps), which can be resized by their bar or hidden.
   return (
-    <div className="flex flex-col gap-3 p-4">
+    <div ref={body} className="flex min-h-0 flex-1 flex-col">
+    <div className="flex shrink-0 flex-col gap-2 px-3 pt-3 pb-2">
       {toolbar}
-      {error && <p className="rounded-lg bg-danger-soft px-3 py-2 text-[12px] text-danger">{error}</p>}
+      {error && <p className="rounded-lg bg-danger-soft px-3 py-2 text-[length:calc(12px*var(--pf-text,1))] text-danger">{error}</p>}
       {notice}
+      {tabs}
+    </div>
+    <div data-testid="mb-screen" className="relative mx-3 min-h-[120px] flex-1 overflow-hidden">
       <Device
-        url={open ? state?.url ?? "" : ""}
+        url={open ? state?.url ?? "" : watched?.url ?? ""}
         aspect={state?.viewport ? state.viewport[0] / state.viewport[1] : undefined}
         busy={busy}
         empty={
           busy ? (
             <Loader2 size={22} className="animate-spin text-subtle" />
           ) : (
-            <div className="flex flex-col items-center gap-2">
+            <div className="flex flex-col items-center gap-2.5">
               <Globe size={26} strokeWidth={1.4} className="text-subtle" />
-              <p className="max-w-[240px] text-[12.5px] leading-snug text-dim">
-                Open a page and use it like any browser. Claude can run tests in it too, and your clicks and typing are recorded as steps.
+              <p className="max-w-[260px] text-[length:calc(12.5px*var(--pf-text,1))] leading-snug text-dim">
+                Open a site and use it like any browser. Claude's tests run here too, and your clicks and typing are recorded as steps.
               </p>
+              {quick.length > 0 && (
+                <div data-testid="mb-recent" className="flex max-w-full flex-wrap justify-center gap-1.5">
+                  {quick.map((u) => (
+                    <button
+                      key={u}
+                      type="button"
+                      onClick={() => visit(u)}
+                      title={u}
+                      className="max-w-[200px] truncate rounded-full border border-line bg-surface px-2.5 py-1 font-mono text-[length:calc(11px*var(--pf-text,1))] text-dim hover:border-line-strong hover:text-fg"
+                    >
+                      {hostOf(u)}
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
           )
         }
       >
-        {props.phone || !state?.frame ? (
-          screen
-        ) : (
-          // Too small to use here: a click opens it full screen, where it works like any browser.
-          <button
-            type="button"
-            data-testid="mb-open-fullscreen"
-            onClick={() => setFullscreen(true)}
-            className="group absolute inset-0 cursor-zoom-in"
-            aria-label="Use the browser full screen"
-          >
-            <img data-testid="mb-frame" src={state.frame} alt={state.title || "The shared browser"} className="absolute inset-0 size-full object-fill" />
-            <span className="absolute inset-0 grid place-items-center bg-black/0 transition-colors group-hover:bg-black/35">
-              <span className="flex items-center gap-1.5 rounded-full bg-[#0f1211]/85 px-3 py-1.5 text-[12px] font-medium text-white opacity-0 transition-opacity group-hover:opacity-100">
-                <Maximize2 size={13} strokeWidth={2} /> Click to use full screen
+        {screen ??
+          (watched?.frame && (
+            <div data-testid="mb-run-view" className="absolute inset-0">
+              <img data-testid="mb-run-frame" src={watched.frame} alt={`${watched.name}, as it runs`} className="absolute inset-0 size-full object-contain" />
+              <span className="absolute bottom-2 left-2 flex items-center gap-1.5 rounded-full bg-[#0f1211]/80 py-1 pr-1 pl-2.5 text-[length:calc(11px*var(--pf-text,1))] font-medium text-white">
+                {watched.done ? "Test browser · last page" : "Test browser · watch only"}
+                {watched.done && (
+                  <button
+                    type="button"
+                    data-testid="mb-run-dismiss"
+                    aria-label="Dismiss"
+                    title="Dismiss"
+                    onClick={() => setDismissed(watched.run_id)}
+                    className="grid size-4 place-items-center rounded-full hover:bg-white/20"
+                  >
+                    <X size={10} strokeWidth={2.5} />
+                  </button>
+                )}
               </span>
-            </span>
-          </button>
-        )}
+            </div>
+          ))}
       </Device>
-      {open && (
-        <div className="flex items-center gap-2 text-[11.5px] text-subtle">
-          <span className="min-w-0 flex-1">{props.phone ? "Tap to click; pinch to zoom." : "Click the page to use it full screen."}</span>
-          <button type="button" onClick={() => void act({ action: "close" })} className="shrink-0 font-medium text-dim hover:text-fg">
-            Close browser
-          </button>
-        </div>
+    </div>
+    {open && (
+      <div className="flex shrink-0 items-center gap-2 px-3 pt-2 text-[length:calc(11.5px*var(--pf-text,1))] text-subtle">
+        {tools}
+        <span className="min-w-0 flex-1" />
+        <select
+          data-testid="mb-page-size"
+          aria-label="Page size"
+          title="The page's size, as a browser window that big would show it"
+          value={current ? `${current.w}x${current.h}` : ""}
+          onChange={(e) => {
+            const [w, h] = e.target.value.split("x").map(Number);
+            if (w && h) pickSize(w, h);
+          }}
+          className="shrink-0 rounded-md border border-line bg-canvas px-1.5 py-0.5 text-[length:calc(11.5px*var(--pf-text,1))] text-dim outline-none hover:text-fg"
+        >
+          {!current && <option value="">{state?.viewport ? `${state.viewport[0]}×${state.viewport[1]}` : "Size"}</option>}
+          {PAGE_SIZES.map((p) => (
+            <option key={p.label} value={`${p.w}x${p.h}`}>
+              {p.label} · {p.w}×{p.h}
+            </option>
+          ))}
+        </select>
+        <button type="button" onClick={() => void act({ action: "close" })} className="shrink-0 font-medium text-dim hover:text-fg">
+          Close browser
+        </button>
+      </div>
+    )}
+    <div
+      data-testid="mb-commands-bar"
+      onPointerDown={dragCommands}
+      title={commands.hidden ? undefined : "Drag to resize"}
+      className={`mt-2 flex h-8 shrink-0 items-center gap-2 border-t border-line px-3 text-[length:calc(11.5px*var(--pf-text,1))] ${commands.hidden ? "" : "cursor-row-resize"}`}
+    >
+      <span className="font-medium text-fg">Commands</span>
+      {commandCount > 0 && <span className="text-subtle tabular-nums">{commandCount}</span>}
+      <span className="flex-1" />
+      <button
+        type="button"
+        data-testid="mb-commands-toggle"
+        aria-expanded={!commands.hidden}
+        onClick={() => changeCommands({ ...commands, hidden: !commands.hidden })}
+        className="flex items-center gap-1 rounded-md px-1.5 py-0.5 font-medium text-dim hover:bg-raised hover:text-fg"
+      >
+        {commands.hidden ? <ChevronUp size={13} strokeWidth={2} /> : <ChevronDown size={13} strokeWidth={2} />}
+        {commands.hidden ? "Show" : "Hide"}
+      </button>
+    </div>
+    {!commands.hidden && (
+    <div data-testid="mb-commands" style={{ height: commands.height }} className="flex shrink-0 flex-col gap-3 overflow-y-auto px-3 pb-2.5">
+      {props.runs.length > 0 && <RunSteps runs={props.runs} />}
+      {props.runs.length === 0 && steps.length === 0 && (
+        <p className="text-[length:calc(11.5px*var(--pf-text,1))] leading-snug text-subtle">The commands of a test show here as it runs; so do the steps you record by using the page.</p>
       )}
       {steps.length > 0 && (
         <div className="flex flex-col gap-1.5">
-          <div className="flex items-center gap-2 text-[11.5px]">
+          <div className="flex items-center gap-2 text-[length:calc(11.5px*var(--pf-text,1))]">
             <span className="font-medium text-fg">Recorded steps</span>
             <span className="text-subtle">{steps.length}</span>
             <span className="flex-1" />
@@ -820,10 +1147,12 @@ function BrowseView(props: { source: RunSource; suggestUrl: string; phone: boole
               Save as test
             </button>
           </div>
-          {state?.saved && <p className="break-all text-[11px] text-ok">Saved to {state.saved}</p>}
+          {state?.saved && <p className="break-all text-[length:calc(11px*var(--pf-text,1))] text-ok">Saved to {state.saved}</p>}
           <StepList steps={steps.map((st, index) => ({ index, ...st, state: "ok" as const }))} />
         </div>
       )}
+    </div>
+    )}
     </div>
   );
 }
@@ -832,6 +1161,7 @@ function BrowseView(props: { source: RunSource; suggestUrl: string; phone: boole
  * looks and works as it would in a browser window this size. */
 function FullscreenBrowser(props: {
   toolbar: React.ReactNode;
+  tabs: React.ReactNode;
   notice: React.ReactNode;
   steps: number;
   saved?: string;
@@ -870,11 +1200,12 @@ function FullscreenBrowser(props: {
       <div data-tauri-drag-region className="flex shrink-0 items-center gap-3 border-b border-line bg-surface py-1.5 pr-3 pl-20">
         <div className="min-w-0 flex-1">{props.toolbar}</div>
         {props.steps > 0 && (
-          <button type="button" onClick={props.onSave} title={props.saved ? `Saved to ${props.saved}` : "Save the recorded steps as a test"} className="shrink-0 rounded-md px-2 py-1 text-[11.5px] font-medium text-dim hover:bg-raised hover:text-fg">
+          <button type="button" onClick={props.onSave} title={props.saved ? `Saved to ${props.saved}` : "Save the recorded steps as a test"} className="shrink-0 rounded-md px-2 py-1 text-[length:calc(11.5px*var(--pf-text,1))] font-medium text-dim hover:bg-raised hover:text-fg">
             {props.saved ? "Saved" : `Save ${props.steps} steps as test`}
           </button>
         )}
       </div>
+      {props.tabs && <div className="shrink-0 border-b border-line bg-surface px-3 py-1">{props.tabs}</div>}
       {props.notice && <div className="absolute top-14 right-3 z-10 w-[360px] max-w-[calc(100%-24px)] rounded-lg bg-surface shadow-pop">{props.notice}</div>}
       <div ref={area} className="relative min-h-0 flex-1 bg-white">
         {props.children}
@@ -883,14 +1214,37 @@ function FullscreenBrowser(props: {
   );
 }
 
-/** The microbrowser, docked in the main window or filling the floating one. */
+/** The latest test's result, for a title bar: passed or failed. While it runs, the Browser button in the top bar is highlighted instead. */
+function RunBadge({ runs }: { runs: LiveRun[] }): React.JSX.Element | null {
+  const run = runs.at(-1);
+  if (!run?.done) return null;
+  return (
+    <span
+      data-testid="mb-title-status"
+      title={run.name}
+      className={`ml-1 flex min-w-0 items-center gap-1.5 truncate rounded-full px-2 py-0.5 text-[length:calc(11px*var(--pf-text,1))] font-medium ${
+        run.passed ? "bg-ok/15 text-ok" : "bg-danger-soft text-danger"
+      }`}
+    >
+      {run.passed ? "Passed" : "Failed"}
+    </span>
+  );
+}
+
+/** The microbrowser: floating over the main window (picture in picture),
+ * filling its own always-on-top window, or full screen on a phone. */
 export function Microbrowser(props: {
-  /** Docked in the main window, filling the floating one, or full screen on a phone. */
-  mode: "docked" | "floating" | "phone";
+  mode: "pip" | "floating" | "phone";
   onClose?: () => void;
   source?: RunSource;
   /** Where to start: the site the last test ran against. */
   suggestUrl?: string;
+  /** The tests running (or just run) in it, whose commands tick along the bottom. */
+  runs?: LiveRun[];
+  /** Pressing the title bar: picture in picture moves by it. */
+  onTitlePointerDown?: (e: React.PointerEvent) => void;
+  /** Shrink to a small bar (picture in picture). */
+  onMinimize?: () => void;
 }): React.JSX.Element {
   const source = props.source ?? localSource;
   const popout = async () => {
@@ -905,17 +1259,29 @@ export function Microbrowser(props: {
   return (
     <aside data-testid="microbrowser" className="flex h-full min-h-0 flex-col bg-surface">
       <div
+        data-testid="mb-titlebar"
         data-tauri-drag-region={props.mode === "floating" ? true : undefined}
-        className="flex h-11 shrink-0 items-center gap-1 border-b border-line px-2"
+        onPointerDown={props.onTitlePointerDown}
+        onDoubleClick={(e) => {
+          if (!(e.target as HTMLElement).closest("button")) props.onMinimize?.();
+        }}
+        title={props.onMinimize ? "Drag to move · double-click to minimize" : undefined}
+        className={`flex h-10 shrink-0 items-center gap-1 border-b border-line px-2 ${props.mode === "pip" ? "cursor-grab active:cursor-grabbing" : ""}`}
       >
-        <span className="pl-1.5 text-[12.5px] font-semibold">Microbrowser</span>
+        <span className="pl-1.5 text-[length:calc(12.5px*var(--pf-text,1))] font-semibold">Microbrowser</span>
+        <RunBadge runs={props.runs ?? []} />
         <span className="flex-1" />
-        {props.mode === "phone" ? null : props.mode === "docked" ? (
-          <button type="button" title="Pop out (stays on top)" aria-label="Pop out" onClick={() => void popout()} className="grid size-7 place-items-center rounded-md text-dim hover:bg-raised hover:text-fg">
+        {props.onMinimize && (
+          <button type="button" data-testid="mb-minimize" title="Minimize" aria-label="Minimize microbrowser" onClick={props.onMinimize} className="grid size-7 place-items-center rounded-md text-dim hover:bg-raised hover:text-fg">
+            <Minus size={15} strokeWidth={1.8} />
+          </button>
+        )}
+        {props.mode === "phone" ? null : props.mode === "pip" ? (
+          <button type="button" title="Own window (stays on top, even over other apps)" aria-label="Pop out" onClick={() => void popout()} className="grid size-7 place-items-center rounded-md text-dim hover:bg-raised hover:text-fg">
             <PictureInPicture2 size={15} strokeWidth={1.8} />
           </button>
         ) : (
-          <button type="button" title="Dock in Pathfinder" aria-label="Dock" onClick={() => void dock()} className="grid size-7 place-items-center rounded-md text-dim hover:bg-raised hover:text-fg">
+          <button type="button" title="Back into Hindwise" aria-label="Dock" onClick={() => void dock()} className="grid size-7 place-items-center rounded-md text-dim hover:bg-raised hover:text-fg">
             <PanelRight size={15} strokeWidth={1.8} />
           </button>
         )}
@@ -931,18 +1297,205 @@ export function Microbrowser(props: {
           </button>
         )}
       </div>
-      <div className="min-h-0 flex-1 overflow-y-auto">
-        <BrowseView source={source} suggestUrl={props.suggestUrl ?? ""} phone={props.mode === "phone"} />
-      </div>
+      <BrowseView source={source} suggestUrl={props.suggestUrl ?? ""} phone={props.mode === "phone"} runs={props.runs ?? []} />
     </aside>
   );
 }
 
 /** The floating window's whole page (index.html#microbrowser). */
 export function MicrobrowserWindow(): React.JSX.Element {
+  const live = useLiveRun();
   return (
     <div className="h-full bg-surface text-fg">
-      <Microbrowser mode="floating" />
+      <Microbrowser mode="floating" runs={live.runs} suggestUrl={live.runs.at(-1)?.base_url} />
+    </div>
+  );
+}
+
+/** Where picture in picture sits: its gap to the right and bottom of the area it floats over, and its size. */
+type PipBox = { right: number; bottom: number; width: number; height: number };
+const PIP_KEY = "pf.microbrowser.pip";
+const MIN_KEY = "pf.microbrowser.minimized";
+const PIP_MIN = { width: 320, height: 380 };
+
+function readPip(): PipBox {
+  try {
+    const p = JSON.parse(localStorage.getItem(PIP_KEY) ?? "null") as PipBox | null;
+    if (p && [p.right, p.bottom, p.width, p.height].every((n) => typeof n === "number" && Number.isFinite(n))) return p;
+  } catch {
+    // unreadable or no storage: the default
+  }
+  return { right: 16, bottom: 16, width: 440, height: 640 };
+}
+
+/** Within this of an edge when dropped, it snaps to the margin. */
+const SNAP = 40;
+const MARGIN = 16;
+
+function snapPip(p: PipBox, w: number, h: number): PipBox {
+  const left = w - p.right - p.width;
+  const top = h - p.bottom - p.height;
+  const right = p.right < SNAP ? MARGIN : left < SNAP ? Math.max(0, w - p.width - MARGIN) : p.right;
+  const bottom = p.bottom < SNAP ? MARGIN : top < SNAP ? Math.max(0, h - p.height - MARGIN) : p.bottom;
+  return { ...p, right, bottom };
+}
+
+/** Picture in picture resizes from each edge and corner; it's placed by its right and bottom gaps. */
+const PIP_EDGES: { id: string; className: string; change: (dx: number, dy: number, f: PipBox) => PipBox }[] = [
+  { id: "n", className: "inset-x-3 top-0 h-1.5 cursor-ns-resize", change: (_, dy, f) => ({ ...f, height: f.height - dy }) },
+  { id: "s", className: "inset-x-3 bottom-0 h-1.5 cursor-ns-resize", change: (_, dy, f) => ({ ...f, height: f.height + dy, bottom: f.bottom - dy }) },
+  { id: "w", className: "inset-y-3 left-0 w-1.5 cursor-ew-resize", change: (dx, _, f) => ({ ...f, width: f.width - dx }) },
+  { id: "e", className: "inset-y-3 right-0 w-1.5 cursor-ew-resize", change: (dx, _, f) => ({ ...f, width: f.width + dx, right: f.right - dx }) },
+  { id: "nw", className: "top-0 left-0 size-3 cursor-nwse-resize", change: (dx, dy, f) => ({ ...f, width: f.width - dx, height: f.height - dy }) },
+  { id: "ne", className: "top-0 right-0 size-3 cursor-nesw-resize", change: (dx, dy, f) => ({ ...f, width: f.width + dx, right: f.right - dx, height: f.height - dy }) },
+  { id: "sw", className: "bottom-0 left-0 size-3 cursor-nesw-resize", change: (dx, dy, f) => ({ ...f, width: f.width - dx, height: f.height + dy, bottom: f.bottom - dy }) },
+  { id: "se", className: "right-0 bottom-0 size-3 cursor-nwse-resize", change: (dx, dy, f) => ({ ...f, width: f.width + dx, right: f.right - dx, height: f.height + dy, bottom: f.bottom - dy }) },
+];
+
+/** Kept whole inside the area (`w` × `h`). */
+function fitPip(p: PipBox, w: number, h: number): PipBox {
+  const width = Math.max(Math.min(p.width, w - 16), Math.min(PIP_MIN.width, w));
+  const height = Math.max(Math.min(p.height, h - 16), Math.min(PIP_MIN.height, h));
+  return {
+    width,
+    height,
+    right: Math.min(Math.max(p.right, 0), Math.max(w - width, 0)),
+    bottom: Math.min(Math.max(p.bottom, 0), Math.max(h - height, 0)),
+  };
+}
+
+/** The microbrowser floating over the app, picture in picture: moved by its
+ * title bar, resized from any edge or corner, remembered where you left it.
+ * Its parent is the area it floats over (positioned). */
+export function MicrobrowserPip(props: { runs: LiveRun[]; suggestUrl?: string; onClose: () => void }): React.JSX.Element {
+  const [pip, setPip] = useState(readPip);
+  const [minimized, setMinimized] = useState(() => {
+    try {
+      return localStorage.getItem(MIN_KEY) === "1";
+    } catch {
+      return false;
+    }
+  });
+  const minimize = (on: boolean) => {
+    setMinimized(on);
+    try {
+      localStorage.setItem(MIN_KEY, on ? "1" : "0");
+    } catch {
+      // not remembered this time
+    }
+  };
+  const [area, setArea] = useState<{ w: number; h: number } | null>(null);
+  const box = useRef<HTMLDivElement>(null);
+
+  // Follow the area's size, so a smaller window doesn't hide it.
+  useEffect(() => {
+    const parent = box.current?.parentElement;
+    if (!parent) return;
+    const observer = new ResizeObserver(() => setArea({ w: parent.clientWidth, h: parent.clientHeight }));
+    observer.observe(parent);
+    return () => observer.disconnect();
+  }, [minimized]);
+  useEffect(() => {
+    try {
+      localStorage.setItem(PIP_KEY, JSON.stringify(pip));
+    } catch {
+      // not remembered this time
+    }
+  }, [pip]);
+
+  const shown = area ? fitPip(pip, area.w, area.h) : pip;
+  const track = (e: React.PointerEvent, change: (dx: number, dy: number, from: PipBox) => PipBox, snap = false) => {
+    if (e.button !== 0 || (e.target as HTMLElement).closest("button, input, a")) return;
+    e.preventDefault();
+    const from = shown;
+    const [x, y] = [e.clientX, e.clientY];
+    const move = (ev: PointerEvent) => {
+      const parent = box.current?.parentElement;
+      const next = change(ev.clientX - x, ev.clientY - y, from);
+      setPip(parent ? fitPip(next, parent.clientWidth, parent.clientHeight) : next);
+    };
+    const up = () => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+      document.body.style.userSelect = "";
+      const parent = box.current?.parentElement;
+      // Let go near an edge: it settles at the margin, like picture in picture.
+      if (snap && parent) setPip((p) => snapPip(fitPip(p, parent.clientWidth, parent.clientHeight), parent.clientWidth, parent.clientHeight));
+    };
+    document.body.style.userSelect = "none";
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+  };
+
+  if (minimized) return <MinimizedPip runs={props.runs} onRestore={() => minimize(false)} onClose={props.onClose} />;
+
+  return (
+    <div
+      ref={box}
+      data-testid="mb-pip"
+      style={{ right: shown.right, bottom: shown.bottom, width: shown.width, height: shown.height }}
+      className="absolute z-30 flex flex-col overflow-hidden rounded-xl bg-surface shadow-pop ring-1 ring-line-strong"
+    >
+      <Microbrowser
+        mode="pip"
+        runs={props.runs}
+        suggestUrl={props.suggestUrl}
+        onClose={props.onClose}
+        onMinimize={() => minimize(true)}
+        onTitlePointerDown={(e) => track(e, (dx, dy, f) => ({ ...f, right: f.right - dx, bottom: f.bottom - dy }), true)}
+      />
+      {PIP_EDGES.map((edge) => (
+        <div
+          key={edge.id}
+          data-testid={edge.id === "nw" ? "mb-pip-resize" : `mb-pip-resize-${edge.id}`}
+          title="Drag to resize"
+          onPointerDown={(e) => track(e, (dx, dy, f) => edge.change(dx, dy, f))}
+          className={`absolute ${edge.className}`}
+        />
+      ))}
+    </div>
+  );
+}
+
+/** Picture in picture shrunk to a bar in the corner: the test's progress, a click away from the browser. */
+function MinimizedPip(props: { runs: LiveRun[]; onRestore: () => void; onClose: () => void }): React.JSX.Element {
+  const run = props.runs.at(-1);
+  const finished = run ? run.steps.filter((s) => s.state === "ok" || s.state === "fail").length : 0;
+  const status = !run ? null : !run.done ? "Running" : run.passed ? "Passed" : "Failed";
+  return (
+    <div
+      data-testid="mb-pip-minimized"
+      className="absolute right-4 bottom-4 z-30 flex h-10 max-w-[min(360px,calc(100%-32px))] items-center gap-1 rounded-full bg-surface pr-1 pl-1 shadow-pop ring-1 ring-line-strong"
+    >
+      <button
+        type="button"
+        data-testid="mb-restore"
+        title="Show the microbrowser"
+        onClick={props.onRestore}
+        className="flex h-8 min-w-0 items-center gap-2 rounded-full px-3 text-[length:calc(12px*var(--pf-text,1))] hover:bg-raised"
+      >
+        <PictureInPicture2 size={14} strokeWidth={1.8} className="shrink-0 text-dim" />
+        <span className="shrink-0 font-semibold">Microbrowser</span>
+        {run && (
+          <>
+            <span className="min-w-0 truncate text-subtle">{run.name}</span>
+            <span className="shrink-0 text-subtle tabular-nums">
+              {finished}/{run.steps.length}
+            </span>
+            <span
+              data-testid="mb-minimized-status"
+              className={`shrink-0 rounded px-1.5 py-0.5 text-[length:calc(10.5px*var(--pf-text,1))] font-semibold ${
+                !run.done ? "bg-accent-soft text-accent" : run.passed ? "bg-ok/15 text-ok" : "bg-danger-soft text-danger"
+              }`}
+            >
+              {status}
+            </span>
+          </>
+        )}
+      </button>
+      <button type="button" title="Close" aria-label="Close microbrowser" onClick={props.onClose} className="grid size-8 shrink-0 place-items-center rounded-full text-dim hover:bg-raised hover:text-fg">
+        <X size={14} strokeWidth={1.8} />
+      </button>
     </div>
   );
 }
