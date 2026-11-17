@@ -1,0 +1,122 @@
+{
+  "version": "2.0",
+  "name": "About page",
+  "url": "http://127.0.0.1:1420",
+  "tests": [
+    {
+      "name": "about page at 100% 900px",
+      "commands": [
+        {
+          "command": "open",
+          "target": "/tests/harness/knowledge.html?show=settings",
+          "value": ""
+        },
+        {
+          "command": "setWindowSize",
+          "target": "900x1000",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=settings-tab-about]",
+          "value": "15000"
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=settings-tab-about]",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=about]",
+          "value": "10000"
+        },
+        {
+          "command": "verifyElementPresent",
+          "target": "css=[data-testid=about-maker-link]",
+          "value": ""
+        },
+        {
+          "command": "verifyElementPresent",
+          "target": "css=[data-testid=about-counted]",
+          "value": ""
+        },
+        {
+          "command": "verifyElementPresent",
+          "target": "css=[data-testid=about-never]",
+          "value": ""
+        },
+        {
+          "command": "pause",
+          "target": "600",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "const e=document.documentElement;if(e.scrollWidth>window.innerWidth)throw new Error('sideways scroll '+e.scrollWidth);const m=document.querySelector('[data-testid=about-maker]');if(!m||!/OpenAloud/.test(m.textContent))throw new Error('maker text missing');return 1;",
+          "value": ""
+        }
+      ]
+    },
+    {
+      "name": "about page at 150% 640px",
+      "commands": [
+        {
+          "command": "open",
+          "target": "/tests/harness/knowledge.html?show=settings",
+          "value": ""
+        },
+        {
+          "command": "setWindowSize",
+          "target": "640x1000",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=settings-tab-about]",
+          "value": "15000"
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=settings-tab-about]",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=about]",
+          "value": "10000"
+        },
+        {
+          "command": "executeScript",
+          "target": "document.documentElement.style.setProperty('--pf-text','1.5');return 1",
+          "value": ""
+        },
+        {
+          "command": "verifyElementPresent",
+          "target": "css=[data-testid=about-maker-link]",
+          "value": ""
+        },
+        {
+          "command": "verifyElementPresent",
+          "target": "css=[data-testid=about-counted]",
+          "value": ""
+        },
+        {
+          "command": "verifyElementPresent",
+          "target": "css=[data-testid=about-never]",
+          "value": ""
+        },
+        {
+          "command": "pause",
+          "target": "600",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "const e=document.documentElement;if(e.scrollWidth>window.innerWidth)throw new Error('sideways scroll '+e.scrollWidth);const m=document.querySelector('[data-testid=about-maker]');if(!m||!/OpenAloud/.test(m.textContent))throw new Error('maker text missing');return 1;",
+          "value": ""
+        }
+      ]
+    }
+  ]
+}

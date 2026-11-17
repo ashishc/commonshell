@@ -15,7 +15,7 @@ use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 const PROTOCOL_VERSIONS: [&str; 3] = ["2025-06-18", "2025-03-26", "2024-11-05"];
 const MAX_NEXT: u64 = 20;
 
-const INSTRUCTIONS: &str = "Hindwise tracks goals broken into tasks with acceptance criteria. \
+const INSTRUCTIONS: &str = "Commonshell tracks goals broken into tasks with acceptance criteria. \
 Call get_next_task to find the next actionable task, set_task_status with in_progress when you start, \
 and complete_task with result pass or fail (plus notes) when you finish. Use create_goal with plan=true \
 to turn a new goal into tasks.";
@@ -112,6 +112,7 @@ impl McpServer {
                 let tools: Vec<Value> = tools()
                     .into_iter()
                     .filter(|t| on.tool_on(t["name"].as_str().unwrap_or_default()))
+                    .map(defer_unless_memory)
                     .collect();
                 json!({ "tools": tools })
             }
@@ -120,6 +121,17 @@ impl McpServer {
                 let empty = Map::new();
                 let args = params["arguments"].as_object().unwrap_or(&empty);
                 match self.call(name, args).await {
+                    // A screenshot: the picture itself, and the rest as text.
+                    Ok(mut value) if value.get("_image").is_some() => {
+                        let image = value.as_object_mut().and_then(|o| o.remove("_image")).unwrap_or_default();
+                        json!({
+                            "content": [
+                                {"type": "image", "data": image["data"], "mimeType": image["mimeType"]},
+                                {"type": "text", "text": serde_json::to_string_pretty(&value).unwrap_or_default()},
+                            ],
+                            "isError": false,
+                        })
+                    }
                     Ok(value) => json!({
                         "content": [{"type": "text", "text": serde_json::to_string_pretty(&value).unwrap_or_default()}],
                         "structuredContent": value,
@@ -142,7 +154,7 @@ impl McpServer {
     async fn call(&mut self, name: &str, args: &Map<String, Value>) -> Result<Value, CallError> {
         if let Some(f) = Feature::of_tool(name).filter(|f| !self.features().on(*f)) {
             return Err(anyhow!(
-                "`{name}` is turned off in Hindwise (turn it on with `pf agent on {}`)",
+                "`{name}` is turned off in Commonshell (turn it on with `pf agent on {}`)",
                 f.name()
             )
             .into());
@@ -208,7 +220,11 @@ impl McpServer {
                 if status == TaskStatus::Done {
                     return Err(anyhow!("use complete_task to finish a task").into());
                 }
-                json!({"task": store.set_task_status(&req_str(args, "task_id")?, status)?})
+                let id = req_str(args, "task_id")?;
+                if let Some(context) = opt_str(args, "context")? {
+                    store.update_task(&id, None, Some(context))?;
+                }
+                json!({"task": store.set_task_status(&id, status)?})
             }
             "complete_task" => {
                 let outcome: Outcome = req_str(args, "result")?.parse()?;
@@ -296,7 +312,9 @@ impl McpServer {
                 json!({"patterns": hits})
             }
             "memory_record" => {
-                let text = req_str(args, "text")?;
+                // Agents often guess `content` for the text (seen in real sessions).
+                let key = if !args.contains_key("text") && args.contains_key("content") { "content" } else { "text" };
+                let text = req_str(args, key)?;
                 let space = pf_memory::Space::parse(opt_str(args, "space")?.unwrap_or("private"))?;
                 let kind = pf_memory::Kind::parse(opt_str(args, "kind")?.unwrap_or("note"));
                 let project = opt_str(args, "project")?.map(str::to_string);
@@ -308,6 +326,18 @@ impl McpServer {
                 })
                 .await
                 .map_err(anyhow::Error::from)??
+            }
+            "remote_browser" => {
+                let action = req_str(args, "action")?;
+                let request = json!({
+                    "type": "remote_browser",
+                    "action": action,
+                    "browser": opt_str(args, "browser")?,
+                    "args": args.get("args").cloned().unwrap_or_else(|| json!({})),
+                });
+                tokio::task::spawn_blocking(move || remote_browser(&request))
+                    .await
+                    .map_err(anyhow::Error::from)??
             }
             "notify_user" => {
                 let title = opt_str(args, "title")?.map(str::to_string);
@@ -463,7 +493,7 @@ fn opt_bool(args: &Map<String, Value>, key: &str) -> Result<Option<bool>> {
 /// (queued for the next sync if the graph is down).
 const MAX_MEMORY_RESULTS: u64 = 30;
 
-/// Search the memory graph through Hindwise, so agent sessions need no
+/// Search the memory graph through Commonshell, so agent sessions need no
 /// Graphiti MCP server of their own (its instructions and tool list would be
 /// in every request) and never see its write or delete tools.
 fn search_memory(
@@ -582,6 +612,19 @@ fn tool(name: &str, description: &str, properties: Value, required: &[&str]) -> 
     })
 }
 
+/// Agent sessions load this server with `alwaysLoad` (see
+/// `pf_memory::stack::mcp_config`), so the memory tools are in the prompt from
+/// the first turn: when they sat behind tool search, agents rarely searched
+/// and guessed `memory_record`'s arguments. Every other tool stays deferred.
+const ALWAYS_LOADED: [&str; 2] = ["memory_record", "memory_search"];
+
+fn defer_unless_memory(mut t: Value) -> Value {
+    if !ALWAYS_LOADED.contains(&t["name"].as_str().unwrap_or_default()) {
+        t["_meta"] = json!({"anthropic/alwaysLoad": false});
+    }
+    t
+}
+
 fn tools() -> Vec<Value> {
     let id =
         |what: &str| json!({"type": "string", "description": format!("{what} id, e.g. k3x9qa")});
@@ -630,10 +673,12 @@ fn tools() -> Vec<Value> {
         ),
         tool(
             "set_task_status",
-            "Change a task's status. Use complete_task to finish it.",
+            "Change a task's status. Use complete_task to finish it. Pass context whenever you start, pause or \
+             block a task, so it can be resumed later by you or anyone else.",
             json!({
                 "task_id": id("Task"),
                 "status": {"type": "string", "enum": ["todo", "in_progress", "blocked", "cancelled"]},
+                "context": {"type": "string", "description": "Replaces the task's context: where it stands, the files involved, how to check it, what's left and what it's waiting on"},
             }),
             &["task_id", "status"],
         ),
@@ -673,7 +718,7 @@ fn tools() -> Vec<Value> {
                 "task_id": id("Task"),
                 "visual": {"type": "boolean", "default": true},
                 "mobile": {"type": "boolean", "default": false, "description": "Test the mobile web: phone-sized screen, touch, mobile user agent"},
-                "shared_browser": {"type": "boolean", "default": false, "description": "Run in the browser the user has open in Hindwise, so they watch it and can take over"},
+                "shared_browser": {"type": "boolean", "default": false, "description": "Run in the browser the user has open in Commonshell, so they watch it and can take over"},
             }),
             &[],
         ),
@@ -688,7 +733,7 @@ fn tools() -> Vec<Value> {
         ),
         tool(
             "memory_record",
-            "Record a learning in Hindwise's learning memory: an approach that worked, one that failed and why, \
+            "Record a learning in Commonshell's learning memory: an approach that worked, one that failed and why, \
 a decision, or an environment fact. A failed learning must give `why` (what made it fail) and should give `instead` \
 when known; it is kept even after a later fix. Use space=private by default; team only for learnings the whole team \
 should reuse (team episodes are shared with your teammates peer to peer).",
@@ -705,7 +750,7 @@ should reuse (team episodes are shared with your teammates peer to peer).",
         ),
         tool(
             "memory_search",
-            "Search Hindwise's learning memory (what worked and what didn't, and why, in this and other projects, \
+            "Search Commonshell's learning memory (what worked and what didn't, and why, in this and other projects, \
 yours and your team's) for learnings relevant to a question. Results marked older have a newer learning on the same \
 topic. entities=true also returns entity summaries when the optional memory graph is on.",
             json!({
@@ -757,6 +802,23 @@ At most 2000 lines per call; use start_line/end_line for long files.",
             &[],
         ),
         tool(
+            "remote_browser",
+            "Drive a browser on another computer that is paired with Commonshell through the \
+             Commonshell browser extension (end-to-end encrypted, peer to peer). Actions: \
+             list (connected browsers), tabs, open {url}, navigate {url}, back, forward, reload, \
+             activate {tab}, close {tab}, read (page text plus numbered interactive elements), \
+             click {ref|selector|text}, type {ref|selector, text, submit?}, select {ref|selector, value}, \
+             key {key, e.g. Enter}, scroll {y | ref}, wait {selector|text, timeout_ms}, \
+             screenshot, eval {code}. Most take an optional `tab` (id from tabs); the default is \
+             the active tab. Use read before click or type, and act on its refs.",
+            json!({
+                "action": {"type": "string", "enum": ["list", "tabs", "open", "navigate", "back", "forward", "reload", "activate", "close", "read", "click", "type", "select", "key", "scroll", "wait", "screenshot", "eval"]},
+                "browser": {"type": "string", "description": "Which browser (id or name from list); optional when only one is connected"},
+                "args": {"type": "object", "description": "The action's arguments, e.g. {\"url\": \"https://example.com\"} or {\"ref\": 12}"},
+            }),
+            &["action"],
+        ),
+        tool(
             "notify_user",
             "Send the user a notification on their Mac and paired phone. Use it ONLY when the user asked to be \
 notified (e.g. \"tell me when it's done\", \"ping me if the tests fail\"), when that moment comes. Don't use it to ask \
@@ -770,24 +832,42 @@ a question: questions and permission prompts notify the user by themselves.",
     ]
 }
 
-/// Ask the Hindwise app to notify the user (see the app's `notify`). Only
+/// Run an action in a browser paired through the Commonshell extension, via the
+/// app (which holds the encrypted links), over its owner-only socket.
+fn remote_browser(request: &Value) -> Result<Value> {
+    use std::io::{BufRead, BufReader, Write};
+    let mut stream = std::os::unix::net::UnixStream::connect(pf_core::webtest::live_socket_path()?)
+        .context("Commonshell isn't running; remote browsers connect through the app")?;
+    // The app waits up to a minute for the browser.
+    stream.set_read_timeout(Some(std::time::Duration::from_secs(75)))?;
+    writeln!(stream, "{request}")?;
+    let mut line = String::new();
+    BufReader::new(&stream).read_line(&mut line).context("Commonshell didn't answer")?;
+    let reply: Value = serde_json::from_str(&line).context("Commonshell didn't answer (is it up to date?)")?;
+    if reply["ok"] != true {
+        bail!("{}", reply["error"].as_str().unwrap_or("the browser refused"));
+    }
+    Ok(reply["value"].clone())
+}
+
+/// Ask the Commonshell app to notify the user (see the app's `notify`). Only
 /// a session the app is running can, and only over its owner-only socket.
 pub(crate) fn notify_user(title: Option<&str>, message: &str) -> Result<Value> {
     use std::io::{BufRead, BufReader, Write};
     let session = std::env::var("CLAUDE_CODE_SESSION_ID")
         .ok()
         .filter(|s| !s.is_empty())
-        .context("notifications work only in sessions started in Hindwise")?;
+        .context("notifications work only in sessions started in Commonshell")?;
     let mut stream = std::os::unix::net::UnixStream::connect(pf_core::webtest::live_socket_path()?)
-        .context("Hindwise isn't running, so it can't show a notification")?;
+        .context("Commonshell isn't running, so it can't show a notification")?;
     stream.set_read_timeout(Some(std::time::Duration::from_secs(3)))?;
     let request = json!({"type": "notify", "session": session, "title": title, "message": message});
     writeln!(stream, "{request}")?;
     let mut line = String::new();
     BufReader::new(&stream)
         .read_line(&mut line)
-        .context("Hindwise didn't answer")?;
-    let reply: Value = serde_json::from_str(&line).context("Hindwise didn't answer")?;
+        .context("Commonshell didn't answer")?;
+    let reply: Value = serde_json::from_str(&line).context("Commonshell didn't answer")?;
     if reply["ok"] != true {
         bail!("not sent: {}", reply["error"].as_str().unwrap_or("refused"));
     }
@@ -896,6 +976,11 @@ mod tests {
         let ledger = pf_memory::Ledger::open(&dir.path().join("ledger.db")).unwrap();
         assert_eq!(ledger.count(Some(pf_memory::Space::Team)).unwrap(), 1);
 
+        // `content` is taken for `text`, the name agents guess.
+        let guessed = call(&mut s, "memory_record", json!({"content": "ran tests with nextest", "kind": "worked"})).await;
+        assert_eq!(guessed["isError"], false, "{guessed}");
+        assert_eq!(guessed["structuredContent"]["episode"]["text"], "ran tests with nextest");
+
         // A failure is only stored with its reason.
         let no_why = call(
             &mut s,
@@ -920,7 +1005,7 @@ mod tests {
             failed["structuredContent"]["episode"]["instead"],
             "rustfmt the touched files"
         );
-        assert_eq!(ledger.count(Some(pf_memory::Space::Private)).unwrap(), 1);
+        assert_eq!(ledger.count(Some(pf_memory::Space::Private)).unwrap(), 2);
 
         // Picking up a task like it brings that failure along, with its reason.
         let goal = s.store.create_goal("Tidy formatting", "", &GoalContext::default()).unwrap();
@@ -967,6 +1052,7 @@ mod tests {
                 "memory_record",
                 "memory_search",
                 "prior_work",
+                "remote_browser",
                 "notify_user"
             ]
         );
@@ -1011,9 +1097,19 @@ mod tests {
                 "library_search",
                 "library_read",
                 "library_list",
+                "remote_browser",
                 "notify_user"
             ]
         );
+        // Only the memory tools are loaded up front; the rest wait for tool search.
+        let loaded: Vec<_> = r["result"]["tools"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|t| t["_meta"]["anthropic/alwaysLoad"] != false)
+            .map(|t| t["name"].as_str().unwrap())
+            .collect();
+        assert_eq!(loaded, ["memory_record", "memory_search"]);
     }
 
     #[tokio::test]

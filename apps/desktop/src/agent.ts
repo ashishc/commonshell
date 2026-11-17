@@ -1,4 +1,4 @@
-// Agent features: what Hindwise agent sessions do, picked at run time
+// Agent features: what Commonshell agent sessions do, picked at run time
 // (desktop only). Mirrors pf_memory::features and the agent_* commands in
 // apps/desktop/src-tauri/src/memory.rs; keep in sync.
 

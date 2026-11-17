@@ -1,4 +1,4 @@
-//! What a Hindwise agent session does, picked at run time. Each feature is
+//! What a Commonshell agent session does, picked at run time. Each feature is
 //! `PF_AGENT_<NAME>=on|off` in the memory `.env` (all on by default except the
 //! memory graph, which needs Docker and LLM keys), and the
 //! process environment overrides the file, so one launch can differ:
@@ -33,7 +33,8 @@ pub enum Feature {
     Library,
     /// Goals and tasks (`create_goal`, `get_next_task`, ...) and patterns.
     Goals,
-    /// Web tests in the microbrowser (`run_web_test` and the session note).
+    /// Web tests in the microbrowser (`run_web_test` and the session note), and
+    /// browsers paired through the Commonshell extension (`remote_browser`).
     WebTests,
 }
 
@@ -98,7 +99,7 @@ impl Feature {
         match tool {
             "memory_record" | "memory_search" | "prior_work" => Some(Feature::MemoryTools),
             "library_search" | "library_read" | "library_list" => Some(Feature::Library),
-            "run_web_test" => Some(Feature::WebTests),
+            "run_web_test" | "remote_browser" => Some(Feature::WebTests),
             "create_goal" | "plan_goal" | "list_goals" | "get_next_task" | "get_task"
             | "set_task_status" | "complete_task" | "add_pattern" | "search_patterns" => {
                 Some(Feature::Goals)

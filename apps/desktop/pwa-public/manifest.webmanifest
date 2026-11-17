@@ -1,7 +1,7 @@
 {
-  "name": "Hindwise",
-  "short_name": "Hindwise",
-  "description": "Continue your Claude sessions from your phone.",
+  "name": "Commonshell",
+  "short_name": "Commonshell",
+  "description": "A coding agent that remembers what worked on your project.",
   "id": "/",
   "start_url": "/",
   "scope": "/",

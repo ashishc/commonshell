@@ -83,7 +83,7 @@ pub enum Action {
     Other(String),
 }
 
-/// Paths no agent may write without the person: Hindwise's own state,
+/// Paths no agent may write without the person: Commonshell's own state,
 /// every agent's hooks and settings, memory files, keys, git internals.
 /// (The MemoryTrap lesson: memory and hooks must not be agent-writable.)
 fn protected(path: &Path, home: &Path) -> bool {
@@ -514,7 +514,7 @@ pub fn classify(a: &Action, cwd: &Path, home: &Path) -> Result<(Grade, String, S
                 return Ok((
                     Grade::G3,
                     format!("cmd:{}", cmd.chars().take(40).collect::<String>()),
-                    "a command Hindwise can't read with confidence".into(),
+                    "a command Commonshell can't read with confidence".into(),
                 ));
             };
             let mut worst = (Grade::G0, String::new());
@@ -560,7 +560,7 @@ pub fn classify(a: &Action, cwd: &Path, home: &Path) -> Result<(Grade, String, S
         Action::Edit(p) | Action::Delete(p) => {
             if protected(p, home) {
                 return Err(format!(
-                    "{} is protected (agent and Hindwise settings, keys, memory)",
+                    "{} is protected (agent and Commonshell settings, keys, memory)",
                     p.display()
                 ));
             }
@@ -602,7 +602,7 @@ pub fn classify(a: &Action, cwd: &Path, home: &Path) -> Result<(Grade, String, S
         Action::Mcp(server, tool) if server == "pathfinder" => Ok((
             Grade::G0,
             format!("mcp:pathfinder:{tool}"),
-            "Hindwise's own tools".into(),
+            "Commonshell's own tools".into(),
         )),
         Action::Mcp(server, tool) => Ok((
             Grade::G3,
@@ -612,7 +612,7 @@ pub fn classify(a: &Action, cwd: &Path, home: &Path) -> Result<(Grade, String, S
         Action::Other(tool) => Ok((
             Grade::G3,
             format!("tool:{tool}"),
-            format!("{tool}: not a tool Hindwise knows"),
+            format!("{tool}: not a tool Commonshell knows"),
         )),
     }
 }
@@ -735,7 +735,7 @@ pub fn hook_reply(state_dir: &Path, input: &Value) -> Option<Value> {
     let decision = match d.verdict {
         Verdict::Allow => serde_json::json!({"behavior": "allow"}),
         Verdict::Deny => {
-            serde_json::json!({"behavior": "deny", "message": format!("Hindwise denied this: {}.", d.reason)})
+            serde_json::json!({"behavior": "deny", "message": format!("Commonshell denied this: {}.", d.reason)})
         }
         Verdict::Ask => return None,
     };
@@ -789,7 +789,7 @@ pub struct GradeStats {
     pub auto_allowed: u32,
 }
 
-/// Learned trust and the decision log, kept in Hindwise's own folder
+/// Learned trust and the decision log, kept in Commonshell's own folder
 /// (protected from agents), shared by every tab.
 #[derive(Debug)]
 pub struct Store {

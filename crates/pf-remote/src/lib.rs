@@ -21,6 +21,8 @@ use anyhow::{Context, Result, bail};
 use iroh::endpoint::{RecvStream, SendStream};
 use serde_json::Value;
 
+#[cfg(feature = "server")]
+mod browsers;
 mod client;
 #[cfg(feature = "server")]
 mod push;
@@ -28,11 +30,13 @@ mod push;
 mod server;
 pub mod wake;
 
+#[cfg(feature = "server")]
+pub use browsers::RemoteBrowsers;
 pub use client::RemoteClient;
 #[cfg(feature = "server")]
 pub use push::Push;
 #[cfg(feature = "server")]
-pub use server::{History, LiveFeed, Scheduling, SessionServer, Team};
+pub use server::{History, LiveFeed, Projects, Scheduling, SessionServer, Team};
 
 pub const ALPN_SESSION: &[u8] = b"pathfinder/session/1";
 
@@ -77,6 +81,8 @@ pub const PHONE_COMMANDS: &[&str] = &[
     "teams",
     // Scheduled sessions (answered by the desktop, see `SessionServer::with_scheduling`).
     "schedule",
+    // Projects: goals and their tasks (answered by the desktop, see `SessionServer::with_projects`).
+    "projects",
     // Learning memory: what the agents learned, token use, and the memory
     // settings (answered by the desktop, see `SessionServer::with_memory`).
     "knowledge",
@@ -87,6 +93,10 @@ pub const PHONE_COMMANDS: &[&str] = &[
     "push_key",
     "push_subscribe",
     "push_unsubscribe",
+    // The Commonshell browser extension lending its browser to agents
+    // (`RemoteBrowsers`, answered on the connection itself).
+    "remote_browser_attach",
+    "remote_browser_result",
 ];
 
 const MAX_FRAME: usize = 16 << 20;

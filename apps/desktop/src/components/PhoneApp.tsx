@@ -1,4 +1,4 @@
-import { AppWindow, Brain, Check, Clock, Users, ChevronDown, FileCode2, Globe, MessageSquare, Laptop, MoreHorizontal, Pencil, Plus, QrCode, RotateCw, Settings, X, XCircle } from "lucide-react";
+import { AppWindow, Brain, Check, Clock, ListChecks, Users, ChevronDown, FileCode2, Globe, MessageSquare, Laptop, MoreHorizontal, Pencil, Plus, QrCode, RotateCw, Settings, X, XCircle } from "lucide-react";
 import { Suspense, lazy, useCallback, useEffect, useRef, useState } from "react";
 import { onSessionEvent, sessions, type SessionInfo } from "../sessions";
 import { applyTextScale, applyTheme, phoneTextScale, phoneTheme } from "../theme";
@@ -7,6 +7,7 @@ import { type BrowseState, Microbrowser, type LiveEvent, type RunSource, useLive
 import { Logo } from "./Logo";
 import { SessionRow, useHistory } from "./SessionsPanel";
 import { SavingsChip } from "./SavingsChip";
+import { track } from "../pwa/track";
 
 // The phone app: chat with the sessions running on the paired Mac. Session
 // calls go through the same `session` command; on the phone it forwards them
@@ -73,9 +74,9 @@ function describe(link: Link, macName: string): { short: string; title: string; 
       return { short: "Waking your Mac…", title: `Waking ${mac}…`, detail: "It looks asleep. Your phone is waking it." };
     case "app_closed":
       return {
-        short: "Hindwise is closed on your Mac",
-        title: `Hindwise isn't open on ${mac}`,
-        detail: "Open Hindwise on your Mac. Your phone connects by itself as soon as it's running.",
+        short: "Commonshell is closed on your Mac",
+        title: `Commonshell isn't open on ${mac}`,
+        detail: "Open Commonshell on your Mac. Your phone connects by itself as soon as it's running.",
       };
     case "offline":
       return {
@@ -151,12 +152,13 @@ const PhoneMemory = lazy(() => import("./PhoneMemory").then((m) => ({ default: m
 const PhoneTeam = lazy(() => import("./PhoneTeam").then((m) => ({ default: m.PhoneTeam })));
 const PhoneSchedule = lazy(() => import("./PhoneSchedule").then((m) => ({ default: m.PhoneSchedule })));
 const PhoneSettings = lazy(() => import("./PhoneSettings").then((m) => ({ default: m.PhoneSettings })));
+const ProjectsPanel = lazy(() => import("./ProjectsPanel").then((m) => ({ default: m.ProjectsPanel })));
 
-type Tab = "session" | "schedule" | "memory" | "team" | "settings";
+type Tab = "session" | "projects" | "schedule" | "memory" | "team" | "settings";
 /** What the session screen shows: the chat, its files, or the Mac's test browser. */
 type View = "chat" | "files" | "browser";
 
-const TABS: Tab[] = ["session", "schedule", "memory", "team", "settings"];
+const TABS: Tab[] = ["session", "projects", "schedule", "memory", "team", "settings"];
 const VIEWS: View[] = ["chat", "files", "browser"];
 
 export function PhoneApp(): React.JSX.Element {
@@ -216,7 +218,7 @@ export function PhoneApp(): React.JSX.Element {
             refresh();
           }}
           onPairAgain={() => {
-            setPairNotice("If you reinstalled Hindwise, changed Macs, or paired with a different copy of Hindwise, pair again here.");
+            setPairNotice("If you reinstalled Commonshell, changed Macs, or paired with a different copy of Commonshell, pair again here.");
             setPairAnyway(true);
           }}
         />
@@ -253,7 +255,7 @@ function PairScreen(props: { onPaired: () => void; notice: string | null; onCanc
     try {
       const scanner = await import("@tauri-apps/plugin-barcode-scanner");
       if ((await scanner.checkPermissions()) !== "granted" && (await scanner.requestPermissions()) !== "granted") {
-        setError("Hindwise needs the camera to scan the code. You can also paste the code below.");
+        setError("Commonshell needs the camera to scan the code. You can also paste the code below.");
         return;
       }
       const result = await scanner.scan({ windowed: false, formats: [scanner.Format.QRCode] });
@@ -279,7 +281,7 @@ function PairScreen(props: { onPaired: () => void; notice: string | null; onCanc
         </div>
       </div>
       <ol className="list-decimal space-y-1.5 pl-5 text-[length:calc(14px*var(--pf-text,1))] text-dim">
-        <li>On your Mac, open Hindwise → Settings → Phone.</li>
+        <li>On your Mac, open Commonshell → Settings → Phone.</li>
         <li>Click Pair a phone, then scan the code it shows.</li>
       </ol>
       <button
@@ -522,7 +524,7 @@ function PhoneSessions(props: {
     };
   }, [load, catchUp]);
 
-  // Ask once whether Hindwise may notify (Android 13+ needs it): only
+  // Ask once whether Commonshell may notify (Android 13+ needs it): only
   // when a session waits for you or you asked Claude to tell you.
   useEffect(() => {
     void askToNotify();
@@ -561,7 +563,7 @@ function PhoneSessions(props: {
     setPicker(false);
     setTab("session");
     try {
-      const s = await sessions.create();
+      const s = await sessions.createAgent();
       setList((p) => [...(p ?? []), s]);
       setActiveId(s.id);
     } catch (e) {
@@ -614,7 +616,7 @@ function PhoneSessions(props: {
             <span className="truncate text-[length:calc(16px*var(--pf-text,1))] font-semibold tracking-tight">{active?.title ?? "Sessions"}</span>
             <ChevronDown size={15} strokeWidth={2} className="shrink-0 text-subtle" />
           </span>
-          <span className="flex min-w-0 items-center gap-1.5 text-[length:calc(12px*var(--pf-text,1))] text-subtle">
+          <span className="flex min-w-0 items-center gap-1.5 text-[length:calc(12px*var(--pf-text,1))] text-muted">
             <StatusDot status={active?.status} linkState={link.state} />
             <span className="truncate">{describe(link, macName).short}</span>
           </span>
@@ -689,7 +691,13 @@ function PhoneSessions(props: {
       )}
 
       <main className="relative min-h-0 flex-1">
-        {tab === "schedule" ? (
+        {tab === "projects" ? (
+          <div className="absolute inset-0 overflow-y-auto bg-canvas pt-3">
+            <Suspense fallback={null}>
+              <ProjectsPanel phone />
+            </Suspense>
+          </div>
+        ) : tab === "schedule" ? (
           <div className="absolute inset-0 overflow-y-auto bg-canvas pt-3">
             <Suspense fallback={null}>
               <PhoneSchedule onOpenSettings={() => setTab("settings")} />
@@ -756,6 +764,7 @@ function PhoneSessions(props: {
         {(
           [
             ["session", "Sessions", MessageSquare],
+            ["projects", "Projects", ListChecks],
             ["schedule", "Schedule", Clock],
             ["memory", "Memory", Brain],
             ["team", "Team", Users],
@@ -770,11 +779,14 @@ function PhoneSessions(props: {
               role="tab"
               data-testid={`phone-tab-${id}`}
               aria-selected={on}
-              onClick={() => setTab(id)}
+              onClick={() => {
+                setTab(id);
+                track("tab_viewed", { tab: id });
+              }}
               className="flex min-w-0 flex-1 flex-col items-center gap-1 py-1"
             >
               <span
-                className={`relative grid h-7 w-14 place-items-center rounded-full transition-colors ${
+                className={`relative grid h-7 w-14 max-w-full place-items-center rounded-full transition-colors ${
                   on ? "bg-accent-soft text-fg" : "text-subtle"
                 }`}
               >
@@ -789,7 +801,12 @@ function PhoneSessions(props: {
                   </span>
                 )}
               </span>
-              <span className={`text-[length:calc(11px*var(--pf-text,1))] leading-none ${on ? "font-semibold text-fg" : "font-medium text-subtle"}`}>{label}</span>
+              {/* Six tabs share the width: the label grows with the text size up to 13px, then stays, so it never spills. */}
+              <span
+                className={`max-w-full truncate text-[length:min(calc(11px*var(--pf-text,1)),13px)] leading-none ${on ? "font-semibold text-fg" : "font-medium text-subtle"}`}
+              >
+                {label}
+              </span>
             </button>
           );
         })}
@@ -1023,7 +1040,7 @@ function LinkScreen(props: {
       )}
       {(link.state === "offline" || link.state === "app_closed") && (
         <button type="button" onClick={props.onPairAgain} className="text-[length:calc(13px*var(--pf-text,1))] font-medium text-dim underline underline-offset-2">
-          Hindwise is open but this won't connect? Pair again
+          Commonshell is open but this won't connect? Pair again
         </button>
       )}
       {props.children && <div className="mt-2 w-full max-w-xs text-left">{props.children}</div>}

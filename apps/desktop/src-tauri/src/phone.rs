@@ -2,7 +2,7 @@
 //! paired Mac over the peer-to-peer link (`pf_remote`), and its chat events
 //! come back as the same `session` events the desktop window gets. Connecting
 //! wakes the Mac when it sleeps and the phone is on its network, tells the UI
-//! when Hindwise simply isn't open on the Mac, and keeps retrying until the
+//! when Commonshell simply isn't open on the Mac, and keeps retrying until the
 //! Mac is back. A phone can be paired with several Macs; it talks to one at a
 //! time, the one picked in the app (the most recently paired by default).
 
@@ -219,7 +219,7 @@ impl Phone {
         addrs
     }
 
-    /// Connect, or say exactly why not (Hindwise closed on the Mac, Mac
+    /// Connect, or say exactly why not (Commonshell closed on the Mac, Mac
     /// asleep or away) and keep retrying in the background, so the phone
     /// connects on its own as soon as the Mac is back.
     async fn client(&self, app: &AppHandle, node: &Node) -> Result<Arc<RemoteClient>> {
@@ -338,7 +338,7 @@ impl Phone {
         let addrs = self.mac_addrs(node, id).await;
         if wake::probe(&addrs).await == Reach::AppClosed {
             status(app, "app_closed", Some(name), None);
-            return Err(anyhow!("Hindwise isn't open on {name}"));
+            return Err(anyhow!("Commonshell isn't open on {name}"));
         }
         if let Some(targets) = self.wake_targets(id) {
             status(app, "waking", Some(name), None);
@@ -350,10 +350,10 @@ impl Phone {
                     Err(e) if e.to_string().contains("pair again") => return Err(e),
                     Err(_) => {}
                 }
-                // Awake now, but Hindwise isn't running.
+                // Awake now, but Commonshell isn't running.
                 if wake::probe(&addrs).await == Reach::AppClosed {
                     status(app, "app_closed", Some(name), None);
-                    return Err(anyhow!("Hindwise isn't open on {name}"));
+                    return Err(anyhow!("Commonshell isn't open on {name}"));
                 }
             }
         }
@@ -393,7 +393,7 @@ fn on_event(
                 let _ = app
                     .notification()
                     .builder()
-                    .title(event["title"].as_str().unwrap_or("Hindwise"))
+                    .title(event["title"].as_str().unwrap_or("Commonshell"))
                     .body(event["body"].as_str().unwrap_or_default())
                     .show();
             }
@@ -408,7 +408,7 @@ fn on_event(
 }
 
 /// Keep looking for the Mac until connected (one loop at a time), keeping the
-/// banner accurate: Hindwise closed vs. Mac unreachable.
+/// banner accurate: Commonshell closed vs. Mac unreachable.
 fn spawn_retry(app: AppHandle) {
     if app.state::<Phone>().retrying.swap(true, Ordering::SeqCst) {
         return;
@@ -491,13 +491,13 @@ async fn run(
         }
         "pair" => {
             let code = args["code"].as_str().context("missing pairing code")?;
-            let invite = Invite::decode(code).map_err(|_| anyhow!("That isn't a Hindwise pairing code. Scan the code in Hindwise → Settings → Phone on your Mac."))?;
+            let invite = Invite::decode(code).map_err(|_| anyhow!("That isn't a Commonshell pairing code. Scan the code in Commonshell → Settings → Phone on your Mac."))?;
             node.join(&invite).await.map_err(|e| {
                 let text = format!("{e:#}");
                 if text.contains("already used") || text.contains("expired") {
                     anyhow!("That code was already used or has expired. On your Mac, click Pair a phone again for a new one.")
                 } else if text.contains("timed out") || text.contains("reach") {
-                    anyhow!("Couldn't reach your Mac. Make sure Hindwise is open there and still showing the code, then try again.")
+                    anyhow!("Couldn't reach your Mac. Make sure Commonshell is open there and still showing the code, then try again.")
                 } else {
                     anyhow!("Pairing didn't work: {text}")
                 }

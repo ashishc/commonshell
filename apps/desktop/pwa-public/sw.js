@@ -63,7 +63,7 @@ self.addEventListener("push", (event) => {
   event.waitUntil(
     self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((windows) => {
       if (windows.some((w) => w.visibilityState === "visible" && w.focused)) return;
-      return self.registration.showNotification(data.title || "Hindwise", {
+      return self.registration.showNotification(data.title || "Commonshell", {
         body: data.body || "",
         icon: "/icon-192.png",
         badge: "/icon-192.png",

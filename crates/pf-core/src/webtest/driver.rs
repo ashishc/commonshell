@@ -38,6 +38,9 @@ impl Drop for Driver {
 /// Stop chromedrivers from our `drivers` folder whose parent is gone (an app
 /// or `pf test` that was killed), and the browsers they started; and the
 /// shared browser's Chrome, by its profile, if its chromedriver went first.
+/// A run's own Chrome left behind the same way (a WebDriver Chrome in a
+/// temporary profile) goes too: macOS hands clicked links to any running
+/// Google Chrome, so a hidden one swallows the person's links.
 pub async fn stop_orphans() {
     #[cfg(unix)]
     {
@@ -52,7 +55,8 @@ pub async fn stop_orphans() {
             let args: Vec<&str> = fields.collect();
             let driver = args.first().is_some_and(|exe| exe.starts_with(&drivers));
             // The profile's path may hold spaces: match the whole command line.
-            let browser = line.contains(&profile);
+            let browser = line.contains(&profile)
+                || (line.contains("--test-type=webdriver") && line.contains("org.chromium.Chromium.scoped_dir"));
             if !driver && !browser {
                 continue;
             }
@@ -72,6 +76,8 @@ pub async fn start(cfg: &TestConfig) -> Result<Driver> {
     if cfg.browser != "chrome" {
         bail!("only chrome is managed automatically; for {} set test.webdriver_url to a running driver", cfg.browser);
     }
+    // Browsers earlier runs left behind would take the person's clicked links.
+    stop_orphans().await;
     let exe = match which("chromedriver") {
         Some(p) => p,
         None => ensure_chromedriver().await?,

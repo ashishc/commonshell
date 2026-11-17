@@ -1,0 +1,39 @@
+{
+  "id": "telemetry",
+  "version": "2.0",
+  "name": "telemetry",
+  "url": "http://127.0.0.1:4871",
+  "tests": [
+    {
+      "name": "telemetry: counting is on by default, and About says what is counted",
+      "commands": [
+        { "command": "setWindowSize", "target": "1280x1000", "value": "" },
+        { "command": "open", "target": "/", "value": "" },
+        { "command": "click", "target": "css=[data-testid=view-settings]", "value": "" },
+        { "command": "waitForElementPresent", "target": "css=[data-testid=telemetry-switch][aria-checked=true]", "value": "10000" },
+        { "command": "click", "target": "css=[data-testid=settings-tab-about]", "value": "" },
+        { "command": "waitForElementPresent", "target": "css=[data-testid=about-counted]", "value": "5000" },
+        { "command": "assertElementPresent", "target": "css=[data-testid=about-never]", "value": "" }
+      ]
+    },
+    {
+      "name": "telemetry: switching off stops counting, and switching on counts again",
+      "commands": [
+        { "command": "setWindowSize", "target": "1280x1000", "value": "" },
+        { "command": "open", "target": "/", "value": "" },
+        { "command": "click", "target": "css=[data-testid=view-settings]", "value": "" },
+        { "command": "waitForElementPresent", "target": "css=[data-testid=telemetry-switch][aria-checked=true]", "value": "10000" },
+        { "command": "click", "target": "css=[data-testid=telemetry-switch]", "value": "" },
+        { "command": "waitForElementPresent", "target": "css=[data-testid=telemetry-switch][aria-checked=false]", "value": "5000" },
+        { "command": "click", "target": "css=[data-testid=settings-tab-knowledge]", "value": "" },
+        { "command": "waitForElementPresent", "target": "css=[data-testid=settings-tab-knowledge][aria-selected=true]", "value": "5000" },
+        { "command": "click", "target": "css=[data-testid=settings-tab-general]", "value": "" },
+        { "command": "waitForElementPresent", "target": "css=[data-testid=telemetry-switch][aria-checked=false]", "value": "5000" },
+        { "command": "click", "target": "css=[data-testid=telemetry-switch]", "value": "" },
+        { "command": "waitForElementPresent", "target": "css=[data-testid=telemetry-switch][aria-checked=true]", "value": "5000" },
+        { "command": "click", "target": "css=[data-testid=settings-tab-team]", "value": "" },
+        { "command": "waitForElementPresent", "target": "css=[data-testid=settings-tab-team][aria-selected=true]", "value": "5000" }
+      ]
+    }
+  ]
+}

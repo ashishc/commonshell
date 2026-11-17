@@ -66,6 +66,8 @@ pub struct PendingWriteback {
     pub session_id: String,
     pub transcript: String,
     pub cwd: String,
+    /// When it was last queued (RFC 3339).
+    pub queued_at: String,
 }
 
 const SCHEMA: &str = "
@@ -469,13 +471,14 @@ impl Ledger {
 
     pub fn pending_writebacks(&self) -> Result<Vec<PendingWriteback>> {
         let mut stmt = self.conn.prepare(
-            "SELECT id, transcript, cwd FROM sessions WHERE state = 'pending' ORDER BY updated_at",
+            "SELECT id, transcript, cwd, updated_at FROM sessions WHERE state = 'pending' ORDER BY updated_at",
         )?;
         let rows = stmt.query_map([], |r| {
             Ok(PendingWriteback {
                 session_id: r.get(0)?,
                 transcript: r.get::<_, Option<String>>(1)?.unwrap_or_default(),
                 cwd: r.get::<_, Option<String>>(2)?.unwrap_or_default(),
+                queued_at: r.get::<_, Option<String>>(3)?.unwrap_or_default(),
             })
         })?;
         Ok(rows.collect::<rusqlite::Result<_>>()?)

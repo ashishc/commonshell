@@ -3,7 +3,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { type Tally, type Usage, loadUsage } from "../knowledge";
 
 // Settings → Knowledge → Token use: what the agent sessions cost in context,
-// how often the prompt cache served them, and the lookups Hindwise saved.
+// how often the prompt cache served them, and the lookups Commonshell saved.
 // Every number is read from the Claude Code transcripts on this Mac.
 
 /** Compact token counts: 996.5M, 12.3K, 840. */
@@ -37,7 +37,7 @@ export function UsagePanel(): React.JSX.Element {
   useEffect(load, []);
 
   if (error && /command usage not found/i.test(error)) {
-    return <Notice>Restart Hindwise to see token use. This version of the app was started before token use was added.</Notice>;
+    return <Notice>Restart Commonshell to see token use. This version of the app was started before token use was added.</Notice>;
   }
   if (error) {
     return (
@@ -73,7 +73,7 @@ export function UsagePanel(): React.JSX.Element {
     <div data-testid="usage" className="flex flex-col gap-7">
       <div className="flex items-start gap-2 px-1">
         <div className="flex min-w-0 flex-1 flex-col gap-1.5">
-          <h3 className="text-[length:calc(17px*var(--pf-text,1))] font-semibold tracking-tight">What the agents cost, and what Hindwise saved</h3>
+          <h3 className="text-[length:calc(17px*var(--pf-text,1))] font-semibold tracking-tight">What the agents cost, and what Commonshell saved</h3>
           <p className="text-[length:calc(13px*var(--pf-text,1))] leading-relaxed text-dim">
             Each request sends the whole conversation again. The prompt cache serves most of it at a fraction of the cost; these
             numbers show how much was served that way, and how many web lookups were answered from memory instead.
@@ -96,8 +96,8 @@ export function UsagePanel(): React.JSX.Element {
           testid="usage-cache"
           icon={<Gauge size={15} />}
           value={`${t.cache_pct.toFixed(1)}%`}
-          label="Served from cache"
-          detail={`of ${tokens(t.context)} tokens of context`}
+          label="Prompt cache hit rate"
+          detail={`of ${tokens(t.context)} tokens of context were read from cache`}
         />
         <Stat
           testid="usage-per-prompt"
@@ -107,11 +107,11 @@ export function UsagePanel(): React.JSX.Element {
           detail={`${t.prompts.toLocaleString()} prompts, ${t.requests.toLocaleString()} requests`}
         />
         <Stat
-          testid="usage-skipped"
+          testid="usage-saved"
           icon={<Zap size={15} />}
-          value={t.skipped.toLocaleString()}
-          label="Lookups answered from memory"
-          detail="web searches not run again"
+          value={`≈ ${tokens(t.saved_est_tokens)}`}
+          label="Tokens saved by reuse"
+          detail={`estimate: ${t.answered.toLocaleString()} lookups answered from memory`}
         />
         <Stat
           testid="usage-retried"
@@ -152,7 +152,7 @@ export function UsagePanel(): React.JSX.Element {
 
       <p className="px-1 text-[length:calc(12px*var(--pf-text,1))] leading-relaxed text-subtle">
         Cache misses after a pause of over five minutes are when a tab sat idle and its cache expired; {t.cold_misses.toLocaleString()} were
-        the first request of a session. Hindwise's own summaries used {tokens(t.summary_tokens)} tokens in {t.summaries.toLocaleString()} calls.
+        the first request of a session. Commonshell's own summaries used {tokens(t.summary_tokens)} tokens in {t.summaries.toLocaleString()} calls.
         Context is input plus cache writes and reads; output tokens aren't counted.
       </p>
     </div>

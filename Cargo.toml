@@ -9,6 +9,13 @@ license = "MIT"
 
 # The built-in embedding model is very slow unoptimised; build its crates
 # optimised in dev and test builds too (our own code stays debuggable).
+# The everyday app is a dev build: optimize the libraries it uses (JSON,
+# SQLite, crypto, networking), so it runs at close to release speed, while
+# our own crates stay quick to rebuild. Loading a 50 MB conversation took
+# 651 ms unoptimized and 87 ms optimized.
+[profile.dev.package."*"]
+opt-level = 2
+
 [profile.dev.package.candle-core]
 opt-level = 3
 [profile.dev.package.candle-nn]

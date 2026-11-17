@@ -358,7 +358,7 @@
         },
         {
           "command": "click",
-          "target": "css=[data-testid=phone-tab-files]",
+          "target": "css=[data-testid=phone-view-files]",
           "value": ""
         },
         {

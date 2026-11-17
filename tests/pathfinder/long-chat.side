@@ -1,0 +1,93 @@
+{
+  "id": "long-chat",
+  "version": "2.0",
+  "name": "long-chat",
+  "url": "http://127.0.0.1:4871",
+  "tests": [
+    {
+      "name": "a long conversation opens fast and shows earlier on demand",
+      "commands": [
+        {
+          "command": "setWindowSize",
+          "target": "1200x900",
+          "value": ""
+        },
+        {
+          "command": "open",
+          "target": "/",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "window.__t0=performance.now();return 1;",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=chat-reply]",
+          "value": "30000"
+        },
+        {
+          "command": "executeScript",
+          "target": "const rows=document.querySelector('[data-testid=chat-list] > div').children.length;return JSON.stringify({ms:Math.round(performance.now()-window.__t0),sinceNav:Math.round(performance.now()),rows});",
+          "value": "first"
+        },
+        {
+          "command": "echo",
+          "target": "${first}",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=chat-earlier]",
+          "value": "5000"
+        },
+        {
+          "command": "executeScript",
+          "target": "const n=document.querySelector('[data-testid=chat-list] > div').children.length;if(n>170)throw new Error('drew '+n+' rows');window.__rows=n;window.__top=document.querySelector('[data-testid=chat-list]').scrollHeight;return n;",
+          "value": "rows"
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=chat-earlier]",
+          "value": ""
+        },
+        {
+          "command": "pause",
+          "target": "1500",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "const n=document.querySelector('[data-testid=chat-list] > div').children.length;if(n<=window.__rows)throw new Error('no earlier rows: '+n+' vs '+window.__rows);return n;",
+          "value": "more"
+        },
+        {
+          "command": "echo",
+          "target": "rows before ${rows}, after Show earlier ${more}",
+          "value": ""
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=chat-earlier]",
+          "value": ""
+        },
+        {
+          "command": "pause",
+          "target": "2500",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "const n=document.querySelector('[data-testid=chat-list] > div').children.length;return n+' rows; button: '+(document.querySelector('[data-testid=chat-earlier]')?.textContent||'gone');",
+          "value": "again"
+        },
+        {
+          "command": "echo",
+          "target": "${again}",
+          "value": ""
+        }
+      ]
+    }
+  ]
+}

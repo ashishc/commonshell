@@ -1,5 +1,5 @@
 //! The microbrowser's shared browser: one desktop Chrome that the user drives
-//! by hand from Hindwise (mouse, keyboard and wheel go in as real input
+//! by hand from Commonshell (mouse, keyboard and wheel go in as real input
 //! events) and Claude drives with .side files (`pf test --shared-browser`,
 //! which joins the same session through `browser.json`). The user's clicks and
 //! typing are recorded as Selenium IDE commands in `browser-recording.side`,
@@ -94,10 +94,10 @@ pub fn recording_path() -> Result<PathBuf> {
     Ok(config::data_dir()?.join("browser-recording.side"))
 }
 
-/// The browser open in Hindwise, if any.
+/// The browser open in Commonshell, if any.
 pub fn shared() -> Result<Shared> {
     let bytes = std::fs::read(shared_path()?).map_err(|_| {
-        anyhow::anyhow!("no shared browser is open; open one in Hindwise (Microbrowser → Browse) first")
+        anyhow::anyhow!("no shared browser is open; open one in Commonshell (Microbrowser → Browse) first")
     })?;
     Ok(serde_json::from_slice(&bytes)?)
 }
@@ -111,7 +111,19 @@ if (!hit) return null;
 const el = hit.closest('a,button,input,textarea,select,label,summary,[role=button],[role=link],[onclick],[data-testid]') || hit;
 // A tap on the page itself, not on anything in it: nothing to record.
 if (el === document.body || el === document.documentElement) return { target: null, editable: false };
-return { target: window.__pfLocate(el), editable: el.matches('input,textarea,select,[contenteditable],[contenteditable] *') };
+const FIELD = 'input,textarea,select,[contenteditable],[contenteditable] *';
+// A form inside an embedded page (sign-in widgets often come from another site):
+// look inside when the frame is readable; when it isn't, a tap there is most likely
+// for typing, so the keyboard is offered.
+if (el.tagName === 'IFRAME' || el.tagName === 'FRAME') {
+  let inner = null;
+  try {
+    const r = el.getBoundingClientRect();
+    inner = el.contentDocument && el.contentDocument.elementFromPoint(fx * innerWidth - r.left, fy * innerHeight - r.top);
+  } catch (e) {}
+  return { target: window.__pfLocate(el), editable: inner ? inner.matches(FIELD) : true };
+}
+return { target: window.__pfLocate(el), editable: el.matches(FIELD) };
 "#;
 
 /// Defines `window.__pfLocate` on the page (again after each navigation).
@@ -835,6 +847,33 @@ fn slug(name: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A sign-in form inside a frame from another origin, the way Apple's is: a tap on
+    /// its field must offer the keyboard, and typed text must reach that field. Drives a
+    /// real Chrome in a throwaway data folder (not the shared browser). Needs Chrome and
+    /// tests/pathfinder/fixtures/iframe-login served as http://127.0.0.1:4320 and
+    /// http://localhost:4321 (see the README there).
+    #[tokio::test(flavor = "multi_thread")]
+    #[ignore]
+    async fn a_tap_in_a_cross_origin_frame_offers_the_keyboard() {
+        let home = tempfile::tempdir().unwrap();
+        // SAFETY: this test is ignored by default and run on its own.
+        unsafe { std::env::set_var("PATHFINDER_HOME", home.path()) };
+        let mut b = Browser::open(&TestConfig::default(), "http://127.0.0.1:4320/outer.html").await.unwrap();
+        tokio::time::sleep(std::time::Duration::from_millis(1500)).await;
+        let (w, h) = b.viewport().await.unwrap();
+        // The email field: frame at (20, 80), field at (10, 40) inside it, 300×40.
+        let (fx, fy) = (180.0 / w, 140.0 / h);
+        b.mouse_down(fx, fy).await.unwrap();
+        b.mouse_up(fx, fy).await.unwrap();
+        let editable = b.state().await.unwrap()["editable"].as_bool();
+        b.text("me@example.com").await.unwrap();
+        tokio::time::sleep(std::time::Duration::from_millis(400)).await;
+        let typed = b.session.execute("return window.__typed;", vec![]).await.unwrap();
+        b.close().await;
+        assert_eq!(editable, Some(true), "a tap on a field in a cross-origin frame should offer the keyboard");
+        assert_eq!(typed.as_str(), Some("me@example.com"), "typed text should reach the framed field");
+    }
 
     #[test]
     fn addresses_get_a_scheme() {

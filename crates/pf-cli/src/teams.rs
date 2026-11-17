@@ -187,7 +187,7 @@ pub async fn run(action: TeamAction) -> Result<()> {
             );
             println!("  {}\n", link.encode());
             println!(
-                "They paste it in Hindwise → Settings → Team, or run `pf team join <link>`."
+                "They paste it in Commonshell → Settings → Team, or run `pf team join <link>`."
             );
             if !no_wait {
                 println!(

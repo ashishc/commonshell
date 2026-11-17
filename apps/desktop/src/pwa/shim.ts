@@ -7,6 +7,9 @@ import { Link, showNotification } from "./link";
 import { subscribePush } from "./push";
 import { scanQr } from "./scan";
 
+/** The project calls the Mac answers for this phone (see `PHONE_PROJECTS` in the desktop). */
+const PROJECT_CALLS = new Set(["goals", "add_goal", "add_task", "set_status", "update_task", "task_history", "complete_task", "plan_goal", "set_goal_status"]);
+
 type Callback = (message: unknown) => void;
 
 const callbacks = new Map<number, Callback>();
@@ -72,6 +75,14 @@ async function invoke(cmd: string, args: Record<string, unknown> = {}): Promise<
         throw text(e);
       }
     case "api":
+      // Projects (goals and their tasks) are answered by the Mac's `projects`.
+      if (PROJECT_CALLS.has(String(args.name))) {
+        try {
+          return await link.run("projects", args);
+        } catch (e) {
+          throw text(e);
+        }
+      }
       if (!String(args.name).startsWith("teams_")) throw `not available in the web app: ${String(args.name)}`;
       try {
         return await link.run("teams", args);
@@ -81,7 +92,7 @@ async function invoke(cmd: string, args: Record<string, unknown> = {}): Promise<
     case "plugin:notification|is_permission_granted":
       return "Notification" in window && Notification.permission === "granted";
     case "plugin:notification|notify":
-      await showNotification(String(args.title ?? "Hindwise"), String(args.body ?? ""));
+      await showNotification(String(args.title ?? "Commonshell"), String(args.body ?? ""));
       return null;
     case "plugin:barcode-scanner|check_permissions":
     case "plugin:barcode-scanner|request_permissions":

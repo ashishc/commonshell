@@ -46,6 +46,7 @@ pub fn record(
         );
     }
     ledger.insert(&e, Origin::Local, session_id)?;
+    pf_core::telemetry::record(pf_core::telemetry::Event::LearningRecorded { kind: kind.as_str() });
     Ok(e)
 }
 

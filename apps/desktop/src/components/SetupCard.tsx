@@ -24,7 +24,7 @@ function Badge(props: { id: string; level: Level; label: string }): React.JSX.El
   );
 }
 
-/** What Hindwise needs on this Mac, and buttons to get what's missing. */
+/** What Commonshell needs on this Mac, and buttons to get what's missing. */
 export function SetupCard(props: { claudePath: string | null }): React.JSX.Element | null {
   return setupAvailable ? <Setup claudePath={props.claudePath} /> : null;
 }
@@ -125,7 +125,7 @@ function Setup(props: { claudePath: string | null }): React.JSX.Element {
 
   return (
     <Card title="Setup">
-      <Row label="macOS" hint={`Hindwise and Claude Code need macOS ${macos.minimum} or later.`}>
+      <Row label="macOS" hint={`Commonshell and Claude Code need macOS ${macos.minimum} or later.`}>
         <div className="flex items-center gap-2">
           <Badge
             id="macos"
@@ -140,7 +140,7 @@ function Setup(props: { claudePath: string | null }): React.JSX.Element {
         hint={
           claude.found
             ? claude.path
-            : "Hindwise runs Claude Code. Install it with Anthropic's installer, then sign in with your own Claude account in a new session."
+            : "Commonshell runs Claude Code. Install it with Anthropic's installer, then sign in with your own Claude account in a new session."
         }
       >
         <div className="flex items-center gap-2">
@@ -201,7 +201,7 @@ function Setup(props: { claudePath: string | null }): React.JSX.Element {
       </Row>
 
       {pf.bundled && (
-        <Row label="pf command" hint="Use Hindwise from a terminal.">
+        <Row label="pf command" hint="Use Commonshell from a terminal.">
           <div className="flex items-center gap-2">
             <Badge id="pf" level={pf.on_path ? "ok" : "optional"} label={pf.on_path ? "On your PATH" : "Not linked"} />
             {!pf.on_path && (

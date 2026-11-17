@@ -59,7 +59,7 @@ impl Session {
         Ok(Self { http, base: format!("{server}/session/{id}"), id: id.to_string(), server })
     }
 
-    /// Join a session someone else started (the Hindwise app's shared browser).
+    /// Join a session someone else started (the Commonshell app's shared browser).
     pub fn attach(server: &str, id: &str) -> Result<Self> {
         let http = reqwest::Client::builder().timeout(Duration::from_secs(120)).build()?;
         let server = server.trim_end_matches('/').to_string();

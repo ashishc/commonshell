@@ -1,0 +1,274 @@
+//! Sends the usage counts the app has recorded (`pf_core::telemetry`) to Analite.
+//! Sending stops when the person switches counting off in Settings. Only the fixed
+//! events in that module are ever in the outbox, so this file only moves them and
+//! adds the app version and platform.
+
+use std::collections::HashMap;
+use std::path::Path;
+use std::sync::{LazyLock, Mutex};
+use std::time::Duration;
+
+use pf_core::telemetry::{self, Event};
+use pf_session::{SessionEvent, Status};
+use serde::Serialize;
+use serde_json::{Value, json};
+
+/// The last status each session reported, so a change can be told apart from a repeat.
+static LAST_STATUS: LazyLock<Mutex<HashMap<String, Status>>> = LazyLock::new(|| Mutex::new(HashMap::new()));
+
+/// What a status change counts as, given the session's previous status.
+fn event_for(before: Option<Status>, now: Status) -> Option<Event> {
+    let mid_turn = matches!(before, Some(Status::Busy | Status::Waiting));
+    match now {
+        Status::Starting => Some(Event::SessionStarted),
+        Status::Ready if mid_turn => Some(Event::TurnFinished { outcome: "done" }),
+        Status::Exited if mid_turn => Some(Event::TurnFinished { outcome: "exited" }),
+        _ => None,
+    }
+}
+
+/// Count a session starting, and a turn ending. Called for every session event.
+pub fn observe(event: &SessionEvent) {
+    let SessionEvent::Status { id, status, .. } = event else { return };
+    let Ok(mut last) = LAST_STATUS.lock() else { return };
+    let before = if *status == Status::Exited { last.remove(id) } else { last.insert(id.clone(), *status) };
+    if let Some(event) = event_for(before, *status) {
+        telemetry::record(event);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_session_starting_is_counted_once_per_start() {
+        assert_eq!(event_for(None, Status::Starting), Some(Event::SessionStarted));
+        assert_eq!(event_for(Some(Status::Ready), Status::Ready), None);
+    }
+
+    #[test]
+    fn a_turn_that_ends_is_counted_by_how_it_ended() {
+        assert_eq!(event_for(Some(Status::Busy), Status::Ready), Some(Event::TurnFinished { outcome: "done" }));
+        assert_eq!(event_for(Some(Status::Waiting), Status::Ready), Some(Event::TurnFinished { outcome: "done" }));
+        assert_eq!(event_for(Some(Status::Busy), Status::Exited), Some(Event::TurnFinished { outcome: "exited" }));
+    }
+
+    #[test]
+    fn a_session_that_closes_between_turns_is_not_a_turn() {
+        assert_eq!(event_for(Some(Status::Ready), Status::Exited), None);
+        assert_eq!(event_for(None, Status::Ready), None);
+        assert_eq!(event_for(Some(Status::Busy), Status::Busy), None);
+    }
+}
+
+const ENDPOINT: &str = "https://app.analite.dev/collect/batch";
+const SITE: &str = "pathfinder-desktop";
+/// Most events in one request (the collector's limit).
+const BATCH: usize = 50;
+const EVERY: Duration = Duration::from_secs(5 * 60);
+
+fn platform() -> &'static str {
+    if cfg!(target_os = "macos") {
+        "macos"
+    } else if cfg!(target_os = "windows") {
+        "windows"
+    } else {
+        "linux"
+    }
+}
+
+/// One outbox line as a collector hit, with the app version and platform added.
+/// None for a line that does not parse; those are dropped.
+fn hit(line: &str) -> Option<Value> {
+    let mut hit: Value = serde_json::from_str(line).ok()?;
+    let mut props: Value = serde_json::from_str(hit.get("ep")?.as_str()?).ok()?;
+    props["v"] = json!(env!("CARGO_PKG_VERSION"));
+    hit["ep"] = json!(props.to_string());
+    hit["pf"] = json!(platform());
+    Some(hit)
+}
+
+async fn send(endpoint: &str, hits: Vec<Value>) -> bool {
+    let body = json!({ "sid": SITE, "hits": hits });
+    match reqwest::Client::new().post(endpoint).json(&body).timeout(Duration::from_secs(20)).send().await {
+        Ok(res) => res.status().is_success(),
+        Err(_) => false,
+    }
+}
+
+/// Send what the app has recorded, to Analite. See `flush_in`.
+pub async fn flush() {
+    if let Ok(dir) = pf_core::config::data_dir() {
+        flush_in(&dir, ENDPOINT).await;
+    }
+}
+
+/// Send the outbox in `dir` to `endpoint`, a batch at a time. Each batch leaves the
+/// outbox only once the collector has accepted it. Stops at the first refused batch,
+/// which stays for next time. Returns false when something is left to send.
+pub async fn flush_in(dir: &Path, endpoint: &str) -> bool {
+    if !telemetry::enabled_in(dir) {
+        return true;
+    }
+    loop {
+        let Ok(lines) = telemetry::pending_in(dir) else { return false };
+        if lines.is_empty() {
+            return true;
+        }
+        let batch = &lines[..lines.len().min(BATCH)];
+        let hits: Vec<Value> = batch.iter().filter_map(|line| hit(line)).collect();
+        if !hits.is_empty() && !send(endpoint, hits).await {
+            return false;
+        }
+        if telemetry::drop_sent_in(dir, batch.len()).is_err() {
+            return false;
+        }
+    }
+}
+
+/// Count this launch, then send what is waiting now and every few minutes.
+pub fn spawn() {
+    telemetry::record(Event::AppOpened);
+    tauri::async_runtime::spawn(async {
+        loop {
+            flush().await;
+            tokio::time::sleep(EVERY).await;
+        }
+    });
+}
+
+#[derive(Serialize)]
+pub struct TelemetryStatus {
+    enabled: bool,
+}
+
+#[tauri::command]
+pub fn telemetry_status() -> TelemetryStatus {
+    TelemetryStatus { enabled: telemetry::enabled() }
+}
+
+#[tauri::command]
+pub fn telemetry_set(enabled: bool) -> Result<(), String> {
+    telemetry::set_enabled(enabled).map_err(|e| format!("{e:#}"))
+}
+
+/// The UI reports which panel is open. Names outside the fixed list are ignored.
+#[tauri::command]
+pub fn telemetry_panel(panel: String) {
+    if let Some(panel) = telemetry::panel(&panel) {
+        telemetry::record(Event::PanelViewed { panel });
+    }
+}
+
+#[cfg(test)]
+mod send_tests {
+    use super::*;
+    use std::io::{Read, Write};
+    use std::net::{TcpListener, TcpStream};
+    use std::sync::{Arc, Mutex};
+
+    /// A stand-in for the collector: answers every request with `status`, and keeps each request body.
+    fn collector(status: u16) -> (String, Arc<Mutex<Vec<Value>>>) {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}/collect/batch", listener.local_addr().unwrap());
+        let bodies = Arc::new(Mutex::new(Vec::new()));
+        let seen = bodies.clone();
+        std::thread::spawn(move || {
+            for stream in listener.incoming() {
+                let Ok(mut stream) = stream else { break };
+                seen.lock().unwrap().push(read_body(&mut stream));
+                let reply = format!("HTTP/1.1 {status} reply\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+                let _ = stream.write_all(reply.as_bytes());
+            }
+        });
+        (url, bodies)
+    }
+
+    /// Reads one HTTP request and returns its JSON body.
+    fn read_body(stream: &mut TcpStream) -> Value {
+        let mut buf = Vec::new();
+        let mut chunk = [0u8; 1024];
+        let head_end = loop {
+            let n = stream.read(&mut chunk).unwrap();
+            assert!(n > 0, "the request ended before its headers");
+            buf.extend_from_slice(&chunk[..n]);
+            if let Some(at) = buf.windows(4).position(|w| w == b"\r\n\r\n") {
+                break at + 4;
+            }
+        };
+        let head = String::from_utf8_lossy(&buf[..head_end]).to_lowercase();
+        let length: usize = head
+            .lines()
+            .find_map(|l| l.strip_prefix("content-length:"))
+            .unwrap()
+            .trim()
+            .parse()
+            .unwrap();
+        while buf.len() < head_end + length {
+            let n = stream.read(&mut chunk).unwrap();
+            assert!(n > 0, "the request ended before its body");
+            buf.extend_from_slice(&chunk[..n]);
+        }
+        serde_json::from_slice(&buf[head_end..head_end + length]).unwrap()
+    }
+
+    fn outbox_with(dir: &Path, events: &[Event]) {
+        for event in events {
+            telemetry::record_in(dir, *event).unwrap();
+        }
+    }
+
+    #[test]
+    fn each_waiting_event_is_sent_once_and_then_leaves_the_outbox() {
+        let dir = tempfile::tempdir().unwrap();
+        outbox_with(
+            dir.path(),
+            &[Event::AppOpened, Event::LearningRecorded { kind: "failed" }, Event::TurnFinished { outcome: "done" }],
+        );
+        let (url, bodies) = collector(202);
+
+        assert!(tauri::async_runtime::block_on(flush_in(dir.path(), &url)));
+
+        let sent = bodies.lock().unwrap();
+        assert_eq!(sent.len(), 1, "one request for three events");
+        let body = &sent[0];
+        assert_eq!(body["sid"], "pathfinder-desktop");
+        let hits = body["hits"].as_array().unwrap();
+        let names: Vec<&str> = hits.iter().map(|h| h["e"].as_str().unwrap()).collect();
+        assert_eq!(names, ["app_opened", "learning_recorded", "turn_finished"]);
+        for hit in hits {
+            assert_eq!(hit["pf"], platform());
+            let props: Value = serde_json::from_str(hit["ep"].as_str().unwrap()).unwrap();
+            assert_eq!(props["v"], env!("CARGO_PKG_VERSION"));
+        }
+        assert!(telemetry::pending_in(dir.path()).unwrap().is_empty());
+    }
+
+    #[test]
+    fn a_refused_batch_stays_in_the_outbox_for_next_time() {
+        let dir = tempfile::tempdir().unwrap();
+        outbox_with(dir.path(), &[Event::AppOpened, Event::ResearchReused]);
+        let (url, _bodies) = collector(500);
+
+        assert!(!tauri::async_runtime::block_on(flush_in(dir.path(), &url)));
+        assert_eq!(telemetry::pending_in(dir.path()).unwrap().len(), 2);
+    }
+
+    #[test]
+    fn nothing_is_sent_once_counting_is_switched_off() {
+        let dir = tempfile::tempdir().unwrap();
+        outbox_with(dir.path(), &[Event::AppOpened]);
+        telemetry::set_enabled_in(dir.path(), false).unwrap();
+        let (url, bodies) = collector(202);
+
+        assert!(tauri::async_runtime::block_on(flush_in(dir.path(), &url)));
+        assert!(bodies.lock().unwrap().is_empty());
+    }
+
+    #[test]
+    fn the_real_endpoint_and_site_are_the_ones_the_collector_expects() {
+        assert_eq!(ENDPOINT, "https://app.analite.dev/collect/batch");
+        assert_eq!(SITE, "pathfinder-desktop");
+    }
+}

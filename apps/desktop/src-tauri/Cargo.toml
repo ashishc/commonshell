@@ -24,7 +24,8 @@ tauri-plugin-opener = "2"
 # Only when a session waits for the person or they asked (src/notify.rs, src/phone.rs).
 tauri-plugin-notification = "=2.7.0"
 pf-remote = { path = "../../../crates/pf-remote" }
-tokio = { version = "1.54.1", features = ["sync"] }
+tokio = { version = "1.54.1", features = ["sync", "time"] }
+reqwest = { version = "0.13.5", default-features = false, features = ["json", "rustls"] }
 
 # Agent sessions spawn the `claude` CLI, so they exist on desktop only. The
 # phone will reach chat mode through the desktop over sync instead.
@@ -39,6 +40,10 @@ pf-remote = { path = "../../../crates/pf-remote", features = ["server"] }
 pf-cli = { version = "0.1.0", path = "../../../crates/pf-cli" }
 tauri-plugin-window-state = "=2.5.0"
 tauri-plugin-autostart = "=2.7.0"
+# Check for and install signed updates (src/update.rs). Desktop only: the phone
+# app is updated from its app store or web address.
+tauri-plugin-updater = "=2.14.1"
+tauri-plugin-process = "=2.4.0"
 
 # The phone app: scan the Mac's pairing QR code.
 [target.'cfg(any(target_os = "ios", target_os = "android"))'.dependencies]

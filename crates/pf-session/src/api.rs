@@ -22,6 +22,9 @@ fn opt<T: for<'de> Deserialize<'de>>(args: &Value, key: &str) -> Result<Option<T
     }
 }
 
+/// How much of a conversation's transcript the desktop reads at first.
+const CHAT_LOG_BYTES: u64 = 4 << 20;
+
 pub fn dispatch(m: &Manager, name: &str, args: &Value) -> Result<Value> {
     let id = || arg::<String>(args, "id");
     Ok(match name {
@@ -32,11 +35,13 @@ pub fn dispatch(m: &Manager, name: &str, args: &Value) -> Result<Value> {
         }
         "create" => json!({ "session": m.create(arg(args, "cwd")?)? }),
         "create_shell" => json!({ "session": m.create_shell(arg(args, "cwd")?)? }),
+        "create_worktree" => json!({ "session": m.create_worktree(arg(args, "cwd")?)? }),
         "create_agent" => json!({ "session": m.create_agent(arg(args, "cwd")?)? }),
         "create_engine" => json!({
             "session": m.create_engine(arg(args, "cwd")?, &arg::<String>(args, "engine")?)?
         }),
         "engines" => json!({ "engines": m.engines() }),
+        "agents" => json!({ "agents": crate::agents::list() }),
         "permissions" => m.permissions(arg::<Option<String>>(args, "cwd")?.as_deref()),
         "revoke_trust" => {
             m.revoke_trust(
@@ -82,7 +87,16 @@ pub fn dispatch(m: &Manager, name: &str, args: &Value) -> Result<Value> {
             m.answer(&id()?, &arg::<String>(args, "key")?)?;
             json!({})
         }
-        "chat_log" => json!({ "items": m.chat_log(&id()?)? }),
+        // A long conversation not in memory is read from its end (its latest
+        // 4 MB) unless `full`; `truncated` says there is more before it.
+        "chat_log" => {
+            if args["full"].as_bool() == Some(true) {
+                json!({ "items": m.chat_log(&id()?)?, "truncated": false })
+            } else {
+                let (items, truncated) = m.chat_log_tail(&id()?, CHAT_LOG_BYTES)?;
+                json!({ "items": items, "truncated": truncated })
+            }
+        }
         "files" => json!({ "files": m.files(&id()?)? }),
         "file_view" => json!(m.file_view(&id()?, &arg::<String>(args, "path")?)?),
         // The session folder as a file browser (`workspace`): reads, then

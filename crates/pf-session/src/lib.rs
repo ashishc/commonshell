@@ -19,6 +19,8 @@ pub mod spawn;
 pub mod terminal;
 pub mod titles;
 pub mod workspace;
+pub mod agents;
+pub mod worktree;
 
 use terminal::{Screen, TerminalPrompt};
 
@@ -85,7 +87,7 @@ pub struct Settings {
     /// While on mains power, keep the Mac from sleeping so a paired phone can
     /// reach it (see `power`). Applies once `enable_power` is called.
     pub keep_awake: bool,
-    /// Start Hindwise in the background at login, so a paired phone can
+    /// Start Commonshell in the background at login, so a paired phone can
     /// reach sessions after a restart. Applied by the desktop app, and only
     /// while a phone is paired.
     pub open_at_login: bool,
@@ -96,6 +98,14 @@ pub struct Settings {
     /// Where the phone web app is hosted; the pairing QR code links there.
     /// Unset: the app's default address.
     pub phone_web_url: Option<String>,
+    /// The Claude Code agent new Claude tabs run (`--agent`, see `agents`).
+    /// Unset: Claude Code's own default.
+    pub agent: Option<String>,
+    /// The app being built, which agents open in the microbrowser to see and
+    /// use its UI: its address, e.g. http://localhost:3000.
+    pub app_url: Option<String>,
+    /// How to start that app (run in the session's folder) when it isn't up.
+    pub app_start: Option<String>,
 }
 
 impl Default for Settings {
@@ -113,6 +123,9 @@ impl Default for Settings {
             engines: Vec::new(),
             permissions: grade::Mode::default(),
             phone_web_url: None,
+            agent: None,
+            app_url: None,
+            app_start: None,
         }
     }
 }
@@ -143,7 +156,7 @@ pub struct SessionInfo {
     /// Mode of the current (or last) process.
     pub mode: Mode,
     pub status: Status,
-    /// A Hindwise agent session: learning memory is wired in (see [`Manager::set_agent`]).
+    /// A Commonshell agent session: learning memory is wired in (see [`Manager::set_agent`]).
     pub agent: bool,
     /// A plain shell (the login shell), not Claude: always a terminal,
     /// whatever the mode.
@@ -157,6 +170,9 @@ pub struct SessionInfo {
     /// Terminal mode: the menu Claude Code is showing, for answering from a phone.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub prompt: Option<TerminalPrompt>,
+    /// The git worktree it runs in, when it has its own (see [`worktree`]).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub worktree: Option<worktree::Worktree>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -213,7 +229,7 @@ pub enum SessionEvent {
         body: String,
         /// `waiting` (a question or permission prompt) or `asked`.
         reason: String,
-        /// Hindwise was the focused window on the Mac, so the person is
+        /// Commonshell was the focused window on the Mac, so the person is
         /// there and has seen it: phones stay quiet.
         at_mac: bool,
     },
@@ -277,6 +293,8 @@ struct SavedSession {
     engine: Option<String>,
     #[serde(default)]
     engine_session: Option<String>,
+    #[serde(default)]
+    worktree: Option<worktree::Worktree>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -293,6 +311,8 @@ struct RecentSession {
     engine: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     engine_session: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    worktree: Option<worktree::Worktree>,
 }
 
 /// Called with (session id, cwd) after an agent tab is closed.
@@ -332,7 +352,7 @@ enum Proc {
     Acp {
         conn: Arc<acp::Conn>,
         session: Option<String>,
-        /// Hindwise's note, sent ahead of the first prompt of a new conversation.
+        /// Commonshell's note, sent ahead of the first prompt of a new conversation.
         intro: Option<String>,
         /// Runs inside the macOS sandbox (Autonomous mode, see `sandbox`).
         sandboxed: bool,
@@ -365,6 +385,8 @@ struct Inner {
     sessions: Vec<Session>,
     recent: Vec<RecentSession>,
     active: Option<String>,
+    /// Where new worktrees go, when not the usual place (tests).
+    worktree_root: Option<PathBuf>,
 }
 
 impl Inner {
@@ -407,11 +429,13 @@ impl Manager {
                     cwd: s.cwd,
                     mode: if s.shell { Mode::Terminal } else { mode },
                     status: Status::Stopped,
-                    agent: s.agent,
+                    // Claude tabs from before every tab had memory get it too.
+                    agent: s.agent || !s.shell,
                     shell: s.shell,
                     prompt: None,
                     engine: s.engine,
                     engine_session: s.engine_session,
+                    worktree: s.worktree,
                 })
             })
             .collect();
@@ -423,6 +447,7 @@ impl Manager {
                 sessions,
                 recent: saved.recent,
                 active: saved.active,
+                worktree_root: None,
             })),
             sink,
             state_file,
@@ -447,7 +472,7 @@ impl Manager {
             "settings": inner.settings,
             "sessions": inner.sessions.iter().map(|s| json!({
                 "id": s.info.id, "title": s.info.title, "title_source": s.info.title_source, "cwd": s.info.cwd, "agent": s.info.agent, "shell": s.info.shell,
-                "engine": s.info.engine, "engine_session": s.info.engine_session,
+                "engine": s.info.engine, "engine_session": s.info.engine_session, "worktree": s.info.worktree,
             })).collect::<Vec<_>>(),
             "recent": inner.recent,
             "active": inner.active,
@@ -492,9 +517,10 @@ impl Manager {
         self.lock().settings.clone()
     }
 
-    /// Open a new tab and start the agent in it right away.
+    /// Open a new tab and start the agent in it right away. Every Claude tab
+    /// has learning memory (the same as [`Manager::create_agent`]).
     pub fn create(&self, cwd: Option<String>) -> Result<SessionInfo> {
-        self.create_with(cwd, false, false, None)
+        self.create_agent(cwd)
     }
 
     /// Open a tab running another coding agent (an `engines` id; `claude`
@@ -507,7 +533,7 @@ impl Manager {
         let custom = self.lock().settings.engines.clone();
         engines::find(&custom, engine)
             .with_context(|| format!("no coding agent called {engine}"))?;
-        self.create_with(cwd, true, false, Some(engine.to_string()))
+        self.create_with(cwd, true, false, Some(engine.to_string()), None)
     }
 
     /// The coding agents a tab can run, and which are installed here.
@@ -518,13 +544,40 @@ impl Manager {
 
     /// Open a tab running the login shell instead of Claude.
     pub fn create_shell(&self, cwd: Option<String>) -> Result<SessionInfo> {
-        self.create_with(cwd, false, true, None)
+        self.create_with(cwd, false, true, None, None)
     }
 
-    /// Open a Hindwise agent tab: Claude with learning memory (recall at
+    /// Open a Commonshell agent tab: Claude with learning memory (recall at
     /// start, write-back at end) wired in through [`Manager::set_agent`].
     pub fn create_agent(&self, cwd: Option<String>) -> Result<SessionInfo> {
-        self.create_with(cwd, true, false, None)
+        self.create_with(cwd, true, false, None, None)
+    }
+
+    /// The folder a new tab opens in: the one asked for, else the default
+    /// folder, else home.
+    fn resolve_cwd(&self, cwd: Option<String>) -> Result<String> {
+        let cwd = cwd
+            .or_else(|| self.lock().settings.default_cwd.clone())
+            .filter(|c| !c.trim().is_empty())
+            .or_else(|| std::env::var("HOME").ok())
+            .unwrap_or_else(|| "/".into());
+        let cwd = expand_home(cwd.trim());
+        if !PathBuf::from(&cwd).is_dir() {
+            bail!("folder does not exist: {cwd}");
+        }
+        Ok(cwd)
+    }
+
+    /// Open a new Claude tab in its own git worktree of the repo that `cwd` is
+    /// in: its own branch and folder, so tabs on the same repo don't collide.
+    pub fn create_worktree(&self, cwd: Option<String>) -> Result<SessionInfo> {
+        let dir = self.resolve_cwd(cwd)?;
+        let root = match self.lock().worktree_root.clone() {
+            Some(root) => root,
+            None => worktree::root()?,
+        };
+        let wt = worktree::create_in(&root, Path::new(&dir), &uuid::Uuid::new_v4().to_string())?;
+        self.create_with(Some(wt.path.clone()), true, false, None, Some(wt))
     }
 
     fn create_with(
@@ -533,21 +586,19 @@ impl Manager {
         agent: bool,
         shell: bool,
         engine: Option<String>,
+        worktree: Option<worktree::Worktree>,
     ) -> Result<SessionInfo> {
+        let cwd = self.resolve_cwd(cwd)?;
         let info = {
             let mut inner = self.lock();
-            let cwd = cwd
-                .or_else(|| inner.settings.default_cwd.clone())
-                .filter(|c| !c.trim().is_empty())
-                .or_else(|| std::env::var("HOME").ok())
-                .unwrap_or_else(|| "/".into());
-            let cwd = expand_home(cwd.trim());
-            if !PathBuf::from(&cwd).is_dir() {
-                bail!("folder does not exist: {cwd}");
-            }
             let id = uuid::Uuid::new_v4().to_string();
+            // A worktree tab is named after its repo, not the worktree's folder.
+            let title = match &worktree {
+                Some(w) => folder_name(&w.repo),
+                None => folder_name(&cwd),
+            };
             let info = SessionInfo {
-                title: folder_name(&cwd),
+                title,
                 title_source: TitleSource::Folder,
                 id,
                 cwd,
@@ -562,6 +613,7 @@ impl Manager {
                 prompt: None,
                 engine,
                 engine_session: None,
+                worktree,
             };
             inner.sessions.push(new_session(info.clone()));
             self.save(&inner);
@@ -588,7 +640,7 @@ impl Manager {
     }
 
     pub fn close(&self, id: &str) -> Result<()> {
-        let (proc, closed) = {
+        let (proc, closed, worktree) = {
             let mut inner = self.lock();
             let i = inner
                 .sessions
@@ -610,6 +662,7 @@ impl Manager {
                         agent: s.info.agent,
                         engine: s.info.engine.clone(),
                         engine_session: s.info.engine_session.clone(),
+                        worktree: s.info.worktree.clone(),
                     },
                 );
             }
@@ -620,10 +673,17 @@ impl Manager {
                 .as_ref()
                 .and_then(|a| a.on_close.clone())
                 .filter(|_| s.info.agent);
-            (s.proc, on_close.map(|f| (f, s.info.cwd.clone())))
+            (s.proc, on_close.map(|f| (f, s.info.cwd.clone())), s.info.worktree.clone())
         };
         (self.sink)(SessionEvent::SessionsChanged);
         stop(proc);
+        // Its worktree goes if nothing is uncommitted (the branch stays), and is
+        // kept otherwise; reopening the session brings it back (see `reopen`).
+        if let Some(wt) = worktree
+            && let Err(e) = worktree::release(&wt)
+        {
+            eprintln!("couldn't tidy the worktree {}: {e:#}", wt.path);
+        }
         if let Some((on_close, cwd)) = closed {
             on_close(id, &cwd);
         }
@@ -694,16 +754,23 @@ impl Manager {
                 cwd: r.cwd,
                 mode: inner.settings.mode,
                 status: Status::Starting,
-                agent: r.agent,
+                agent: true,
                 shell: false,
                 prompt: None,
                 engine: r.engine,
                 engine_session: r.engine_session,
+                worktree: r.worktree,
             };
             inner.sessions.push(new_session(info.clone()));
             self.save(&inner);
             info
         };
+        // Its worktree was removed on close if it was clean: bring it back.
+        if let Some(wt) = &info.worktree
+            && let Err(e) = worktree::restore(wt)
+        {
+            eprintln!("couldn't bring back the worktree {}: {e:#}", wt.path);
+        }
         let _ = self.start(&info.id);
         (self.sink)(SessionEvent::SessionsChanged);
         Ok(self.info(&info.id).unwrap_or(info))
@@ -2102,7 +2169,7 @@ impl Manager {
     }
 
     /// Something an ACP agent sent: chat updates, permission questions, file
-    /// access through Hindwise, or its exit.
+    /// access through Commonshell, or its exit.
     fn on_acp(
         &self,
         id: &str,
@@ -2155,7 +2222,7 @@ impl Manager {
                     };
                 }
                 "fs/write_text_file" => {
-                    // Writes go through Hindwise: protected paths never, and in
+                    // Writes go through Commonshell: protected paths never, and in
                     // Autonomous mode nothing outside the project either.
                     let (cwd, autonomous) = {
                         let mut inner = self.lock();
@@ -2181,7 +2248,7 @@ impl Manager {
                     };
                     if let Some(why) = refused {
                         let _ =
-                            conn.respond_error(&rid, -32603, &format!("Hindwise refused: {why}"));
+                            conn.respond_error(&rid, -32603, &format!("Commonshell refused: {why}"));
                         return;
                     }
                     let _ = match acp::write_text_file(&params) {
@@ -2339,7 +2406,7 @@ fn note_lessons(sink: &Sink, s: &mut Session) {
     if found.is_empty() {
         return;
     }
-    let text = format!("Hindwise noticed: {}", found.join("; "));
+    let text = format!("Commonshell noticed: {}", found.join("; "));
     s.lessons = found;
     push_item(sink, s, ChatItem::Notice { text });
 }
@@ -2586,17 +2653,19 @@ esac
             })),
         }));
         let cwd = Some(dir.path().to_string_lossy().into_owned());
+        // A plain new tab has memory too; a shell tab does not.
         let plain = m.create(cwd.clone()).unwrap();
-        let agent = m.create_agent(cwd).unwrap();
-        assert!(agent.agent && !plain.agent);
+        let agent = m.create_agent(cwd.clone()).unwrap();
+        let shell = m.create_shell(cwd).unwrap();
+        assert!(agent.agent && plain.agent && !shell.agent);
         wait_for(|| pty_text(&m, &agent.id).contains("--mcp-config /m.json"));
         assert!(pty_text(&m, &agent.id).contains("MEMORY RULE"));
-        wait_for(|| pty_text(&m, &plain.id).contains("TERMINAL --session-id"));
-        assert!(!pty_text(&m, &plain.id).contains("--mcp-config"));
+        wait_for(|| pty_text(&m, &plain.id).contains("--mcp-config /m.json"));
 
+        m.close(&shell.id).unwrap();
         m.close(&plain.id).unwrap();
         m.close(&agent.id).unwrap();
-        assert_eq!(*closed.lock().unwrap(), vec![agent.id.clone()]);
+        assert_eq!(*closed.lock().unwrap(), vec![plain.id.clone(), agent.id.clone()]);
         // Reopened agent sessions are still agent sessions.
         assert!(m.reopen(&agent.id).unwrap().agent);
     }
@@ -2881,6 +2950,45 @@ esac
     fn old_state_files_without_theme_still_load() {
         let s: Settings = serde_json::from_str(r#"{"mode":"chat"}"#).unwrap();
         assert_eq!((s.mode, s.theme), (Mode::Chat, Theme::System));
+    }
+
+    #[test]
+    fn worktree_sessions_get_their_own_branch_and_survive_close_and_reopen() {
+        let dir = tempfile::tempdir().unwrap();
+        let repo = dir.path().join("shop");
+        fs::create_dir(&repo).unwrap();
+        let git = |args: &[&str]| {
+            let ok = std::process::Command::new("git").arg("-C").arg(&repo).args(args).status().unwrap().success();
+            assert!(ok, "git {args:?}");
+        };
+        git(&["init", "-q", "-b", "main"]);
+        git(&["-c", "user.email=t@example.com", "-c", "user.name=T", "commit", "-q", "--allow-empty", "-m", "start"]);
+        let (m, _) = manager(dir.path());
+        m.lock().worktree_root = Some(dir.path().join("worktrees"));
+        m.set_settings(Settings { mode: Mode::Chat, claude_path: Some(fake_claude(dir.path())), ..Settings::default() }).unwrap();
+
+        let s = m.create_worktree(Some(repo.to_string_lossy().into())).unwrap();
+        let wt = s.worktree.clone().expect("a worktree");
+        assert_eq!((s.cwd.as_str(), s.title.as_str(), wt.base.as_str()), (wt.path.as_str(), "shop", "main"));
+        assert!(wt.branch.starts_with("cs/") && Path::new(&wt.path).join(".git").exists());
+
+        // It's saved, so it comes back after a restart.
+        let (m2, _) = manager(dir.path());
+        assert_eq!(m2.list().iter().find(|x| x.id == s.id).and_then(|x| x.worktree.clone()), Some(wt.clone()));
+        m2.shutdown();
+
+        // Closing with nothing uncommitted removes the folder; reopening brings it back on its branch.
+        m.close(&s.id).unwrap();
+        assert!(!Path::new(&wt.path).exists());
+        let back = m.reopen(&s.id).unwrap();
+        assert_eq!(back.worktree, Some(wt.clone()));
+        assert!(Path::new(&wt.path).join(".git").exists());
+
+        // Outside a git repo it's refused, and no tab is opened.
+        let before = m.list().len();
+        assert!(m.create_worktree(Some(dir.path().join("worktrees").to_string_lossy().into())).is_err());
+        assert_eq!(m.list().len(), before);
+        m.shutdown();
     }
 
     #[test]

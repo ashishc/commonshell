@@ -33,6 +33,11 @@
           "value": "15000"
         },
         {
+          "command": "executeScript",
+          "target": "await new Promise(r=>setTimeout(r,1500));const b=[...document.querySelectorAll('button')].find(b=>b.textContent.trim()==='Not now');if(b)b.click();return 1;",
+          "value": ""
+        },
+        {
           "command": "click",
           "target": "xpath=//summary[contains(., 'Paste the code')]",
           "value": ""
@@ -86,7 +91,7 @@
         },
         {
           "command": "click",
-          "target": "css=[data-testid=phone-tab-files]",
+          "target": "css=[data-testid=phone-view-files]",
           "value": ""
         },
         {

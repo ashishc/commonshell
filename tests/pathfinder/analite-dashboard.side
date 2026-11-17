@@ -1,0 +1,26 @@
+{
+  "id": "analite-dashboard",
+  "version": "2.0",
+  "name": "analite-dashboard",
+  "url": "https://app.analite.dev/",
+  "tests": [
+    {
+      "name": "analite: the phone site shows its events",
+      "commands": [
+        { "command": "setWindowSize", "target": "1400x1000", "value": "" },
+        { "command": "open", "target": "/dashboard?site=pathfinder-pwa&interval=7d", "value": "" },
+        { "command": "click", "target": "xpath=//*[@role='tab' and contains(., 'Events')]", "value": "" },
+        { "command": "waitForElementPresent", "target": "xpath=//*[contains(., 'pwa_opened')]", "value": "30000" }
+      ]
+    },
+    {
+      "name": "analite: the desktop site shows its events",
+      "commands": [
+        { "command": "setWindowSize", "target": "1400x1000", "value": "" },
+        { "command": "open", "target": "/dashboard?site=pathfinder-desktop&interval=7d", "value": "" },
+        { "command": "click", "target": "xpath=//*[@role='tab' and contains(., 'Events')]", "value": "" },
+        { "command": "waitForElementPresent", "target": "xpath=//*[contains(., 'app_opened')]", "value": "30000" }
+      ]
+    }
+  ]
+}

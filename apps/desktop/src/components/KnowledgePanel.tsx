@@ -81,7 +81,7 @@ function LearningsView(props: { onTeams?: () => void }): React.JSX.Element {
     return (
       <Card title="Knowledge">
         <div className="rounded-xl border border-line bg-surface px-4 py-3 text-[length:calc(13px*var(--pf-text,1))] text-dim">
-          Restart Hindwise to see what your agents have learned. This version of the app was started before
+          Restart Commonshell to see what your agents have learned. This version of the app was started before
           Knowledge was added.
         </div>
       </Card>
@@ -272,7 +272,7 @@ function Empty(): React.JSX.Element {
       </span>
       <h3 className="text-[length:calc(16px*var(--pf-text,1))] font-semibold">Your agents haven't learned anything yet</h3>
       <p className="max-w-md text-[length:calc(13px*var(--pf-text,1))] leading-relaxed text-dim">
-        As your agents work, Hindwise keeps what worked, what failed and why, decisions and project quirks, and hands them back
+        As your agents work, Commonshell keeps what worked, what failed and why, decisions and project quirks, and hands them back
         next time. Run a session and come back: this page fills in by itself.
       </p>
     </div>

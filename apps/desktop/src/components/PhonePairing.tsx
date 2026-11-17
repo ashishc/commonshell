@@ -161,12 +161,12 @@ export function PhonePairing(props: {
               <p className="text-[length:calc(13px*var(--pf-text,1))] font-medium text-fg">Scan this with your phone's camera</p>
               <ol data-testid="pair-steps" className="list-decimal space-y-1 pl-4 text-[length:calc(12.5px*var(--pf-text,1))] text-dim">
                 <li>
-                  <span className="text-fg">Android:</span> open the link the camera shows. Hindwise opens in the
+                  <span className="text-fg">Android:</span> open the link the camera shows. Commonshell opens in the
                   browser and pairs; then choose Install app (or Add to Home screen).
                 </li>
                 <li>
                   <span className="text-fg">iPhone:</span> open the link, tap Share → Add to Home Screen, open
-                  Hindwise from the home screen, and paste the code there.
+                  Commonshell from the home screen, and paste the code there.
                 </li>
               </ol>
               <button
@@ -225,7 +225,7 @@ export function PhonePairing(props: {
 
         <SwitchRow
           id="open-at-login"
-          label="Open Hindwise at login"
+          label="Open Commonshell at login"
           hint="Starts in the background with no window, so your phone works after a restart. Closing the window keeps it running; quit from the menu bar."
           on={props.openAtLogin}
           onChange={props.onOpenAtLogin}

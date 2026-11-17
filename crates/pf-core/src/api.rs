@@ -8,9 +8,9 @@ use serde_json::{Map, Value, json};
 use crate::config;
 use crate::learn::{self, AddOutcome, PatternStatus, Scope};
 use crate::llm::Router;
-use crate::model::{Outcome, Task, TaskStatus};
+use crate::model::{GoalStatus, Outcome, Task, TaskStatus};
 use crate::planner;
-use crate::store::{GoalContext, Store};
+use crate::store::{GoalContext, NewTask, Store};
 
 pub async fn dispatch(store: &mut Store, router: &Router, name: &str, args: &Value) -> Result<Value> {
     let empty = Map::new();
@@ -27,8 +27,9 @@ pub async fn dispatch(store: &mut Store, router: &Router, name: &str, args: &Val
         }
         "goals" => {
             let include_done = a.get("include_done").and_then(Value::as_bool).unwrap_or(false);
+            let include_archived = a.get("include_archived").and_then(Value::as_bool).unwrap_or(false);
             let goals = store
-                .goals(include_done)?
+                .goals_with(include_done, include_archived)?
                 .into_iter()
                 .map(|g| Ok(json!({"tasks": store.tasks_for_goal(&g.id)?, "goal": g})))
                 .collect::<Result<Vec<_>>>()?;
@@ -61,10 +62,49 @@ pub async fn dispatch(store: &mut Store, router: &Router, name: &str, args: &Val
                 }).collect::<Vec<_>>(),
             })
         }
+        // One task added by hand to a project (a goal), at the end of its list.
+        "add_task" => {
+            let goal_id = str_arg(a, "goal_id")?;
+            let title = str_arg(a, "title")?;
+            if title.trim().is_empty() {
+                bail!("a task needs a title");
+            }
+            let criteria = a
+                .get("criteria")
+                .and_then(Value::as_array)
+                .map(|c| c.iter().filter_map(Value::as_str).map(str::trim).filter(|t| !t.is_empty()).map(String::from).collect())
+                .unwrap_or_default();
+            let task = NewTask {
+                key: "new".into(),
+                parent_key: None,
+                title: title.trim().to_string(),
+                description: a.get("description").and_then(Value::as_str).unwrap_or_default().trim().to_string(),
+                depends_on: Vec::new(),
+                criteria,
+                estimate_minutes: None,
+            };
+            let added = store.insert_tasks(&goal_id, &[task])?;
+            json!({"task": added.into_iter().next().context("the task wasn't added")?})
+        }
+        // Finish, archive or reopen a project.
+        "set_goal_status" => {
+            let id = str_arg(a, "goal_id")?;
+            let status: GoalStatus = str_arg(a, "status")?.parse()?;
+            store.set_goal_status(&id, status)?;
+            json!({"goal": store.goal(&id)?})
+        }
         "set_status" => {
             let status: TaskStatus = str_arg(a, "status")?.parse()?;
             json!({"task": store.set_task_status(&str_arg(a, "task_id")?, status)?})
         }
+        // Rename a task, or replace its context (what's needed to continue it).
+        "update_task" => {
+            let title = a.get("title").and_then(Value::as_str);
+            let context = a.get("context").and_then(Value::as_str);
+            json!({"task": store.update_task(&str_arg(a, "task_id")?, title, context)?})
+        }
+        // A task's attempts, newest last (each pass or fail with its notes).
+        "task_history" => json!({"attempts": store.attempts(&str_arg(a, "task_id")?)?}),
         "feedback" => {
             let up = a.get("up").and_then(Value::as_bool).context("missing argument \"up\"")?;
             let notes = a.get("notes").and_then(Value::as_str).unwrap_or_default();
@@ -162,6 +202,37 @@ mod tests {
         let done = dispatch(&mut s, &r, "complete_task", &json!({"task_id": t["id"], "result": "pass"})).await.unwrap();
         assert_eq!(done["goal_closed"], true);
         assert!(dispatch(&mut s, &r, "nope", &json!({})).await.is_err());
+
+        // A task added by hand lands at the end, with its acceptance criteria.
+        let p = dispatch(&mut s, &r, "add_goal", &json!({"text": "Launch"})).await.unwrap();
+        let pid = p["goal"]["id"].clone();
+        let t1 = dispatch(&mut s, &r, "add_task", &json!({"goal_id": pid, "title": " Write the page ", "criteria": ["loads", ""]})).await.unwrap();
+        assert_eq!(t1["task"]["title"], "Write the page");
+        assert_eq!(t1["task"]["criteria"][0]["text"], "loads");
+        assert_eq!(t1["task"]["criteria"].as_array().unwrap().len(), 1);
+        let t2 = dispatch(&mut s, &r, "add_task", &json!({"goal_id": pid, "title": "Post it"})).await.unwrap();
+        assert!(t2["task"]["position"].as_i64() > t1["task"]["position"].as_i64());
+        assert!(dispatch(&mut s, &r, "add_task", &json!({"goal_id": pid, "title": "  "})).await.is_err());
+        assert!(dispatch(&mut s, &r, "add_task", &json!({"goal_id": "missing", "title": "x"})).await.is_err());
+
+        // Context to resume a task: replaced as work moves on; the title stays unless given.
+        let id = t1["task"]["id"].as_str().unwrap().to_string();
+        let ctx = "Draft in docs/page.md. Next: add screenshots.";
+        let u = dispatch(&mut s, &r, "update_task", &json!({"task_id": id, "context": ctx})).await.unwrap();
+        assert_eq!((u["task"]["description"].as_str(), u["task"]["title"].as_str()), (Some(ctx), Some("Write the page")));
+        let u = dispatch(&mut s, &r, "update_task", &json!({"task_id": id, "title": "Write the landing page"})).await.unwrap();
+        assert_eq!((u["task"]["description"].as_str(), u["task"]["title"].as_str()), (Some(ctx), Some("Write the landing page")));
+        assert!(dispatch(&mut s, &r, "update_task", &json!({"task_id": id, "title": " "})).await.is_err());
+        assert!(dispatch(&mut s, &r, "update_task", &json!({"task_id": "missing", "context": "x"})).await.is_err());
+        dispatch(&mut s, &r, "complete_task", &json!({"task_id": id, "result": "fail", "notes": "screenshots missing"})).await.unwrap();
+        let h = dispatch(&mut s, &r, "task_history", &json!({"task_id": id})).await.unwrap();
+        assert_eq!(h["attempts"][0]["notes"], "screenshots missing");
+        let archived = dispatch(&mut s, &r, "set_goal_status", &json!({"goal_id": pid, "status": "archived"})).await.unwrap();
+        assert_eq!(archived["goal"]["status"], "archived");
+        let listed = |v: &Value| v["goals"].as_array().unwrap().iter().any(|g| g["goal"]["id"] == pid);
+        assert!(!listed(&dispatch(&mut s, &r, "goals", &json!({"include_done": true})).await.unwrap()));
+        assert!(listed(&dispatch(&mut s, &r, "goals", &json!({"include_done": true, "include_archived": true})).await.unwrap()));
+        assert!(dispatch(&mut s, &r, "set_goal_status", &json!({"goal_id": pid, "status": "gone"})).await.is_err());
         assert!(dispatch(&mut s, &r, "screenshot", &json!({"path": "/etc/passwd"})).await.is_err());
     }
 }

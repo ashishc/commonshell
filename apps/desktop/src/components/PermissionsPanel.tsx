@@ -8,7 +8,7 @@ const MODES: { value: GradingMode; label: string; hint: string; disabled?: strin
   {
     value: "shadow",
     label: "Shadow",
-    hint: "Hindwise grades every request and keeps score, but you're asked as before.",
+    hint: "Commonshell grades every request and keeps score, but you're asked as before.",
   },
   { value: "careful", label: "Careful", hint: "Only reads inside the project go ahead without asking." },
   {
@@ -111,7 +111,7 @@ export function PermissionsPanel(props: {
 
       <Card title="Track record">
         <p className="px-4 py-3 text-[length:calc(12.5px*var(--pf-text,1))] text-dim">
-          How often Hindwise's call matched yours. A grade is ready for Balanced after {NEEDED} answers with almost
+          How often Commonshell's call matched yours. A grade is ready for Balanced after {NEEDED} answers with almost
           no wrong guesses (none for G3).
         </p>
         {GRADES.map((g) => {

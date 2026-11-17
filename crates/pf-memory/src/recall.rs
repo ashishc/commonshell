@@ -334,6 +334,7 @@ pub fn digest_for(
     // Counted for the Knowledge screen: learnings put to use.
     let uuids: Vec<String> = used.into_iter().filter(|(i, _)| kept(*i)).map(|(_, u)| u).collect();
     let _ = crate::knowledge::record_uses(ledger, &uuids, "recall");
+    pf_core::telemetry::record(pf_core::telemetry::Event::RecallServed { learnings: shown.len() });
     Ok(Digest { text, source, shown })
 }
 

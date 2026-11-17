@@ -89,7 +89,7 @@ export function scanQr(): Promise<string> {
           null,
           new Error(
             String(e).includes("NotAllowed")
-              ? "Hindwise needs the camera to scan the code. Allow it in the browser's settings, or paste the code below."
+              ? "Commonshell needs the camera to scan the code. Allow it in the browser's settings, or paste the code below."
               : "The camera isn't available. Paste the code below instead.",
           ),
         ),

@@ -1,0 +1,20 @@
+{
+  "version": "2.0",
+  "name": "Worktree sessions",
+  "url": "http://127.0.0.1:4872",
+  "tests": [
+    {
+      "name": "worktree: a new session gets its own branch",
+      "commands": [
+        { "command": "open", "target": "/", "value": "" },
+        { "command": "setWindowSize", "target": "1100x800", "value": "" },
+        { "command": "waitForElementPresent", "target": "css=[data-testid=agent-menu]", "value": "20000" },
+        { "command": "click", "target": "css=[data-testid=agent-menu]", "value": "" },
+        { "command": "waitForElementPresent", "target": "css=[data-testid=worktree-new]", "value": "5000" },
+        { "command": "click", "target": "css=[data-testid=worktree-new]", "value": "" },
+        { "command": "waitForElementPresent", "target": "css=[data-testid^=session-branch-]", "value": "15000" },
+        { "command": "executeScript", "target": "const t=document.querySelector('[data-testid^=session-tab-]');if(!/branch cs\\//.test(t.title))throw new Error('tooltip: '+t.title);if(!/shop/.test(t.textContent))throw new Error('tab: '+t.textContent);return 1;", "value": "" }
+      ]
+    }
+  ]
+}

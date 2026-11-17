@@ -17,12 +17,14 @@ export interface SessionInfo {
   cwd: string;
   mode: Mode;
   status: SessionStatus;
-  /** A Hindwise agent session (▶): Claude with learning memory. */
+  /** A Commonshell agent session (▶): Claude with learning memory. */
   agent: boolean;
   /** The coding agent it runs when not Claude Code (antigravity, opencode, kiro, codex, …). */
   engine?: string;
   /** A plain shell tab (the login shell), not Claude. Always a terminal. */
   shell: boolean;
+  /** Its own git worktree, when it has one: its own branch and folder. */
+  worktree?: { repo: string; path: string; branch: string; base: string };
   /** Terminal mode: the menu Claude Code is showing (answer with `sessions.answer`). */
   prompt?: TerminalPrompt;
 }
@@ -88,12 +90,26 @@ export interface Settings {
   auto_titles: boolean;
   /** Keep the Mac from sleeping on mains power, so a paired phone can reach it. */
   keep_awake: boolean;
-  /** Start Hindwise in the background at login while a phone is paired. */
+  /** Start Commonshell in the background at login while a phone is paired. */
   open_at_login: boolean;
   /** How agents' permission requests are graded and answered. */
   permissions: GradingMode;
   /** Where the phone web app is hosted (the pairing QR code links there); null = the default. */
   phone_web_url: string | null;
+  /** The Claude Code agent new Claude tabs run (`--agent`); null = Claude Code's default. */
+  agent: string | null;
+  /** Where the app being built runs, e.g. http://localhost:3000; agents open it in the microbrowser. */
+  app_url: string | null;
+  /** How to start that app in the session's folder when it isn't up, e.g. npm run dev. */
+  app_start: string | null;
+}
+
+/** A Claude Code agent set up on this Mac (~/.claude/agents, or from a plugin). */
+export interface AgentInfo {
+  name: string;
+  description: string;
+  /** "user", or the plugin it comes with. */
+  source: string;
 }
 
 export type ChatItem =
@@ -264,15 +280,19 @@ export const sessions = {
   list: () => call<ListResult>("list"),
   /** Opens a tab and starts claude in it. `cwd` defaults to Settings → default folder. */
   create: (cwd?: string) => call<{ session: SessionInfo }>("create", { cwd: cwd ?? null }).then((r) => r.session),
+  /** Opens a Claude tab in its own git worktree of the repo `cwd` is in. */
+  createWorktree: (cwd?: string) =>
+    call<{ session: SessionInfo }>("create_worktree", { cwd: cwd ?? null }).then((r) => r.session),
   /** Opens a tab running the login shell instead of Claude. */
   createShell: (cwd?: string) =>
     call<{ session: SessionInfo }>("create_shell", { cwd: cwd ?? null }).then((r) => r.session),
-  /** Opens a Hindwise agent tab: recall at start, write-back at end, team sync. */
+  /** Opens a Commonshell agent tab: recall at start, write-back at end, team sync. */
   /** Grading: mode, track record per grade, what was learned, recent decisions. */
   permissions: () => call<PermissionsInfo>("permissions", { cwd: null }),
   revokeTrust: (cwd: string, signature: string) => call<object>("revoke_trust", { cwd, signature }),
   /** The coding agents a tab can run (Claude Code first), and which are installed. */
   engines: () => call<{ engines: EngineInfo[] }>("engines").then((r) => r.engines),
+  agents: () => call<{ agents: AgentInfo[] }>("agents").then((r) => r.agents),
   /** A tab running another coding agent, with learning memory (over ACP in chat mode). */
   createEngine: (engine: string, cwd?: string) =>
     call<{ session: SessionInfo }>("create_engine", { engine, cwd: cwd ?? null }).then((r) => r.session),
@@ -296,7 +316,9 @@ export const sessions = {
   answer: (id: string, key: string) => call<object>("answer", { id, key }),
   /** On a phone, long logs come trimmed: `trimmed` earlier items were left
    * out and a notice put first, so item i holds event seq i + trimmed - 1. */
-  chatLog: (id: string) => call<{ items: ChatItem[]; trimmed?: number }>("chat_log", { id }),
+  /** A long conversation comes from its end (`truncated`: there's more before it) unless `full`. */
+  chatLog: (id: string, full = false) =>
+    call<{ items: ChatItem[]; trimmed?: number; truncated?: boolean }>("chat_log", { id, ...(full ? { full } : {}) }),
   /** Files the session read, edited or wrote, newest first. */
   files: (id: string) => call<{ files: TouchedFile[] }>("files", { id }).then((r) => r.files),
   /** One of those files: content and git diff (other files are refused). */

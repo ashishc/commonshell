@@ -1,8 +1,11 @@
 import { ChevronLeft, FileText, MoreHorizontal } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { dropDraft, getDraft, setDraft } from "../fileDrafts";
 import { sessions, type FileView } from "../sessions";
-import { FileEditor, type Jump } from "./FileEditor";
+import type { Jump } from "./FileEditor";
+
+// The editor (CodeMirror) is large; it loads when a file is first opened for editing.
+const FileEditor = lazy(() => import("./FileEditor").then((m) => ({ default: m.FileEditor })));
 import { Markdown } from "./Markdown";
 
 // One file: edit it (code editor with find and replace), see it (Markdown
@@ -292,6 +295,7 @@ export function FileDetail(props: {
         {!view && !error && <p className="px-4 py-6 text-center text-[length:calc(13px*var(--pf-text,1))] text-subtle">Loading…</p>}
         {error && <p className="px-4 py-3 text-[length:calc(12.5px*var(--pf-text,1))] text-danger">{error}</p>}
         {view && tab === "edit" && textual && (
+          <Suspense fallback={<p className="px-4 py-6 text-center text-[length:calc(13px*var(--pf-text,1))] text-subtle">Loading…</p>}>
           <FileEditor
             key={`${path}#${generation}`}
             text={text}
@@ -302,6 +306,7 @@ export function FileDetail(props: {
             onChange={edit}
             onSave={() => void save()}
           />
+          </Suspense>
         )}
         {view && tab === "preview" && <Rendered view={view} text={textual ? text : null} phone={phone} />}
         {view && tab === "diff" && view.diff && <DiffView diff={view.diff} phone={phone} />}

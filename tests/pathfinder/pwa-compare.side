@@ -1,0 +1,17 @@
+{
+  "id": "pwa-compare",
+  "version": "2.0",
+  "name": "pwa-compare",
+  "url": "https://pathfinder-app-g3z.pages.dev/",
+  "tests": [
+    {
+      "name": "deployed phone app loads",
+      "commands": [
+        { "command": "open", "target": "/", "value": "" },
+        { "command": "pause", "target": "4000", "value": "" },
+        { "command": "storeText", "target": "css=body", "value": "bodytext" },
+        { "command": "echo", "target": "${bodytext}", "value": "" }
+      ]
+    }
+  ]
+}

@@ -3,8 +3,8 @@
 // grammar, which put ~11 MB of chunks into the app.) Grammars load on first
 // use; other languages render as plain monospace.
 
-import { createHighlighterCore, type HighlighterCore, type LanguageInput } from "@shikijs/core";
-import { createJavaScriptRegexEngine } from "@shikijs/engine-javascript";
+// The highlighter itself loads with the first code block, not with the app.
+import type { HighlighterCore, LanguageInput } from "@shikijs/core";
 import githubDark from "@shikijs/themes/github-dark";
 import githubLight from "@shikijs/themes/github-light";
 import type { BundledLanguage } from "shiki";
@@ -70,11 +70,13 @@ const cache = new Map<string, HighlightResult>();
 const CACHE_LIMIT = 500;
 
 function getHighlighter(): Promise<HighlighterCore> {
-  highlighter ??= createHighlighterCore({
-    themes: THEMES,
-    langs: [],
-    engine: createJavaScriptRegexEngine({ forgiving: true }),
-  });
+  highlighter ??= Promise.all([import("@shikijs/core"), import("@shikijs/engine-javascript")]).then(([core, regex]) =>
+    core.createHighlighterCore({
+      themes: THEMES,
+      langs: [],
+      engine: regex.createJavaScriptRegexEngine({ forgiving: true }),
+    }),
+  );
   return highlighter;
 }
 

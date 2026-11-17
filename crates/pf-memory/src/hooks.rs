@@ -52,9 +52,24 @@ impl HookInput {
             .or_else(|| std::env::current_dir().ok())
             .unwrap_or_else(|| "/".into())
     }
+
+    /// The project the hook works for. An agent that `cd`s into a folder
+    /// outside any repository (`~/.pathfinder/memory`, say) is still on the
+    /// session's project, not on a project named after that folder.
+    fn project(&self) -> String {
+        project_for(&self.cwd(), std::env::var_os("CLAUDE_PROJECT_DIR").as_deref().map(Path::new))
+    }
 }
 
-/// Set for the `claude` that writes session summaries, so Hindwise's hooks
+fn project_for(cwd: &Path, session_dir: Option<&Path>) -> String {
+    let in_repo = cwd.ancestors().any(|d| d.join(".git").exists());
+    match session_dir.filter(|_| !in_repo) {
+        Some(dir) => crate::project_name(dir),
+        None => crate::project_name(cwd),
+    }
+}
+
+/// Set for the `claude` that writes session summaries, so Commonshell's hooks
 /// never run inside it (they would summarise the summary).
 pub const HOOKS_OFF: &str = "PF_MEMORY_HOOKS_OFF";
 
@@ -116,7 +131,7 @@ fn context_output(event: &str, text: &str) -> String {
 
 pub fn session_start(cfg: &Config, input: &HookInput, pf_bin: &Path) -> Result<Option<String>> {
     // Sync (and its one LIST) only when a session really starts, not when one
-    // is resumed (Hindwise resumes on every mode switch) or compacted.
+    // is resumed (Commonshell resumes on every mode switch) or compacted.
     if matches!(input.source.as_deref(), None | Some("startup")) {
         spawn_worker(cfg, pf_bin, Phase::Start);
     }
@@ -126,7 +141,7 @@ pub fn session_start(cfg: &Config, input: &HookInput, pf_bin: &Path) -> Result<O
     let ledger = Ledger::open(&cfg.ledger_path())?;
     // What the start digest serves belongs to the first turn (for grading).
     ledger.set_meta(&format!("started_at:{}", input.session_id), &stamp())?;
-    let project = crate::project_name(&input.cwd());
+    let project = input.project();
     let query = format!(
         "{project}: how to build, test and work in this project; what worked and what failed"
     );
@@ -200,7 +215,7 @@ pub fn prompt_submit(cfg: &Config, input: &HookInput) -> Result<Option<String>> 
         return Ok(None);
     }
     let sid = &input.session_id;
-    let project = crate::project_name(&input.cwd());
+    let project = input.project();
     let ledger = match Ledger::open(&cfg.ledger_path()) {
         Ok(l) => l,
         // Never block the prompt on memory: say recall failed, and carry on.
@@ -208,7 +223,7 @@ pub fn prompt_submit(cfg: &Config, input: &HookInput) -> Result<Option<String>> 
             log_err(cfg, "recall", &e);
             return Ok(Some(context_output(
                 "UserPromptSubmit",
-                &format!("Hindwise's learning memory could not be read ({e:#}); no learnings were recalled for this task."),
+                &format!("Commonshell's learning memory could not be read ({e:#}); no learnings were recalled for this task."),
             )));
         }
     };
@@ -249,7 +264,7 @@ pub fn prompt_submit(cfg: &Config, input: &HookInput) -> Result<Option<String>> 
             }
             Err(e) => {
                 log_err(cfg, "recall", &e);
-                parts.push(format!("Hindwise's learning memory could not be searched ({e:#}); no learnings were recalled for this task."));
+                parts.push(format!("Commonshell's learning memory could not be searched ({e:#}); no learnings were recalled for this task."));
             }
         }
     }
@@ -343,7 +358,7 @@ pub fn last_prompt(cfg: &Config, session_id: &str) -> Option<String> {
 }
 
 /// `Stop` (a turn finished): keep the research and procedures it found right
-/// away, rather than when the session ends (Hindwise tabs stay open for
+/// away, rather than when the session ends (Commonshell tabs stay open for
 /// days), grade what it served, and start the summary of the work since the
 /// last one in the background when it needs an LLM.
 pub fn turn_end(cfg: &Config, input: &HookInput, pf_bin: &Path) -> Result<()> {
@@ -355,7 +370,7 @@ pub fn turn_end(cfg: &Config, input: &HookInput, pf_bin: &Path) -> Result<()> {
     }
     let sid = &input.session_id;
     let ledger = Ledger::open(&cfg.ledger_path())?;
-    let project = crate::project_name(&input.cwd());
+    let project = input.project();
     let text = std::fs::read_to_string(&transcript)?;
     let n = crate::research::store(&ledger, &crate::research::extract(&text, sid, Some(&project)))?;
     if n > 0 {
@@ -494,7 +509,16 @@ pub fn run_worker(cfg: &Config, phase: Phase) -> Result<String> {
             Some(PathBuf::from(&w.transcript))
         };
         let Some(transcript) = transcript.filter(|t| t.is_file()) else {
-            notes.push(format!("write-back {}: no transcript yet", w.session_id));
+            // A tab closed before Claude wrote anything never gets one: stop
+            // retrying it on every job after a week.
+            let stale = chrono::DateTime::parse_from_rfc3339(&w.queued_at)
+                .is_ok_and(|t| chrono::Utc::now().signed_duration_since(t) > chrono::Duration::days(7));
+            if stale {
+                ledger.finish_writeback(&w.session_id)?;
+                notes.push(format!("write-back {}: no transcript after a week, dropped", w.session_id));
+            } else {
+                notes.push(format!("write-back {}: no transcript yet", w.session_id));
+            }
             continue;
         };
         // Research the session did, kept to offer instead of redoing it (no LLM).
@@ -552,5 +576,18 @@ mod tests {
         let input = HookInput { session_id: "s".into(), prompt: Some("how do I notarize the app?".into()), cwd: Some("/x/app".into()), ..Default::default() };
         let out = prompt_submit(&cfg, &input).unwrap().unwrap();
         assert!(out.contains("could not be read") && out.contains("UserPromptSubmit"), "{out}");
+    }
+
+    #[test]
+    fn a_folder_outside_any_repo_keeps_the_session_project() {
+        let dir = tempfile::tempdir().unwrap();
+        let home = dir.path().join("kiyaan");
+        let repo = home.join("code/app");
+        let stray = home.join(".pathfinder/memory");
+        std::fs::create_dir_all(repo.join(".git")).unwrap();
+        std::fs::create_dir_all(&stray).unwrap();
+        assert_eq!(project_for(&stray, Some(&home)), "kiyaan");
+        assert_eq!(project_for(&repo.join("src"), Some(&home)), "app");
+        assert_eq!(project_for(&stray, None), "memory");
     }
 }

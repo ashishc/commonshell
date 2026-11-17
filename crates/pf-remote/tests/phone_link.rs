@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 
 use pf_core::config::SyncConfig;
 use pf_core::store::Store;
-use pf_remote::{ALPN_SESSION, History, LiveFeed, RemoteClient, SessionServer};
+use pf_remote::{ALPN_SESSION, History, LiveFeed, RemoteBrowsers, RemoteClient, SessionServer};
 use pf_session::{Manager, SessionEvent, Settings, Sink};
 use pf_sync::{Node, SharedStore};
 use serde_json::{Value, json};
@@ -18,6 +18,7 @@ struct Desktop {
     node: Node,
     manager: Manager,
     feed: Arc<LiveFeed>,
+    browsers: Arc<RemoteBrowsers>,
 }
 
 fn fake_claude(dir: &Path) -> String {
@@ -90,6 +91,8 @@ async fn desktop(dir: &Path) -> Desktop {
         })
     });
     let f = feed.clone();
+    let browsers = RemoteBrowsers::new();
+    let b = browsers.clone();
     let node = Node::start_with(
         store(),
         &dir.join("desk"),
@@ -97,7 +100,7 @@ async fn desktop(dir: &Path) -> Desktop {
         move |router, trust| {
             router.accept(
                 ALPN_SESSION,
-                SessionServer::new(m, tx, trust).with_microbrowser(f, history),
+                SessionServer::new(m, tx, trust).with_microbrowser(f, history).with_remote_browsers(b),
             )
         },
     )
@@ -107,6 +110,7 @@ async fn desktop(dir: &Path) -> Desktop {
         node,
         manager,
         feed,
+        browsers,
     }
 }
 
@@ -369,4 +373,49 @@ async fn phone_watches_web_tests_running_on_the_desktop() {
     );
 
     desk.manager.shutdown();
+}
+
+/// The browser extension's side: pair like a phone, attach the browser, and
+/// answer the actions the desktop sends over the encrypted link.
+#[tokio::test(flavor = "multi_thread")]
+async fn an_agent_drives_a_paired_browser_over_the_p2p_link() {
+    let dir = tempfile::tempdir().unwrap();
+    let desk = desktop(dir.path()).await;
+    let ext = Node::start(store(), &dir.path().join("ext"), &cfg("ext")).await.unwrap();
+    ext.join(&desk.node.invite().await.unwrap()).await.unwrap();
+
+    let (tx, mut calls) = tokio::sync::mpsc::unbounded_channel::<Value>();
+    let client = Arc::new(
+        RemoteClient::connect(&ext, &desk.node.id().to_string(), move |e| {
+            if e["type"] == "browser_call" {
+                let _ = tx.send(e);
+            }
+        })
+        .await
+        .unwrap(),
+    );
+    let attached = client.call("remote_browser_attach", json!({"name": "Work Chrome", "agent": "Chrome 140"})).await.unwrap();
+    assert_eq!(attached["id"], ext.id().to_string());
+    assert_eq!(desk.browsers.list()[0]["name"], "Work Chrome");
+
+    // The extension: answer `title` with the page title, refuse anything else.
+    let c = client.clone();
+    tokio::spawn(async move {
+        while let Some(call) = calls.recv().await {
+            let answer = match call["action"].as_str() {
+                Some("title") => json!({"call": call["call"], "ok": true, "value": {"title": "Example"}}),
+                _ => json!({"call": call["call"], "ok": false, "error": "unknown action"}),
+            };
+            c.call("remote_browser_result", answer).await.unwrap();
+        }
+    });
+    let limit = Duration::from_secs(10);
+    let v = desk.browsers.call(None, "title", json!({}), limit).await.unwrap();
+    assert_eq!(v["title"], "Example");
+    let e = desk.browsers.call(Some("Work Chrome"), "fly", json!({}), limit).await.unwrap_err();
+    assert!(e.to_string().contains("unknown action"), "{e}");
+
+    // Closing the connection detaches the browser.
+    client.close();
+    until("detach", || desk.browsers.list().is_empty()).await;
 }

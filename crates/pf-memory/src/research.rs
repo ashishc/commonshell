@@ -613,6 +613,9 @@ pub fn record_use(
     query: &str,
     mode: &str,
 ) -> Result<()> {
+    if mode == "answer" {
+        pf_core::telemetry::record(pf_core::telemetry::Event::ResearchReused);
+    }
     learnlog::append(
         ledger,
         Scope::Project,
@@ -665,6 +668,9 @@ pub fn grade(ledger: &Ledger, learning: &str, grade: Grade, signal: &str, sessio
         scope,
         Body::Graded { learning: learning.into(), grade, signal: signal.into(), session: session.map(String::from) },
     )?;
+    if matches!(grade, Grade::Wrong) {
+        pf_core::telemetry::record(pf_core::telemetry::Event::LearningFlagged { reason: "wrong" });
+    }
     Ok(())
 }
 
@@ -683,6 +689,8 @@ const RETRIED: &str = "looked up again after it was stopped";
 #[derive(Debug, Default, PartialEq, Serialize)]
 pub struct ReuseStats {
     pub research: u64,
+    /// Lookups answered from research without a search (`answer`).
+    pub answers: u64,
     pub offers: u64,
     pub skips: u64,
     /// Offers or skips after which the agent searched for the same thing anyway.
@@ -702,6 +710,7 @@ pub fn stats(ledger: &Ledger) -> Result<ReuseStats> {
         }
         match e.body {
             Body::Served { mode, .. } if mode == "skip" => s.skips += 1,
+            Body::Served { mode, .. } if mode == "answer" => s.answers += 1,
             Body::Served { .. } => s.offers += 1,
             Body::Graded { signal, .. } if signal == RETRIED => s.searched_again += 1,
             _ => {}
@@ -827,7 +836,7 @@ pub fn pre_research_hook(ledger: &Ledger, input: &Value, mode: ReuseMode, task: 
             r.offer_text()
         };
         let note = format!(
-            "Not looked up again: Hindwise already researched this on {date}, and the answer is below. \
+            "Not looked up again: Commonshell already researched this on {date}, and the answer is below. \
 This is earlier research by an agent on this project ({}), not an error. Use it to answer, and tell the user it comes \
 from research done on {date}. Only if it doesn't answer the question, or the user asked for an up-to-date check, \
 run this same lookup again (a repeat goes through).\n\n{body}{replaced}",
@@ -838,7 +847,7 @@ run this same lookup again (a repeat goes through).\n\n{body}{replaced}",
     } else {
         record_use(ledger, &r.learning, Some(session), &query, "offer")?;
         let note = format!(
-            "{}{replaced}\n\n(From Hindwise's research memory, {}. Use it if it answers the question; the lookup \
+            "{}{replaced}\n\n(From Commonshell's research memory, {}. Use it if it answers the question; the lookup \
 runs, so check it against what you find.)",
             r.offer_text(),
             hit.trust_label()
@@ -857,7 +866,7 @@ pub fn research_hook_reply(ledger: Result<Ledger>, input: &Value, mode: ReuseMod
         Ok(reply) => reply,
         Err(e) if mode != ReuseMode::Off && lookup_of(input).is_some() => {
             let note = format!(
-                "Hindwise's research memory could not be read ({}), so earlier research on this was not checked. \
+                "Commonshell's research memory could not be read ({}), so earlier research on this was not checked. \
 The lookup runs as usual.",
                 format!("{e:#}").chars().take(160).collect::<String>()
             );
@@ -899,6 +908,29 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let l = Ledger::open(&dir.path().join("ledger.db")).unwrap();
         (dir, l)
+    }
+
+    #[test]
+    fn lookups_answered_from_memory_are_counted_apart_from_offers() {
+        let (_dir, l) = ledger();
+        let r = Research {
+            id: "s0:1".into(),
+            session: "s0".into(),
+            project: None,
+            question: "q".into(),
+            queries: vec![],
+            sources: vec![],
+            conclusion: "an answer".into(),
+            created_at: "2026-11-12T00:00:00Z".into(),
+            fetched_at: None,
+            learning: String::new(),
+        };
+        let id = learnlog::append(&l, Scope::Project, Body::Learned { learning: Learning::Research(r) }).unwrap().id;
+        record_use(&l, &id, Some("s1"), "q", "answer").unwrap();
+        record_use(&l, &id, Some("s2"), "q", "offer").unwrap();
+        record_use(&l, &id, Some("s3"), "q", "skip").unwrap();
+        let s = stats(&l).unwrap();
+        assert_eq!((s.answers, s.offers, s.skips), (1, 1, 1));
     }
 
     #[test]

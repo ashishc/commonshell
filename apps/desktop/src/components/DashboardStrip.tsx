@@ -4,7 +4,7 @@ import { loadUsage, type Usage } from "../knowledge";
 import { onSessionEvent, sessionsAvailable } from "../sessions";
 import { tokens } from "./UsagePanel";
 
-// The desktop dashboard's two numbers: the tokens Hindwise saved today, and
+// The desktop dashboard's two numbers: the tokens Commonshell saved today, and
 // the active time today, which ticks while a session is working. The usage
 // figures are re-read from the transcripts every minute; the timer counts
 // between reads.

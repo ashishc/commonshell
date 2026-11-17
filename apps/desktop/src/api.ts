@@ -1,6 +1,6 @@
 // Backend calls. Inside the desktop app this goes through Tauri IPC; in a
 // browser (`pf serve`) it posts to /api/<name> with the page's token.
-import type { Device, Goal, Pattern, PatternScope, Task, TaskStatus, TestRun, TodayTask, SyncResult } from "./types";
+import type { Device, Goal, Pattern, PatternScope, Task, TaskAttempt, TaskStatus, TestRun, TodayTask, SyncResult } from "./types";
 
 const inTauri = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 
@@ -23,10 +23,19 @@ async function call<T>(name: string, args: Record<string, unknown> = {}): Promis
 export const api = {
   status: () => call<{ claude: boolean; pending_patterns: number }>("status"),
   today: (count = 20) => call<{ tasks: TodayTask[] }>("today", { count }).then((r) => r.tasks),
-  goals: (includeDone = false) =>
-    call<{ goals: { goal: Goal; tasks: Task[] }[] }>("goals", { include_done: includeDone }).then((r) => r.goals),
+  /** Projects with their tasks; `includeFinished` adds done and archived ones. */
+  goals: (includeFinished = false) =>
+    call<{ goals: { goal: Goal; tasks: Task[] }[] }>("goals", { include_done: includeFinished, include_archived: includeFinished }).then(
+      (r) => r.goals,
+    ),
   /** First line is the title, the rest the description. Does not plan. */
   addGoal: (text: string) => call<{ goal: Goal }>("add_goal", { text }).then((r) => r.goal),
+  /** One task added by hand to a project, at the end of its list. */
+  addTask: (goalId: string, title: string, criteria: string[] = []) =>
+    call<{ task: Task }>("add_task", { goal_id: goalId, title, criteria }).then((r) => r.task),
+  /** Finish, archive or reopen a project. */
+  setProjectStatus: (goalId: string, status: Goal["status"]) =>
+    call<{ goal: Goal }>("set_goal_status", { goal_id: goalId, status }).then((r) => r.goal),
   /** Slow (an LLM call). Rejects with an Error if no model is available. */
   planGoal: (goalId: string) =>
     call<{ backend: "local" | "claude"; model: string; tasks: Task[]; patterns_used: string[] }>("plan_goal", {
@@ -34,6 +43,11 @@ export const api = {
     }),
   completeTask: (taskId: string, result: "pass" | "fail", notes = "") =>
     call<{ task: Task; goal_closed: boolean; learned: Pattern[] }>("complete_task", { task_id: taskId, result, notes }),
+  /** Rename a task or replace its context (what's needed to continue it). */
+  updateTask: (taskId: string, change: { title?: string; context?: string }) =>
+    call<{ task: Task }>("update_task", { task_id: taskId, ...change }).then((r) => r.task),
+  /** A task's recorded tries, oldest first. */
+  taskHistory: (taskId: string) => call<{ attempts: TaskAttempt[] }>("task_history", { task_id: taskId }).then((r) => r.attempts),
   setStatus: (taskId: string, status: Exclude<TaskStatus, "done">) =>
     call<{ task: Task }>("set_status", { task_id: taskId, status }).then((r) => r.task),
   patterns: (statuses: Pattern["status"][] = ["pending", "approved"]) =>

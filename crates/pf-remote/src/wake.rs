@@ -46,14 +46,14 @@ pub async fn send_wake(targets: &Value) -> Result<()> {
 /// What a quick look at the Mac's last known addresses says.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Reach {
-    /// The Mac answered that nothing is listening: it's on, Hindwise isn't.
+    /// The Mac answered that nothing is listening: it's on, Commonshell isn't.
     AppClosed,
     /// Silence: asleep, off, on another network, or a firewall drops probes.
     NoAnswer,
 }
 
-/// Send one UDP datagram to each address on Hindwise's port. A Mac that is
-/// awake but not running Hindwise replies "port unreachable", which a
+/// Send one UDP datagram to each address on Commonshell's port. A Mac that is
+/// awake but not running Commonshell replies "port unreachable", which a
 /// connected UDP socket reports as connection refused. Only meaningful on the
 /// same network; elsewhere it reads as `NoAnswer`.
 pub async fn probe(addrs: &[std::net::SocketAddr]) -> Reach {

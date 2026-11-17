@@ -1,0 +1,5 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Outer sign-in</title>
+<style>body{margin:0;font-family:system-ui}iframe{position:absolute;left:20px;top:80px;width:350px;height:300px;border:0}</style></head>
+<body><h1 style="margin:16px">Sign in</h1>
+<!-- The form is on another origin, like Apple's sign-in widget. -->
+<iframe id="auth" src="http://localhost:4321/inner.html"></iframe><script>window.__typed="";addEventListener("message",(e)=>{if(e.data&&typeof e.data.typed==="string")window.__typed=e.data.typed;});</script></body></html>

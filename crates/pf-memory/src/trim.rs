@@ -41,7 +41,7 @@ pub fn rewrite(input: &Value) -> Option<Value> {
     let log = format!("/tmp/pf-out-{id}.log");
     let wrapped = format!(
         "( set -o pipefail; {cmd} 2>&1 | tee {log} | tail -n {TAIL}; s=$?; n=$(wc -l < {log} | tr -d ' '); \
-[ \"$n\" -gt {TAIL} ] && echo \"[Hindwise: showing the last {TAIL} of $n lines; full output in {log}]\"; exit $s )"
+[ \"$n\" -gt {TAIL} ] && echo \"[Commonshell: showing the last {TAIL} of $n lines; full output in {log}]\"; exit $s )"
     );
     let mut new_input = ti.clone();
     new_input["command"] = json!(wrapped);

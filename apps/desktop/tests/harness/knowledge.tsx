@@ -5,6 +5,7 @@ import { DashboardStrip } from "../../src/components/DashboardStrip";
 import { PhoneMemory } from "../../src/components/PhoneMemory";
 import { SavingsChip } from "../../src/components/SavingsChip";
 import { PhoneTeam } from "../../src/components/PhoneTeam";
+import { ProjectsPanel } from "../../src/components/ProjectsPanel";
 import { SettingsPanel } from "../../src/components/SettingsPanel";
 import { SessionsPanel } from "../../src/components/SessionsPanel";
 import { PhoneApp } from "../../src/components/PhoneApp";
@@ -15,9 +16,13 @@ const params = new URLSearchParams(location.search);
 if (params.get("theme") === "dark" || params.get("theme") === "light") document.documentElement.dataset.theme = params.get("theme")!;
 const root = createRoot(document.getElementById("root")!);
 
-if (params.get("show") === "settings") {
+if (params.get("show") === "projects") {
+  root.render(<ProjectsPanel />);
+} else if (params.get("show") === "settings") {
   const settings = { theme: "system", claude_path: "", mode: "terminal", permission_mode: "", model: "", phone_web_url: "", keep_awake: false, open_at_login: false, permissions: false, default_cwd: "" } as unknown as import("../../src/sessions").Settings;
-  root.render(<SettingsPanel settings={settings} onSave={async () => {}} onPatch={() => {}} onClose={() => {}} />);
+  if (params.get("agent")) Object.assign(settings, { agent: params.get("agent"), app_url: "http://localhost:3000", app_start: "npm run dev" });
+  const initialTab = (params.get("tab") ?? undefined) as Parameters<typeof SettingsPanel>[0]["initialTab"];
+  root.render(<SettingsPanel settings={settings} initialTab={initialTab} onSave={async () => {}} onPatch={() => {}} onClose={() => {}} />);
 } else if (params.get("show") === "sessions") {
   root.render(<SessionsPanel onSelect={() => {}} onReopen={() => {}} onCloseSession={() => {}} onNew={() => {}} onClose={() => {}} />);
 } else if (params.get("show") === "schedule") {
@@ -53,6 +58,9 @@ if (params.get("show") === "settings") {
         onRename={noop}
         onView={noop}
         microbrowserOpen={false}
+        onMemory={noop}
+        onWorktree={noop}
+        onTeam={noop}
         browserBusy={new URLSearchParams(location.search).has("busy")}
         onMicrobrowser={noop}
         filesOpen={false}
@@ -65,6 +73,9 @@ if (params.get("show") === "settings") {
       const tab = document.querySelector('[data-testid="session-tab-0"]') as HTMLElement | null;
       tab?.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 330, clientY: 30 }));
     }, 800);
+  }
+  if (params.get("tools") === "1") {
+    setTimeout(() => (document.querySelector('[data-testid="tools-menu"]') as HTMLButtonElement | null)?.click(), 800);
   }
   if (params.get("menu") === "1") {
     setTimeout(() => (document.querySelector('[data-testid="agent-menu"]') as HTMLButtonElement | null)?.click(), 800);

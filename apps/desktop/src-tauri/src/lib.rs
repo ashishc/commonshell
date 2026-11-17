@@ -18,6 +18,8 @@ use tokio::sync::Mutex;
 #[cfg(all(desktop, dev))]
 mod devui;
 #[cfg(desktop)]
+mod instance;
+#[cfg(desktop)]
 mod memory;
 #[cfg(desktop)]
 mod microbrowser;
@@ -30,6 +32,8 @@ mod schedule;
 mod sessions;
 #[cfg(desktop)]
 mod setup;
+#[cfg(desktop)]
+mod telemetry;
 
 const AUTO_SYNC_EVERY: Duration = Duration::from_secs(60);
 
@@ -93,6 +97,30 @@ fn phone_may(command: &str, name: &str) -> bool {
 }
 
 /// The team calls a phone makes, answered from this Mac's teams.
+/// The project calls a paired phone may make: list projects (goals) with their
+/// tasks, add a project or a task, move a task through its statuses, complete
+/// it, plan a project with the agent, and finish, archive or reopen a project.
+#[cfg(desktop)]
+const PHONE_PROJECTS: &[&str] =
+    &["goals", "add_goal", "add_task", "set_status", "update_task", "task_history", "complete_task", "plan_goal", "set_goal_status"];
+
+/// The phone's `projects` calls, answered from the desktop's own goals and tasks
+/// through the same API as the desktop's Projects screen.
+#[cfg(desktop)]
+fn projects_remote(app: tauri::AppHandle) -> pf_remote::Projects {
+    Arc::new(move |name: &str, args: &Value| {
+        let (app, name, args) = (app.clone(), name.to_string(), args.clone());
+        Box::pin(async move {
+            if !PHONE_PROJECTS.contains(&name.as_str()) {
+                anyhow::bail!("`{name}` is not available from a phone");
+            }
+            let state = app.state::<AppState>();
+            let mut store = state.store.lock().await;
+            pf_core::api::dispatch(&mut store, &state.router, &name, &args).await
+        })
+    })
+}
+
 #[cfg(desktop)]
 fn team_remote(teams: Option<Arc<pf_team::Teams>>, endpoint: iroh::Endpoint) -> pf_remote::Team {
     Arc::new(move |command: &str, payload: &Value| {
@@ -140,7 +168,31 @@ fn init(app: &tauri::App) -> anyhow::Result<AppState> {
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
+/// The Mac app's bundle id was `dev.pathfinder.app` until 2026-11-16. Bring
+/// what macOS keeps per bundle id (the window's place and size, and the
+/// release app's web storage: theme, tabs, drafts) to the new id, once.
+#[cfg(target_os = "macos")]
+fn carry_over_old_bundle_id(new_id: &str) {
+    const OLD: &str = "dev.pathfinder.app";
+    let Some(home) = std::env::var_os("HOME").map(std::path::PathBuf::from) else { return };
+    let lib = home.join("Library");
+    let window = |id: &str| lib.join("Application Support").join(id).join(".window-state.json");
+    let (old_window, new_window) = (window(OLD), window(new_id));
+    if old_window.is_file() && !new_window.exists() {
+        if let Some(dir) = new_window.parent() {
+            let _ = std::fs::create_dir_all(dir);
+        }
+        let _ = std::fs::copy(&old_window, &new_window);
+    }
+    let (old_web, new_web) = (lib.join("WebKit").join(OLD), lib.join("WebKit").join(new_id));
+    if old_web.is_dir() && !new_web.exists() {
+        let _ = std::process::Command::new("/usr/bin/ditto").arg(&old_web).arg(&new_web).status();
+    }
+}
+
 pub fn run() {
+    #[cfg(target_os = "macos")]
+    carry_over_old_bundle_id("com.commonshell.desktop");
     // Links in chat replies open in the default browser, not in the app window.
     let builder = tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
@@ -148,7 +200,26 @@ pub fn run() {
         .plugin(tauri_plugin_notification::init());
     platform_plugins(builder)
         .setup(|app| {
-            let state = init(app).map_err(|e| format!("Hindwise failed to start: {e:#}"))?;
+            // One copy per data folder: a second one hands off and quits before
+            // it touches the data folder or the live socket (see `instance`).
+            #[cfg(desktop)]
+            {
+                let dir = config::data_dir().map_err(|e| format!("Commonshell failed to start: {e:#}"))?;
+                match instance::claim(&dir) {
+                    Ok(Some(lock)) => {
+                        Box::leak(Box::new(lock)); // held until the app exits
+                    }
+                    Ok(None) => {
+                        let background = std::env::args().any(|a| a == sessions::BACKGROUND_ARG);
+                        if !background && let Ok(sock) = pf_core::webtest::live_socket_path() {
+                            instance::hand_off(&sock);
+                        }
+                        std::process::exit(0);
+                    }
+                    Err(e) => eprintln!("couldn't take the app lock: {e}"),
+                }
+            }
+            let state = init(app).map_err(|e| format!("Commonshell failed to start: {e:#}"))?;
             let (store, slot) = (state.store.clone(), state.sync.clone());
             #[cfg(desktop)]
             let teams = state.teams.clone();
@@ -163,8 +234,11 @@ pub fn run() {
             #[cfg(desktop)]
             let feed = pf_remote::LiveFeed::new();
             #[cfg(desktop)]
+            let remote_browsers = pf_remote::RemoteBrowsers::new();
+            #[cfg(desktop)]
             {
                 app.manage(feed.clone());
+                app.manage(remote_browsers.clone());
                 app.manage(microbrowser::Browser::default());
                 #[cfg(dev)]
                 devui::start(app.handle());
@@ -172,6 +246,7 @@ pub fn run() {
                 memory::brief_agent(&manager);
                 memory::watch_features(manager.clone());
                 memory::spawn_upkeep();
+                telemetry::spawn();
                 schedule::spawn(manager.clone());
                 if let Err(e) = microbrowser::start(app, feed.clone()) {
                     eprintln!("microbrowser is off: {e:#}");
@@ -179,8 +254,10 @@ pub fn run() {
             }
             #[cfg(desktop)]
             let history = microbrowser::history(app.handle().clone());
+            #[cfg(desktop)]
+            let app_handle = app.handle().clone();
             #[cfg(mobile)]
-            phone::init(app).map_err(|e| format!("Hindwise failed to start: {e:#}"))?;
+            phone::init(app).map_err(|e| format!("Commonshell failed to start: {e:#}"))?;
             tauri::async_runtime::spawn(async move {
                 let started = async {
                     let (dir, cfg) = (config::data_dir()?, Config::load()?.sync);
@@ -196,6 +273,8 @@ pub fn run() {
                     #[cfg(desktop)]
                     let phone_scheduling = schedule::remote(manager.clone());
                     #[cfg(desktop)]
+                    let phone_projects = projects_remote(app_handle.clone());
+                    #[cfg(desktop)]
                     let node = Node::start_with(store, &dir, &cfg, move |router, trust| {
                         let endpoint = router.endpoint().clone();
                         let mut server = pf_remote::SessionServer::new(manager, events.clone(), trust.clone())
@@ -203,7 +282,9 @@ pub fn run() {
                             .with_microbrowser(feed, history)
                             .with_memory(std::sync::Arc::new(memory::remote))
                             .with_team(team_remote(phone_teams.clone(), router.endpoint().clone()))
-                            .with_scheduling(phone_scheduling.clone());
+                            .with_scheduling(phone_scheduling.clone())
+                            .with_projects(phone_projects.clone())
+                            .with_remote_browsers(remote_browsers.clone());
                         if let Some(push) = push {
                             push.spawn(trust, events.subscribe());
                             server = server.with_push(push);
@@ -245,7 +326,7 @@ pub fn run() {
         })
         .invoke_handler(handlers())
         .build(tauri::generate_context!())
-        .expect("error while building Hindwise")
+        .expect("error while building Commonshell")
         .run(|_app, _event| {
             #[cfg(desktop)]
             match _event {
@@ -255,7 +336,7 @@ pub fn run() {
                     #[cfg(dev)]
                     devui::stop();
                 }
-                // Closing the main window keeps Hindwise running for the
+                // Closing the main window keeps Commonshell running for the
                 // phone; the floating microbrowser just closes.
                 tauri::RunEvent::WindowEvent {
                     event: tauri::WindowEvent::CloseRequested { api, .. },
@@ -295,6 +376,9 @@ fn handlers() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static {
         setup::setup_status,
         setup::setup_install_claude,
         setup::setup_link_pf,
+        telemetry::telemetry_status,
+        telemetry::telemetry_set,
+        telemetry::telemetry_panel,
         microbrowser::microbrowser_popout,
         microbrowser::microbrowser_dock,
         microbrowser::microbrowser_replay,
@@ -323,6 +407,9 @@ fn platform_plugins(builder: tauri::Builder<tauri::Wry>) -> tauri::Builder<tauri
             tauri_plugin_autostart::MacosLauncher::LaunchAgent,
             Some(vec![sessions::BACKGROUND_ARG]),
         ))
+        // Check for, verify (against tauri.conf.json's key) and install updates; relaunch after.
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .plugin(tauri_plugin_process::init())
 }
 
 #[cfg(all(test, desktop))]

@@ -1,6 +1,6 @@
 //! Proven patterns as Agent Skills (`SKILL.md`, agentskills.io), so any
 //! coding agent that reads skills (Claude Code, Codex, OpenCode, Antigravity,
-//! Cursor, …) can use them without Hindwise in the loop.
+//! Cursor, …) can use them without Commonshell in the loop.
 //!
 //! Only patterns that have earned it are offered: approved by the person,
 //! confident, and used enough. The person reviews the file before it is
@@ -50,7 +50,7 @@ pub fn skill_md(p: &Pattern) -> String {
         _ => format!("\nApplies to {} `{}`.\n", p.scope.as_str(), p.scope_value),
     };
     format!(
-        "---\nname: {}\ndescription: {}\n---\n\n# {}\n\n**When:** {}\n\n**Do:** {}\n{scope}\n_From a pattern Hindwise learned (confidence {:.0}%, used {} times). Edit freely._\n",
+        "---\nname: {}\ndescription: {}\n---\n\n# {}\n\n**When:** {}\n\n**Do:** {}\n{scope}\n_From a pattern Commonshell learned (confidence {:.0}%, used {} times). Edit freely._\n",
         name(p),
         description.replace('\n', " "),
         one_line(&p.trigger),
