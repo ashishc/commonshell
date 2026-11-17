@@ -1,4 +1,4 @@
-//! Hindwise core: task model, local store, LLM routing and planning.
+//! Commonshell core: task model, local store, LLM routing and planning.
 
 pub mod api;
 pub mod config;
@@ -12,6 +12,7 @@ pub mod planner;
 pub mod replica;
 pub mod secrets;
 pub mod store;
+pub mod telemetry;
 pub mod webtest;
 
 /// Product name used for the data directory and keychain service.

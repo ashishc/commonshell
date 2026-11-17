@@ -1,4 +1,4 @@
-//! First-run setup: what Hindwise needs on this Mac and whether it is
+//! First-run setup: what Commonshell needs on this Mac and whether it is
 //! there, for the Setup card in Settings. Claude Code is not bundled (it
 //! must be installed and run as Anthropic publishes it), so the card offers
 //! Anthropic's own installer; signing in happens in Claude Code itself.

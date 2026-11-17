@@ -37,7 +37,7 @@ fn engine(id: &str, label: &str, acp: &[&str], pty: &[&str], instructions: &str)
     }
 }
 
-/// Agents Hindwise knows how to start (besides Claude Code).
+/// Agents Commonshell knows how to start (besides Claude Code).
 pub fn builtin() -> Vec<Engine> {
     vec![
         engine(

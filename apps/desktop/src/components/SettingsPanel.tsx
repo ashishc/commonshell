@@ -1,11 +1,13 @@
-import { Bot, Brain, Minus, MessageSquare, Monitor, Moon, Plus, ShieldCheck, SlidersHorizontal, Smartphone, SquareTerminal, Sun, Users, X } from "lucide-react";
-import { useState } from "react";
-import type { Mode, Settings } from "../sessions";
+import { Bot, Brain, Info, Minus, MessageSquare, Monitor, Moon, Plus, ShieldCheck, SlidersHorizontal, Smartphone, SquareTerminal, Sun, Users, X } from "lucide-react";
+import { useEffect, useState } from "react";
+import { sessions, type AgentInfo, type Mode, type Settings } from "../sessions";
 import { teamAvailable } from "../team";
+import { telemetryPanel, telemetrySet, telemetryStatus, type TelemetryStatus } from "../telemetry";
 import { TEXT_SCALE_MAX, TEXT_SCALE_MIN, TEXT_SCALE_STEP, desktopTextScale, setDesktopTextScale } from "../theme";
 import { PermissionsPanel } from "./PermissionsPanel";
 import { KnowledgePanel } from "./KnowledgePanel";
 import { DEFAULT_PHONE_WEB, PhonePairing } from "./PhonePairing";
+import { AboutPanel } from "./AboutPanel";
 import { SetupCard } from "./SetupCard";
 import { TeamPanel } from "./TeamPanel";
 
@@ -30,7 +32,7 @@ const MODES: { value: Mode; title: string; description: string; icon: typeof Sun
   },
 ];
 
-type Tab = "general" | "claude" | "permissions" | "phone" | "knowledge" | "team";
+export type Tab = "general" | "claude" | "permissions" | "phone" | "knowledge" | "team" | "about";
 
 const TABS: { id: Tab; label: string; icon: typeof Sun }[] = [
   { id: "general", label: "General", icon: SlidersHorizontal },
@@ -39,10 +41,11 @@ const TABS: { id: Tab; label: string; icon: typeof Sun }[] = [
   { id: "phone", label: "Phone", icon: Smartphone },
   ...(teamAvailable
     ? [
-        { id: "knowledge" as const, label: "Knowledge", icon: Brain },
-        { id: "team" as const, label: "Teams", icon: Users },
+        { id: "knowledge" as const, label: "Memory", icon: Brain },
+        { id: "team" as const, label: "Team", icon: Users },
       ]
     : []),
+  { id: "about", label: "About", icon: Info },
 ];
 
 const PERMISSIONS: { value: string; label: string }[] = [
@@ -54,6 +57,49 @@ const PERMISSIONS: { value: string; label: string }[] = [
 
 export const inputClass =
   "w-72 max-w-full rounded-lg border border-line bg-canvas px-2.5 py-1.5 text-[length:calc(13px*var(--pf-text,1))] text-fg outline-none placeholder:text-subtle focus:border-accent";
+
+/** The usage-counts switch. Off until the person turns it on; see telemetry.ts. */
+function TelemetrySetting(): React.JSX.Element {
+  const [status, setStatus] = useState<TelemetryStatus | null>(null);
+
+  useEffect(() => {
+    telemetryStatus()
+      .then(setStatus)
+      .catch(() => setStatus({ enabled: false }));
+  }, []);
+
+  const toggle = () => {
+    if (!status) return;
+    const enabled = !status.enabled;
+    setStatus({ enabled });
+    telemetrySet(enabled).catch(() => {});
+  };
+
+  return (
+    <Row
+      label="Share anonymous usage counts"
+      hint="Counts only: how often Commonshell opens, learnings recorded and recalled, research reused, browser tests passed, and panels you open. Never prompts, code, names or anything you type."
+      htmlFor="telemetry"
+    >
+      <button
+        id="telemetry"
+        type="button"
+        role="switch"
+        aria-checked={status?.enabled ?? false}
+        disabled={!status}
+        data-testid="telemetry-switch"
+        onClick={toggle}
+        className={`relative h-[22px] w-[38px] shrink-0 rounded-full transition-colors disabled:opacity-40 ${status?.enabled ? "bg-ok" : "bg-line-strong"}`}
+      >
+        <span
+          className={`absolute top-[3px] left-[3px] size-4 rounded-full bg-white shadow transition-transform ${
+            status?.enabled ? "translate-x-4" : ""
+          }`}
+        />
+      </button>
+    </Row>
+  );
+}
 
 export function Card({ title, children }: { title: string; children: React.ReactNode }): React.JSX.Element {
   return (
@@ -78,21 +124,69 @@ export function Row(props: { label: string; hint?: string; htmlFor?: string; chi
   );
 }
 
+/** Settings → Claude: which agent new Claude tabs run, from those set up on this Mac. */
+function DefaultAgentRow(props: { value: string | null; onChange: (agent: string | null) => void }): React.JSX.Element {
+  const [agents, setAgents] = useState<AgentInfo[] | null>(null);
+  useEffect(() => {
+    sessions
+      .agents()
+      .then(setAgents)
+      .catch(() => setAgents([]));
+  }, []);
+  const known = agents ?? [];
+  // Settings saved before this option existed don't have it.
+  const value = props.value || null;
+  // A saved agent that's gone from this Mac stays listed, so it can be seen and cleared.
+  const missing = value !== null && agents !== null && !known.some((a) => a.name === value);
+  const picked = known.find((a) => a.name === value);
+  const hint =
+    picked?.description ||
+    (missing
+      ? "This agent isn't on this Mac anymore."
+      : agents !== null && known.length === 0
+        ? "No agents on this Mac yet. Add them in ~/.claude/agents, or install a plugin that has some."
+        : "New Claude tabs start as this agent.");
+  return (
+    <Row label="Default agent" hint={hint} htmlFor="default-agent">
+      <select
+        id="default-agent"
+        data-testid="default-agent"
+        value={value ?? ""}
+        onChange={(e) => props.onChange(e.target.value === "" ? null : e.target.value)}
+        className={inputClass}
+      >
+        <option value="">Claude Code (no agent)</option>
+        {known.map((a) => (
+          <option key={a.name} value={a.name}>
+            {a.source === "user" ? a.name : `${a.name} (${a.source})`}
+          </option>
+        ))}
+        {missing && <option value={value ?? ""}>{props.value} (missing)</option>}
+      </select>
+    </Row>
+  );
+}
+
 export function SettingsPanel(props: {
   settings: Settings;
+  /** The section to open on. */
+  initialTab?: Tab;
   onSave: (next: Settings) => Promise<void>;
   /** Applies and saves at once, without the Save button (theme, keep awake). */
   onPatch: (patch: Partial<Settings>) => void;
   onClose: () => void;
 }): React.JSX.Element {
   const [textScale, setTextScale] = useState(() => desktopTextScale());
-  const [tab, setTab] = useState<Tab>("general");
+  const [tab, setTab] = useState<Tab>(props.initialTab ?? "general");
   const [form, setForm] = useState<Settings>(props.settings);
   const [saving, setSaving] = useState(false);
+  useEffect(() => {
+    telemetryPanel("settings");
+  }, []);
   const [error, setError] = useState<string | null>(null);
 
   const set = <K extends keyof Settings>(key: K, value: Settings[K]) => setForm((prev) => ({ ...prev, [key]: value }));
-  const text = (key: "default_cwd" | "model" | "claude_path") => ({
+  const text = (key: "default_cwd" | "model" | "claude_path" | "app_url" | "app_start") => ({
     value: form[key] ?? "",
     onChange: (e: React.ChangeEvent<HTMLInputElement>) => set(key, e.target.value.trim() === "" ? null : e.target.value),
   });
@@ -139,7 +233,10 @@ export function SettingsPanel(props: {
               aria-selected={tab === id}
               aria-controls="settings-tabpanel"
               data-testid={`settings-tab-${id}`}
-              onClick={() => setTab(id)}
+              onClick={() => {
+                setTab(id);
+                if (id === "knowledge" || id === "team") telemetryPanel(id);
+              }}
               className={`-mb-px flex items-center gap-1.5 border-b-2 px-3 pt-1 pb-2.5 text-[length:calc(13px*var(--pf-text,1))] font-medium transition-colors ${
                 tab === id ? "border-accent text-fg" : "border-transparent text-dim hover:text-fg"
               }`}
@@ -155,6 +252,10 @@ export function SettingsPanel(props: {
         {tab === "general" && (
           <>
             <SetupCard claudePath={props.settings.claude_path} />
+
+            <Card title="Privacy">
+              <TelemetrySetting />
+            </Card>
 
             <Card title="Appearance">
               <Row label="Theme" hint="System follows your Mac's light and dark setting.">
@@ -294,6 +395,7 @@ export function SettingsPanel(props: {
 
         {tab === "claude" && (
           <Card title="Claude">
+            <DefaultAgentRow value={form.agent} onChange={(agent) => set("agent", agent)} />
             <Row label="Model" hint="Leave empty for Claude Code's default." htmlFor="model">
               <input id="model" data-testid="model" placeholder="Default" className={inputClass} {...text("model")} />
             </Row>
@@ -326,6 +428,21 @@ export function SettingsPanel(props: {
           </Card>
         )}
 
+        {tab === "claude" && (
+          <Card title="Your app">
+            <Row
+              label="Address"
+              hint="Where the app you're building runs. Agents open it in the Browser to see and use its UI, and you watch."
+              htmlFor="app-url"
+            >
+              <input id="app-url" data-testid="app-url" placeholder="http://localhost:3000" className={`${inputClass} font-mono`} {...text("app_url")} />
+            </Row>
+            <Row label="Start command" hint="Run in the session's folder when the app isn't up. Optional." htmlFor="app-start">
+              <input id="app-start" data-testid="app-start" placeholder="npm run dev" className={`${inputClass} font-mono`} {...text("app_start")} />
+            </Row>
+          </Card>
+        )}
+
         {tab === "permissions" && (
           <PermissionsPanel
             mode={form.permissions}
@@ -339,6 +456,7 @@ export function SettingsPanel(props: {
         {tab === "knowledge" && <KnowledgePanel onTeams={() => setTab("team")} />}
 
         {tab === "team" && <TeamPanel />}
+        {tab === "about" && <AboutPanel />}
       </div>
 
       {(dirty || error) && (

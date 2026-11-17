@@ -1,0 +1,377 @@
+{
+  "version": "2.0",
+  "name": "Projects",
+  "url": "http://127.0.0.1:1420",
+  "tests": [
+    {
+      "name": "desktop: track a project's tasks",
+      "commands": [
+        {
+          "command": "open",
+          "target": "/tests/harness/knowledge.html?show=projects",
+          "value": ""
+        },
+        {
+          "command": "setWindowSize",
+          "target": "900x900",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=project-card]",
+          "value": "15000"
+        },
+        {
+          "command": "executeScript",
+          "target": "const n=document.querySelectorAll('[data-testid=project-card]').length;if(n!==2)throw new Error('cards '+n);return 1;",
+          "value": ""
+        },
+        {
+          "command": "verifyElementPresent",
+          "target": "xpath=//*[@data-testid='project-card'][contains(.,'Launch the website')][contains(.,'1 of 4 done')][contains(.,'1 blocked')]",
+          "value": ""
+        },
+        {
+          "command": "click",
+          "target": "xpath=//*[@data-testid='project-card'][contains(.,'Launch the website')]",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=project-title]",
+          "value": "5000"
+        },
+        {
+          "command": "verifyText",
+          "target": "css=[data-testid=project-title]",
+          "value": "Launch the website"
+        },
+        {
+          "command": "verifyElementPresent",
+          "target": "css=[data-testid=task-group-in_progress]",
+          "value": ""
+        },
+        {
+          "command": "verifyElementPresent",
+          "target": "css=[data-testid=task-group-blocked]",
+          "value": ""
+        },
+        {
+          "command": "type",
+          "target": "css=[data-testid=task-add-input]",
+          "value": "Write release notes"
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=task-add]",
+          "value": ""
+        },
+        {
+          "command": "waitForText",
+          "target": "css=[data-testid=project-progress]",
+          "value": "1 of 5 done \u00b7 1 blocked"
+        },
+        {
+          "command": "click",
+          "target": "xpath=//*[@data-testid='task-row'][contains(.,'Write the Conductor page')]//*[@data-testid='task-done']",
+          "value": ""
+        },
+        {
+          "command": "waitForText",
+          "target": "css=[data-testid=project-progress]",
+          "value": "2 of 5 done \u00b7 1 blocked"
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=project-archive]",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=project-card]",
+          "value": "5000"
+        },
+        {
+          "command": "executeScript",
+          "target": "const n=document.querySelectorAll('[data-testid=project-card]').length;if(n!==1)throw new Error('cards after archive '+n);return 1;",
+          "value": ""
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=projects-show-finished]",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "return new Promise(r=>setTimeout(r,800)).then(()=>{const n=document.querySelectorAll('[data-testid=project-card]').length;if(n!==2)throw new Error('cards with finished '+n);return 1;})",
+          "value": ""
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=project-new]",
+          "value": ""
+        },
+        {
+          "command": "type",
+          "target": "css=[data-testid=project-title-input]",
+          "value": "Head-to-head eval"
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=project-create]",
+          "value": ""
+        },
+        {
+          "command": "waitForText",
+          "target": "css=[data-testid=project-title]",
+          "value": "Head-to-head eval"
+        },
+        {
+          "command": "verifyText",
+          "target": "css=[data-testid=project-progress]",
+          "value": "No tasks yet"
+        }
+      ]
+    },
+    {
+      "name": "phone at 360px and 150% text: track a project's tasks",
+      "commands": [
+        {
+          "command": "open",
+          "target": "/tests/harness/knowledge.html?show=phoneapp&tab=projects&width=360&ptext=150",
+          "value": ""
+        },
+        {
+          "command": "setWindowSize",
+          "target": "500x900",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=project-card]",
+          "value": "15000"
+        },
+        {
+          "command": "executeScript",
+          "target": "const n=document.querySelectorAll('[data-testid=project-card]').length;if(n!==2)throw new Error('cards '+n);return 1;",
+          "value": ""
+        },
+        {
+          "command": "verifyElementPresent",
+          "target": "xpath=//*[@data-testid='project-card'][contains(.,'Launch the website')][contains(.,'1 of 4 done')][contains(.,'1 blocked')]",
+          "value": ""
+        },
+        {
+          "command": "click",
+          "target": "xpath=//*[@data-testid='project-card'][contains(.,'Launch the website')]",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=project-title]",
+          "value": "5000"
+        },
+        {
+          "command": "verifyText",
+          "target": "css=[data-testid=project-title]",
+          "value": "Launch the website"
+        },
+        {
+          "command": "verifyElementPresent",
+          "target": "css=[data-testid=task-group-in_progress]",
+          "value": ""
+        },
+        {
+          "command": "verifyElementPresent",
+          "target": "css=[data-testid=task-group-blocked]",
+          "value": ""
+        },
+        {
+          "command": "type",
+          "target": "css=[data-testid=task-add-input]",
+          "value": "Write release notes"
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=task-add]",
+          "value": ""
+        },
+        {
+          "command": "waitForText",
+          "target": "css=[data-testid=project-progress]",
+          "value": "1 of 5 done \u00b7 1 blocked"
+        },
+        {
+          "command": "click",
+          "target": "xpath=//*[@data-testid='task-row'][contains(.,'Write the Conductor page')]//*[@data-testid='task-done']",
+          "value": ""
+        },
+        {
+          "command": "waitForText",
+          "target": "css=[data-testid=project-progress]",
+          "value": "2 of 5 done \u00b7 1 blocked"
+        },
+        {
+          "command": "executeScript",
+          "target": "const R=document.getElementById('root');if(R.scrollWidth>R.clientWidth)throw new Error('sideways scroll '+R.scrollWidth+'>'+R.clientWidth);const tabs=[...document.querySelectorAll('[data-testid^=phone-tab-]')];if(tabs.length!==6)throw new Error('tabs '+tabs.length);const box=R.getBoundingClientRect();for(const t of tabs){const r=t.getBoundingClientRect();if(r.right>box.right+1||r.left<box.left-1)throw new Error(t.dataset.testid+' off screen');}return 1;",
+          "value": ""
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=project-archive]",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=project-card]",
+          "value": "5000"
+        },
+        {
+          "command": "executeScript",
+          "target": "const n=document.querySelectorAll('[data-testid=project-card]').length;if(n!==1)throw new Error('cards after archive '+n);return 1;",
+          "value": ""
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=projects-show-finished]",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "return new Promise(r=>setTimeout(r,800)).then(()=>{const n=document.querySelectorAll('[data-testid=project-card]').length;if(n!==2)throw new Error('cards with finished '+n);return 1;})",
+          "value": ""
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=project-new]",
+          "value": ""
+        },
+        {
+          "command": "type",
+          "target": "css=[data-testid=project-title-input]",
+          "value": "Head-to-head eval"
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=project-create]",
+          "value": ""
+        },
+        {
+          "command": "waitForText",
+          "target": "css=[data-testid=project-title]",
+          "value": "Head-to-head eval"
+        },
+        {
+          "command": "verifyText",
+          "target": "css=[data-testid=project-progress]",
+          "value": "No tasks yet"
+        }
+      ]
+    },
+    {
+      "name": "desktop: resume a task from its context",
+      "commands": [
+        {
+          "command": "open",
+          "target": "/tests/harness/knowledge.html?show=projects",
+          "value": ""
+        },
+        {
+          "command": "setWindowSize",
+          "target": "900x900",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=project-card]",
+          "value": "15000"
+        },
+        {
+          "command": "click",
+          "target": "xpath=//*[@data-testid='project-card'][contains(.,'Launch the website')]",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=project-title]",
+          "value": "5000"
+        },
+        {
+          "command": "verifyElementPresent",
+          "target": "xpath=//*[@data-testid='task-row'][contains(.,'Publish the site')]//*[@data-testid='task-context-preview'][contains(.,'Waiting on')]",
+          "value": ""
+        },
+        {
+          "command": "click",
+          "target": "xpath=//*[@data-testid='task-row'][contains(.,'Publish the site')]//*[@data-testid='task-open']",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "xpath=//*[@data-testid='task-row'][contains(.,'Publish the site')]//*[@data-testid='task-history'][contains(.,'DNS not live yet')]",
+          "value": "5000"
+        },
+        {
+          "command": "verifyElementPresent",
+          "target": "xpath=//*[@data-testid='task-row'][contains(.,'Publish the site')]//*[@data-testid='task-context-text'][contains(.,'Next: deploy with wrangler pages')]",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "window.__copied=null;navigator.clipboard.writeText=async(t)=>{window.__copied=t};return 1;",
+          "value": ""
+        },
+        {
+          "command": "click",
+          "target": "xpath=//*[@data-testid='task-row'][contains(.,'Publish the site')]//*[@data-testid='task-resume-copy']",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "xpath=//*[@data-testid='task-row'][contains(.,'Publish the site')]//*[@data-testid='task-resume-copy'][contains(.,'Copied')]",
+          "value": "3000"
+        },
+        {
+          "command": "executeScript",
+          "target": "const t=window.__copied||'';for(const s of ['Continue this task: Publish the site','Context:','Waiting on','Done when:','- commonshell.com loads over HTTPS','Tried so far:','- Failed: DNS not live yet','task id t2'])if(!t.includes(s))throw new Error('prompt is missing '+s+': '+t);return 1;",
+          "value": ""
+        },
+        {
+          "command": "click",
+          "target": "xpath=//*[@data-testid='task-row'][contains(.,'Publish the site')]//*[@data-testid='task-context-edit']",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=task-context-input]",
+          "value": "3000"
+        },
+        {
+          "command": "executeScript",
+          "target": "const el=document.querySelector('[data-testid=task-context-input]');const set=Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set;set.call(el,'Published. Next: check the phone layout.');el.dispatchEvent(new Event('input',{bubbles:true}));return 1;",
+          "value": ""
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=task-context-save]",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "xpath=//*[@data-testid='task-row'][contains(.,'Publish the site')]//*[@data-testid='task-context-text'][contains(.,'Published. Next: check the phone layout.')]",
+          "value": "5000"
+        },
+        {
+          "command": "click",
+          "target": "xpath=//*[@data-testid='task-row'][contains(.,'Publish the site')]//*[@data-testid='task-open']",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "xpath=//*[@data-testid='task-row'][contains(.,'Publish the site')]//*[@data-testid='task-context-preview'][contains(.,'Published.')]",
+          "value": "5000"
+        }
+      ]
+    }
+  ]
+}

@@ -40,7 +40,7 @@ pub async fn run(store: Store, action: SyncAction) -> Result<()> {
         SyncAction::Pair => {
             let invite = node.invite().await?;
             println!("{}", invite.qr_text()?);
-            println!("Scan this in the Hindwise app on your other device, or run there:\n");
+            println!("Scan this in the Commonshell app on your other device, or run there:\n");
             println!("  pf sync join {}\n", invite.encode());
             println!("Waiting for it to join (the code works once, for 10 minutes)…");
             let known: Vec<String> = node.devices().await?.into_iter().map(|d| d.id).collect();

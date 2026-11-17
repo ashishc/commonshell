@@ -77,7 +77,7 @@ impl Link {
         let body = text
             .trim()
             .strip_prefix(LINK_PREFIX)
-            .context("not a Hindwise team invite (it starts with pf://team/)")?;
+            .context("not a Commonshell team invite (it starts with pf://team/)")?;
         let bytes = URL_SAFE_NO_PAD
             .decode(body.trim_end_matches('/'))
             .context("the invite link is damaged")?;
@@ -327,6 +327,7 @@ impl Teams {
                 ..Default::default()
             },
         )?;
+        pf_core::telemetry::record(pf_core::telemetry::Event::TeamCreated);
         self.view(&team)
     }
 
@@ -516,7 +517,10 @@ impl Teams {
                 bail!("that invite is from this device");
             }
             match self.join_via(endpoint, link, addr, member_name).await {
-                Ok(r) => return Ok(r),
+                Ok(r) => {
+                    pf_core::telemetry::record(pf_core::telemetry::Event::TeamJoined);
+                    return Ok(r);
+                }
                 Err(e) => last_err = e,
             }
         }

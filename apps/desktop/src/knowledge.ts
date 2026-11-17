@@ -97,6 +97,8 @@ export interface Tally {
   cold_misses: number;
   idle_misses: number;
   skipped: number;
+  /** Lookups answered from research without a search (learning log). */
+  answered: number;
   denied: number;
   retried: number;
   summaries: number;

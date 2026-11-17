@@ -16,9 +16,10 @@ import {
   Wrench,
   X,
 } from "lucide-react";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { compactNumber, displayPath, prettyPath } from "../format";
 import { onSessionEvent, sessions, type ChatItem, type SessionInfo } from "../sessions";
+import { track } from "../pwa/track";
 import { Linkified, Markdown } from "./Markdown";
 import { PermissionCard, TerminalPromptCard } from "./PermissionCard";
 
@@ -199,7 +200,11 @@ function readDraft(id: string): string {
 /** `refresh`: bump to reload the log in place (back from the background,
  * reconnected), keeping what is shown until the new log arrives.
  * `cached`: keep the last log on this device for an instant cold start. */
-export function ChatView({
+
+/** How many chat items a long conversation draws at first, and adds with each "Show earlier". */
+const CHAT_WINDOW = 150;
+
+function ChatViewImpl({
   session,
   refresh = 0,
   cached = false,
@@ -210,6 +215,13 @@ export function ChatView({
 }): React.JSX.Element {
   const [initial] = useState(() => (cached ? readCache(session.id) : null));
   const [items, setItems] = useState<ChatItem[]>(initial?.items ?? []);
+  // Long conversations draw only their latest part; "Show earlier" adds more.
+  const [shown, setShown] = useState(CHAT_WINDOW);
+  const start = Math.max(0, items.length - shown);
+  const earlier = useRef<number | null>(null);
+  /** Only the end of the transcript was read; `full` asks for all of it on the next load. */
+  const [truncated, setTruncated] = useState(false);
+  const full = useRef(false);
   /** The log has been read at least once (or came from the cache). */
   const [loaded, setLoaded] = useState(initial !== null);
   const [error, setError] = useState<string | null>(null);
@@ -230,8 +242,10 @@ export function ChatView({
       const mine = ++generation;
       pending = [];
       try {
-        const r = await sessions.chatLog(session.id);
+        const r = await sessions.chatLog(session.id, full.current);
         if (!alive || mine !== generation) return;
+        // The phone (`cached`) can't read more from its Mac; its log carries a note saying so.
+        setTruncated(Boolean(r.truncated) && !cached);
         const at = placeOf(r.trimmed);
         let next = r.items;
         let gap = false;
@@ -352,11 +366,21 @@ export function ChatView({
         await new Promise((r) => setTimeout(r, 600));
       }
       await sessions.send(session.id, text);
+      track("message_sent");
     } catch (err) {
       setDraft(text);
       setError(String(err));
     }
   };
+
+  // After "Show earlier", keep the view where it was (the new items go above it).
+  useLayoutEffect(() => {
+    const before = earlier.current;
+    const el = listRef.current;
+    if (before === null || !el) return;
+    earlier.current = null;
+    el.scrollTop += el.scrollHeight - before;
+  }, [shown]);
 
   return (
     <div className="flex h-full min-h-0 flex-col bg-surface">
@@ -378,7 +402,26 @@ export function ChatView({
               </p>
             </div>
           )}
-          {items.map((item, index) => {
+          {(start > 0 || truncated) && (
+            <button
+              type="button"
+              data-testid="chat-earlier"
+              onClick={() => {
+                earlier.current = listRef.current?.scrollHeight ?? null;
+                if (start === 0 && truncated) {
+                  // Everything read so far is shown: read the whole conversation.
+                  full.current = true;
+                  reload.current?.();
+                }
+                setShown((n) => n + CHAT_WINDOW);
+              }}
+              className="self-center rounded-full border border-line px-3 py-1 text-[length:calc(12.5px*var(--pf-text,1))] text-dim hover:bg-raised hover:text-fg"
+            >
+              {start > 0 ? `Show earlier (${start} more)` : "Show earlier"}
+            </button>
+          )}
+          {items.slice(start).map((item, i) => {
+            const index = start + i;
             switch (item.kind) {
               case "user":
                 return (
@@ -400,7 +443,8 @@ export function ChatView({
               case "tool_result":
                 return null; // shown inside its tool row
               case "done":
-                return <TurnFooter key={index} item={item} />;
+                // A failed turn is not shown in chat: the footer is for finished turns only.
+                return item.is_error ? null : <TurnFooter key={index} item={item} />;
               case "permission":
                 return <PermissionCard key={index} sessionId={session.id} cwd={session.cwd} item={item} />;
               case "notice":
@@ -473,10 +517,10 @@ export function ChatView({
                   session.status === "starting"
                     ? "Starting Claude…"
                     : waiting
-                      ? "Claude is waiting for your answer above"
+                      ? "Answer above to continue"
                       : busy
-                        ? "Send to stop Claude and say something new"
-                        : "Ask Claude to do something"
+                        ? "Say something new…"
+                        : "Ask Claude…"
                 }
                 onKeyDown={(e) => {
                   if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
@@ -484,7 +528,7 @@ export function ChatView({
                     void submit();
                   }
                 }}
-                className="block min-w-0 flex-1 resize-none bg-transparent px-4 py-3 text-[length:calc(14px*var(--pf-text,1))] leading-relaxed outline-none placeholder:text-subtle md:w-full md:pt-3 md:pb-1"
+                className="block max-h-40 min-w-0 flex-1 resize-none bg-transparent px-4 py-3 text-[length:calc(14px*var(--pf-text,1))] leading-relaxed outline-none [field-sizing:content] placeholder:text-subtle md:w-full md:pt-3 md:pb-1"
               />
               <div className="flex shrink-0 items-center gap-2 pr-2 pb-2 md:px-3 md:pb-2.5">
                 <span className="hidden min-w-0 items-center gap-1.5 truncate text-[length:calc(11.5px*var(--pf-text,1))] text-subtle md:flex">
@@ -524,3 +568,6 @@ export function ChatView({
     </div>
   );
 }
+
+/** Switching tabs re-renders the app; a chat redraws only when its own session (or props) changed. */
+export const ChatView = memo(ChatViewImpl);

@@ -1,4 +1,4 @@
-//! Scheduled sessions: a prompt starts a Hindwise agent session at a chosen
+//! Scheduled sessions: a prompt starts a Commonshell agent session at a chosen
 //! time (once, every day, or on weekdays), and the session is closed once its
 //! agent has been idle for a set number of minutes. How many may run at once,
 //! which hours they may start in, and the defaults are settings the user

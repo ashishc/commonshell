@@ -7,6 +7,7 @@ import {
   CircleDashed,
   Camera,
   Globe,
+  Keyboard,
   Loader2,
   Maximize2,
   Minimize2,
@@ -407,7 +408,15 @@ function RunSteps({ runs }: { runs: LiveRun[] }): React.JSX.Element {
   const running = runs.flatMap((r) => r.steps.filter((s) => s.state === "running" || s.state === "fail").map((s) => `${r.run_id}:${s.index}:${s.state}`)).at(-1);
   // Keep the command running now in sight, or the one that failed.
   useEffect(() => {
-    list.current?.querySelector('[data-state="running"], [data-state="fail"]')?.scrollIntoView({ block: "nearest" });
+    const step = list.current?.querySelector<HTMLElement>('[data-state="running"], [data-state="fail"]');
+    const box = step?.closest<HTMLElement>('[data-testid="mb-commands"]');
+    if (!step || !box) return;
+    // Scroll the commands list only. scrollIntoView also scrolls the window's hidden
+    // overflow, which pushes its title bar and address bar out of sight.
+    const s = step.getBoundingClientRect();
+    const b = box.getBoundingClientRect();
+    if (s.top < b.top) box.scrollTop -= b.top - s.top;
+    else if (s.bottom > b.bottom) box.scrollTop += s.bottom - b.bottom;
   }, [running]);
   return (
     <div ref={list} data-testid="mb-run" className="flex flex-col gap-2">
@@ -455,11 +464,16 @@ function BrowserScreen(props: {
   act: Act;
   touch: boolean;
   onShortcut: (s: "address" | "fullscreen") => void;
+  /** Set to the hidden text box, so the keyboard button under the page can focus it. */
+  keyboard?: React.RefObject<HTMLTextAreaElement | null>;
 }): React.JSX.Element {
   const { act } = props;
   const img = useRef<HTMLImageElement>(null);
   const sink = useRef<HTMLTextAreaElement>(null);
   const [focused, setFocused] = useState(false);
+  /** A tap on a touch screen landed in a field: phones open the keyboard only from a
+   * direct tap, not after the round trip to the Mac, so a button asks for one. */
+  const [typeHere, setTypeHere] = useState(false);
   const pressed = useRef(false);
   const lastMove = useRef(0);
   const typed = useRef<{ text: string; timer: number | null }>({ text: "", timer: null });
@@ -551,8 +565,10 @@ function BrowserScreen(props: {
     if (!g.moved) {
       setRipple({ x: p.x, y: p.y, key: Date.now() });
       void act({ action: "tap", x: p.x, y: p.y }).then((st) => {
-        // A field: bring up the keyboard.
-        if (st?.editable) sink.current?.focus();
+        // A field: bring up the keyboard (on a phone, through the Tap to type button).
+        if (!st?.editable) setTypeHere(false);
+        else if (props.touch) setTypeHere(true);
+        else sink.current?.focus();
       });
     } else if (g.zoom.s === 1) {
       // Not zoomed: a drag scrolls the page, like a phone.
@@ -666,7 +682,10 @@ function BrowserScreen(props: {
       </div>
       {/* Off to the side and see-through: receives the keyboard for the page. */}
       <textarea
-        ref={sink}
+        ref={(el) => {
+          sink.current = el;
+          if (props.keyboard) props.keyboard.current = el;
+        }}
         data-testid="mb-keyboard"
         aria-label="Type into the page"
         autoCapitalize="none"
@@ -716,6 +735,22 @@ function BrowserScreen(props: {
           }
         }}
       />
+      {typeHere && !focused && (
+        <button
+          type="button"
+          data-testid="mb-type"
+          onPointerDown={(e) => e.stopPropagation()}
+          onClick={() => {
+            // Focused within the tap itself, so the phone opens its keyboard.
+            sink.current?.focus();
+            setTypeHere(false);
+          }}
+          className="absolute bottom-3 left-1/2 flex -translate-x-1/2 items-center gap-2 rounded-full bg-ink px-4 py-2.5 text-[length:calc(14px*var(--pf-text,1))] font-medium text-ink-fg shadow-pop"
+        >
+          <Keyboard size={16} strokeWidth={2} />
+          Tap to type
+        </button>
+      )}
       {zoom.s > 1 && (
         <button
           type="button"
@@ -793,11 +828,6 @@ function BrowseView(props: { source: RunSource; suggestUrl: string; phone: boole
     void act({ action: "resize", width: w, height: h });
   };
   const body = useRef<HTMLDivElement>(null);
-  // A test that fails shows its commands, even if they were hidden.
-  const failedRun = props.runs.find((r) => r.done && r.passed === false)?.run_id;
-  useEffect(() => {
-    if (failedRun) setCommands((c) => (c.hidden ? { ...c, hidden: false } : c));
-  }, [failedRun]);
   /** Drag the bar above the commands: up makes them taller and the page smaller. */
   const dragCommands = (e: React.PointerEvent) => {
     if (e.button !== 0 || (e.target as HTMLElement).closest("button")) return;
@@ -823,6 +853,8 @@ function BrowseView(props: { source: RunSource; suggestUrl: string; phone: boole
   };
   const [full, setFull] = useState(false);
   const [captured, setCaptured] = useState<BrowseState["captured"] | null>(null);
+  /** The page's hidden text box: the keyboard button under the page focuses it (phones). */
+  const keyboard = useRef<HTMLTextAreaElement | null>(null);
   const addressBox = useRef<HTMLInputElement>(null);
 
   // Read it once, then keep refreshing: the page changes by itself, and so
@@ -939,6 +971,20 @@ function BrowseView(props: { source: RunSource; suggestUrl: string; phone: boole
   // Capture and full screen: beside the page size, below the page.
   const tools = (
     <div className="flex shrink-0 items-center">
+      {props.phone && (
+        <button
+          type="button"
+          data-testid="mb-keyboard-button"
+          title="Open keyboard"
+          aria-label="Open keyboard"
+          disabled={!open}
+          onClick={() => keyboard.current?.focus()}
+          className="flex h-8 shrink-0 items-center gap-1.5 rounded-md bg-raised px-2.5 text-[length:calc(12.5px*var(--pf-text,1))] font-medium text-fg active:opacity-80 disabled:opacity-40"
+        >
+          <Keyboard size={15} strokeWidth={2} />
+          Keyboard
+        </button>
+      )}
       <button type="button" data-testid="mb-screenshot" title="Take a screenshot" aria-label="Take a screenshot" disabled={!open} onClick={() => capture("screenshot")} className={iconButton}>
         <Camera size={15} strokeWidth={2} />
       </button>
@@ -975,7 +1021,7 @@ function BrowseView(props: { source: RunSource; suggestUrl: string; phone: boole
       )}
     </div>
   );
-  const screen = state?.open && state.frame ? <BrowserScreen state={state} act={act} touch={props.phone} onShortcut={shortcut} /> : undefined;
+  const screen = state?.open && state.frame ? <BrowserScreen state={state} act={act} touch={props.phone} onShortcut={shortcut} keyboard={keyboard} /> : undefined;
   const save = () => void act({ action: "save", name: state?.title || "recorded" });
   // A blank tab, with the address box ready for where to go.
   const newTab = () =>
@@ -1281,7 +1327,7 @@ export function Microbrowser(props: {
             <PictureInPicture2 size={15} strokeWidth={1.8} />
           </button>
         ) : (
-          <button type="button" title="Back into Hindwise" aria-label="Dock" onClick={() => void dock()} className="grid size-7 place-items-center rounded-md text-dim hover:bg-raised hover:text-fg">
+          <button type="button" title="Back into Commonshell" aria-label="Dock" onClick={() => void dock()} className="grid size-7 place-items-center rounded-md text-dim hover:bg-raised hover:text-fg">
             <PanelRight size={15} strokeWidth={1.8} />
           </button>
         )}
@@ -1316,6 +1362,23 @@ export function MicrobrowserWindow(): React.JSX.Element {
 type PipBox = { right: number; bottom: number; width: number; height: number };
 const PIP_KEY = "pf.microbrowser.pip";
 const MIN_KEY = "pf.microbrowser.minimized";
+
+/** Whether the floating window was minimized last time. */
+export function readMinimized(): boolean {
+  try {
+    return localStorage.getItem(MIN_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
+export function writeMinimized(on: boolean): void {
+  try {
+    localStorage.setItem(MIN_KEY, on ? "1" : "0");
+  } catch {
+    // not remembered this time
+  }
+}
 const PIP_MIN = { width: 320, height: 380 };
 
 function readPip(): PipBox {
@@ -1367,23 +1430,8 @@ function fitPip(p: PipBox, w: number, h: number): PipBox {
 /** The microbrowser floating over the app, picture in picture: moved by its
  * title bar, resized from any edge or corner, remembered where you left it.
  * Its parent is the area it floats over (positioned). */
-export function MicrobrowserPip(props: { runs: LiveRun[]; suggestUrl?: string; onClose: () => void }): React.JSX.Element {
+export function MicrobrowserPip(props: { runs: LiveRun[]; suggestUrl?: string; onClose: () => void; onMinimize: () => void }): React.JSX.Element {
   const [pip, setPip] = useState(readPip);
-  const [minimized, setMinimized] = useState(() => {
-    try {
-      return localStorage.getItem(MIN_KEY) === "1";
-    } catch {
-      return false;
-    }
-  });
-  const minimize = (on: boolean) => {
-    setMinimized(on);
-    try {
-      localStorage.setItem(MIN_KEY, on ? "1" : "0");
-    } catch {
-      // not remembered this time
-    }
-  };
   const [area, setArea] = useState<{ w: number; h: number } | null>(null);
   const box = useRef<HTMLDivElement>(null);
 
@@ -1394,7 +1442,7 @@ export function MicrobrowserPip(props: { runs: LiveRun[]; suggestUrl?: string; o
     const observer = new ResizeObserver(() => setArea({ w: parent.clientWidth, h: parent.clientHeight }));
     observer.observe(parent);
     return () => observer.disconnect();
-  }, [minimized]);
+  }, []);
   useEffect(() => {
     try {
       localStorage.setItem(PIP_KEY, JSON.stringify(pip));
@@ -1427,8 +1475,6 @@ export function MicrobrowserPip(props: { runs: LiveRun[]; suggestUrl?: string; o
     window.addEventListener("pointerup", up);
   };
 
-  if (minimized) return <MinimizedPip runs={props.runs} onRestore={() => minimize(false)} onClose={props.onClose} />;
-
   return (
     <div
       ref={box}
@@ -1441,7 +1487,7 @@ export function MicrobrowserPip(props: { runs: LiveRun[]; suggestUrl?: string; o
         runs={props.runs}
         suggestUrl={props.suggestUrl}
         onClose={props.onClose}
-        onMinimize={() => minimize(true)}
+        onMinimize={props.onMinimize}
         onTitlePointerDown={(e) => track(e, (dx, dy, f) => ({ ...f, right: f.right - dx, bottom: f.bottom - dy }), true)}
       />
       {PIP_EDGES.map((edge) => (
@@ -1457,45 +1503,3 @@ export function MicrobrowserPip(props: { runs: LiveRun[]; suggestUrl?: string; o
   );
 }
 
-/** Picture in picture shrunk to a bar in the corner: the test's progress, a click away from the browser. */
-function MinimizedPip(props: { runs: LiveRun[]; onRestore: () => void; onClose: () => void }): React.JSX.Element {
-  const run = props.runs.at(-1);
-  const finished = run ? run.steps.filter((s) => s.state === "ok" || s.state === "fail").length : 0;
-  const status = !run ? null : !run.done ? "Running" : run.passed ? "Passed" : "Failed";
-  return (
-    <div
-      data-testid="mb-pip-minimized"
-      className="absolute right-4 bottom-4 z-30 flex h-10 max-w-[min(360px,calc(100%-32px))] items-center gap-1 rounded-full bg-surface pr-1 pl-1 shadow-pop ring-1 ring-line-strong"
-    >
-      <button
-        type="button"
-        data-testid="mb-restore"
-        title="Show the microbrowser"
-        onClick={props.onRestore}
-        className="flex h-8 min-w-0 items-center gap-2 rounded-full px-3 text-[length:calc(12px*var(--pf-text,1))] hover:bg-raised"
-      >
-        <PictureInPicture2 size={14} strokeWidth={1.8} className="shrink-0 text-dim" />
-        <span className="shrink-0 font-semibold">Microbrowser</span>
-        {run && (
-          <>
-            <span className="min-w-0 truncate text-subtle">{run.name}</span>
-            <span className="shrink-0 text-subtle tabular-nums">
-              {finished}/{run.steps.length}
-            </span>
-            <span
-              data-testid="mb-minimized-status"
-              className={`shrink-0 rounded px-1.5 py-0.5 text-[length:calc(10.5px*var(--pf-text,1))] font-semibold ${
-                !run.done ? "bg-accent-soft text-accent" : run.passed ? "bg-ok/15 text-ok" : "bg-danger-soft text-danger"
-              }`}
-            >
-              {status}
-            </span>
-          </>
-        )}
-      </button>
-      <button type="button" title="Close" aria-label="Close microbrowser" onClick={props.onClose} className="grid size-8 shrink-0 place-items-center rounded-full text-dim hover:bg-raised hover:text-fg">
-        <X size={14} strokeWidth={1.8} />
-      </button>
-    </div>
-  );
-}

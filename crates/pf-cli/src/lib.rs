@@ -151,7 +151,7 @@ enum Command {
         /// Test the mobile web: a phone-sized screen with touch and a mobile user agent
         #[arg(long, conflicts_with = "shared_browser")]
         mobile: bool,
-        /// Run in the browser open in the Hindwise app (Microbrowser → Browse),
+        /// Run in the browser open in the Commonshell app (Microbrowser → Browse),
         /// so the user watches it there and can take over
         #[arg(long, conflicts_with = "headed")]
         shared_browser: bool,
@@ -205,7 +205,7 @@ enum Command {
     },
     /// Where your Claude Code tokens go: billed totals and the sources filling the context
     Usage(usage::UsageArgs),
-    /// Notify the user on their Mac and phone (from a Hindwise session, when they asked to be told)
+    /// Notify the user on their Mac and phone (from a Commonshell session, when they asked to be told)
     Notify {
         message: String,
         #[arg(long)]
@@ -296,7 +296,7 @@ fn router() -> Result<Router> {
 }
 
 /// Run `pf` with these arguments (the first is the program name) and
-/// return its exit code. The `pf` binary and the Hindwise app, which is
+/// return its exit code. The `pf` binary and the Commonshell app, which is
 /// also `pf` when started as `<app> pf ...`, both start here.
 pub fn main_with_args<I, T>(args: I) -> std::process::ExitCode
 where
@@ -532,7 +532,7 @@ async fn run(cli: Cli) -> Result<()> {
                 reflect: !no_reflect,
                 cwd: std::env::current_dir()?,
                 mobile,
-                // Shown live in the Hindwise app's microbrowser when it's open.
+                // Shown live in the Commonshell app's microbrowser when it's open.
                 live: webtest::connect_live(),
                 shared: shared_browser,
             };

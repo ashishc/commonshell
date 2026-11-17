@@ -5,7 +5,7 @@
 // goes to the picked Mac (reconnecting once if the link had dropped).
 //
 // A browser can't send Wake-on-LAN or probe the Mac's ports, so "asleep" and
-// "Hindwise closed" both show as offline here, and it keeps retrying.
+// "Commonshell closed" both show as offline here, and it keeps retrying.
 
 import init, { PfDevice, type PfSession } from "./pkg/pf_web.js";
 import { subscribePush } from "./push";
@@ -191,7 +191,7 @@ export class Link {
           break;
         case "notify":
           // While the app is open; when it's closed, web push brings it.
-          if (!this.visible && !this.pushOn && event.at_mac !== true) void showNotification(String(event.title ?? "Hindwise"), String(event.body ?? ""));
+          if (!this.visible && !this.pushOn && event.at_mac !== true) void showNotification(String(event.title ?? "Commonshell"), String(event.body ?? ""));
           this.emit("session", event);
           break;
         case "resync":
@@ -267,13 +267,13 @@ export class Link {
         } catch (e) {
           const text = String(e);
           if (text.includes("not a pairing code") || text.includes("damaged")) {
-            throw new Error("That isn't a Hindwise pairing code. Scan the code in Hindwise → Settings → Phone on your Mac.");
+            throw new Error("That isn't a Commonshell pairing code. Scan the code in Commonshell → Settings → Phone on your Mac.");
           }
           if (text.includes("already used") || text.includes("expired")) {
             throw new Error("That code was already used or has expired. On your Mac, click Pair a phone again for a new one.");
           }
           if (text.includes("timed out") || text.includes("reach")) {
-            throw new Error("Couldn't reach your Mac. Make sure Hindwise is open there and still showing the code, then try again.");
+            throw new Error("Couldn't reach your Mac. Make sure Commonshell is open there and still showing the code, then try again.");
           }
           throw new Error(`Pairing didn't work: ${text}`);
         }

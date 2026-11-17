@@ -10,7 +10,7 @@ use anyhow::{Context, Result, anyhow};
 use crate::{Mode, Settings, chat};
 
 /// Variables a running Claude Code session sets for its own children. If
-/// Hindwise is started from inside one, they would leak into every tab and
+/// Commonshell is started from inside one, they would leak into every tab and
 /// make each agent think it is a nested child (which, for one, turns off
 /// transcript saving, breaking `--resume`). User configuration such as
 /// `CLAUDE_CONFIG_DIR` or `ANTHROPIC_*` is passed through.
@@ -135,10 +135,37 @@ pub fn claude_args_with(
     {
         args.extend(["--permission-mode".into(), p.trim().into()]);
     }
-    if let Some(n) = note.filter(|n| !n.trim().is_empty()) {
-        args.extend(["--append-system-prompt".into(), n.into()]);
+    if let Some(a) = settings.agent.as_deref().map(str::trim).filter(|a| !a.is_empty()) {
+        args.extend(["--agent".into(), a.into()]);
+    }
+    let note = [note.map(str::to_string), app_note(settings)]
+        .into_iter()
+        .flatten()
+        .filter(|n| !n.trim().is_empty())
+        .collect::<Vec<_>>()
+        .join("\n\n");
+    if !note.is_empty() {
+        args.extend(["--append-system-prompt".into(), note]);
     }
     args
+}
+
+/// Tells Claude where the app being built runs, so it opens it in the
+/// microbrowser to see and use its UI (Settings → Claude → Your app).
+pub fn app_note(settings: &Settings) -> Option<String> {
+    let url = settings.app_url.as_deref().map(str::trim).filter(|u| !u.is_empty())?;
+    let start = match settings.app_start.as_deref().map(str::trim).filter(|c| !c.is_empty()) {
+        Some(cmd) => format!(
+            " If it doesn't answer, start it from the project folder with `{cmd}` (in the background, so the session \
+             isn't blocked) and wait until it answers."
+        ),
+        None => String::new(),
+    };
+    Some(format!(
+        "The app being built: the user's app runs at {url}.{start} To see or use its UI, open it in the Commonshell \
+         microbrowser with `pf test {url} \"<what to check>\" --shared-browser`, or a .side file run with --shared-browser \
+         (see the microbrowser note), so the user watches; check UI changes there before saying they work."
+    ))
 }
 
 /// The model and effort level Claude Code would pick right now (the user's
@@ -188,6 +215,26 @@ pub fn usable_cwd(cwd: &str) -> PathBuf {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn default_agent_and_app_reach_claude() {
+        let settings = Settings {
+            agent: Some(" code-reviewer ".into()),
+            app_url: Some("http://localhost:3000".into()),
+            app_start: Some("npm run dev".into()),
+            ..Settings::default()
+        };
+        let args = claude_args_with(Mode::Chat, "s1", false, &settings, Some("Microbrowser note."));
+        let at = args.iter().position(|a| a == "--agent").expect("--agent");
+        assert_eq!(args[at + 1], "code-reviewer");
+        let at = args.iter().position(|a| a == "--append-system-prompt").expect("note");
+        let note = &args[at + 1];
+        assert!(note.starts_with("Microbrowser note.\n\nThe app being built"), "{note}");
+        assert!(note.contains("http://localhost:3000") && note.contains("`npm run dev`"), "{note}");
+        // Unset: neither appears.
+        let plain = claude_args_with(Mode::Chat, "s1", false, &Settings::default(), None);
+        assert!(!plain.iter().any(|a| a == "--agent" || a == "--append-system-prompt"));
+    }
+
     use super::*;
 
     #[test]

@@ -117,7 +117,7 @@ pub fn last_turn(log: &[ChatItem]) -> &[ChatItem] {
 /// What to put in front of the agent's next message.
 pub fn offer(lessons: &[String]) -> String {
     format!(
-        "Hindwise noticed in your last turn:\n{}\nIf any is worth keeping, record it with the pathfinder memory_record \
+        "Commonshell noticed in your last turn:\n{}\nIf any is worth keeping, record it with the pathfinder memory_record \
 tool (kind failed, with why and instead) in your own words. Then carry on with the message below.",
         lessons
             .iter()

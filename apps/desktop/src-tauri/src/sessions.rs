@@ -31,6 +31,8 @@ pub fn init(app: &tauri::App) -> Result<(Manager, Events), Box<dyn std::error::E
     let watcher = notifier.clone();
     let sink: Sink = Arc::new(move |event| {
         watcher.observe(&event);
+        #[cfg(desktop)]
+        crate::telemetry::observe(&event);
         let _ = handle.emit("session", &event);
         let _ = fanout.send(event); // no phone connected is fine
     });
@@ -47,7 +49,7 @@ pub fn init(app: &tauri::App) -> Result<(Manager, Events), Box<dyn std::error::E
 /// Passed by the login item: start without showing the window.
 pub const BACKGROUND_ARG: &str = "--background";
 
-/// A menu-bar icon while Hindwise runs, and the window shown at launch
+/// A menu-bar icon while Commonshell runs, and the window shown at launch
 /// unless the login item started it in the background.
 pub fn background(app: &tauri::App) -> tauri::Result<()> {
     use tauri::image::Image;
@@ -60,14 +62,14 @@ pub fn background(app: &tauri::App) -> tauri::Result<()> {
         false,
         None::<&str>,
     )?;
-    let open = MenuItem::with_id(handle, "tray:open", "Open Hindwise", true, None::<&str>)?;
-    let quit = MenuItem::with_id(handle, "tray:quit", "Quit Hindwise", true, None::<&str>)?;
+    let open = MenuItem::with_id(handle, "tray:open", "Open Commonshell", true, None::<&str>)?;
+    let quit = MenuItem::with_id(handle, "tray:quit", "Quit Commonshell", true, None::<&str>)?;
     let sep = PredefinedMenuItem::separator(handle)?;
     let menu = Menu::with_items(handle, &[&note, &sep, &open, &quit])?;
     TrayIconBuilder::with_id("main")
         .icon(Image::from_bytes(include_bytes!("../icons/tray.png"))?)
         .icon_as_template(true)
-        .tooltip("Hindwise")
+        .tooltip("Commonshell")
         .menu(&menu)
         .show_menu_on_left_click(true)
         .on_menu_event(|app, event| match event.id().as_ref() {
@@ -147,7 +149,7 @@ fn menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
         |id: &str, label: &str, accel: &str| MenuItem::with_id(app, id, label, true, Some(accel));
     let app_menu = Submenu::with_items(
         app,
-        "Hindwise",
+        "Commonshell",
         true,
         &[
             &PredefinedMenuItem::about(app, None, Some(AboutMetadata::default()))?,

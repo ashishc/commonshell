@@ -1,0 +1,117 @@
+{
+  "version": "2.0",
+  "name": "Phone browser typing",
+  "url": "http://127.0.0.1:1420",
+  "tests": [
+    {
+      "name": "current Mac app (field not detected): the keyboard button under the page opens the keyboard",
+      "commands": [
+        {
+          "command": "open",
+          "target": "/tests/harness/knowledge.html?show=phoneapp&tab=session&view=browser&editable=0",
+          "value": ""
+        },
+        {
+          "command": "setWindowSize",
+          "target": "390x844",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=mb-keyboard]",
+          "value": "15000"
+        },
+        {
+          "command": "pause",
+          "target": "1500",
+          "value": ""
+        },
+        {
+          "command": "assertElementPresent",
+          "target": "css=[data-testid=mb-keyboard-button]",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "const i=document.querySelector('[data-testid=mb-keyboard]').parentElement.querySelector('img');if(!i)throw new Error('no page picture');const r=i.getBoundingClientRect();const x=r.left+r.width/2,y=r.top+r.height*0.32;for(const t of ['pointerdown','pointerup'])i.dispatchEvent(new PointerEvent(t,{bubbles:true,pointerId:7,pointerType:'touch',isPrimary:true,clientX:x,clientY:y}));return 1;",
+          "value": ""
+        },
+        {
+          "command": "pause",
+          "target": "800",
+          "value": ""
+        },
+        {
+          "command": "assertElementNotPresent",
+          "target": "css=[data-testid=mb-type]",
+          "value": ""
+        },
+        {
+          "command": "assertElementPresent",
+          "target": "css=[data-testid=mb-keyboard-button]",
+          "value": ""
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=mb-keyboard-button]",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "if(document.activeElement?.dataset?.testid!=='mb-keyboard')throw new Error('focus is on '+(document.activeElement?.tagName));return 1;",
+          "value": ""
+        }
+      ]
+    },
+    {
+      "name": "fixed Mac app (field detected): Tap to type opens the keyboard",
+      "commands": [
+        {
+          "command": "open",
+          "target": "/tests/harness/knowledge.html?show=phoneapp&tab=session&view=browser",
+          "value": ""
+        },
+        {
+          "command": "setWindowSize",
+          "target": "390x844",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=mb-keyboard]",
+          "value": "15000"
+        },
+        {
+          "command": "pause",
+          "target": "1500",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "const i=document.querySelector('[data-testid=mb-keyboard]').parentElement.querySelector('img');if(!i)throw new Error('no page picture');const r=i.getBoundingClientRect();const x=r.left+r.width/2,y=r.top+r.height*0.32;for(const t of ['pointerdown','pointerup'])i.dispatchEvent(new PointerEvent(t,{bubbles:true,pointerId:7,pointerType:'touch',isPrimary:true,clientX:x,clientY:y}));return 1;",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=mb-type]",
+          "value": "5000"
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=mb-type]",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "if(document.activeElement?.dataset?.testid!=='mb-keyboard')throw new Error('focus is on '+(document.activeElement?.tagName));return 1;",
+          "value": ""
+        },
+        {
+          "command": "waitForElementNotPresent",
+          "target": "css=[data-testid=mb-type]",
+          "value": "3000"
+        }
+      ]
+    }
+  ]
+}

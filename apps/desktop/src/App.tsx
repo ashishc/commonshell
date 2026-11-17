@@ -1,27 +1,65 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { Suspense, lazy, useCallback, useEffect, useRef, useState } from "react";
 import { Plus, FolderOpen, X } from "lucide-react";
 import { ChatView } from "./components/ChatView";
 import { Logo } from "./components/Logo";
-import { FilesPanel } from "./components/FilesPanel";
-import { MicrobrowserPip, useLiveRun } from "./components/Microbrowser";
-import { PhoneApp } from "./components/PhoneApp";
+import { MicrobrowserPip, readMinimized, useLiveRun, writeMinimized } from "./components/Microbrowser";
 import { SessionRow, SessionsPanel, useHistory } from "./components/SessionsPanel";
-import { SettingsPanel } from "./components/SettingsPanel";
+import type { Tab as SettingsTab } from "./components/SettingsPanel";
 import { TitleBar } from "./components/TitleBar";
 import { DashboardStrip } from "./components/DashboardStrip";
-import { TasksApp } from "./components/TasksApp";
-import { TerminalView } from "./components/TerminalView";
+import { ErrorBoundary } from "./components/ErrorBoundary";
 import { onSessionEvent, sessions, sessionsAvailable, type SessionInfo, type Settings } from "./sessions";
 import { applyTextScale, applyTheme, desktopTextScale } from "./theme";
+import { startUpdateChecks } from "./update";
+
+// Screens you open later load on demand, so the first window paints sooner
+// (the file editor alone is a large part of the app's code). They are fetched
+// in the background right after startup, so opening them stays instant.
+const loadFiles = () => import("./components/FilesPanel");
+const loadSettings = () => import("./components/SettingsPanel");
+const loadProjects = () => import("./components/ProjectsPanel");
+const loadTasks = () => import("./components/TasksApp");
+const loadPhone = () => import("./components/PhoneApp");
+const FilesPanel = lazy(() => loadFiles().then((m) => ({ default: m.FilesPanel })));
+const SettingsPanel = lazy(() => loadSettings().then((m) => ({ default: m.SettingsPanel })));
+const ProjectsPanel = lazy(() => loadProjects().then((m) => ({ default: m.ProjectsPanel })));
+const TasksApp = lazy(() => loadTasks().then((m) => ({ default: m.TasksApp })));
+const PhoneApp = lazy(() => loadPhone().then((m) => ({ default: m.PhoneApp })));
+// The terminal (xterm) is only needed by terminal tabs; chat-mode windows never load it.
+const TerminalView = lazy(() => import("./components/TerminalView").then((m) => ({ default: m.TerminalView })));
+
+/** After the first paint, when the app is idle: fetch the on-demand screens. */
+function warmUp(): void {
+  const later = (f: () => void) =>
+    typeof window.requestIdleCallback === "function" ? window.requestIdleCallback(f, { timeout: 3000 }) : setTimeout(f, 1500);
+  later(() => {
+    void loadSettings();
+    void loadProjects();
+    void loadFiles().then(() => import("./components/FileEditor"));
+  });
+}
 
 export default function App(): React.JSX.Element {
   // Under `pf serve` (a browser) there is no agent to run; show the task screens.
   // On a phone, sessions run on the paired Mac.
-  if (!sessionsAvailable) return <TasksApp />;
-  return isPhone ? <PhoneApp /> : <SessionsShell />;
+  if (!sessionsAvailable)
+    return (
+      <Suspense fallback={null}>
+        <TasksApp />
+      </Suspense>
+    );
+  return isPhone ? (
+    <Suspense fallback={null}>
+      <PhoneApp />
+    </Suspense>
+  ) : (
+    <ErrorBoundary label="Commonshell">
+      <SessionsShell />
+    </ErrorBoundary>
+  );
 }
 
-type View = "session" | "settings" | "tasks";
+type View = "session" | "settings" | "tasks" | "projects";
 
 const isPhone = /Android|iPhone|iPad/i.test(navigator.userAgent);
 
@@ -36,14 +74,27 @@ function readActive(): string | null {
 }
 
 function SessionsShell(): React.JSX.Element {
+  useEffect(warmUp, []);
   const [list, setList] = useState<SessionInfo[]>([]);
   const [settings, setSettings] = useState<Settings | null>(null);
   const [activeId, setActiveId] = useState<string | null>(readActive);
   const [view, setView] = useState<View>("session");
+  /** The Settings section to open on; `n` changes each time, so an open panel moves to it. */
+  const [settingsOpen, setSettingsOpen] = useState<{ tab?: SettingsTab; n: number }>({ n: 0 });
+  const openSettings = (tab: SettingsTab) => {
+    setSettingsOpen((cur) => ({ tab, n: cur.n + 1 }));
+    setView("settings");
+  };
   const [error, setError] = useState<string | null>(null);
   const [switching, setSwitching] = useState(false);
   const [sessionsOpen, setSessionsOpen] = useState(false);
   const [microbrowser, setMicrobrowser] = useState(false);
+  // Minimized, the window is gone from the screen; the Browser button brings it back.
+  const [mbMinimized, setMbMinimized] = useState(readMinimized);
+  const minimizeMicrobrowser = (on: boolean) => {
+    setMbMinimized(on);
+    writeMinimized(on);
+  };
   /** The Files panel beside the session: what it read, edited or wrote. */
   const [files, setFiles] = useState(false);
   /** Its width (dragged by its left edge, remembered), or the whole window. */
@@ -58,6 +109,7 @@ function SessionsShell(): React.JSX.Element {
   const live = useLiveRun((popped) => {
     if (!popped) setMicrobrowser(true);
   });
+  useEffect(() => startUpdateChecks(), []);
   useEffect(() => {
     let off: (() => void) | undefined;
     let alive = true;
@@ -136,7 +188,9 @@ function SessionsShell(): React.JSX.Element {
     if (activeId && view === "session") sessions.ensure(activeId).catch((e) => setError(String(e)));
   }, [activeId, view]);
 
-  const create = useCallback(async (cwd?: string, kind: "claude" | "agent" | "shell" | "engine" = "claude", engine?: string) => {
+  // New tabs are Claude with learning memory: plain Claude tabs got no recall
+  // or write-back, and they were what ⌘T, the welcome page and folders opened.
+  const create = useCallback(async (cwd?: string, kind: "claude" | "agent" | "shell" | "engine" | "worktree" = "agent", engine?: string) => {
     setError(null);
     try {
       const s = await (kind === "engine" && engine
@@ -145,7 +199,9 @@ function SessionsShell(): React.JSX.Element {
           ? sessions.createAgent(cwd)
           : kind === "shell"
             ? sessions.createShell(cwd)
-            : sessions.create(cwd));
+            : kind === "worktree"
+              ? sessions.createWorktree(cwd)
+              : sessions.create(cwd));
       setList((prev) => [...prev, s]);
       setActiveId(s.id);
       setView("session");
@@ -274,12 +330,19 @@ function SessionsShell(): React.JSX.Element {
         onAgent={() => void create(undefined, "agent")}
         onEngine={(engine) => void create(undefined, "engine", engine)}
         onShell={() => void create(undefined, "shell")}
+        onWorktree={(cwd) => void create(cwd, "worktree")}
         onClose={(id) => void close(id)}
         onRename={rename}
         onView={(v) => setView((cur) => (cur === v ? "session" : v))}
-        microbrowserOpen={microbrowser}
+        onMemory={() => openSettings("knowledge")}
+        onTeam={() => openSettings("team")}
+        onPhone={() => openSettings("phone")}
+        microbrowserOpen={microbrowser && !mbMinimized}
         browserBusy={live.runs.some((r) => !r.done)}
-        onMicrobrowser={() => setMicrobrowser((v) => !v)}
+        onMicrobrowser={() => {
+          if (microbrowser && mbMinimized) minimizeMicrobrowser(false);
+          else setMicrobrowser((v) => !v);
+        }}
         filesOpen={files}
         onFiles={() => setFiles((v) => !v)}
       />
@@ -318,7 +381,15 @@ function SessionsShell(): React.JSX.Element {
           const shown = view === "session" && s.id === activeId;
           return (
             <div key={s.id} data-testid={shown ? "session-active" : undefined} className={shown ? "absolute inset-0" : "hidden"}>
-              {s.mode === "terminal" ? <TerminalView session={s} active={shown} /> : <ChatView session={s} />}
+              <ErrorBoundary label={s.shell ? "The shell" : "This session"} resetKey={s.id}>
+                {s.mode === "terminal" ? (
+                  <Suspense fallback={null}>
+                    <TerminalView session={s} active={shown} />
+                  </Suspense>
+                ) : (
+                  <ChatView session={s} />
+                )}
+              </ErrorBoundary>
             </div>
           );
         })}
@@ -329,18 +400,31 @@ function SessionsShell(): React.JSX.Element {
 
         {view === "settings" && settings && (
           <div className="absolute inset-0 overflow-y-auto bg-canvas">
-            <SettingsPanel
-              settings={settings}
-              onSave={saveSettings}
-              onPatch={(p) => void savePatch(p)}
-              onClose={() => setView("session")}
-            />
+            <Suspense fallback={null}>
+              <SettingsPanel
+                key={settingsOpen.n}
+                initialTab={settingsOpen.tab}
+                settings={settings}
+                onSave={saveSettings}
+                onPatch={(p) => void savePatch(p)}
+                onClose={() => setView("session")}
+              />
+            </Suspense>
           </div>
         )}
 
+        {view === "projects" && (
+          <div className="absolute inset-0 overflow-y-auto bg-canvas">
+            <Suspense fallback={null}>
+              <ProjectsPanel />
+            </Suspense>
+          </div>
+        )}
         {view === "tasks" && (
           <div className="absolute inset-0 overflow-hidden">
-            <TasksApp />
+            <Suspense fallback={null}>
+              <TasksApp />
+            </Suspense>
           </div>
         )}
       </main>
@@ -351,13 +435,15 @@ function SessionsShell(): React.JSX.Element {
         >
           {!filesMax && <WidthHandle width={filesWidth} onWidth={setFilesWidth} />}
           {filesSession ? (
-            <FilesPanel
-              session={filesSession}
-              layout="docked"
-              maximized={filesMax}
-              onMaximize={() => setFilesMax((v) => !v)}
-              onClose={() => setFiles(false)}
-            />
+            <Suspense fallback={null}>
+              <FilesPanel
+                session={filesSession}
+                layout="docked"
+                maximized={filesMax}
+                onMaximize={() => setFilesMax((v) => !v)}
+                onClose={() => setFiles(false)}
+              />
+            </Suspense>
           ) : (
             <div className="flex h-full flex-col items-center justify-center gap-3 px-8 text-center text-[length:calc(13px*var(--pf-text,1))] text-subtle">
               Open a session to see and edit the files in its folder.
@@ -368,8 +454,13 @@ function SessionsShell(): React.JSX.Element {
           )}
         </div>
       )}
-      {microbrowser && (
-        <MicrobrowserPip runs={live.runs} suggestUrl={live.runs.at(-1)?.base_url} onClose={() => setMicrobrowser(false)} />
+      {microbrowser && !mbMinimized && (
+        <MicrobrowserPip
+          runs={live.runs}
+          suggestUrl={live.runs.at(-1)?.base_url}
+          onClose={() => setMicrobrowser(false)}
+          onMinimize={() => minimizeMicrobrowser(true)}
+        />
       )}
       </div>
     </div>

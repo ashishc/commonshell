@@ -272,8 +272,12 @@ fn mcp_session_over_stdio() {
     );
     assert_eq!(init["result"]["serverInfo"]["name"], "pathfinder");
     let tools = send("tools/list", json!({}));
-    assert_eq!(tools["result"]["tools"].as_array().unwrap().len(), 17);
-    // No Hindwise app is listening in this home: nothing is sent, and Claude is told why.
+    assert_eq!(tools["result"]["tools"].as_array().unwrap().len(), 18);
+    // No Commonshell app here either: the remote browser tool says why.
+    let browsed = send("tools/call", json!({"name": "remote_browser", "arguments": {"action": "list"}}));
+    assert_eq!(browsed["result"]["isError"], true);
+    assert!(browsed["result"]["content"][0]["text"].as_str().unwrap().contains("Commonshell isn't running"));
+    // No Commonshell app is listening in this home: nothing is sent, and Claude is told why.
     let notified = send(
         "tools/call",
         json!({"name": "notify_user", "arguments": {"message": "Done"}}),

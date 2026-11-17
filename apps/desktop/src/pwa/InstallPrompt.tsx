@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { PrimaryButton, Sheet } from "../components/PhoneUi";
+import { track } from "./track";
 
 // The web app asks to be installed every time it opens in a browser, until it
 // runs from the home screen. Chrome-style browsers hand over an install prompt,
@@ -31,6 +32,10 @@ export function InstallPrompt(): React.JSX.Element | null {
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
+    if (open) track("install_prompt_shown", { platform: isIphone() ? "iphone" : "other" });
+  }, [open]);
+
+  useEffect(() => {
     const onReady = () => setReady(true);
     const onInstalled = () => setOpen(false);
     window.addEventListener("pf-install-ready", onReady);
@@ -50,7 +55,10 @@ export function InstallPrompt(): React.JSX.Element | null {
     try {
       await prompt.prompt();
       const choice = await prompt.userChoice;
-      if (choice.outcome === "accepted") setOpen(false);
+      if (choice.outcome === "accepted") {
+        track("install_accepted");
+        setOpen(false);
+      }
     } finally {
       deferred = null;
       setReady(false);
@@ -60,7 +68,7 @@ export function InstallPrompt(): React.JSX.Element | null {
 
   return (
     <Sheet
-      title="Install Hindwise"
+      title="Install Commonshell"
       onClose={() => setOpen(false)}
       footer={
         ready ? (
@@ -70,12 +78,12 @@ export function InstallPrompt(): React.JSX.Element | null {
         ) : undefined
       }
     >
-      <div data-testid="install-prompt" className="flex flex-col gap-4 pb-2 text-[15px] leading-relaxed text-dim">
-        <p>Install Hindwise to open it from your home screen, full screen, like any other app.</p>
+      <div data-testid="install-prompt" className="flex flex-col gap-4 pb-2 text-[length:calc(15px*var(--pf-text,1))] leading-relaxed text-dim">
+        <p>Install Commonshell to open it from your home screen, full screen, like any other app.</p>
         {!ready && (
-          <p data-testid="install-steps" className="rounded-xl bg-raised px-4 py-3 text-[14px] text-fg">
+          <p data-testid="install-steps" className="rounded-xl bg-raised px-4 py-3 text-[length:calc(14px*var(--pf-text,1))] text-fg">
             {isIphone()
-              ? "Tap Share, then Add to Home Screen. Open Hindwise from the home screen to pair your Mac."
+              ? "Tap Share, then Add to Home Screen. Open Commonshell from the home screen to pair your Mac."
               : "Open your browser's menu and choose Install app, or Add to Home screen."}
           </p>
         )}
@@ -83,7 +91,7 @@ export function InstallPrompt(): React.JSX.Element | null {
           type="button"
           data-testid="install-dismiss"
           onClick={() => setOpen(false)}
-          className="self-center py-1 text-[14px] font-medium text-subtle active:text-fg"
+          className="self-center py-1 text-[length:calc(14px*var(--pf-text,1))] font-medium text-subtle active:text-fg"
         >
           Not now
         </button>

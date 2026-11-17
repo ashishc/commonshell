@@ -38,18 +38,18 @@ pub enum SaveTo {
     Never,
 }
 
-/// Where live progress goes (the Hindwise app's microbrowser): run start,
+/// Where live progress goes (the Commonshell app's microbrowser): run start,
 /// each step's status, screenshots as frames, run end. JSON events.
 #[derive(Clone)]
 pub struct Live(pub std::sync::Arc<dyn Fn(serde_json::Value) + Send + Sync>);
 
-/// The running Hindwise app listens here for live test progress (a Unix
+/// The running Commonshell app listens here for live test progress (a Unix
 /// socket in the data directory, owner-only; no network port).
 pub fn live_socket_path() -> Result<PathBuf> {
     Ok(config::data_dir()?.join("live.sock"))
 }
 
-/// Stream to the Hindwise app's microbrowser, if the app is running.
+/// Stream to the Commonshell app's microbrowser, if the app is running.
 /// Writes are best effort: a closed app never fails a test.
 #[cfg(unix)]
 pub fn connect_live() -> Option<Live> {
@@ -95,7 +95,7 @@ pub struct TestRequest {
     pub mobile: bool,
     /// Stream progress to a watcher.
     pub live: Option<Live>,
-    /// Run in the browser open in the Hindwise app (see `browse`), so the
+    /// Run in the browser open in the Commonshell app (see `browse`), so the
     /// user watches it there and can take over, instead of a new one.
     pub shared: bool,
 }
@@ -212,6 +212,14 @@ fn host_of(url: &str) -> String {
 }
 
 pub async fn run(store: &mut Store, router: &Router, cfg: &TestConfig, req: &TestRequest) -> Result<Vec<TestReport>> {
+    let reports = run_tests(store, router, cfg, req).await?;
+    for report in &reports {
+        crate::telemetry::record(crate::telemetry::Event::MicrobrowserRun { passed: report.run.status == "pass" });
+    }
+    Ok(reports)
+}
+
+async fn run_tests(store: &mut Store, router: &Router, cfg: &TestConfig, req: &TestRequest) -> Result<Vec<TestReport>> {
     if req.shared {
         // The app owns that browser; leave it open when done.
         let shared = match browse::shared() {
@@ -223,11 +231,11 @@ pub async fn run(store: &mut Store, router: &Router, cfg: &TestConfig, req: &Tes
             // Left over from a browser that's gone (the app restarted): open a new one.
             let _ = std::fs::remove_file(browse::shared_path()?);
             let shared = open_shared(req).await.map_err(|_| {
-                anyhow::anyhow!("the shared browser was closed; open it again in Hindwise (Microbrowser → Browse)")
+                anyhow::anyhow!("the shared browser was closed; open it again in Commonshell (Microbrowser → Browse)")
             })?;
             session = Session::attach(&shared.webdriver, &shared.session)?;
             session.current_url().await.map_err(|_| {
-                anyhow::anyhow!("the shared browser was closed; open it again in Hindwise (Microbrowser → Browse)")
+                anyhow::anyhow!("the shared browser was closed; open it again in Commonshell (Microbrowser → Browse)")
             })?;
         }
         return run_in_session(store, router, cfg, req, &session).await;
@@ -239,10 +247,10 @@ pub async fn run(store: &mut Store, router: &Router, cfg: &TestConfig, req: &Tes
     result
 }
 
-/// Ask the Hindwise app (over the live socket) to open its browser on the
+/// Ask the Commonshell app (over the live socket) to open its browser on the
 /// site under test, and wait for it.
 async fn open_shared(req: &TestRequest) -> Result<browse::Shared> {
-    let live = req.live.as_ref().context("the Hindwise app isn't running")?;
+    let live = req.live.as_ref().context("the Commonshell app isn't running")?;
     let url = match (&req.url, &req.side) {
         (Some(u), _) => u.clone(),
         (None, Some((path, _))) => SideProject::load(path)?.url,
@@ -256,7 +264,7 @@ async fn open_shared(req: &TestRequest) -> Result<browse::Shared> {
             return Ok(s);
         }
     }
-    bail!("the Hindwise app didn't open its browser")
+    bail!("the Commonshell app didn't open its browser")
 }
 
 async fn run_in_session(

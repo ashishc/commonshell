@@ -1,6 +1,26 @@
-# Hindwise (working name)
+# Commonshell
 
-A local-first task agent that learns from past work. One native binary, no runtime to install.
+A coding agent that remembers what worked on your project.
+
+Commonshell is a macOS app for software builders who use Claude Code. It runs
+Claude Code in tabs, records what worked, what failed and why on each project,
+and gives that back to the next session. Everything stays on your Mac. One
+native binary, no runtime to install.
+
+## What it does
+
+- **Fewer repeated failures.** When something works, fails or is decided, it is
+  saved with its date and reason, and recalled the next time a session opens on
+  that project.
+- **No repeat research.** Answers already looked up on the web are reused instead
+  of fetched again. In our tests, research already on file was never looked up
+  twice.
+- **A faster start.** The project's conventions come back when a session opens,
+  so the agent doesn't have to rediscover them.
+- **Local-first.** Learnings and files stay on your Mac. Teams can share
+  learnings peer to peer, with no server in between.
+- **Follow along from your phone.** The phone web app shows your Mac's sessions
+  and lets you reply, over an encrypted link.
 
 ## Status
 
@@ -40,14 +60,14 @@ specs/                  specs handed to the local model (see docs/local-llm.md)
 
 ## Install (macOS)
 
-`Hindwise.app` is the whole product: the app binary is also the `pf`
+`Commonshell.app` is the whole product: the app binary is also the `pf`
 command-line tool. `Contents/Resources/bin/pf` is a small launcher that runs
 the app binary in CLI mode (`<app binary> pf ...`), and the app points Claude's
 hooks, MCP servers and web tests at it, so nothing else needs installing for
 them. To use `pf` in a terminal, link the launcher onto your PATH:
 
 ```
-ln -s /Applications/Hindwise.app/Contents/Resources/bin/pf ~/.local/bin/pf
+ln -s "/Applications/Commonshell.app/Contents/Resources/bin/pf" ~/.local/bin/pf
 ```
 
 Claude Code is not bundled: install it with Anthropic's installer and sign in
@@ -96,7 +116,7 @@ the installed `claude` CLI (Claude Code) in a folder, and starts it as soon as
 the tab opens.
 
 - **⌘T** new session (in the default folder), **▶** next to **+** starts a
-  Hindwise agent session (Claude with learning memory, see below),
+  Commonshell agent session (Claude with learning memory, see below),
   **⌘W** close, **⌘1–8** jump to a tab, **⌘9** last tab, **⌘⇧[ / ⌘⇧]** previous / next,
   double-click a tab to rename it, **⌘,** Settings.
 - **Mode** (Settings, applies to every tab):
@@ -135,9 +155,9 @@ the tab opens.
   question or a permission prompt), or when you asked Claude to tell you about
   something ("tell me when the build is done"): Claude then calls the
   `notify_user` tool or runs `pf notify "<message>"`. They go only to you: this
-  Mac when Hindwise isn't the focused window, and the phones paired with it
+  Mac when Commonshell isn't the focused window, and the phones paired with it
   when the app isn't on screen and you're not at the Mac. Requests are accepted
-  only from sessions running in this Hindwise, over its owner-only socket, and
+  only from sessions running in this Commonshell, over its owner-only socket, and
   the same message isn't repeated. A phone gets them while the app runs or was
   recently in the background; Android stops apps in the background after a
   while, and then they wait until you open it.
@@ -147,7 +167,7 @@ so a phone can later show chat mode by relaying them from the desktop over sync.
 
 ## Learning memory
 
-Hindwise agent sessions (**▶**) remember what worked and what didn't. Each
+Commonshell agent sessions (**▶**) remember what worked and what didn't. Each
 learning is an *episode*; episodes go into a local temporal knowledge graph
 (Graphiti on FalkorDB, in Docker), are recalled at the start of the next
 session, and team learnings are shared through Cloudflare R2.
@@ -178,7 +198,7 @@ session end ─── SessionEnd hook ───▶ background: summarise transcr
    `.claude/settings.json` (put `pf` on your PATH or set `PF_BIN`), or run
    `pf memory claude-config` for the arguments to pass to `claude`.
 
-Sessions reach the graph only through Hindwise's MCP server (`memory_search`,
+Sessions reach the graph only through Commonshell's MCP server (`memory_search`,
 `memory_record`), not through a Graphiti MCP server of their own: that keeps
 Graphiti's instructions and tool list (about 1.2k tokens) out of every request,
 and its write and delete tools out of reach. Digests list each fact once.
@@ -274,7 +294,7 @@ pf library sync | list | remove <id>
   stay in R2 until something reads them, are checked against their sha256 and
   cached in `~/.pathfinder/library/`.
 - Claude uses the same library through `library_search`, `library_read` and
-  `library_list` in Hindwise agent sessions.
+  `library_list` in Commonshell agent sessions.
 - Offline, additions stay queued and upload on the next sync.
 
 ## Token usage
@@ -364,7 +384,7 @@ The phone app also comes as a web app you add to your home screen, on iPhone
 talking to your Mac over the same encrypted link:
 
 - **Pairing**: open the web app, tap Scan the code and scan the code in
-  Hindwise → Settings → Phone (or paste it). The web app pairs as a
+  Commonshell → Settings → Phone (or paste it). The web app pairs as a
   session-only device: your Mac trusts it but never syncs its data store with
   it. Remove it on the Mac like any device. On iPhone, add the web app to the
   home screen first and pair from there (Safari and the home screen app keep
@@ -390,7 +410,12 @@ to end against a stand-in Mac.
 ## Data
 
 Everything lives in `~/.pathfinder/` (override with `PATHFINDER_HOME`); on phones,
-in the app sandbox. No telemetry. The Anthropic API key is read from
+in the app sandbox. The Mac app counts anonymous usage (how often it opens, learnings recorded and
+recalled, research reused, browser tests passed, and panels opened) and sends the counts to
+Analite every five minutes. It never counts prompts, code, file, project or session names, or
+anything you type. Settings → About lists exactly what is counted; Settings → General turns it
+off. The phone web app counts page loads and a few taps the same way, with no cookies. The
+Anthropic API key is read from
 `ANTHROPIC_API_KEY` or the OS keychain, is never written to disk or logged, and
 is never synced. Learning memory keeps its ledger, outbox and settings in
 `~/.pathfinder/memory/`; only `team` episodes are uploaded, to your team's R2
@@ -405,11 +430,11 @@ cargo build --release                       # target/release/pf
 cd apps/desktop && npm install && npm run build && npx tauri build
 ```
 
-**Live UI while you work on Hindwise in Hindwise.** Build the everyday app
+**Live UI while you work on Commonshell in Commonshell.** Build the everyday app
 without the embedded UI: `cargo build -p pf-desktop`, then run
 `target/debug/pf-desktop`. It loads its UI from this checkout's Vite dev server
 on `127.0.0.1:1420`, starting it if it isn't running (and stopping it on quit;
-its log is `dev-ui.log` in Hindwise's data folder, `~/.pathfinder`). UI edits
+its log is `dev-ui.log` in Commonshell's data folder, `~/.pathfinder`). UI edits
 then show up at once with no restart, so open sessions keep running. Rust
 changes still need a rebuild and a restart. `npx tauri build` builds embed the
 UI and never do this.

@@ -1,6 +1,6 @@
 //! A macOS sandbox for other coding agents in Autonomous mode: the agent's
 //! process (and everything it runs) can write only inside the project, temp
-//! folders and the usual caches. Hindwise's own state, keys, every agent's
+//! folders and the usual caches. Commonshell's own state, keys, every agent's
 //! settings and the repository's hooks stay out of reach even there. Reads
 //! and the network are unrestricted (agents need both to work).
 //!
@@ -118,7 +118,7 @@ mod tests {
         );
         assert!(
             !try_write(&home.join(".pathfinder/sessions.json")),
-            "Hindwise's state"
+            "Commonshell's state"
         );
         assert!(
             !try_write(&project.join(".git/hooks/pre-commit")),

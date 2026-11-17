@@ -111,3 +111,11 @@ export interface SyncResult {
   ok: boolean;
   error?: string;
 }
+
+/** One recorded try at a task: pass (it closed) or fail (it stays open), with notes. */
+export interface TaskAttempt {
+  task_id: string;
+  outcome: "pass" | "fail";
+  notes: string;
+  created_at: string;
+}

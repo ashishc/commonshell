@@ -1,0 +1,117 @@
+{
+  "version": "2.0",
+  "name": "Field check through frames",
+  "url": "http://127.0.0.1:4320",
+  "tests": [
+    {
+      "name": "cross-origin frame: current check misses the field (reproduces the bug)",
+      "commands": [
+        {
+          "command": "open",
+          "target": "/outer.html",
+          "value": ""
+        },
+        {
+          "command": "setWindowSize",
+          "target": "800x700",
+          "value": ""
+        },
+        {
+          "command": "pause",
+          "target": "1500",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "const got=(()=>{const hit=document.elementFromPoint(180,140);const el=hit.closest('a,button,input,textarea,select,label,summary,[role=button],[role=link],[onclick],[data-testid]')||hit;return el.matches('input,textarea,select,[contenteditable],[contenteditable] *');})();if(got!==false)throw new Error('old on email: got '+got+', want false');return 1;",
+          "value": ""
+        }
+      ]
+    },
+    {
+      "name": "cross-origin frame: new check offers the keyboard",
+      "commands": [
+        {
+          "command": "open",
+          "target": "/outer.html",
+          "value": ""
+        },
+        {
+          "command": "setWindowSize",
+          "target": "800x700",
+          "value": ""
+        },
+        {
+          "command": "pause",
+          "target": "1500",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "const got=(()=>{const hit=document.elementFromPoint(180,140);const el=hit.closest('a,button,input,textarea,select,label,summary,[role=button],[role=link],[onclick],[data-testid]')||hit;const FIELD='input,textarea,select,[contenteditable],[contenteditable] *';if(el.tagName==='IFRAME'||el.tagName==='FRAME'){let inner=null;try{const r=el.getBoundingClientRect();const d=el.contentDocument;inner=d&&d.elementFromPoint(180-r.left,140-r.top);}catch(e){}return inner?inner.matches(FIELD):true;}return el.matches(FIELD);})();if(got!==true)throw new Error('new on email: got '+got+', want true');return 1;",
+          "value": ""
+        }
+      ]
+    },
+    {
+      "name": "same-origin frame: new check tells a field from text",
+      "commands": [
+        {
+          "command": "open",
+          "target": "/outer-same.html",
+          "value": ""
+        },
+        {
+          "command": "setWindowSize",
+          "target": "800x700",
+          "value": ""
+        },
+        {
+          "command": "pause",
+          "target": "1500",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "const got=(()=>{const hit=document.elementFromPoint(180,140);const el=hit.closest('a,button,input,textarea,select,label,summary,[role=button],[role=link],[onclick],[data-testid]')||hit;const FIELD='input,textarea,select,[contenteditable],[contenteditable] *';if(el.tagName==='IFRAME'||el.tagName==='FRAME'){let inner=null;try{const r=el.getBoundingClientRect();const d=el.contentDocument;inner=d&&d.elementFromPoint(180-r.left,140-r.top);}catch(e){}return inner?inner.matches(FIELD):true;}return el.matches(FIELD);})();if(got!==true)throw new Error('new on email: got '+got+', want true');return 1;",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "const got=(()=>{const hit=document.elementFromPoint(60,290);const el=hit.closest('a,button,input,textarea,select,label,summary,[role=button],[role=link],[onclick],[data-testid]')||hit;const FIELD='input,textarea,select,[contenteditable],[contenteditable] *';if(el.tagName==='IFRAME'||el.tagName==='FRAME'){let inner=null;try{const r=el.getBoundingClientRect();const d=el.contentDocument;inner=d&&d.elementFromPoint(60-r.left,290-r.top);}catch(e){}return inner?inner.matches(FIELD):true;}return el.matches(FIELD);})();if(got!==false)throw new Error('new on text: got '+got+', want false');return 1;",
+          "value": ""
+        }
+      ]
+    },
+    {
+      "name": "plain page: new check unchanged",
+      "commands": [
+        {
+          "command": "open",
+          "target": "http://localhost:4321/inner.html",
+          "value": ""
+        },
+        {
+          "command": "setWindowSize",
+          "target": "800x700",
+          "value": ""
+        },
+        {
+          "command": "pause",
+          "target": "800",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "const got=(()=>{const hit=document.elementFromPoint(160,60);const el=hit.closest('a,button,input,textarea,select,label,summary,[role=button],[role=link],[onclick],[data-testid]')||hit;const FIELD='input,textarea,select,[contenteditable],[contenteditable] *';if(el.tagName==='IFRAME'||el.tagName==='FRAME'){let inner=null;try{const r=el.getBoundingClientRect();const d=el.contentDocument;inner=d&&d.elementFromPoint(160-r.left,60-r.top);}catch(e){}return inner?inner.matches(FIELD):true;}return el.matches(FIELD);})();if(got!==true)throw new Error('new on email: got '+got+', want true');return 1;",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "const got=(()=>{const hit=document.elementFromPoint(40,210);const el=hit.closest('a,button,input,textarea,select,label,summary,[role=button],[role=link],[onclick],[data-testid]')||hit;const FIELD='input,textarea,select,[contenteditable],[contenteditable] *';if(el.tagName==='IFRAME'||el.tagName==='FRAME'){let inner=null;try{const r=el.getBoundingClientRect();const d=el.contentDocument;inner=d&&d.elementFromPoint(40-r.left,210-r.top);}catch(e){}return inner?inner.matches(FIELD):true;}return el.matches(FIELD);})();if(got!==false)throw new Error('new on text: got '+got+', want false');return 1;",
+          "value": ""
+        }
+      ]
+    }
+  ]
+}

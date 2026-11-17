@@ -1,5 +1,5 @@
 //! Local search over learnings: no LLM, no network, no Docker. Each episode is
-//! embedded with the model built into Hindwise (MiniLM, `pf_core::embed`)
+//! embedded with the model built into Commonshell (MiniLM, `pf_core::embed`)
 //! and indexed for full text; a query ranks both ways and the two rankings
 //! are merged (reciprocal rank fusion), with a nudge for the current project.
 //!

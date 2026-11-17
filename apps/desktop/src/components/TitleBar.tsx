@@ -1,13 +1,19 @@
 import {
+  Brain,
+  Wrench,
   ChevronDown,
+  GitBranch,
   Clock,
   FileCode2,
   History,
-  MonitorSmartphone,
+  ListChecks,
+  Globe,
+  Smartphone,
   Plus,
   Settings,
   Sparkles,
   SquareTerminal,
+  Users,
   X,
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
@@ -15,6 +21,7 @@ import { macWindow, prettyPath } from "../format";
 import { sessions, type EngineInfo, type SessionInfo, type SessionStatus } from "../sessions";
 import { Logo } from "./Logo";
 import { ScheduleDialog } from "./ScheduleDialog";
+import { UpdateButton } from "./UpdateControl";
 
 /** What a tab's LED shows: the session status, or "done" for work finished while you were on another tab. */
 export type Led = SessionStatus | "done";
@@ -39,7 +46,7 @@ export const STATUS_LABEL: Record<Led, string> = {
   exited: "Stopped",
 };
 
-type View = "session" | "settings" | "tasks";
+type View = "session" | "settings" | "tasks" | "projects";
 
 /**
  * The window's title bar: logo, Sessions, the session tabs (like Warp), and
@@ -60,9 +67,16 @@ export function TitleBar(props: {
   /** Open a tab running another coding agent (an engine id). */
   onEngine: (engine: string) => void;
   onShell: () => void;
+  /** A new Claude tab in its own git worktree of the repo `cwd` is in. */
+  onWorktree: (cwd?: string) => void;
   onClose: (id: string) => void;
   onRename: (id: string, title: string) => void;
-  onView: (view: "settings" | "tasks") => void;
+  onView: (view: "settings" | "tasks" | "projects") => void;
+  /** Opens Settings on the Phone section (pairing the phone app). */
+  onPhone: () => void;
+  /** Opens Settings on the Memory and Teams sections. */
+  onMemory: () => void;
+  onTeam: () => void;
   microbrowserOpen: boolean;
   /** A test is running in the browser: its button is highlighted. */
   browserBusy?: boolean;
@@ -85,8 +99,8 @@ export function TitleBar(props: {
       >
         <div data-tauri-drag-region className="flex items-center gap-2 pr-2 pl-1.5">
           <Logo size={20} />
-          <span data-tauri-drag-region className="hidden text-[length:calc(13px*var(--pf-text,1))] font-semibold tracking-tight min-[760px]:inline">
-            Hindwise
+          <span data-tauri-drag-region className="hidden whitespace-nowrap text-[length:calc(13px*var(--pf-text,1))] font-semibold tracking-tight min-[960px]:inline">
+            Commonshell
           </span>
         </div>
 
@@ -102,101 +116,42 @@ export function TitleBar(props: {
           working={props.sessions.some((s) => s.status === "busy")}
         />
 
+        <div data-tauri-drag-region className="min-w-0 flex-1" />
+
+        <ToolsMenu
+          pressed={props.view === "projects"}
+          tools={[
+            {
+              testid: "projects-toggle",
+              label: "Projects",
+              hint: "Track each project's tasks",
+              icon: <ListChecks size={15} strokeWidth={1.8} />,
+              onClick: () => props.onView("projects"),
+            },
+            {
+              testid: "schedule-toggle",
+              label: "Schedule",
+              hint: "Run a session later or repeatedly",
+              icon: <Clock size={15} strokeWidth={1.8} />,
+              onClick: () => setScheduling(true),
+            },
+            {
+              testid: "memory-toggle",
+              label: "Memory",
+              hint: "What your agents learned",
+              icon: <Brain size={15} strokeWidth={1.8} />,
+              onClick: props.onMemory,
+            },
+            {
+              testid: "team-toggle",
+              label: "Team",
+              hint: "Share learnings with your team",
+              icon: <Users size={15} strokeWidth={1.8} />,
+              onClick: props.onTeam,
+            },
+          ]}
+        />
         <div className="mx-1.5 h-5 w-px bg-line" />
-
-        <div role="tablist" className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto overflow-y-hidden py-1 [scrollbar-width:none]">
-          {props.sessions.map((s, i) => {
-            const active = props.view === "session" && s.id === props.activeId;
-            const led: Led = s.status === "ready" && props.done.has(s.id) ? "done" : s.status;
-            return (
-              <div
-                key={s.id}
-                role="tab"
-                aria-selected={active}
-                data-testid={`session-tab-${i}`}
-                title={`${prettyPath(s.cwd)}${s.agent ? " · Hindwise agent" : ""}${s.shell ? " · Shell" : ""} · ${s.shell ? (s.status === "exited" ? "Exited" : "Running") : STATUS_LABEL[led]}${i < 9 ? ` · ⌘${i + 1}` : ""}`}
-                onClick={() => props.onSelect(s.id)}
-                onDoubleClick={() => setEditing(s.id)}
-                onAuxClick={(e) => e.button === 1 && props.onClose(s.id)}
-                className={`group relative flex h-7 max-w-52 min-w-24 shrink-0 cursor-default items-center gap-2 rounded-md pr-1 pl-2.5 text-[length:calc(12.5px*var(--pf-text,1))] transition-colors ${
-                  active
-                    ? "bg-surface text-fg shadow-card ring-1 ring-line"
-                    : "text-dim hover:bg-raised hover:text-fg"
-                }`}
-              >
-                {active && <span className="absolute inset-x-2.5 -bottom-1 h-[2px] rounded-full bg-accent" />}
-                <span
-                  data-testid={`session-led-${i}`}
-                  data-led={led}
-                  className={`size-1.5 shrink-0 rounded-full ${STATUS_DOT[led]}`}
-                  aria-label={STATUS_LABEL[led]}
-                />
-                {s.shell && (
-                  <SquareTerminal size={12} strokeWidth={2} className="shrink-0 text-dim" aria-label="Shell" />
-                )}
-                {s.agent && !s.engine && (
-                  <Sparkles size={11} strokeWidth={2} className="shrink-0 text-accent" aria-label="Hindwise agent" />
-                )}
-                {s.engine && (
-                  <span
-                    data-testid={`session-engine-${i}`}
-                    className="shrink-0 rounded bg-accent-soft px-1 text-[length:calc(10px*var(--pf-text,1))] font-semibold tracking-wide text-accent uppercase"
-                    aria-label={`Runs ${s.engine}`}
-                  >
-                    {s.engine}
-                  </span>
-                )}
-                {editing === s.id ? (
-                  <RenameInput
-                    initial={s.title}
-                    onDone={(title) => {
-                      setEditing(null);
-                      if (title && title !== s.title) props.onRename(s.id, title);
-                    }}
-                  />
-                ) : (
-                  <span className="min-w-0 flex-1 truncate">{s.title}</span>
-                )}
-                <button
-                  type="button"
-                  aria-label={`Close ${s.title}`}
-                  data-testid={`session-close-${i}`}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    props.onClose(s.id);
-                  }}
-                  className={`grid size-5 shrink-0 place-items-center rounded text-subtle hover:bg-raised hover:text-fg ${
-                    active ? "" : "opacity-0 group-hover:opacity-100"
-                  }`}
-                >
-                  <X size={12} strokeWidth={2} />
-                </button>
-              </div>
-            );
-          })}
-        </div>
-
-        <div className="relative flex shrink-0 items-center rounded-md border border-line bg-surface">
-          <button
-            type="button"
-            data-testid="session-new"
-            aria-label="New session"
-            title="New session (⌘T)"
-            onClick={() => props.onNew()}
-            className="flex h-7 items-center gap-1.5 rounded-l-md pr-2 pl-2 text-[length:calc(12.5px*var(--pf-text,1))] font-medium text-fg hover:bg-raised"
-          >
-            <Plus size={15} strokeWidth={2} />
-            New
-          </button>
-          <span className="h-4 w-px bg-line" aria-hidden="true" />
-          <AgentMenu
-            onAgent={props.onAgent}
-            onPick={(id) => (id === "claude" ? props.onAgent() : props.onEngine(id))}
-            onShell={props.onShell}
-            onSchedule={() => setScheduling(true)}
-          />
-        </div>
-
         <ToolbarButton
           testid="files-toggle"
           label="Files"
@@ -214,9 +169,16 @@ export function TitleBar(props: {
           busy={props.browserBusy}
           onClick={props.onMicrobrowser}
           showLabel
-          icon={<MonitorSmartphone size={15} strokeWidth={1.8} />}
+          icon={<Globe size={15} strokeWidth={1.8} />}
         />
         <div className="mx-1.5 h-5 w-px bg-line" />
+        <ToolbarButton
+          testid="toolbar-phone"
+          label="Phone"
+          hint="pair your phone"
+          onClick={props.onPhone}
+          icon={<Smartphone size={15} strokeWidth={1.8} />}
+        />
         <ToolbarButton
           testid="view-settings"
           label="Settings"
@@ -226,6 +188,112 @@ export function TitleBar(props: {
           icon={<Settings size={15} strokeWidth={1.8} />}
         />
       </header>
+      <div className="flex min-w-0 items-center gap-2 border-b border-line bg-canvas px-2">
+          <div data-tauri-drag-region role="tablist" className="flex min-w-0 shrink items-center gap-1 overflow-x-auto overflow-y-hidden py-1 [scrollbar-width:none]">
+            {props.sessions.map((s, i) => {
+              const active = props.view === "session" && s.id === props.activeId;
+              const led: Led = s.status === "ready" && props.done.has(s.id) ? "done" : s.status;
+              return (
+                <div
+                  key={s.id}
+                  role="tab"
+                  aria-selected={active}
+                  data-testid={`session-tab-${i}`}
+                  title={`${prettyPath(s.worktree?.repo ?? s.cwd)}${s.worktree ? ` · branch ${s.worktree.branch}` : ""}${s.agent ? " · Commonshell agent" : ""}${s.shell ? " · Shell" : ""} · ${s.shell ? (s.status === "exited" ? "Exited" : "Running") : STATUS_LABEL[led]}${i < 9 ? ` · ⌘${i + 1}` : ""}`}
+                  onClick={() => props.onSelect(s.id)}
+                  onDoubleClick={() => setEditing(s.id)}
+                  onAuxClick={(e) => e.button === 1 && props.onClose(s.id)}
+                  className={`group relative flex h-7 max-w-52 min-w-24 shrink-0 cursor-default items-center gap-2 rounded-md pr-1 pl-2.5 text-[length:calc(12.5px*var(--pf-text,1))] transition-colors ${
+                    active
+                      ? "bg-surface text-fg shadow-card ring-1 ring-line"
+                      : "text-dim hover:bg-raised hover:text-fg"
+                  }`}
+                >
+                  {active && <span className="absolute inset-x-2.5 -bottom-1 h-[2px] rounded-full bg-accent" />}
+                  <span
+                    data-testid={`session-led-${i}`}
+                    data-led={led}
+                    className={`size-1.5 shrink-0 rounded-full ${STATUS_DOT[led]}`}
+                    aria-label={STATUS_LABEL[led]}
+                  />
+                  {s.shell && (
+                    <SquareTerminal size={12} strokeWidth={2} className="shrink-0 text-dim" aria-label="Shell" />
+                  )}
+                  {s.worktree && (
+                    <GitBranch
+                      size={12}
+                      strokeWidth={2}
+                      className="shrink-0 text-dim"
+                      aria-label={`Branch ${s.worktree.branch}`}
+                      data-testid={`session-branch-${i}`}
+                    />
+                  )}
+                  {s.agent && !s.engine && (
+                    <Sparkles size={11} strokeWidth={2} className="shrink-0 text-accent" aria-label="Commonshell agent" />
+                  )}
+                  {s.engine && (
+                    <span
+                      data-testid={`session-engine-${i}`}
+                      className="shrink-0 rounded bg-accent-soft px-1 text-[length:calc(10px*var(--pf-text,1))] font-semibold tracking-wide text-accent uppercase"
+                      aria-label={`Runs ${s.engine}`}
+                    >
+                      {s.engine}
+                    </span>
+                  )}
+                  {editing === s.id ? (
+                    <RenameInput
+                      initial={s.title}
+                      onDone={(title) => {
+                        setEditing(null);
+                        if (title && title !== s.title) props.onRename(s.id, title);
+                      }}
+                    />
+                  ) : (
+                    <span className="min-w-0 flex-1 truncate">{s.title}</span>
+                  )}
+                  <button
+                    type="button"
+                    aria-label={`Close ${s.title}`}
+                    data-testid={`session-close-${i}`}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      props.onClose(s.id);
+                    }}
+                    className={`grid size-5 shrink-0 place-items-center rounded text-subtle hover:bg-raised hover:text-fg ${
+                      active ? "" : "opacity-0 group-hover:opacity-100"
+                    }`}
+                  >
+                    <X size={12} strokeWidth={2} />
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+        <div className="relative flex shrink-0 items-center rounded-md border border-line bg-surface">
+          <button
+            type="button"
+            data-testid="session-new"
+            aria-label="New session"
+            title="New session (⌘T)"
+            onClick={() => props.onNew()}
+            className="flex h-7 items-center gap-1.5 rounded-l-md pr-2 pl-2 text-[length:calc(12.5px*var(--pf-text,1))] font-medium text-fg hover:bg-raised"
+          >
+            <Plus size={15} strokeWidth={2} />
+            New
+          </button>
+          <span className="h-4 w-px bg-line" aria-hidden="true" />
+          <AgentMenu
+            onAgent={props.onAgent}
+            onPick={(id) => (id === "claude" ? props.onNew() : props.onEngine(id))}
+            onShell={props.onShell}
+            onWorktree={() => props.onWorktree(activeCwd || undefined)}
+            onSchedule={() => setScheduling(true)}
+          />
+        </div>
+        <div className="ml-auto shrink-0 pl-1">
+          <UpdateButton />
+        </div>
+      </div>
     {scheduling && <ScheduleDialog cwd={activeCwd} onClose={() => setScheduling(false)} />}
     </>
   );
@@ -236,11 +304,25 @@ function AgentMenu(props: {
   onPick: (engine: string) => void;
   onAgent: () => void;
   onShell: () => void;
+  onWorktree: () => void;
   onSchedule: () => void;
 }): React.JSX.Element {
   const [open, setOpen] = useState(false);
   const [engines, setEngines] = useState<EngineInfo[] | null>(null);
   const ref = useRef<HTMLDivElement>(null);
+  // Placed against the window, under the arrow and kept fully on screen: the
+  // tab row it sits in scrolls and would clip it.
+  const [at, setAt] = useState<{ left: number; top: number } | null>(null);
+  const place = () => {
+    // Lined up with the whole New button (its group), not just the arrow.
+    const r = (ref.current?.parentElement ?? ref.current)?.getBoundingClientRect();
+    if (!r) return;
+    const width = 256;
+    setAt({
+      left: Math.max(8, Math.min(r.left, window.innerWidth - width - 8)),
+      top: r.bottom + 6,
+    });
+  };
 
   useEffect(() => {
     if (!open) return;
@@ -251,8 +333,13 @@ function AgentMenu(props: {
     const away = (e: MouseEvent) => {
       if (!ref.current?.contains(e.target as Node)) setOpen(false);
     };
+    place();
     window.addEventListener("mousedown", away);
-    return () => window.removeEventListener("mousedown", away);
+    window.addEventListener("resize", place);
+    return () => {
+      window.removeEventListener("mousedown", away);
+      window.removeEventListener("resize", place);
+    };
   }, [open]);
 
   return (
@@ -272,7 +359,8 @@ function AgentMenu(props: {
         <div
           role="menu"
           data-testid="agent-menu-list"
-          className="absolute top-9 right-0 z-50 w-64 rounded-lg border border-line bg-surface p-1 shadow-card"
+          style={at ? { left: at.left, top: at.top } : { visibility: "hidden" }}
+          className="fixed z-50 max-h-[calc(100vh-56px)] w-64 overflow-y-auto rounded-lg border border-line bg-surface p-1 shadow-card"
         >
           <button
             type="button"
@@ -286,7 +374,7 @@ function AgentMenu(props: {
           >
             <Sparkles size={14} strokeWidth={2} className="mt-0.5 shrink-0 text-accent" />
             <span className="min-w-0">
-              <span className="block text-[length:calc(13px*var(--pf-text,1))] font-medium text-fg">Hindwise agent</span>
+              <span className="block text-[length:calc(13px*var(--pf-text,1))] font-medium text-fg">Commonshell agent</span>
               <span className="block text-[length:calc(11.5px*var(--pf-text,1))] leading-snug text-dim">Claude that remembers this project</span>
             </span>
           </button>
@@ -305,6 +393,24 @@ function AgentMenu(props: {
               New shell
             </span>
             <kbd className="text-[length:calc(11px*var(--pf-text,1))] text-subtle">⌥⌘T</kbd>
+          </button>
+          <button
+            type="button"
+            role="menuitem"
+            data-testid="worktree-new"
+            onClick={() => {
+              setOpen(false);
+              props.onWorktree();
+            }}
+            className="flex w-full items-start gap-2.5 rounded-md px-2 py-2 text-left hover:bg-raised"
+          >
+            <GitBranch size={14} strokeWidth={1.8} className="mt-0.5 shrink-0 text-dim" />
+            <span className="min-w-0">
+              <span className="block text-[length:calc(13px*var(--pf-text,1))] font-medium text-fg">New session in its own worktree</span>
+              <span className="block text-[length:calc(11.5px*var(--pf-text,1))] leading-snug text-dim">
+                Its own branch and folder, so agents on one repo don't collide
+              </span>
+            </span>
           </button>
           <button
             type="button"
@@ -347,6 +453,85 @@ function AgentMenu(props: {
   );
 }
 
+type Tool = { testid: string; label: string; hint: string; icon: React.ReactNode; onClick: () => void };
+
+/** Tools ▾ in the title bar: the app's other screens (Projects, Schedule, Memory, Team) in one menu. */
+function ToolsMenu(props: { tools: Tool[]; pressed?: boolean }): React.JSX.Element {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  const [at, setAt] = useState<{ right: number; top: number } | null>(null);
+  useEffect(() => {
+    if (!open) return;
+    // Placed against the window, right-aligned under the button and kept on screen.
+    const place = () => {
+      const r = ref.current?.getBoundingClientRect();
+      if (r) setAt({ right: Math.max(8, window.innerWidth - r.right), top: r.bottom + 6 });
+    };
+    place();
+    const away = (e: MouseEvent) => {
+      if (!ref.current?.contains(e.target as Node)) setOpen(false);
+    };
+    const key = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
+    window.addEventListener("mousedown", away);
+    window.addEventListener("keydown", key);
+    window.addEventListener("resize", place);
+    return () => {
+      window.removeEventListener("mousedown", away);
+      window.removeEventListener("keydown", key);
+      window.removeEventListener("resize", place);
+    };
+  }, [open]);
+  return (
+    <div ref={ref} className="relative shrink-0">
+      <button
+        type="button"
+        data-testid="tools-menu"
+        aria-label="Tools"
+        aria-haspopup="menu"
+        aria-expanded={open}
+        title="Tools: Projects, Schedule, Memory, Team"
+        onClick={() => setOpen((v) => !v)}
+        className={`flex h-7 items-center gap-1.5 rounded-md px-2 text-[length:calc(12.5px*var(--pf-text,1))] transition-colors ${
+          open || props.pressed ? "bg-raised text-fg" : "text-dim hover:bg-raised hover:text-fg"
+        }`}
+      >
+        {/* A wrench, not a grid: the grid is kept for the app marketplace. */}
+        <Wrench size={15} strokeWidth={1.8} />
+        <span className="font-medium">Tools</span>
+        <ChevronDown size={13} strokeWidth={2} className={`transition-transform ${open ? "rotate-180" : ""}`} />
+      </button>
+      {open && (
+        <div
+          role="menu"
+          data-testid="tools-menu-list"
+          style={at ? { right: at.right, top: at.top } : { visibility: "hidden" }}
+          className="fixed z-50 w-64 rounded-lg border border-line bg-surface p-1 shadow-card"
+        >
+          {props.tools.map((t) => (
+            <button
+              key={t.testid}
+              type="button"
+              role="menuitem"
+              data-testid={t.testid}
+              onClick={() => {
+                setOpen(false);
+                t.onClick();
+              }}
+              className="flex w-full items-start gap-2.5 rounded-md px-2.5 py-2 text-left hover:bg-raised"
+            >
+              <span className="mt-0.5 text-dim">{t.icon}</span>
+              <span className="flex min-w-0 flex-col">
+                <span className="text-[length:calc(13px*var(--pf-text,1))] font-medium text-fg">{t.label}</span>
+                <span className="text-[length:calc(12px*var(--pf-text,1))] text-subtle">{t.hint}</span>
+              </span>
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 function ToolbarButton(props: {
   testid: string;
   label: string;
@@ -378,12 +563,12 @@ function ToolbarButton(props: {
     >
       {props.icon}
       {props.busy && <span data-testid={`${props.testid}-busy`} className="size-1.5 shrink-0 rounded-full bg-accent pf-pulse" />}
-      {props.showLabel && <span className="hidden font-medium min-[1000px]:inline">{props.label}</span>}
+      {props.showLabel && <span className="hidden font-medium min-[860px]:inline">{props.label}</span>}
       {!!props.badge && (
         <span
           data-testid={`${props.testid}-count`}
           aria-label={`${props.badge} active`}
-          className={`grid min-w-4 place-items-center rounded-full bg-accent px-1 text-[length:calc(10.5px*var(--pf-text,1))] leading-4 font-semibold text-ink-fg tabular-nums ${props.working ? "pf-working" : ""}`}
+          className={`grid min-w-4 place-items-center rounded-full bg-accent-soft px-1 text-[length:calc(10.5px*var(--pf-text,1))] leading-4 font-semibold text-accent tabular-nums ${props.working ? "pf-working" : ""}`}
         >
           {props.badge}
         </span>

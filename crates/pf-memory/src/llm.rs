@@ -61,7 +61,7 @@ pub fn claude_bin() -> Option<std::path::PathBuf> {
 }
 
 /// One answer from Claude Code with the person's own login: no tools, no MCP
-/// servers, no settings (so none of Hindwise's hooks run inside it), and no
+/// servers, no settings (so none of Commonshell's hooks run inside it), and no
 /// transcript kept. Returns the answer and the request's token usage.
 pub fn claude_cli(model: &str, system: &str, user: &str, timeout: std::time::Duration) -> Result<(String, Value)> {
     use std::io::Write;

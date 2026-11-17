@@ -35,6 +35,7 @@ const SHIM: &str = r#"(() => {
       if (cmd === "microbrowser_browse") return window.__TAURI_INTERNALS__.invoke("session", { name: "browse", args: args.args });
       if (cmd === "knowledge") return window.__TAURI_INTERNALS__.invoke("session", { name: "knowledge", args: {} });
       if (cmd === "microbrowser_replay") return window.__TAURI_INTERNALS__.invoke("session", { name: "microbrowser_replay", args: {} });
+      if (cmd.startsWith("telemetry_")) return window.__TAURI_INTERNALS__.invoke("session", { name: cmd, args });
       throw `bridge: unsupported command ${cmd}`;
     },
   };
@@ -186,6 +187,15 @@ fn handle(
                     let _ = pf_memory::maintain::run(&ledger);
                     pf_memory::knowledge::summary(&ledger)
                 })(),
+                // The Mac app's usage counts (src-tauri/src/telemetry.rs), in this bridge's home.
+                "telemetry_status" => Ok(json!({"enabled": pf_core::telemetry::enabled()})),
+                "telemetry_set" => pf_core::telemetry::set_enabled(args["enabled"].as_bool().unwrap_or(false)).map(|_| json!(null)),
+                "telemetry_panel" => {
+                    if let Some(panel) = pf_core::telemetry::panel(args["panel"].as_str().unwrap_or_default()) {
+                        pf_core::telemetry::record(pf_core::telemetry::Event::PanelViewed { panel });
+                    }
+                    Ok(json!(null))
+                }
                 _ => pf_session::api::dispatch(m, &name, args),
             };
             let reply = match result {

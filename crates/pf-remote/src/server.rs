@@ -26,7 +26,9 @@ pub struct SessionServer {
     memory: Option<Memory>,
     team: Option<Team>,
     scheduling: Option<Scheduling>,
+    projects: Option<Projects>,
     push: Option<Arc<crate::Push>>,
+    browsers: Option<Arc<crate::RemoteBrowsers>>,
 }
 
 /// Answers the phone's team calls (`team`, `teams`): `(command, payload)` in,
@@ -38,6 +40,13 @@ pub type Team = Arc<
 /// Answers the phone's scheduled-session calls (`schedule`): `(command, payload)`
 /// in, the reply out. The desktop runs the scheduler's commands.
 pub type Scheduling = Arc<
+    dyn Fn(&str, &Value) -> Pin<Box<dyn Future<Output = Result<Value>> + Send>> + Send + Sync,
+>;
+
+/// Answers the phone's project calls (`projects`): `(command, payload)` in, the
+/// reply out. The desktop answers from its goals and tasks, and checks each call
+/// against what a phone may do.
+pub type Projects = Arc<
     dyn Fn(&str, &Value) -> Pin<Box<dyn Future<Output = Result<Value>> + Send>> + Send + Sync,
 >;
 
@@ -140,7 +149,9 @@ impl SessionServer {
             memory: None,
             team: None,
             scheduling: None,
+            projects: None,
             push: None,
+            browsers: None,
         }
     }
 
@@ -162,9 +173,21 @@ impl SessionServer {
         self
     }
 
+    /// Answer the phone's project calls with `projects`.
+    pub fn with_projects(mut self, projects: Projects) -> Self {
+        self.projects = Some(projects);
+        self
+    }
+
     /// Answer the phone's team calls with `team`.
     pub fn with_team(mut self, team: Team) -> Self {
         self.team = Some(team);
+        self
+    }
+
+    /// Let the paired browser extension lend its browser to agents (`RemoteBrowsers`).
+    pub fn with_remote_browsers(mut self, browsers: Arc<crate::RemoteBrowsers>) -> Self {
+        self.browsers = Some(browsers);
         self
     }
 
@@ -175,7 +198,7 @@ impl SessionServer {
     }
 
     /// Report this endpoint's current direct addresses in `wake_info`, so a
-    /// phone can tell "Hindwise closed" from "Mac away" after the Mac's IP
+    /// phone can tell "Commonshell closed" from "Mac away" after the Mac's IP
     /// changes.
     pub fn with_endpoint(mut self, endpoint: iroh::Endpoint) -> Self {
         self.endpoint = Some(endpoint);
@@ -245,6 +268,8 @@ impl SessionServer {
             })
         });
 
+        // The browser this connection attached, if any: (attachment, forwarder).
+        let mut attached: Option<(u64, tokio::task::JoinHandle<()>)> = None;
         let result = async {
             while let Some(req) = read_frame(&mut recv).await? {
                 let id = req["id"].clone();
@@ -252,6 +277,11 @@ impl SessionServer {
                 let reply = if !self.trust.is_trusted(&peer)? {
                     conn.close(2u32.into(), b"revoked");
                     bail!("device {peer} was revoked");
+                } else if let Some(browser) = self.browser_request(&req, &peer, &send, &mut attached) {
+                    match browser {
+                        Ok(value) => json!({"id": id, "ok": true, "value": value}),
+                        Err(e) => json!({"id": id, "ok": false, "error": format!("{e:#}")}),
+                    }
                 } else {
                     match self.run(&req, &peer).await {
                         Ok(value) => json!({"id": id, "ok": true, "value": value}),
@@ -263,11 +293,62 @@ impl SessionServer {
             Ok(())
         }
         .await;
+        if let (Some((seq, forwarder)), Some(browsers)) = (attached, &self.browsers) {
+            forwarder.abort();
+            browsers.detach(&peer, seq);
+        }
         pusher.abort();
         if let Some(live) = live {
             live.abort();
         }
         result
+    }
+
+    /// `remote_browser_attach` and `remote_browser_result`, which belong to
+    /// this connection; `None` for any other request.
+    fn browser_request(
+        &self,
+        req: &Value,
+        peer: &str,
+        send: &Arc<Mutex<iroh::endpoint::SendStream>>,
+        attached: &mut Option<(u64, tokio::task::JoinHandle<()>)>,
+    ) -> Option<Result<Value>> {
+        let name = req["name"].as_str()?;
+        if !matches!(name, "remote_browser_attach" | "remote_browser_result") {
+            return None;
+        }
+        let Some(browsers) = &self.browsers else {
+            return Some(Err(anyhow!("this Mac doesn't drive remote browsers")));
+        };
+        let args = &req["args"];
+        if name == "remote_browser_result" {
+            let Some(call) = args["call"].as_u64() else {
+                return Some(Err(anyhow!("missing `call`")));
+            };
+            let result = if args["ok"] == true {
+                Ok(args["value"].clone())
+            } else {
+                Err(anyhow!("{}", args["error"].as_str().unwrap_or("the browser couldn't do that")))
+            };
+            return Some(browsers.answer(peer, call, result).map(|()| json!({})));
+        }
+        if let Some((seq, forwarder)) = attached.take() {
+            forwarder.abort();
+            browsers.detach(peer, seq);
+        }
+        let name = args["name"].as_str().filter(|n| !n.trim().is_empty()).unwrap_or("Browser");
+        let info = json!({"agent": args["agent"].as_str().unwrap_or_default()});
+        let (seq, mut calls) = browsers.attach(peer, name, info);
+        let send = send.clone();
+        let forwarder = tokio::spawn(async move {
+            while let Some(call) = calls.recv().await {
+                if write_frame(&mut *send.lock().await, &json!({ "event": call })).await.is_err() {
+                    return;
+                }
+            }
+        });
+        *attached = Some((seq, forwarder));
+        Some(Ok(json!({ "id": peer })))
     }
 
     async fn run(&self, req: &Value, peer: &str) -> Result<Value> {
@@ -305,6 +386,10 @@ impl SessionServer {
         if name == "schedule" {
             let scheduling = self.scheduling.clone().ok_or_else(|| anyhow!("scheduled sessions are off on this desktop"))?;
             return scheduling(args["name"].as_str().unwrap_or_default(), &args["args"]).await;
+        }
+        if name == "projects" {
+            let projects = self.projects.clone().ok_or_else(|| anyhow!("projects are off on this desktop"))?;
+            return projects(args["name"].as_str().unwrap_or_default(), &args["args"]).await;
         }
         if matches!(name.as_str(), "team" | "teams") {
             let team = self.team.clone().ok_or_else(|| anyhow!("teams are off on this desktop"))?;

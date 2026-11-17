@@ -81,7 +81,7 @@ ticker=""
 "$PF" test --side apps/desktop/tests/microbrowser.side --test "microbrowser: tabs, links that open tabs, and typing in the page" --shared-browser --no-visual --no-reflect
 
 # 4. Hide and resize the commands; page sizes; resize the window from its edges;
-#    a test that fails brings the hidden commands back (it starts once they're hidden).
+#    a test that fails leaves hidden commands hidden (it starts once they're hidden).
 (sleep 45; PATHFINDER_HOME="$home" exec "$PF" test --side apps/desktop/tests/microbrowser-ticker.side --test "ticker: a run that fails" --no-visual --no-reflect) > "$state/failer.log" 2>&1 &
 ticker=$!
 "$PF" test --side apps/desktop/tests/microbrowser.side --test "microbrowser: hide and resize the commands, page sizes, resize from edges" --shared-browser --no-visual --no-reflect

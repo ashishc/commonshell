@@ -1,0 +1,137 @@
+{
+  "version": "2.0",
+  "name": "Simple navigation",
+  "url": "http://127.0.0.1:1420",
+  "tests": [
+    {
+      "name": "New sits next to tabs at 900",
+      "commands": [
+        {
+          "command": "open",
+          "target": "/tests/harness/knowledge.html?show=titlebar",
+          "value": ""
+        },
+        {
+          "command": "setWindowSize",
+          "target": "900x700",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=tools-menu]",
+          "value": "15000"
+        },
+        {
+          "command": "pause",
+          "target": "800",
+          "value": ""
+        },
+        {
+          "command": "assertElementPresent",
+          "target": "css=[data-testid=session-tab-0]",
+          "value": ""
+        },
+        {
+          "command": "assertElementPresent",
+          "target": "css=[data-testid=session-new]",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "const n=document.querySelector('[data-testid=session-new]')||document.querySelector('[data-testid=session-tabs] ~ div button');const t=document.querySelector('[data-testid=session-tab-0]');if(!t||!n)throw new Error('missing');if(n.getBoundingClientRect().left<t.getBoundingClientRect().right-1)throw new Error('New not after tabs');return 1;",
+          "value": ""
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=tools-menu]",
+          "value": ""
+        },
+        {
+          "command": "waitForElementVisible",
+          "target": "css=[data-testid=tools-menu-list]",
+          "value": "3000"
+        },
+        {
+          "command": "executeScript",
+          "target": "const want=['Projects','Schedule','Memory','Team'];const got=[...document.querySelectorAll('[data-testid=tools-menu-list] [role=menuitem]')].map(b=>b.querySelector('span span').textContent);if(JSON.stringify(got)!==JSON.stringify(want))throw new Error('tools '+got);const r=document.querySelector('[data-testid=tools-menu-list]').getBoundingClientRect();if(r.left<0||r.right>innerWidth)throw new Error('menu off screen '+r.left+' '+r.right);return 1;",
+          "value": ""
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=projects-toggle]",
+          "value": ""
+        },
+        {
+          "command": "waitForElementNotPresent",
+          "target": "css=[data-testid=tools-menu-list]",
+          "value": "3000"
+        }
+      ]
+    },
+    {
+      "name": "New sits next to tabs at 1100",
+      "commands": [
+        {
+          "command": "open",
+          "target": "/tests/harness/knowledge.html?show=titlebar",
+          "value": ""
+        },
+        {
+          "command": "setWindowSize",
+          "target": "1100x700",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=tools-menu]",
+          "value": "15000"
+        },
+        {
+          "command": "pause",
+          "target": "800",
+          "value": ""
+        },
+        {
+          "command": "assertElementPresent",
+          "target": "css=[data-testid=session-tab-0]",
+          "value": ""
+        },
+        {
+          "command": "assertElementPresent",
+          "target": "css=[data-testid=session-new]",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "const n=document.querySelector('[data-testid=session-new]')||document.querySelector('[data-testid=session-tabs] ~ div button');const t=document.querySelector('[data-testid=session-tab-0]');if(!t||!n)throw new Error('missing');if(n.getBoundingClientRect().left<t.getBoundingClientRect().right-1)throw new Error('New not after tabs');return 1;",
+          "value": ""
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=tools-menu]",
+          "value": ""
+        },
+        {
+          "command": "waitForElementVisible",
+          "target": "css=[data-testid=tools-menu-list]",
+          "value": "3000"
+        },
+        {
+          "command": "executeScript",
+          "target": "const want=['Projects','Schedule','Memory','Team'];const got=[...document.querySelectorAll('[data-testid=tools-menu-list] [role=menuitem]')].map(b=>b.querySelector('span span').textContent);if(JSON.stringify(got)!==JSON.stringify(want))throw new Error('tools '+got);const r=document.querySelector('[data-testid=tools-menu-list]').getBoundingClientRect();if(r.left<0||r.right>innerWidth)throw new Error('menu off screen '+r.left+' '+r.right);return 1;",
+          "value": ""
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=projects-toggle]",
+          "value": ""
+        },
+        {
+          "command": "waitForElementNotPresent",
+          "target": "css=[data-testid=tools-menu-list]",
+          "value": "3000"
+        }
+      ]
+    }
+  ]
+}

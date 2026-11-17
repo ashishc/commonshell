@@ -6,7 +6,7 @@
 //! (output tokens are not context). A request is a cache miss when less than
 //! half of its context was read from the cache. Claude Code writes one
 //! transcript line per content block, so requests are counted once per
-//! request id. The summaries Hindwise runs (`claude -p` without a
+//! request id. The summaries Commonshell runs (`claude -p` without a
 //! transcript) log their usage to `usage.jsonl` in the memory home.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -18,7 +18,7 @@ use crate::Config;
 
 /// A pause longer than this lets a 5-minute cache entry expire.
 const IDLE_SECS: i64 = 5 * 60;
-/// What Hindwise's research hook says when it stops a lookup.
+/// What Commonshell's research hook says when it stops a lookup.
 const SKIP_MARK: &str = "Not looked up again";
 
 #[derive(Debug, Default, Clone, PartialEq)]
@@ -35,13 +35,13 @@ pub struct Tally {
     pub cold_misses: u64,
     /// Misses after more than five idle minutes.
     pub idle_misses: u64,
-    /// Lookups Hindwise answered from earlier research instead.
+    /// Lookups Commonshell answered from earlier research instead.
     pub skipped: u64,
     /// Tool calls a hook refused for another reason.
     pub denied: u64,
     /// The same call made again after it was skipped or refused.
     pub retried: u64,
-    /// Summaries Hindwise ran, and their context tokens.
+    /// Summaries Commonshell ran, and their context tokens.
     pub summaries: u64,
     pub summary_tokens: u64,
     /// Seconds the main thread was active: gaps between its records under
@@ -230,7 +230,7 @@ pub fn tally_transcript(jsonl: &str, subagent: bool) -> BTreeMap<String, Tally> 
     days
 }
 
-/// Summaries Hindwise ran, by day, from `usage.jsonl`.
+/// Summaries Commonshell ran, by day, from `usage.jsonl`.
 pub fn tally_summaries(path: &Path) -> BTreeMap<String, Tally> {
     let mut days: BTreeMap<String, Tally> = BTreeMap::new();
     for line in std::fs::read_to_string(path).unwrap_or_default().lines() {
@@ -417,8 +417,8 @@ pub fn render(r: &Report, tabs: usize) -> String {
     let mut out = String::from(
         "Context tokens = input + cache_creation + cache_read (output not counted). A miss reads under half its \
 context from cache; cold = first request of a transcript; idle = after a pause over 5 minutes. skip = lookups \
-Hindwise answered from earlier research; deny = other hook refusals; retry = the same call made again after either. \
-req/p counts main-thread requests per typed prompt. summ = Hindwise's own summary calls (logged since this report \
+Commonshell answered from earlier research; deny = other hook refusals; retry = the same call made again after either. \
+req/p counts main-thread requests per typed prompt. summ = Commonshell's own summary calls (logged since this report \
 existed).\n\n",
     );
     out.push_str(&head);

@@ -1,6 +1,6 @@
 {
   "version": "2.0",
-  "name": "Hindwise settings",
+  "name": "Commonshell settings",
   "url": "http://127.0.0.1:1420",
   "tests": [
     {

@@ -62,6 +62,19 @@ pub fn start(app: &tauri::App, feed: Arc<LiveFeed>) -> Result<()> {
                             }
                             continue;
                         }
+                        // `pf mcp`'s `remote_browser`: an action in a browser paired over the link.
+                        if event["type"] == "remote_browser" {
+                            let answer = remote_browser(&handle, &event);
+                            if let Some(w) = reply.as_mut() {
+                                let _ = writeln!(w, "{answer}");
+                            }
+                            continue;
+                        }
+                        // A second copy of the app was opened: show this one instead.
+                        if event["type"] == "show" {
+                            crate::sessions::show_main(&handle);
+                            continue;
+                        }
                         // `pf test --shared-browser` with no browser open yet.
                         if event["type"] == "open_browser" {
                             open_for_test(&handle, event["url"].as_str().unwrap_or_default());
@@ -81,6 +94,26 @@ pub fn start(app: &tauri::App, feed: Arc<LiveFeed>) -> Result<()> {
         }
     });
     Ok(())
+}
+
+/// Run `{"browser", "action", "args"}` in a browser paired over the link
+/// (`pf_remote::RemoteBrowsers`); `list` lists them. Answers `{"ok", "value"|"error"}`.
+fn remote_browser(app: &AppHandle, event: &Value) -> Value {
+    let Some(browsers) = tauri::Manager::try_state::<Arc<pf_remote::RemoteBrowsers>>(app) else {
+        return serde_json::json!({"ok": false, "error": "remote browsers aren't ready yet"});
+    };
+    let browsers = browsers.inner().clone();
+    let action = event["action"].as_str().unwrap_or_default();
+    if action == "list" {
+        return serde_json::json!({"ok": true, "value": {"browsers": browsers.list()}});
+    }
+    let browser = event["browser"].as_str();
+    let args = event.get("args").cloned().unwrap_or_else(|| serde_json::json!({}));
+    let limit = pf_remote::RemoteBrowsers::CALL_TIMEOUT;
+    match tauri::async_runtime::block_on(browsers.call(browser, action, args, limit)) {
+        Ok(value) => serde_json::json!({"ok": true, "value": value}),
+        Err(e) => serde_json::json!({"ok": false, "error": format!("{e:#}")}),
+    }
 }
 
 /// Open the shared browser on `url` (unless it's open already) and show it.
@@ -145,7 +178,7 @@ async fn browse(app: &AppHandle, args: &Value) -> Result<Value> {
     pf_core::webtest::browse::dispatch(&slot, &cfg, args).await
 }
 
-/// Quit Chrome when Hindwise quits.
+/// Quit Chrome when Commonshell quits.
 pub fn shutdown(app: &AppHandle) {
     if let Some(slot) = tauri::Manager::try_state::<Browser>(app) {
         let slot = slot.inner().clone();
@@ -179,12 +212,12 @@ otherwise: questions and permission prompts notify them by themselves."
         return manager.set_note(Some(notify));
     }
     manager.set_note(Some(format!(
-        "Hindwise microbrowser: the user watches web integration tests run live in Hindwise, in a desktop browser. \
+        "Commonshell microbrowser: the user watches web integration tests run live in Commonshell, in a desktop browser. \
 When asked to write, run or fix integration tests for a web app, write Selenium IDE .side files (JSON, \"version\": \"2.0\", \
 with \"url\" and \"tests\": [{{\"name\", \"commands\": [{{\"command\", \"target\", \"value\"}}]}}]) under tests/pathfinder/ \
 in the project, then run `{pf} test --side <file> --shared-browser --no-visual --no-reflect` (add --test <name> to run one test); \
 `{pf} runs` lists past runs. \
-Always add --shared-browser: your .side file then runs in the browser shown in Hindwise (opened for you on the \
+Always add --shared-browser: your .side file then runs in the browser shown in Commonshell (opened for you on the \
 test's site if it isn't open), so the user watches every step and can take over; if they are already on a page there, it \
 runs from that page. What the user did by hand in that browser is recorded as a .side file at {recording}; read it when \
 they refer to what they just did or ask to turn it into a test. \

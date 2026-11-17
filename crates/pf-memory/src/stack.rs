@@ -1,7 +1,7 @@
 //! The local stack (FalkorDB + Graphiti MCP in Docker Compose) and the
 //! Claude Code wiring for agent sessions. The compose file, Graphiti config
 //! and env template are compiled into the binary and written to
-//! `~/.pathfinder/memory/`, so Hindwise stays one download.
+//! `~/.pathfinder/memory/`, so Commonshell stays one download.
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -29,13 +29,21 @@ thing that worked, failed or was decided as soon as you know it: approach taken,
 for the end, since a session can close when it goes idle. Store them in the correct space: private by default, team \
 only for learnings the whole team should reuse.";
 
-/// How the rule is carried out in a Hindwise agent session, for the
+/// How every agent session works with the user, whatever features are on: act on
+/// the most likely reading of a request instead of asking first.
+pub const INTENT: &str = "Working with the user. Work out what they want from the request and the conversation, \
+and act on the most likely reading without asking first; say in your reply which reading you took, so they can \
+redirect you. Ask only when you are blocked: an action that deletes data or is hard to undo, accepting a legal \
+agreement, entering credentials, spending money, or publishing something outside this machine. When you must \
+ask, ask once, with all your questions together.";
+
+/// How the rule is carried out in a Commonshell agent session, for the
 /// features that are on (empty when none of them are).
 pub fn agent_note(f: Features) -> String {
     let mut parts: Vec<&str> = Vec::new();
     let memory = f.on(Feature::Recall) || f.on(Feature::PromptRecall) || f.on(Feature::MemoryTools);
     if memory {
-        parts.push("Hindwise learning memory is on for this session.");
+        parts.push("Commonshell learning memory is on for this session.");
     }
     match (f.on(Feature::Recall), f.on(Feature::PromptRecall)) {
         (true, true) => parts.push(
@@ -84,9 +92,11 @@ them with library_read (files download on first read).",
         RULE_LOCAL
     };
     if memory {
-        format!("{rule}\n\n{body}")
+        format!("{rule}\n\n{body}\n\n{INTENT}")
+    } else if body.is_empty() {
+        INTENT.to_string()
     } else {
-        body
+        format!("{body}\n\n{INTENT}")
     }
 }
 
@@ -187,7 +197,7 @@ pub fn ps(cfg: &Config) -> Result<String> {
     Ok(String::from_utf8_lossy(&out.stdout).into_owned())
 }
 
-/// MCP servers for an agent session: only Hindwise's own server. It
+/// MCP servers for an agent session: only Commonshell's own server. It
 /// records learnings (`memory_record`) and searches the local Graphiti graph
 /// (`memory_search`), so the session carries no Graphiti server instructions
 /// or tool list in every request, and has no way to write to or delete from
@@ -195,7 +205,7 @@ pub fn ps(cfg: &Config) -> Result<String> {
 pub fn mcp_config(pf_bin: &Path) -> serde_json::Value {
     json!({
         "mcpServers": {
-            "pathfinder": {"type": "stdio", "command": pf_bin, "args": ["mcp"]},
+            "pathfinder": {"type": "stdio", "command": pf_bin, "args": ["mcp"], "alwaysLoad": true},
         }
     })
 }
@@ -243,7 +253,7 @@ pub fn claude_settings(pf_bin: &Path) -> serde_json::Value {
         // Keep the prompt cache warm and the prefix stable: an hour-long cache
         // (tabs sit idle between tasks), no wake-ups or suggestion requests that
         // spend tokens nobody asked for, and messages from other Claude sessions
-        // held rather than injected (Hindwise's agents talk over ACP, and the
+        // held rather than injected (Commonshell's agents talk over ACP, and the
         // app strips the messaging socket from tabs).
         "promptCacheTtl": "1h",
         "promptSuggestionEnabled": false,
@@ -255,7 +265,7 @@ pub fn claude_settings(pf_bin: &Path) -> serde_json::Value {
     })
 }
 
-/// Files and arguments that turn a `claude` launch into a Hindwise agent session.
+/// Files and arguments that turn a `claude` launch into a Commonshell agent session.
 pub struct AgentLaunch {
     pub args: Vec<String>,
     pub note: String,
@@ -319,6 +329,7 @@ mod tests {
         let m = mcp_config(Path::new("/bin/pf"));
         let servers = m["mcpServers"].as_object().unwrap();
         assert_eq!(servers.keys().collect::<Vec<_>>(), ["pathfinder"]);
+        assert_eq!(servers["pathfinder"]["alwaysLoad"], true);
         let mut f = Features::default();
         f.set(Feature::MemoryGraph, true);
         let note = agent_note(f);
@@ -336,7 +347,7 @@ mod tests {
         for x in Feature::ALL {
             f.set(x, false);
         }
-        assert_eq!(agent_note(f), "");
+        assert_eq!(agent_note(f), INTENT);
         f.set(Feature::Library, true);
         assert!(!agent_note(f).contains(RULE));
 

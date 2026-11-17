@@ -10,14 +10,20 @@ import { createRoot } from "react-dom/client";
 import "../index.css";
 import { PhoneApp } from "../components/PhoneApp";
 import { InstallPrompt, captureInstallPrompt } from "./InstallPrompt";
+import { setSurface, track } from "./track";
+import { watchForUpdates } from "./update";
 
+setSurface("pwa");
 captureInstallPrompt();
 
 if ("serviceWorker" in navigator) {
   void navigator.serviceWorker.register("/sw.js").catch(() => {});
 }
+watchForUpdates();
 
 async function start(): Promise<void> {
+  const installed = window.matchMedia("(display-mode: standalone)").matches || (navigator as { standalone?: boolean }).standalone === true;
+  track("pwa_opened", { display: installed ? "installed" : "browser" });
   const hash = new URLSearchParams(location.hash.slice(1));
   // A tapped notification opens its session.
   const session = hash.get("session");
@@ -33,9 +39,12 @@ async function start(): Promise<void> {
   const code = hash.get("pair");
   if (session || code) history.replaceState(null, "", location.pathname);
   if (code) {
+    track("pair_attempted");
     try {
       await link.run("pair", { code: `pf1.${code.replace(/^pf1\./, "")}` });
+      track("pair_succeeded");
     } catch (e) {
+      track("pair_failed");
       alert(e instanceof Error ? e.message : String(e));
     }
   }

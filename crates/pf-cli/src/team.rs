@@ -208,7 +208,7 @@ fn cloud_blocking(action: CloudAction) -> Result<()> {
         CloudAction::AddMember { user, admin } => {
             let v = dispatch("team_member_add", &json!({ "user": user, "admin": admin }))?;
             println!(
-                "{} {} as {}. Their token (shown once; they paste it into Hindwise → Settings → Team):\n  {}",
+                "{} {} as {}. Their token (shown once; they paste it into Commonshell → Settings → Team):\n  {}",
                 if v["replaced"].as_bool() == Some(true) {
                     "Replaced the token of"
                 } else {

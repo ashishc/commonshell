@@ -1,5 +1,5 @@
-//! Hindwise agent sessions (the ▶ button): Claude with learning memory.
-//! Each agent tab gets Hindwise's MCP server and the recall / write-back
+//! Commonshell agent sessions (the ▶ button): Claude with learning memory.
+//! Each agent tab gets Commonshell's MCP server and the recall / write-back
 //! hooks, all pointing at the `pf` binary next to this app. Which of these
 //! do anything is picked at run time with `pf agent` (`pf_memory::features`).
 
@@ -127,7 +127,7 @@ const USAGE_TTL: std::time::Duration = std::time::Duration::from_secs(60);
 static USAGE_LAST: std::sync::Mutex<Option<(std::time::Instant, serde_json::Value)>> = std::sync::Mutex::new(None);
 
 /// Token use for Settings → Knowledge → Token use (`pf_memory::tokens`): what the
-/// agent sessions cost in context, cache hits, and the lookups Hindwise saved.
+/// agent sessions cost in context, cache hits, and the lookups Commonshell saved.
 #[tauri::command]
 pub async fn usage() -> Result<serde_json::Value, String> {
     tauri::async_runtime::spawn_blocking(usage_now)
@@ -145,7 +145,16 @@ fn usage_now() -> anyhow::Result<serde_json::Value> {
     let cfg = Config::load()?;
     let projects = pf_memory::tokens::projects_dir().ok_or_else(|| anyhow::anyhow!("no home folder"))?;
     let report = pf_memory::tokens::report_where(&projects, &[&cfg.home.join("usage.jsonl")], |_| true);
-    let v = pf_memory::tokens::to_json(&report, 15);
+    let mut v = pf_memory::tokens::to_json(&report, 15);
+    // Lookups answered from research (no search ran), read from the learning log.
+    // Hook refusals in transcripts are not the whole story: an answer is often given
+    // before any lookup is tried, so nothing is refused.
+    let reuse = pf_memory::Ledger::open(&cfg.ledger_path())
+        .and_then(|l| pf_memory::research::stats(&l))
+        .unwrap_or_default();
+    let answered = reuse.answers + reuse.skips;
+    v["total"]["answered"] = serde_json::json!(answered);
+    v["total"]["saved_est_tokens"] = serde_json::json!(answered * pf_memory::tokens::LOOKUP_TOKENS);
     if let Ok(mut last) = USAGE_LAST.lock() {
         *last = Some((std::time::Instant::now(), v.clone()));
     }

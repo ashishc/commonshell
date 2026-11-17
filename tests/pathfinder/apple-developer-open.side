@@ -1,0 +1,14 @@
+{
+  "version": "2.0",
+  "name": "Open Apple developer certificates",
+  "url": "https://developer.apple.com",
+  "tests": [
+    {
+      "name": "open the Developer ID certificate page for sign-in",
+      "commands": [
+        { "command": "open", "target": "/account/resources/certificates/add", "value": "" },
+        { "command": "pause", "target": "4000", "value": "" }
+      ]
+    }
+  ]
+}

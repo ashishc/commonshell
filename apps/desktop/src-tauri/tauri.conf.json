@@ -1,8 +1,9 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "Hindwise",
+  "productName": "Commonshell",
+  "mainBinaryName": "Commonshell",
   "version": "0.1.0",
-  "identifier": "dev.pathfinder.app",
+  "identifier": "com.commonshell.desktop",
   "build": {
     "frontendDist": "../dist",
     "devUrl": "http://127.0.0.1:1420",
@@ -12,7 +13,7 @@
   "app": {
     "windows": [
       {
-        "title": "Hindwise",
+        "title": "Commonshell",
         "width": 1100,
         "height": 760,
         "minWidth": 360,
@@ -30,6 +31,14 @@
       "csp": "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; connect-src ipc: http://ipc.localhost"
     }
   },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEJFQzRFRkU1QkU3QTdDRDQKUldUVWZIcSs1ZS9FdnFKQ0FqeDlJK0c1TGU4UVhDSHEvdkkzWTR5ZjZWV2hlYUJxTFR5M29tRUQK",
+      "endpoints": [
+        "https://updates.commonshell.com/pathfinder/latest.json"
+      ]
+    }
+  },
   "bundle": {
     "active": true,
     "targets": [
@@ -37,6 +46,9 @@
       "dmg"
     ],
     "category": "Productivity",
+    "shortDescription": "A coding agent that remembers what worked on your project.",
+    "longDescription": "Commonshell is a macOS app for software builders who use Claude Code. It records what worked, what failed and why on each project, and gives it back to the next session, keeping everything on your Mac.",
+    "createUpdaterArtifacts": true,
     "macOS": {
       "minimumSystemVersion": "13.0"
     },

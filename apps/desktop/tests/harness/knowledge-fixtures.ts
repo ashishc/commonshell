@@ -141,9 +141,93 @@ const schedules = [
 const longChatItems = [
   { kind: "user", text: "Check https://example.com/orders/2026/11/very/long/path/with-no-spaces/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" },
   { kind: "text", text: "The build failed in `apps/desktop/src/components/SomeVeryLongComponentNameForTesting.tsx`, with `Cannot find module '@tauri-apps/plugin-barcode-scanner/dist/some/deep/path/file.js'`.\n\n| column | value |\n|---|---|\n| a | bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb |" },
-  { kind: "notice", text: "Hindwise noticed: /Users/kiyaan/code/some-project/node_modules/.pnpm/very-long-package-name@1.2.3/node_modules/very-long-package-name/dist/index.js" },
+  { kind: "notice", text: "Commonshell noticed: /Users/kiyaan/code/some-project/node_modules/.pnpm/very-long-package-name@1.2.3/node_modules/very-long-package-name/dist/index.js" },
   { kind: "done", is_error: false, result: null, input_tokens: 1000, output_tokens: 200, duration_ms: 5000, denied: [] },
 ];
+
+// Projects (goals and their tasks), kept in memory so the screens can be used.
+type FixtureTask = {
+  id: string; goal_id: string; parent_id: string | null; title: string; description: string;
+  status: "todo" | "in_progress" | "blocked" | "done" | "cancelled"; position: number; estimate_minutes: number | null;
+  criteria: { text: string; met: boolean | null }[]; depends_on: string[]; created_at: string; updated_at: string;
+  completed_at: string | null; started_at: string | null;
+};
+type FixtureGoal = {
+  id: string; title: string; description: string; status: "open" | "planned" | "done" | "archived";
+  repo: string | null; languages: string[]; planned_by: string | null; created_at: string; updated_at: string;
+};
+const stamp = new Date().toISOString();
+const goals: FixtureGoal[] = [
+  { id: "g1", title: "Launch the website", description: "commonshell.com live with the download.", status: "planned", repo: null, languages: [], planned_by: null, created_at: stamp, updated_at: stamp },
+  { id: "g2", title: "Worktree per session", description: "", status: "open", repo: null, languages: [], planned_by: null, created_at: stamp, updated_at: stamp },
+];
+const fixtureTask = (id: string, goal: string, title: string, status: FixtureTask["status"], position: number, criteria: string[] = []): FixtureTask => ({
+  id, goal_id: goal, parent_id: null, title, description: "", status, position, estimate_minutes: null,
+  criteria: criteria.map((text) => ({ text, met: null })), depends_on: [], created_at: stamp, updated_at: stamp,
+  completed_at: status === "done" ? stamp : null, started_at: null,
+});
+const tasks: FixtureTask[] = [
+  fixtureTask("t1", "g1", "Add the CNAME records", "done", 0),
+  Object.assign(fixtureTask("t2", "g1", "Publish the site", "in_progress", 1, ["commonshell.com loads over HTTPS"]), {
+    description: "Local copy in ~/code/commonshell-site is ready (signed-installer steps, new favicon).\nWaiting on: the user saying \"publish\".\nNext: deploy with wrangler pages, then check commonshell.com at desktop and phone width.",
+  }),
+  fixtureTask("t3", "g1", "Notarize the installer", "blocked", 2),
+  fixtureTask("t4", "g1", "Write the Conductor page", "todo", 3),
+];
+let nextId = 10;
+function projectsApi(name: string, a: Record<string, unknown>): unknown {
+  switch (name) {
+    case "goals":
+      // Like the store: done ones only with include_done, archived ones only with include_archived.
+      return { goals: goals.filter((g) => (a.include_done || g.status !== "done") && (a.include_archived || g.status !== "archived")).map((goal) => ({ goal, tasks: tasks.filter((t) => t.goal_id === goal.id) })) };
+    case "add_goal": {
+      const [title, ...rest] = String(a.text).split("\n");
+      const goal: FixtureGoal = { id: `g${nextId++}`, title: title.trim(), description: rest.join("\n").trim(), status: "open", repo: null, languages: [], planned_by: null, created_at: stamp, updated_at: stamp };
+      goals.unshift(goal);
+      return { goal };
+    }
+    case "add_task": {
+      const goal = goals.find((g) => g.id === a.goal_id);
+      if (!goal) throw "unknown goal";
+      const t = fixtureTask(`t${nextId++}`, goal.id, String(a.title).trim(), "todo", tasks.length, (a.criteria as string[] | undefined) ?? []);
+      tasks.push(t);
+      goal.status = "planned";
+      return { task: t };
+    }
+    case "set_status": {
+      const t = tasks.find((x) => x.id === a.task_id);
+      if (!t) throw "unknown task";
+      t.status = a.status as FixtureTask["status"];
+      return { task: t };
+    }
+    case "complete_task": {
+      const t = tasks.find((x) => x.id === a.task_id);
+      if (!t) throw "unknown task";
+      t.status = a.result === "pass" ? "done" : "todo";
+      return { task: t, goal_closed: false, learned: [] };
+    }
+    case "update_task": {
+      const t = tasks.find((x) => x.id === a.task_id);
+      if (!t) throw "unknown task";
+      if (typeof a.title === "string") t.title = a.title.trim();
+      if (typeof a.context === "string") t.description = a.context.trim();
+      t.updated_at = new Date().toISOString();
+      return { task: t };
+    }
+    case "task_history":
+      return { attempts: a.task_id === "t2" ? [{ task_id: "t2", outcome: "fail", notes: "DNS not live yet; CNAME pending at the registrar", created_at: stamp }] : [] };
+    case "set_goal_status": {
+      const goal = goals.find((g) => g.id === a.goal_id);
+      if (!goal) throw "unknown goal";
+      goal.status = a.status as FixtureGoal["status"];
+      return { goal };
+    }
+    case "plan_goal":
+      throw "planning needs Claude, which the harness doesn't have";
+    default:
+      return undefined;
+  }
+}
 
 export const mocks: Record<string, (payload?: unknown) => unknown> = {
   history: () => ({ entries: [
@@ -166,11 +250,24 @@ export const mocks: Record<string, (payload?: unknown) => unknown> = {
       ...phoneSessions.map((s, i) => ({ ...s, open: true, preview: "Fix the failing test", updated_at: new Date(Date.now() - i * 3600e3).toISOString(), created_at: new Date(Date.now() - i * 7200e3).toISOString() })),
       { id: "h1", title: "Login refactor", title_source: "auto", cwd: "/Users/kiyaan/code/app", mode: "terminal", status: "stopped", agent: false, shell: false, engine: null, open: false, preview: "Move auth to the new session store", updated_at: new Date(Date.now() - 86400e3).toISOString(), created_at: new Date(Date.now() - 2 * 86400e3).toISOString() },
     ] };
+    if (name === "browse") {
+      // A page in the Mac's browser: a plain picture, and a tap lands in a field.
+      const action = (p as { args?: { action?: string } }).args?.action;
+      const frame =
+        "data:image/svg+xml;utf8," +
+        encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="390" height="700"><rect width="390" height="700" fill="#fff"/><rect x="24" y="200" width="342" height="48" rx="8" fill="none" stroke="#999"/><text x="36" y="230" font-size="16" fill="#666">Email</text></svg>');
+      return { open: true, url: "https://example.com/sign-in", title: "Sign in", viewport: [390, 700], frame, editable: action === "tap" && new URLSearchParams(location.search).get("editable") !== "0", tabs: [] };
+    }
     if (name === "chat_log") {
       // ?chatlong=1: a transcript with the long, unbroken text real chats have (URLs, paths, tables).
       const items = new URLSearchParams(location.search).has("chatlong") ? longChatItems : [];
       return { items, total: items.length };
     }
+    if (name === "agents") return { agents: [
+      { name: "code-reviewer", description: "Reviews diffs for bugs before you commit.", source: "user" },
+      { name: "frontend-dev", description: "Builds React screens and checks them in the browser.", source: "user" },
+      { name: "qa:tester", description: "Writes and runs end-to-end tests.", source: "qa" },
+    ] };
     if (name === "wake_info") return { addrs: [] };
     if (name === "microbrowser_replay") return { events: [] };
     if (name === "test_runs") return { runs: [] };
@@ -180,6 +277,8 @@ export const mocks: Record<string, (payload?: unknown) => unknown> = {
   api: (p: unknown) => {
     const name = (p as { name: string }).name;
     if (name === "teams_list") return { id: "device-1", teams: [team] };
+    const project = projectsApi(name, (p as { args?: Record<string, unknown> }).args ?? {});
+    if (project !== undefined) return project;
     return {};
   },
   knowledge: () => knowledge,

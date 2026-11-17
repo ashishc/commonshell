@@ -347,12 +347,18 @@ impl Store {
 
     /// Goals that are not archived, oldest first.
     pub fn goals(&self, include_done: bool) -> Result<Vec<Goal>> {
+        self.goals_with(include_done, false)
+    }
+
+    /// Goals, optionally with finished (`done`) and `archived` ones too (the
+    /// Projects screen's "show finished and archived").
+    pub fn goals_with(&self, include_done: bool, include_archived: bool) -> Result<Vec<Goal>> {
         let mut stmt = self.conn.prepare(
             "SELECT id, title, description, status, created_at, updated_at, repo, languages, planned_by FROM goals
-             WHERE status <> 'archived' AND (?1 OR status <> 'done')
+             WHERE (?2 OR status <> 'archived') AND (?1 OR status <> 'done')
              ORDER BY created_at, id",
         )?;
-        let goals = stmt.query_map([include_done], goal_from_row)?.collect::<rusqlite::Result<_>>()?;
+        let goals = stmt.query_map(params![include_done, include_archived], goal_from_row)?.collect::<rusqlite::Result<_>>()?;
         Ok(goals)
     }
 
@@ -647,6 +653,23 @@ impl Store {
                     started_at = CASE WHEN ?2 = 'in_progress' THEN COALESCE(started_at, ?3) ELSE started_at END
              WHERE id = ?1",
             params![id, status.as_str(), Utc::now()],
+        )?;
+        if n == 0 {
+            bail!("no task with id {id:?}");
+        }
+        self.task(id)
+    }
+
+    /// Rename a task or replace its context (its description: where it stands,
+    /// which files, how to check it, what's next), so anyone can pick it up.
+    pub fn update_task(&mut self, id: &str, title: Option<&str>, context: Option<&str>) -> Result<Task> {
+        if title.is_some_and(|t| t.trim().is_empty()) {
+            bail!("a task needs a title");
+        }
+        let n = self.conn.execute(
+            "UPDATE tasks SET title = COALESCE(?2, title), description = COALESCE(?3, description), updated_at = ?4
+             WHERE id = ?1",
+            params![id, title.map(str::trim), context.map(str::trim), Utc::now()],
         )?;
         if n == 0 {
             bail!("no task with id {id:?}");

@@ -324,13 +324,13 @@ impl Teams {
         let bytes = std::fs::read(&file)?;
         let rest = bytes
             .strip_prefix(MAGIC)
-            .context("not a Hindwise backup")?;
+            .context("not a Commonshell backup")?;
         let split = rest
             .iter()
             .position(|b| *b == b'\n')
-            .context("not a Hindwise backup")?;
+            .context("not a Commonshell backup")?;
         let header: Header =
-            serde_json::from_slice(&rest[..split]).context("not a Hindwise backup")?;
+            serde_json::from_slice(&rest[..split]).context("not a Commonshell backup")?;
         let nonce = URL_SAFE_NO_PAD
             .decode(&header.nonce)
             .context("damaged backup")?;
@@ -413,7 +413,7 @@ fn parse_key(text: &str) -> Result<(String, String, BackupKey)> {
     let body = text
         .trim()
         .strip_prefix(KEY_PREFIX)
-        .context("not a Hindwise recovery key (it starts with pfkey1.)")?;
+        .context("not a Commonshell recovery key (it starts with pfkey1.)")?;
     let mut parts = body.splitn(3, '.');
     let (Some(team), Some(id), Some(key)) = (parts.next(), parts.next(), parts.next()) else {
         bail!("the recovery key is incomplete");

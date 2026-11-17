@@ -81,7 +81,7 @@ pub fn permission_response(
             serde_json::json!({"behavior": "allow", "updatedInput": input, "updatedPermissions": suggestions})
         }
         Decision::Deny => {
-            serde_json::json!({"behavior": "deny", "message": "The user declined this in Hindwise."})
+            serde_json::json!({"behavior": "deny", "message": "The user declined this in Commonshell."})
         }
     };
     serde_json::json!({

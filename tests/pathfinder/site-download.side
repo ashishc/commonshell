@@ -1,0 +1,72 @@
+{
+  "version": "2.0",
+  "name": "Commonshell site download",
+  "url": "http://127.0.0.1:4317",
+  "tests": [
+    {
+      "name": "download links and install steps at desktop width",
+      "commands": [
+        {
+          "command": "open",
+          "target": "/",
+          "value": ""
+        },
+        {
+          "command": "setWindowSize",
+          "target": "1200x900",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=#install",
+          "value": "10000"
+        },
+        {
+          "command": "executeScript",
+          "target": "const e=document.documentElement;if(e.scrollWidth>window.innerWidth)throw new Error('sideways scroll '+e.scrollWidth);const a=[...document.querySelectorAll('a.btn-primary')].filter(x=>x.href==='https://dl.commonshell.com/mac/Commonshell_0.1.0_universal.dmg');if(a.length!==2)throw new Error('download links: '+a.length);if(/coming soon/i.test(document.body.innerText))throw new Error('coming soon still shown');return 1;",
+          "value": ""
+        },
+        {
+          "command": "click",
+          "target": "linkText=How to install",
+          "value": ""
+        },
+        {
+          "command": "pause",
+          "target": "800",
+          "value": ""
+        }
+      ]
+    },
+    {
+      "name": "install section at phone width",
+      "commands": [
+        {
+          "command": "open",
+          "target": "/#install",
+          "value": ""
+        },
+        {
+          "command": "setWindowSize",
+          "target": "390x844",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=#install",
+          "value": "10000"
+        },
+        {
+          "command": "executeScript",
+          "target": "const e=document.documentElement;if(e.scrollWidth>window.innerWidth)throw new Error('sideways scroll '+e.scrollWidth);const a=[...document.querySelectorAll('a.btn-primary')].filter(x=>x.href==='https://dl.commonshell.com/mac/Commonshell_0.1.0_universal.dmg');if(a.length!==2)throw new Error('download links: '+a.length);if(/coming soon/i.test(document.body.innerText))throw new Error('coming soon still shown');return 1;",
+          "value": ""
+        },
+        {
+          "command": "pause",
+          "target": "800",
+          "value": ""
+        }
+      ]
+    }
+  ]
+}

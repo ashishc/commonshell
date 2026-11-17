@@ -162,7 +162,7 @@ pub enum HookEvent {
     SessionStart,
     Prompt,
     SessionEnd,
-    /// `PermissionRequest`: Hindwise's grading for terminal tabs.
+    /// `PermissionRequest`: Commonshell's grading for terminal tabs.
     Permission,
     /// `PreToolUse` on web lookups: earlier research instead of the same lookup again.
     Research,
@@ -174,7 +174,7 @@ pub async fn run(action: MemoryAction) -> Result<()> {
     tokio::task::spawn_blocking(move || run_blocking(action)).await?
 }
 
-/// How hooks and MCP servers start this `pf` again. Inside the Hindwise
+/// How hooks and MCP servers start this `pf` again. Inside the Commonshell
 /// app, `pf` is a launcher script that runs the app binary in CLI mode and
 /// names itself in `PF_EXE`; the app binary alone would start the app.
 fn pf_bin() -> PathBuf {

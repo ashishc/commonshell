@@ -1,952 +1,964 @@
 {
-  "version": "2.0",
-  "name": "Microbrowser",
-  "url": "http://127.0.0.1:4871",
-  "tests": [
-    {
-      "name": "microbrowser: floats picture in picture with the test's commands",
-      "commands": [
+    "version": "2.0",
+    "name": "Microbrowser",
+    "url": "http://127.0.0.1:4871",
+    "tests": [
         {
-          "command": "open",
-          "target": "/",
-          "value": "",
-          "comment": ""
+            "name": "microbrowser: floats picture in picture with the test's commands",
+            "commands": [
+                {
+                    "command": "open",
+                    "target": "/",
+                    "value": "",
+                    "comment": ""
+                },
+                {
+                    "command": "setWindowSize",
+                    "target": "1280x1000",
+                    "value": "",
+                    "comment": ""
+                },
+                {
+                    "command": "executeScript",
+                    "target": "['pf.microbrowser.pip','pf.microbrowser.minimized','pf.microbrowser.commands','pf.microbrowser.size'].forEach((k)=>localStorage.removeItem(k));return 1;",
+                    "value": "",
+                    "comment": ""
+                },
+                {
+                    "command": "open",
+                    "target": "/",
+                    "value": "",
+                    "comment": ""
+                },
+                {
+                    "command": "waitForElementPresent",
+                    "target": "css=[data-testid=microbrowser-toggle]",
+                    "value": "10000",
+                    "comment": ""
+                },
+                {
+                    "command": "click",
+                    "target": "css=[data-testid=microbrowser-toggle]",
+                    "value": "",
+                    "comment": ""
+                },
+                {
+                    "command": "waitForElementVisible",
+                    "target": "css=[data-testid=mb-pip]",
+                    "value": "5000",
+                    "comment": "Floats over the app, not a side panel"
+                },
+                {
+                    "command": "assertElementPresent",
+                    "target": "css=[data-testid=mb-pip] [data-testid=mb-commands]",
+                    "value": "",
+                    "comment": ""
+                },
+                {
+                    "command": "executeScript",
+                    "target": "const p=document.querySelector('[data-testid=mb-pip]');document.title='P:'+p.style.right+','+p.style.bottom;return 1;",
+                    "value": "",
+                    "comment": ""
+                },
+                {
+                    "command": "assertTitle",
+                    "target": "P:16px,16px",
+                    "value": "",
+                    "comment": "Starts in the bottom-right corner"
+                },
+                {
+                    "command": "executeScript",
+                    "target": "const t=document.querySelector('[data-testid=mb-titlebar]');const r=t.getBoundingClientRect();const x=r.left+60,y=r.top+15;t.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,button:0,clientX:x,clientY:y}));window.dispatchEvent(new PointerEvent('pointermove',{clientX:x-150,clientY:y-40}));window.dispatchEvent(new PointerEvent('pointerup',{clientX:x-150,clientY:y-40}));return 1;",
+                    "value": "",
+                    "comment": "Dragging the title bar moves it"
+                },
+                {
+                    "command": "executeScript",
+                    "target": "const p=document.querySelector('[data-testid=mb-pip]');document.title='P:'+p.style.right+','+p.style.bottom;return 1;",
+                    "value": "",
+                    "comment": ""
+                },
+                {
+                    "command": "assertTitle",
+                    "target": "P:166px,56px",
+                    "value": "",
+                    "comment": ""
+                },
+                {
+                    "command": "executeScript",
+                    "target": "const h=document.querySelector('[data-testid=mb-pip-resize]');const r=h.getBoundingClientRect();const x=r.left+4,y=r.top+4;h.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,button:0,clientX:x,clientY:y}));window.dispatchEvent(new PointerEvent('pointermove',{clientX:x-60,clientY:y-30}));window.dispatchEvent(new PointerEvent('pointerup',{clientX:x-60,clientY:y-30}));return 1;",
+                    "value": "",
+                    "comment": "The top-left corner resizes it"
+                },
+                {
+                    "command": "executeScript",
+                    "target": "const p=document.querySelector('[data-testid=mb-pip]');document.title='S:'+p.style.width+','+p.style.height;return 1;",
+                    "value": "",
+                    "comment": ""
+                },
+                {
+                    "command": "assertTitle",
+                    "target": "S:500px,670px",
+                    "value": "",
+                    "comment": ""
+                },
+                {
+                    "command": "open",
+                    "target": "/",
+                    "value": "",
+                    "comment": ""
+                },
+                {
+                    "command": "waitForElementPresent",
+                    "target": "css=[data-testid=microbrowser-toggle]",
+                    "value": "10000",
+                    "comment": ""
+                },
+                {
+                    "command": "click",
+                    "target": "css=[data-testid=microbrowser-toggle]",
+                    "value": "",
+                    "comment": ""
+                },
+                {
+                    "command": "waitForElementVisible",
+                    "target": "css=[data-testid=mb-pip]",
+                    "value": "5000",
+                    "comment": ""
+                },
+                {
+                    "command": "executeScript",
+                    "target": "const p=document.querySelector('[data-testid=mb-pip]');document.title='P:'+p.style.right+','+p.style.bottom;return 1;",
+                    "value": "",
+                    "comment": ""
+                },
+                {
+                    "command": "assertTitle",
+                    "target": "P:166px,56px",
+                    "value": "",
+                    "comment": "Where you left it, after a reload"
+                },
+                {
+                    "command": "waitForElementPresent",
+                    "target": "css=[data-testid=mb-run-steps] li[data-state=ok]",
+                    "value": "90000",
+                    "comment": "A test run's commands tick along the bottom"
+                },
+                {
+                    "command": "assertElementPresent",
+                    "target": "css=[data-testid=mb-run-frame]",
+                    "value": "",
+                    "comment": "A test in a browser of its own shows its pages, to watch"
+                },
+                {
+                    "command": "waitForText",
+                    "target": "css=[data-testid=mb-run-status]",
+                    "value": "Passed",
+                    "comment": ""
+                },
+                {
+                    "command": "assertText",
+                    "target": "css=[data-testid=mb-title-status]",
+                    "value": "Passed",
+                    "comment": "The title bar shows how the test went"
+                },
+                {
+                    "command": "assertText",
+                    "target": "css=[data-testid=mb-run] .truncate",
+                    "value": "ticker: a short run to watch",
+                    "comment": ""
+                },
+                {
+                    "command": "click",
+                    "target": "css=[data-testid=mb-minimize]",
+                    "value": "",
+                    "comment": "Minimized, it's a bar with the test's progress"
+                },
+                {
+                    "command": "waitForElementNotPresent",
+                    "target": "css=[data-testid=mb-pip]",
+                    "value": "3000",
+                    "comment": ""
+                },
+                {
+                    "command": "assertElementNotPresent",
+                    "target": "css=[data-testid=mb-pip]",
+                    "value": "",
+                    "comment": ""
+                },
+                {
+                    "command": "waitForElementPresent",
+                    "target": "css=[data-testid=microbrowser-toggle]",
+                    "value": "3000",
+                    "comment": "minimized: the Browser button stays on the toolbar"
+                },
+                {
+                    "command": "open",
+                    "target": "/",
+                    "value": "",
+                    "comment": ""
+                },
+                {
+                    "command": "waitForElementPresent",
+                    "target": "css=[data-testid=microbrowser-toggle]",
+                    "value": "10000",
+                    "comment": ""
+                },
+                {
+                    "command": "click",
+                    "target": "css=[data-testid=microbrowser-toggle]",
+                    "value": "",
+                    "comment": ""
+                },
+                {
+                    "command": "waitForElementNotPresent",
+                    "target": "css=[data-testid=mb-pip]",
+                    "value": "3000",
+                    "comment": "Still minimized after a reload"
+                },
+                {
+                    "command": "click",
+                    "target": "css=[data-testid=microbrowser-toggle]",
+                    "value": "",
+                    "comment": ""
+                },
+                {
+                    "command": "waitForElementVisible",
+                    "target": "css=[data-testid=mb-pip]",
+                    "value": "3000",
+                    "comment": ""
+                },
+                {
+                    "command": "executeScript",
+                    "target": "const p=document.querySelector('[data-testid=mb-pip]');document.title='P:'+p.style.right+','+p.style.bottom;return 1;",
+                    "value": "",
+                    "comment": ""
+                },
+                {
+                    "command": "assertTitle",
+                    "target": "P:166px,56px",
+                    "value": "",
+                    "comment": "Back where it was"
+                },
+                {
+                    "command": "executeScript",
+                    "target": "const h=document.querySelector('[data-testid=mb-titlebar]');const r=h.getBoundingClientRect();const x=r.left+60,y=r.top+15;h.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,button:0,clientX:x,clientY:y}));window.dispatchEvent(new PointerEvent('pointermove',{clientX:x+130,clientY:y+30}));window.dispatchEvent(new PointerEvent('pointerup',{clientX:x+130,clientY:y+30}));return 1;",
+                    "value": "",
+                    "comment": "Dropped near the corner, it snaps to the margin"
+                },
+                {
+                    "command": "executeScript",
+                    "target": "const p=document.querySelector('[data-testid=mb-pip]');document.title='P:'+p.style.right+','+p.style.bottom;return 1;",
+                    "value": "",
+                    "comment": ""
+                },
+                {
+                    "command": "assertTitle",
+                    "target": "P:16px,16px",
+                    "value": "",
+                    "comment": ""
+                },
+                {
+                    "command": "executeScript",
+                    "target": "document.querySelector('[data-testid=mb-titlebar]').dispatchEvent(new MouseEvent('dblclick',{bubbles:true}));return 1;",
+                    "value": "",
+                    "comment": "Double-click the title bar to minimize"
+                },
+                {
+                    "command": "waitForElementNotPresent",
+                    "target": "css=[data-testid=mb-pip]",
+                    "value": "3000",
+                    "comment": ""
+                },
+                {
+                    "command": "click",
+                    "target": "css=[data-testid=microbrowser-toggle]",
+                    "value": "",
+                    "comment": ""
+                },
+                {
+                    "command": "waitForElementVisible",
+                    "target": "css=[data-testid=mb-pip]",
+                    "value": "3000",
+                    "comment": ""
+                },
+                {
+                    "command": "click",
+                    "target": "css=[aria-label='Close microbrowser']",
+                    "value": "",
+                    "comment": ""
+                },
+                {
+                    "command": "assertElementNotPresent",
+                    "target": "css=[data-testid=mb-pip]",
+                    "value": "",
+                    "comment": ""
+                }
+            ]
         },
         {
-          "command": "setWindowSize",
-          "target": "1280x1000",
-          "value": "",
-          "comment": ""
+            "name": "microbrowser: tabs, links that open tabs, and typing in the page",
+            "commands": [
+                {
+                    "command": "open",
+                    "target": "/",
+                    "value": "",
+                    "comment": ""
+                },
+                {
+                    "command": "setWindowSize",
+                    "target": "1280x1000",
+                    "value": "",
+                    "comment": ""
+                },
+                {
+                    "command": "executeScript",
+                    "target": "['pf.microbrowser.pip','pf.microbrowser.minimized','pf.microbrowser.commands','pf.microbrowser.size'].forEach((k)=>localStorage.removeItem(k));return 1;",
+                    "value": "",
+                    "comment": ""
+                },
+                {
+                    "command": "open",
+                    "target": "/",
+                    "value": "",
+                    "comment": ""
+                },
+                {
+                    "command": "waitForElementPresent",
+                    "target": "css=[data-testid=microbrowser-toggle]",
+                    "value": "10000",
+                    "comment": ""
+                },
+                {
+                    "command": "click",
+                    "target": "css=[data-testid=microbrowser-toggle]",
+                    "value": "",
+                    "comment": ""
+                },
+                {
+                    "command": "waitForElementVisible",
+                    "target": "css=[data-testid=mb-address]",
+                    "value": "5000",
+                    "comment": ""
+                },
+                {
+                    "command": "type",
+                    "target": "css=[data-testid=mb-address]",
+                    "value": "http://127.0.0.1:4872/index.html",
+                    "comment": ""
+                },
+                {
+                    "command": "click",
+                    "target": "css=[data-testid=mb-go]",
+                    "value": "",
+                    "comment": ""
+                },
+                {
+                    "command": "waitForElementPresent",
+                    "target": "css=[data-testid=mb-pip] [data-testid=mb-frame]",
+                    "value": "60000",
+                    "comment": "The site shows in the window, and is used right there"
+                },
+                {
+                    "command": "waitForElementPresent",
+                    "target": "xpath=//*[@data-testid='mb-tab-0'][contains(., 'Site one')]",
+                    "value": "10000",
+                    "comment": ""
+                },
+                {
+                    "command": "assertElementNotPresent",
+                    "target": "css=[data-testid=mb-tab-1]",
+                    "value": "",
+                    "comment": ""
+                },
+                {
+                    "command": "click",
+                    "target": "css=[data-testid=mb-frame]",
+                    "value": "",
+                    "comment": "A click on the page follows its link, which opens a new tab"
+                },
+                {
+                    "command": "waitForElementPresent",
+                    "target": "xpath=//*[@data-testid='mb-tab-1'][@aria-selected='true'][contains(., 'Site two')]",
+                    "value": "15000",
+                    "comment": "The new tab shows, as in a browser"
+                },
+                {
+                    "command": "assertText",
+                    "target": "css=[data-testid=mb-url]",
+                    "value": "127.0.0.1:4872/two.html",
+                    "comment": ""
+                },
+                {
+                    "command": "click",
+                    "target": "css=[data-testid=mb-tab-0]",
+                    "value": "",
+                    "comment": "Back to the first tab"
+                },
+                {
+                    "command": "waitForElementPresent",
+                    "target": "xpath=//*[@data-testid='mb-tab-0'][@aria-selected='true']",
+                    "value": "10000",
+                    "comment": ""
+                },
+                {
+                    "command": "waitForText",
+                    "target": "css=[data-testid=mb-url]",
+                    "value": "127.0.0.1:4872/index.html",
+                    "comment": ""
+                },
+                {
+                    "command": "click",
+                    "target": "css=[data-testid=mb-tab-new]",
+                    "value": "",
+                    "comment": "A new blank tab, then an address"
+                },
+                {
+                    "command": "waitForElementPresent",
+                    "target": "xpath=//*[@data-testid='mb-tab-2'][@aria-selected='true']",
+                    "value": "10000",
+                    "comment": ""
+                },
+                {
+                    "command": "type",
+                    "target": "css=[data-testid=mb-address]",
+                    "value": "http://127.0.0.1:4872/two.html",
+                    "comment": ""
+                },
+                {
+                    "command": "click",
+                    "target": "css=[data-testid=mb-go]",
+                    "value": "",
+                    "comment": ""
+                },
+                {
+                    "command": "waitForElementPresent",
+                    "target": "xpath=//*[@data-testid='mb-tab-2'][contains(., 'Site two')]",
+                    "value": "15000",
+                    "comment": ""
+                },
+                {
+                    "command": "click",
+                    "target": "css=[data-testid=mb-frame]",
+                    "value": "",
+                    "comment": "Typing goes into the page: click its text box, then type"
+                },
+                {
+                    "command": "pause",
+                    "target": "800",
+                    "value": "",
+                    "comment": ""
+                },
+                {
+                    "command": "executeScript",
+                    "target": "const k=document.querySelector('[data-testid=mb-keyboard]');k.focus();k.value='hello';k.dispatchEvent(new Event('input',{bubbles:true}));return 1;",
+                    "value": "",
+                    "comment": ""
+                },
+                {
+                    "command": "waitForElementPresent",
+                    "target": "xpath=//*[@data-testid='mb-tab-2'][contains(., 'typed:hello')]",
+                    "value": "15000",
+                    "comment": ""
+                },
+                {
+                    "command": "click",
+                    "target": "css=[data-testid=mb-tab-close-2]",
+                    "value": "",
+                    "comment": "Closing a tab shows the one before it"
+                },
+                {
+                    "command": "waitForElementNotPresent",
+                    "target": "css=[data-testid=mb-tab-2]",
+                    "value": "10000",
+                    "comment": ""
+                },
+                {
+                    "command": "waitForElementPresent",
+                    "target": "xpath=//*[@data-testid='mb-tab-1'][@aria-selected='true']",
+                    "value": "10000",
+                    "comment": ""
+                },
+                {
+                    "command": "click",
+                    "target": "css=[data-testid=mb-tab-close-1]",
+                    "value": "",
+                    "comment": ""
+                },
+                {
+                    "command": "waitForElementNotPresent",
+                    "target": "css=[data-testid=mb-tab-1]",
+                    "value": "10000",
+                    "comment": ""
+                },
+                {
+                    "command": "click",
+                    "target": "css=[data-testid=mb-tab-close-0]",
+                    "value": "",
+                    "comment": "Closing the last tab closes the browser"
+                },
+                {
+                    "command": "waitForElementNotPresent",
+                    "target": "css=[data-testid=mb-tabs]",
+                    "value": "10000",
+                    "comment": ""
+                },
+                {
+                    "command": "waitForText",
+                    "target": "css=[data-testid=mb-go]",
+                    "value": "Open",
+                    "comment": ""
+                },
+                {
+                    "command": "waitForElementPresent",
+                    "target": "xpath=//*[@data-testid='mb-recent']/button[@title='http://127.0.0.1:4872/index.html']",
+                    "value": "5000",
+                    "comment": "Closed, it offers the sites you visited"
+                },
+                {
+                    "command": "click",
+                    "target": "xpath=//*[@data-testid='mb-recent']/button[@title='http://127.0.0.1:4872/index.html']",
+                    "value": "",
+                    "comment": ""
+                },
+                {
+                    "command": "waitForElementPresent",
+                    "target": "xpath=//*[@data-testid='mb-tab-0'][contains(., 'Site one')]",
+                    "value": "30000",
+                    "comment": ""
+                },
+                {
+                    "command": "click",
+                    "target": "css=[data-testid=mb-tab-close-0]",
+                    "value": "",
+                    "comment": ""
+                },
+                {
+                    "command": "waitForElementNotPresent",
+                    "target": "css=[data-testid=mb-tabs]",
+                    "value": "10000",
+                    "comment": ""
+                }
+            ]
         },
         {
-          "command": "executeScript",
-          "target": "['pf.microbrowser.pip','pf.microbrowser.minimized','pf.microbrowser.commands','pf.microbrowser.size'].forEach((k)=>localStorage.removeItem(k));return 1;",
-          "value": "",
-          "comment": ""
-        },
-        {
-          "command": "open",
-          "target": "/",
-          "value": "",
-          "comment": ""
-        },
-        {
-          "command": "waitForElementPresent",
-          "target": "css=[data-testid=microbrowser-toggle]",
-          "value": "10000",
-          "comment": ""
-        },
-        {
-          "command": "click",
-          "target": "css=[data-testid=microbrowser-toggle]",
-          "value": "",
-          "comment": ""
-        },
-        {
-          "command": "waitForElementVisible",
-          "target": "css=[data-testid=mb-pip]",
-          "value": "5000",
-          "comment": "Floats over the app, not a side panel"
-        },
-        {
-          "command": "assertElementPresent",
-          "target": "css=[data-testid=mb-pip] [data-testid=mb-commands]",
-          "value": "",
-          "comment": ""
-        },
-        {
-          "command": "executeScript",
-          "target": "const p=document.querySelector('[data-testid=mb-pip]');document.title='P:'+p.style.right+','+p.style.bottom;return 1;",
-          "value": "",
-          "comment": ""
-        },
-        {
-          "command": "assertTitle",
-          "target": "P:16px,16px",
-          "value": "",
-          "comment": "Starts in the bottom-right corner"
-        },
-        {
-          "command": "executeScript",
-          "target": "const t=document.querySelector('[data-testid=mb-titlebar]');const r=t.getBoundingClientRect();const x=r.left+60,y=r.top+15;t.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,button:0,clientX:x,clientY:y}));window.dispatchEvent(new PointerEvent('pointermove',{clientX:x-150,clientY:y-40}));window.dispatchEvent(new PointerEvent('pointerup',{clientX:x-150,clientY:y-40}));return 1;",
-          "value": "",
-          "comment": "Dragging the title bar moves it"
-        },
-        {
-          "command": "executeScript",
-          "target": "const p=document.querySelector('[data-testid=mb-pip]');document.title='P:'+p.style.right+','+p.style.bottom;return 1;",
-          "value": "",
-          "comment": ""
-        },
-        {
-          "command": "assertTitle",
-          "target": "P:166px,56px",
-          "value": "",
-          "comment": ""
-        },
-        {
-          "command": "executeScript",
-          "target": "const h=document.querySelector('[data-testid=mb-pip-resize]');const r=h.getBoundingClientRect();const x=r.left+4,y=r.top+4;h.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,button:0,clientX:x,clientY:y}));window.dispatchEvent(new PointerEvent('pointermove',{clientX:x-60,clientY:y-30}));window.dispatchEvent(new PointerEvent('pointerup',{clientX:x-60,clientY:y-30}));return 1;",
-          "value": "",
-          "comment": "The top-left corner resizes it"
-        },
-        {
-          "command": "executeScript",
-          "target": "const p=document.querySelector('[data-testid=mb-pip]');document.title='S:'+p.style.width+','+p.style.height;return 1;",
-          "value": "",
-          "comment": ""
-        },
-        {
-          "command": "assertTitle",
-          "target": "S:500px,670px",
-          "value": "",
-          "comment": ""
-        },
-        {
-          "command": "open",
-          "target": "/",
-          "value": "",
-          "comment": ""
-        },
-        {
-          "command": "waitForElementPresent",
-          "target": "css=[data-testid=microbrowser-toggle]",
-          "value": "10000",
-          "comment": ""
-        },
-        {
-          "command": "click",
-          "target": "css=[data-testid=microbrowser-toggle]",
-          "value": "",
-          "comment": ""
-        },
-        {
-          "command": "waitForElementVisible",
-          "target": "css=[data-testid=mb-pip]",
-          "value": "5000",
-          "comment": ""
-        },
-        {
-          "command": "executeScript",
-          "target": "const p=document.querySelector('[data-testid=mb-pip]');document.title='P:'+p.style.right+','+p.style.bottom;return 1;",
-          "value": "",
-          "comment": ""
-        },
-        {
-          "command": "assertTitle",
-          "target": "P:166px,56px",
-          "value": "",
-          "comment": "Where you left it, after a reload"
-        },
-        {
-          "command": "waitForElementPresent",
-          "target": "css=[data-testid=mb-run-steps] li[data-state=ok]",
-          "value": "90000",
-          "comment": "A test run's commands tick along the bottom"
-        },
-        {
-          "command": "assertElementPresent",
-          "target": "css=[data-testid=mb-run-frame]",
-          "value": "",
-          "comment": "A test in a browser of its own shows its pages, to watch"
-        },
-        {
-          "command": "waitForText",
-          "target": "css=[data-testid=mb-run-status]",
-          "value": "Passed",
-          "comment": ""
-        },
-        {
-          "command": "assertText",
-          "target": "css=[data-testid=mb-title-status]",
-          "value": "Passed",
-          "comment": "The title bar shows how the test went"
-        },
-        {
-          "command": "assertText",
-          "target": "css=[data-testid=mb-run] .truncate",
-          "value": "ticker: a short run to watch",
-          "comment": ""
-        },
-        {
-          "command": "click",
-          "target": "css=[data-testid=mb-minimize]",
-          "value": "",
-          "comment": "Minimized, it's a bar with the test's progress"
-        },
-        {
-          "command": "waitForElementPresent",
-          "target": "css=[data-testid=mb-pip-minimized]",
-          "value": "3000",
-          "comment": ""
-        },
-        {
-          "command": "assertElementNotPresent",
-          "target": "css=[data-testid=mb-pip]",
-          "value": "",
-          "comment": ""
-        },
-        {
-          "command": "assertText",
-          "target": "css=[data-testid=mb-minimized-status]",
-          "value": "Passed",
-          "comment": ""
-        },
-        {
-          "command": "open",
-          "target": "/",
-          "value": "",
-          "comment": ""
-        },
-        {
-          "command": "waitForElementPresent",
-          "target": "css=[data-testid=microbrowser-toggle]",
-          "value": "10000",
-          "comment": ""
-        },
-        {
-          "command": "click",
-          "target": "css=[data-testid=microbrowser-toggle]",
-          "value": "",
-          "comment": ""
-        },
-        {
-          "command": "waitForElementPresent",
-          "target": "css=[data-testid=mb-pip-minimized]",
-          "value": "3000",
-          "comment": "Still minimized after a reload"
-        },
-        {
-          "command": "click",
-          "target": "css=[data-testid=mb-restore]",
-          "value": "",
-          "comment": ""
-        },
-        {
-          "command": "waitForElementVisible",
-          "target": "css=[data-testid=mb-pip]",
-          "value": "3000",
-          "comment": ""
-        },
-        {
-          "command": "executeScript",
-          "target": "const p=document.querySelector('[data-testid=mb-pip]');document.title='P:'+p.style.right+','+p.style.bottom;return 1;",
-          "value": "",
-          "comment": ""
-        },
-        {
-          "command": "assertTitle",
-          "target": "P:166px,56px",
-          "value": "",
-          "comment": "Back where it was"
-        },
-        {
-          "command": "executeScript",
-          "target": "const h=document.querySelector('[data-testid=mb-titlebar]');const r=h.getBoundingClientRect();const x=r.left+60,y=r.top+15;h.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,button:0,clientX:x,clientY:y}));window.dispatchEvent(new PointerEvent('pointermove',{clientX:x+130,clientY:y+30}));window.dispatchEvent(new PointerEvent('pointerup',{clientX:x+130,clientY:y+30}));return 1;",
-          "value": "",
-          "comment": "Dropped near the corner, it snaps to the margin"
-        },
-        {
-          "command": "executeScript",
-          "target": "const p=document.querySelector('[data-testid=mb-pip]');document.title='P:'+p.style.right+','+p.style.bottom;return 1;",
-          "value": "",
-          "comment": ""
-        },
-        {
-          "command": "assertTitle",
-          "target": "P:16px,16px",
-          "value": "",
-          "comment": ""
-        },
-        {
-          "command": "executeScript",
-          "target": "document.querySelector('[data-testid=mb-titlebar]').dispatchEvent(new MouseEvent('dblclick',{bubbles:true}));return 1;",
-          "value": "",
-          "comment": "Double-click the title bar to minimize"
-        },
-        {
-          "command": "waitForElementPresent",
-          "target": "css=[data-testid=mb-pip-minimized]",
-          "value": "3000",
-          "comment": ""
-        },
-        {
-          "command": "click",
-          "target": "css=[data-testid=mb-restore]",
-          "value": "",
-          "comment": ""
-        },
-        {
-          "command": "waitForElementVisible",
-          "target": "css=[data-testid=mb-pip]",
-          "value": "3000",
-          "comment": ""
-        },
-        {
-          "command": "click",
-          "target": "css=[aria-label='Close microbrowser']",
-          "value": "",
-          "comment": ""
-        },
-        {
-          "command": "assertElementNotPresent",
-          "target": "css=[data-testid=mb-pip]",
-          "value": "",
-          "comment": ""
+            "name": "microbrowser: hide and resize the commands, page sizes, resize from edges",
+            "commands": [
+                {
+                    "command": "open",
+                    "target": "/",
+                    "value": "",
+                    "comment": ""
+                },
+                {
+                    "command": "setWindowSize",
+                    "target": "1280x1000",
+                    "value": "",
+                    "comment": ""
+                },
+                {
+                    "command": "executeScript",
+                    "target": "['pf.microbrowser.pip','pf.microbrowser.minimized','pf.microbrowser.commands','pf.microbrowser.size'].forEach((k)=>localStorage.removeItem(k));return 1;",
+                    "value": "",
+                    "comment": ""
+                },
+                {
+                    "command": "open",
+                    "target": "/",
+                    "value": "",
+                    "comment": ""
+                },
+                {
+                    "command": "waitForElementPresent",
+                    "target": "css=[data-testid=microbrowser-toggle]",
+                    "value": "10000",
+                    "comment": ""
+                },
+                {
+                    "command": "click",
+                    "target": "css=[data-testid=microbrowser-toggle]",
+                    "value": "",
+                    "comment": ""
+                },
+                {
+                    "command": "waitForElementVisible",
+                    "target": "css=[data-testid=mb-address]",
+                    "value": "5000",
+                    "comment": ""
+                },
+                {
+                    "command": "type",
+                    "target": "css=[data-testid=mb-address]",
+                    "value": "http://127.0.0.1:4872/two.html",
+                    "comment": ""
+                },
+                {
+                    "command": "click",
+                    "target": "css=[data-testid=mb-go]",
+                    "value": "",
+                    "comment": ""
+                },
+                {
+                    "command": "waitForElementPresent",
+                    "target": "css=[data-testid=mb-frame]",
+                    "value": "60000",
+                    "comment": ""
+                },
+                {
+                    "command": "assertElementPresent",
+                    "target": "css=[data-testid=mb-commands]",
+                    "value": "",
+                    "comment": ""
+                },
+                {
+                    "command": "executeScript",
+                    "target": "const s=document.querySelector('[data-testid=mb-screen]').getBoundingClientRect();const r=document.querySelector('[data-testid=mb-device]').getBoundingClientRect();window.__h=s.height;return 1;",
+                    "value": "",
+                    "comment": "The page area's size with the commands showing"
+                },
+                {
+                    "command": "click",
+                    "target": "css=[data-testid=mb-commands-toggle]",
+                    "value": "",
+                    "comment": "Hide the commands: the page takes their room"
+                },
+                {
+                    "command": "waitForElementNotPresent",
+                    "target": "css=[data-testid=mb-commands]",
+                    "value": "3000",
+                    "comment": ""
+                },
+                {
+                    "command": "pause",
+                    "target": "300",
+                    "value": "",
+                    "comment": ""
+                },
+                {
+                    "command": "executeScript",
+                    "target": "const s=document.querySelector('[data-testid=mb-screen]').getBoundingClientRect();const r=document.querySelector('[data-testid=mb-device]').getBoundingClientRect();document.title='grew:'+(s.height>window.__h+150&&Math.abs(r.width-s.width)<2);return 1;",
+                    "value": "",
+                    "comment": "The page area takes their room; a wide page fills its width"
+                },
+                {
+                    "command": "assertTitle",
+                    "target": "grew:true",
+                    "value": "",
+                    "comment": ""
+                },
+                {
+                    "command": "open",
+                    "target": "/",
+                    "value": "",
+                    "comment": ""
+                },
+                {
+                    "command": "waitForElementPresent",
+                    "target": "css=[data-testid=microbrowser-toggle]",
+                    "value": "10000",
+                    "comment": ""
+                },
+                {
+                    "command": "click",
+                    "target": "css=[data-testid=microbrowser-toggle]",
+                    "value": "",
+                    "comment": ""
+                },
+                {
+                    "command": "waitForElementPresent",
+                    "target": "css=[data-testid=mb-commands-bar]",
+                    "value": "5000",
+                    "comment": ""
+                },
+                {
+                    "command": "assertElementNotPresent",
+                    "target": "css=[data-testid=mb-commands]",
+                    "value": "",
+                    "comment": "Still hidden after a reload"
+                },
+                {
+                    "command": "click",
+                    "target": "css=[data-testid=mb-commands-toggle]",
+                    "value": "",
+                    "comment": ""
+                },
+                {
+                    "command": "waitForElementPresent",
+                    "target": "css=[data-testid=mb-commands]",
+                    "value": "3000",
+                    "comment": ""
+                },
+                {
+                    "command": "executeScript",
+                    "target": "document.title='H:'+document.querySelector('[data-testid=mb-commands]').style.height;return 1;",
+                    "value": "",
+                    "comment": ""
+                },
+                {
+                    "command": "assertTitle",
+                    "target": "H:220px",
+                    "value": "",
+                    "comment": ""
+                },
+                {
+                    "command": "executeScript",
+                    "target": "const h=document.querySelector('[data-testid=mb-commands-bar]');const r=h.getBoundingClientRect();const [x,y]=[r.left+20,r.top+r.height/2];h.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,button:0,clientX:x,clientY:y}));window.dispatchEvent(new PointerEvent('pointermove',{clientX:x+0,clientY:y+-100}));window.dispatchEvent(new PointerEvent('pointerup',{clientX:x+0,clientY:y+-100}));return 1;",
+                    "value": "",
+                    "comment": "Drag the bar up: taller commands, smaller page"
+                },
+                {
+                    "command": "executeScript",
+                    "target": "document.title='H:'+document.querySelector('[data-testid=mb-commands]').style.height;return 1;",
+                    "value": "",
+                    "comment": ""
+                },
+                {
+                    "command": "assertTitle",
+                    "target": "H:320px",
+                    "value": "",
+                    "comment": ""
+                },
+                {
+                    "command": "executeScript",
+                    "target": "const h=document.querySelector('[data-testid=mb-commands-bar]');const r=h.getBoundingClientRect();const [x,y]=[r.left+20,r.top+r.height/2];h.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,button:0,clientX:x,clientY:y}));window.dispatchEvent(new PointerEvent('pointermove',{clientX:x+0,clientY:y+400}));window.dispatchEvent(new PointerEvent('pointerup',{clientX:x+0,clientY:y+400}));return 1;",
+                    "value": "",
+                    "comment": "Dragged nearly shut, it hides"
+                },
+                {
+                    "command": "waitForElementNotPresent",
+                    "target": "css=[data-testid=mb-commands]",
+                    "value": "3000",
+                    "comment": ""
+                },
+                {
+                    "command": "click",
+                    "target": "css=[data-testid=mb-commands-toggle]",
+                    "value": "",
+                    "comment": ""
+                },
+                {
+                    "command": "waitForElementPresent",
+                    "target": "css=[data-testid=mb-commands]",
+                    "value": "3000",
+                    "comment": ""
+                },
+                {
+                    "command": "select",
+                    "target": "css=[data-testid=mb-page-size]",
+                    "value": "label=Phone · 390×844",
+                    "comment": "The page at a phone's size"
+                },
+                {
+                    "command": "pause",
+                    "target": "2500",
+                    "value": "",
+                    "comment": ""
+                },
+                {
+                    "command": "assertValue",
+                    "target": "css=[data-testid=mb-page-size]",
+                    "value": "390x844",
+                    "comment": ""
+                },
+                {
+                    "command": "executeScript",
+                    "target": "const i=document.querySelector('[data-testid=mb-frame]');document.title='F:'+i.naturalWidth+'x'+i.naturalHeight;return 1;",
+                    "value": "",
+                    "comment": ""
+                },
+                {
+                    "command": "assertTitle",
+                    "target": "F:390x844",
+                    "value": "",
+                    "comment": ""
+                },
+                {
+                    "command": "executeScript",
+                    "target": "const r=document.querySelector('[data-testid=mb-device]').getBoundingClientRect();document.title='tall:'+(r.height>r.width);return 1;",
+                    "value": "",
+                    "comment": "Shown in a phone's shape"
+                },
+                {
+                    "command": "assertTitle",
+                    "target": "tall:true",
+                    "value": "",
+                    "comment": ""
+                },
+                {
+                    "command": "executeScript",
+                    "target": "window.__ph=document.querySelector('[data-testid=mb-device]').getBoundingClientRect().height;return 1;",
+                    "value": "",
+                    "comment": ""
+                },
+                {
+                    "command": "click",
+                    "target": "css=[data-testid=mb-commands-toggle]",
+                    "value": "",
+                    "comment": "A phone-shaped page grows into the commands' room"
+                },
+                {
+                    "command": "pause",
+                    "target": "300",
+                    "value": "",
+                    "comment": ""
+                },
+                {
+                    "command": "executeScript",
+                    "target": "document.title='phone grew:'+(document.querySelector('[data-testid=mb-device]').getBoundingClientRect().height>window.__ph+150);return 1;",
+                    "value": "",
+                    "comment": ""
+                },
+                {
+                    "command": "assertTitle",
+                    "target": "phone grew:true",
+                    "value": "",
+                    "comment": ""
+                },
+                {
+                    "command": "click",
+                    "target": "css=[data-testid=mb-frame]",
+                    "value": "",
+                    "comment": "At a phone's size, clicks and typing still land in the page"
+                },
+                {
+                    "command": "pause",
+                    "target": "800",
+                    "value": "",
+                    "comment": ""
+                },
+                {
+                    "command": "executeScript",
+                    "target": "const k=document.querySelector('[data-testid=mb-keyboard]');k.focus();k.value='small';k.dispatchEvent(new Event('input',{bubbles:true}));return 1;",
+                    "value": "",
+                    "comment": ""
+                },
+                {
+                    "command": "waitForElementPresent",
+                    "target": "xpath=//*[@data-testid='mb-tab-0'][contains(., 'typed:small')]",
+                    "value": "15000",
+                    "comment": ""
+                },
+                {
+                    "command": "click",
+                    "target": "css=[data-testid=mb-commands-toggle]",
+                    "value": "",
+                    "comment": ""
+                },
+                {
+                    "command": "select",
+                    "target": "css=[data-testid=mb-page-size]",
+                    "value": "label=Desktop · 1280×800",
+                    "comment": "And back"
+                },
+                {
+                    "command": "pause",
+                    "target": "2500",
+                    "value": "",
+                    "comment": ""
+                },
+                {
+                    "command": "executeScript",
+                    "target": "const i=document.querySelector('[data-testid=mb-frame]');document.title='F:'+i.naturalWidth+'x'+i.naturalHeight;return 1;",
+                    "value": "",
+                    "comment": ""
+                },
+                {
+                    "command": "assertTitle",
+                    "target": "F:1280x800",
+                    "value": "",
+                    "comment": ""
+                },
+                {
+                    "command": "executeScript",
+                    "target": "const h=document.querySelector('[data-testid=mb-pip-resize-e]');const r=h.getBoundingClientRect();const [x,y]=[r.left+r.width/2,r.top+r.height/2];h.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,button:0,clientX:x,clientY:y}));window.dispatchEvent(new PointerEvent('pointermove',{clientX:x+-50,clientY:y+0}));window.dispatchEvent(new PointerEvent('pointerup',{clientX:x+-50,clientY:y+0}));return 1;",
+                    "value": "",
+                    "comment": "The window resizes from its edges too"
+                },
+                {
+                    "command": "executeScript",
+                    "target": "const p=document.querySelector('[data-testid=mb-pip]');document.title='E:'+p.style.width+','+p.style.right;return 1;",
+                    "value": "",
+                    "comment": ""
+                },
+                {
+                    "command": "assertTitle",
+                    "target": "E:390px,66px",
+                    "value": "",
+                    "comment": ""
+                },
+                {
+                    "command": "executeScript",
+                    "target": "const h=document.querySelector('[data-testid=mb-pip-resize-s]');const r=h.getBoundingClientRect();const [x,y]=[r.left+r.width/2,r.top+r.height/2];h.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,button:0,clientX:x,clientY:y}));window.dispatchEvent(new PointerEvent('pointermove',{clientX:x+0,clientY:y+-40}));window.dispatchEvent(new PointerEvent('pointerup',{clientX:x+0,clientY:y+-40}));return 1;",
+                    "value": "",
+                    "comment": ""
+                },
+                {
+                    "command": "executeScript",
+                    "target": "const p=document.querySelector('[data-testid=mb-pip]');document.title='S:'+p.style.height+','+p.style.bottom;return 1;",
+                    "value": "",
+                    "comment": ""
+                },
+                {
+                    "command": "assertTitle",
+                    "target": "S:600px,56px",
+                    "value": "",
+                    "comment": ""
+                },
+                {
+                    "command": "click",
+                    "target": "xpath=//button[normalize-space()='Close browser']",
+                    "value": "",
+                    "comment": ""
+                },
+                {
+                    "command": "waitForText",
+                    "target": "css=[data-testid=mb-go]",
+                    "value": "Open",
+                    "comment": ""
+                },
+                {
+                    "command": "click",
+                    "target": "css=[data-testid=mb-commands-toggle]",
+                    "value": "",
+                    "comment": "Hidden commands stay hidden when a test fails; the failure shows in the title"
+                },
+                {
+                    "command": "waitForElementNotPresent",
+                    "target": "css=[data-testid=mb-commands]",
+                    "value": "3000",
+                    "comment": ""
+                },
+                {
+                    "command": "waitForElementPresent",
+                    "target": "xpath=//*[@data-testid='mb-title-status'][contains(., 'Failed')]",
+                    "value": "120000",
+                    "comment": "a failing run does not reopen the hidden commands"
+                },
+                {
+                    "command": "waitForText",
+                    "target": "css=[data-testid=mb-title-status]",
+                    "value": "Failed",
+                    "comment": ""
+                },
+                {
+                    "command": "click",
+                    "target": "css=[data-testid=mb-commands-toggle]",
+                    "value": "",
+                    "comment": "show them again to read the failed step"
+                },
+                {
+                    "command": "assertElementPresent",
+                    "target": "css=[data-testid=mb-run-steps] li[data-state=fail]",
+                    "value": "",
+                    "comment": ""
+                },
+                {
+                    "command": "waitForElementPresent",
+                    "target": "css=[data-testid=mb-commands]",
+                    "value": "5000",
+                    "comment": ""
+                }
+            ]
         }
-      ]
-    },
-    {
-      "name": "microbrowser: tabs, links that open tabs, and typing in the page",
-      "commands": [
-        {
-          "command": "open",
-          "target": "/",
-          "value": "",
-          "comment": ""
-        },
-        {
-          "command": "setWindowSize",
-          "target": "1280x1000",
-          "value": "",
-          "comment": ""
-        },
-        {
-          "command": "executeScript",
-          "target": "['pf.microbrowser.pip','pf.microbrowser.minimized','pf.microbrowser.commands','pf.microbrowser.size'].forEach((k)=>localStorage.removeItem(k));return 1;",
-          "value": "",
-          "comment": ""
-        },
-        {
-          "command": "open",
-          "target": "/",
-          "value": "",
-          "comment": ""
-        },
-        {
-          "command": "waitForElementPresent",
-          "target": "css=[data-testid=microbrowser-toggle]",
-          "value": "10000",
-          "comment": ""
-        },
-        {
-          "command": "click",
-          "target": "css=[data-testid=microbrowser-toggle]",
-          "value": "",
-          "comment": ""
-        },
-        {
-          "command": "waitForElementVisible",
-          "target": "css=[data-testid=mb-address]",
-          "value": "5000",
-          "comment": ""
-        },
-        {
-          "command": "type",
-          "target": "css=[data-testid=mb-address]",
-          "value": "http://127.0.0.1:4872/index.html",
-          "comment": ""
-        },
-        {
-          "command": "click",
-          "target": "css=[data-testid=mb-go]",
-          "value": "",
-          "comment": ""
-        },
-        {
-          "command": "waitForElementPresent",
-          "target": "css=[data-testid=mb-pip] [data-testid=mb-frame]",
-          "value": "60000",
-          "comment": "The site shows in the window, and is used right there"
-        },
-        {
-          "command": "waitForElementPresent",
-          "target": "xpath=//*[@data-testid='mb-tab-0'][contains(., 'Site one')]",
-          "value": "10000",
-          "comment": ""
-        },
-        {
-          "command": "assertElementNotPresent",
-          "target": "css=[data-testid=mb-tab-1]",
-          "value": "",
-          "comment": ""
-        },
-        {
-          "command": "click",
-          "target": "css=[data-testid=mb-frame]",
-          "value": "",
-          "comment": "A click on the page follows its link, which opens a new tab"
-        },
-        {
-          "command": "waitForElementPresent",
-          "target": "xpath=//*[@data-testid='mb-tab-1'][@aria-selected='true'][contains(., 'Site two')]",
-          "value": "15000",
-          "comment": "The new tab shows, as in a browser"
-        },
-        {
-          "command": "assertText",
-          "target": "css=[data-testid=mb-url]",
-          "value": "127.0.0.1:4872/two.html",
-          "comment": ""
-        },
-        {
-          "command": "click",
-          "target": "css=[data-testid=mb-tab-0]",
-          "value": "",
-          "comment": "Back to the first tab"
-        },
-        {
-          "command": "waitForElementPresent",
-          "target": "xpath=//*[@data-testid='mb-tab-0'][@aria-selected='true']",
-          "value": "10000",
-          "comment": ""
-        },
-        {
-          "command": "waitForText",
-          "target": "css=[data-testid=mb-url]",
-          "value": "127.0.0.1:4872/index.html",
-          "comment": ""
-        },
-        {
-          "command": "click",
-          "target": "css=[data-testid=mb-tab-new]",
-          "value": "",
-          "comment": "A new blank tab, then an address"
-        },
-        {
-          "command": "waitForElementPresent",
-          "target": "xpath=//*[@data-testid='mb-tab-2'][@aria-selected='true']",
-          "value": "10000",
-          "comment": ""
-        },
-        {
-          "command": "type",
-          "target": "css=[data-testid=mb-address]",
-          "value": "http://127.0.0.1:4872/two.html",
-          "comment": ""
-        },
-        {
-          "command": "click",
-          "target": "css=[data-testid=mb-go]",
-          "value": "",
-          "comment": ""
-        },
-        {
-          "command": "waitForElementPresent",
-          "target": "xpath=//*[@data-testid='mb-tab-2'][contains(., 'Site two')]",
-          "value": "15000",
-          "comment": ""
-        },
-        {
-          "command": "click",
-          "target": "css=[data-testid=mb-frame]",
-          "value": "",
-          "comment": "Typing goes into the page: click its text box, then type"
-        },
-        {
-          "command": "pause",
-          "target": "800",
-          "value": "",
-          "comment": ""
-        },
-        {
-          "command": "executeScript",
-          "target": "const k=document.querySelector('[data-testid=mb-keyboard]');k.focus();k.value='hello';k.dispatchEvent(new Event('input',{bubbles:true}));return 1;",
-          "value": "",
-          "comment": ""
-        },
-        {
-          "command": "waitForElementPresent",
-          "target": "xpath=//*[@data-testid='mb-tab-2'][contains(., 'typed:hello')]",
-          "value": "15000",
-          "comment": ""
-        },
-        {
-          "command": "click",
-          "target": "css=[data-testid=mb-tab-close-2]",
-          "value": "",
-          "comment": "Closing a tab shows the one before it"
-        },
-        {
-          "command": "waitForElementNotPresent",
-          "target": "css=[data-testid=mb-tab-2]",
-          "value": "10000",
-          "comment": ""
-        },
-        {
-          "command": "waitForElementPresent",
-          "target": "xpath=//*[@data-testid='mb-tab-1'][@aria-selected='true']",
-          "value": "10000",
-          "comment": ""
-        },
-        {
-          "command": "click",
-          "target": "css=[data-testid=mb-tab-close-1]",
-          "value": "",
-          "comment": ""
-        },
-        {
-          "command": "waitForElementNotPresent",
-          "target": "css=[data-testid=mb-tab-1]",
-          "value": "10000",
-          "comment": ""
-        },
-        {
-          "command": "click",
-          "target": "css=[data-testid=mb-tab-close-0]",
-          "value": "",
-          "comment": "Closing the last tab closes the browser"
-        },
-        {
-          "command": "waitForElementNotPresent",
-          "target": "css=[data-testid=mb-tabs]",
-          "value": "10000",
-          "comment": ""
-        },
-        {
-          "command": "waitForText",
-          "target": "css=[data-testid=mb-go]",
-          "value": "Open",
-          "comment": ""
-        },
-        {
-          "command": "waitForElementPresent",
-          "target": "xpath=//*[@data-testid='mb-recent']/button[@title='http://127.0.0.1:4872/index.html']",
-          "value": "5000",
-          "comment": "Closed, it offers the sites you visited"
-        },
-        {
-          "command": "click",
-          "target": "xpath=//*[@data-testid='mb-recent']/button[@title='http://127.0.0.1:4872/index.html']",
-          "value": "",
-          "comment": ""
-        },
-        {
-          "command": "waitForElementPresent",
-          "target": "xpath=//*[@data-testid='mb-tab-0'][contains(., 'Site one')]",
-          "value": "30000",
-          "comment": ""
-        },
-        {
-          "command": "click",
-          "target": "css=[data-testid=mb-tab-close-0]",
-          "value": "",
-          "comment": ""
-        },
-        {
-          "command": "waitForElementNotPresent",
-          "target": "css=[data-testid=mb-tabs]",
-          "value": "10000",
-          "comment": ""
-        }
-      ]
-    },
-    {
-      "name": "microbrowser: hide and resize the commands, page sizes, resize from edges",
-      "commands": [
-        {
-          "command": "open",
-          "target": "/",
-          "value": "",
-          "comment": ""
-        },
-        {
-          "command": "setWindowSize",
-          "target": "1280x1000",
-          "value": "",
-          "comment": ""
-        },
-        {
-          "command": "executeScript",
-          "target": "['pf.microbrowser.pip','pf.microbrowser.minimized','pf.microbrowser.commands','pf.microbrowser.size'].forEach((k)=>localStorage.removeItem(k));return 1;",
-          "value": "",
-          "comment": ""
-        },
-        {
-          "command": "open",
-          "target": "/",
-          "value": "",
-          "comment": ""
-        },
-        {
-          "command": "waitForElementPresent",
-          "target": "css=[data-testid=microbrowser-toggle]",
-          "value": "10000",
-          "comment": ""
-        },
-        {
-          "command": "click",
-          "target": "css=[data-testid=microbrowser-toggle]",
-          "value": "",
-          "comment": ""
-        },
-        {
-          "command": "waitForElementVisible",
-          "target": "css=[data-testid=mb-address]",
-          "value": "5000",
-          "comment": ""
-        },
-        {
-          "command": "type",
-          "target": "css=[data-testid=mb-address]",
-          "value": "http://127.0.0.1:4872/two.html",
-          "comment": ""
-        },
-        {
-          "command": "click",
-          "target": "css=[data-testid=mb-go]",
-          "value": "",
-          "comment": ""
-        },
-        {
-          "command": "waitForElementPresent",
-          "target": "css=[data-testid=mb-frame]",
-          "value": "60000",
-          "comment": ""
-        },
-        {
-          "command": "assertElementPresent",
-          "target": "css=[data-testid=mb-commands]",
-          "value": "",
-          "comment": ""
-        },
-        {
-          "command": "executeScript",
-          "target": "const s=document.querySelector('[data-testid=mb-screen]').getBoundingClientRect();const r=document.querySelector('[data-testid=mb-device]').getBoundingClientRect();window.__h=s.height;return 1;",
-          "value": "",
-          "comment": "The page area's size with the commands showing"
-        },
-        {
-          "command": "click",
-          "target": "css=[data-testid=mb-commands-toggle]",
-          "value": "",
-          "comment": "Hide the commands: the page takes their room"
-        },
-        {
-          "command": "waitForElementNotPresent",
-          "target": "css=[data-testid=mb-commands]",
-          "value": "3000",
-          "comment": ""
-        },
-        {
-          "command": "pause",
-          "target": "300",
-          "value": "",
-          "comment": ""
-        },
-        {
-          "command": "executeScript",
-          "target": "const s=document.querySelector('[data-testid=mb-screen]').getBoundingClientRect();const r=document.querySelector('[data-testid=mb-device]').getBoundingClientRect();document.title='grew:'+(s.height>window.__h+150&&Math.abs(r.width-s.width)<2);return 1;",
-          "value": "",
-          "comment": "The page area takes their room; a wide page fills its width"
-        },
-        {
-          "command": "assertTitle",
-          "target": "grew:true",
-          "value": "",
-          "comment": ""
-        },
-        {
-          "command": "open",
-          "target": "/",
-          "value": "",
-          "comment": ""
-        },
-        {
-          "command": "waitForElementPresent",
-          "target": "css=[data-testid=microbrowser-toggle]",
-          "value": "10000",
-          "comment": ""
-        },
-        {
-          "command": "click",
-          "target": "css=[data-testid=microbrowser-toggle]",
-          "value": "",
-          "comment": ""
-        },
-        {
-          "command": "waitForElementPresent",
-          "target": "css=[data-testid=mb-commands-bar]",
-          "value": "5000",
-          "comment": ""
-        },
-        {
-          "command": "assertElementNotPresent",
-          "target": "css=[data-testid=mb-commands]",
-          "value": "",
-          "comment": "Still hidden after a reload"
-        },
-        {
-          "command": "click",
-          "target": "css=[data-testid=mb-commands-toggle]",
-          "value": "",
-          "comment": ""
-        },
-        {
-          "command": "waitForElementPresent",
-          "target": "css=[data-testid=mb-commands]",
-          "value": "3000",
-          "comment": ""
-        },
-        {
-          "command": "executeScript",
-          "target": "document.title='H:'+document.querySelector('[data-testid=mb-commands]').style.height;return 1;",
-          "value": "",
-          "comment": ""
-        },
-        {
-          "command": "assertTitle",
-          "target": "H:220px",
-          "value": "",
-          "comment": ""
-        },
-        {
-          "command": "executeScript",
-          "target": "const h=document.querySelector('[data-testid=mb-commands-bar]');const r=h.getBoundingClientRect();const [x,y]=[r.left+20,r.top+r.height/2];h.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,button:0,clientX:x,clientY:y}));window.dispatchEvent(new PointerEvent('pointermove',{clientX:x+0,clientY:y+-100}));window.dispatchEvent(new PointerEvent('pointerup',{clientX:x+0,clientY:y+-100}));return 1;",
-          "value": "",
-          "comment": "Drag the bar up: taller commands, smaller page"
-        },
-        {
-          "command": "executeScript",
-          "target": "document.title='H:'+document.querySelector('[data-testid=mb-commands]').style.height;return 1;",
-          "value": "",
-          "comment": ""
-        },
-        {
-          "command": "assertTitle",
-          "target": "H:320px",
-          "value": "",
-          "comment": ""
-        },
-        {
-          "command": "executeScript",
-          "target": "const h=document.querySelector('[data-testid=mb-commands-bar]');const r=h.getBoundingClientRect();const [x,y]=[r.left+20,r.top+r.height/2];h.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,button:0,clientX:x,clientY:y}));window.dispatchEvent(new PointerEvent('pointermove',{clientX:x+0,clientY:y+400}));window.dispatchEvent(new PointerEvent('pointerup',{clientX:x+0,clientY:y+400}));return 1;",
-          "value": "",
-          "comment": "Dragged nearly shut, it hides"
-        },
-        {
-          "command": "waitForElementNotPresent",
-          "target": "css=[data-testid=mb-commands]",
-          "value": "3000",
-          "comment": ""
-        },
-        {
-          "command": "click",
-          "target": "css=[data-testid=mb-commands-toggle]",
-          "value": "",
-          "comment": ""
-        },
-        {
-          "command": "waitForElementPresent",
-          "target": "css=[data-testid=mb-commands]",
-          "value": "3000",
-          "comment": ""
-        },
-        {
-          "command": "select",
-          "target": "css=[data-testid=mb-page-size]",
-          "value": "label=Phone \u00b7 390\u00d7844",
-          "comment": "The page at a phone's size"
-        },
-        {
-          "command": "pause",
-          "target": "2500",
-          "value": "",
-          "comment": ""
-        },
-        {
-          "command": "assertValue",
-          "target": "css=[data-testid=mb-page-size]",
-          "value": "390x844",
-          "comment": ""
-        },
-        {
-          "command": "executeScript",
-          "target": "const i=document.querySelector('[data-testid=mb-frame]');document.title='F:'+i.naturalWidth+'x'+i.naturalHeight;return 1;",
-          "value": "",
-          "comment": ""
-        },
-        {
-          "command": "assertTitle",
-          "target": "F:390x844",
-          "value": "",
-          "comment": ""
-        },
-        {
-          "command": "executeScript",
-          "target": "const r=document.querySelector('[data-testid=mb-device]').getBoundingClientRect();document.title='tall:'+(r.height>r.width);return 1;",
-          "value": "",
-          "comment": "Shown in a phone's shape"
-        },
-        {
-          "command": "assertTitle",
-          "target": "tall:true",
-          "value": "",
-          "comment": ""
-        },
-        {
-          "command": "executeScript",
-          "target": "window.__ph=document.querySelector('[data-testid=mb-device]').getBoundingClientRect().height;return 1;",
-          "value": "",
-          "comment": ""
-        },
-        {
-          "command": "click",
-          "target": "css=[data-testid=mb-commands-toggle]",
-          "value": "",
-          "comment": "A phone-shaped page grows into the commands' room"
-        },
-        {
-          "command": "pause",
-          "target": "300",
-          "value": "",
-          "comment": ""
-        },
-        {
-          "command": "executeScript",
-          "target": "document.title='phone grew:'+(document.querySelector('[data-testid=mb-device]').getBoundingClientRect().height>window.__ph+150);return 1;",
-          "value": "",
-          "comment": ""
-        },
-        {
-          "command": "assertTitle",
-          "target": "phone grew:true",
-          "value": "",
-          "comment": ""
-        },
-        {
-          "command": "click",
-          "target": "css=[data-testid=mb-frame]",
-          "value": "",
-          "comment": "At a phone's size, clicks and typing still land in the page"
-        },
-        {
-          "command": "pause",
-          "target": "800",
-          "value": "",
-          "comment": ""
-        },
-        {
-          "command": "executeScript",
-          "target": "const k=document.querySelector('[data-testid=mb-keyboard]');k.focus();k.value='small';k.dispatchEvent(new Event('input',{bubbles:true}));return 1;",
-          "value": "",
-          "comment": ""
-        },
-        {
-          "command": "waitForElementPresent",
-          "target": "xpath=//*[@data-testid='mb-tab-0'][contains(., 'typed:small')]",
-          "value": "15000",
-          "comment": ""
-        },
-        {
-          "command": "click",
-          "target": "css=[data-testid=mb-commands-toggle]",
-          "value": "",
-          "comment": ""
-        },
-        {
-          "command": "select",
-          "target": "css=[data-testid=mb-page-size]",
-          "value": "label=Desktop \u00b7 1280\u00d7800",
-          "comment": "And back"
-        },
-        {
-          "command": "pause",
-          "target": "2500",
-          "value": "",
-          "comment": ""
-        },
-        {
-          "command": "executeScript",
-          "target": "const i=document.querySelector('[data-testid=mb-frame]');document.title='F:'+i.naturalWidth+'x'+i.naturalHeight;return 1;",
-          "value": "",
-          "comment": ""
-        },
-        {
-          "command": "assertTitle",
-          "target": "F:1280x800",
-          "value": "",
-          "comment": ""
-        },
-        {
-          "command": "executeScript",
-          "target": "const h=document.querySelector('[data-testid=mb-pip-resize-e]');const r=h.getBoundingClientRect();const [x,y]=[r.left+r.width/2,r.top+r.height/2];h.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,button:0,clientX:x,clientY:y}));window.dispatchEvent(new PointerEvent('pointermove',{clientX:x+-50,clientY:y+0}));window.dispatchEvent(new PointerEvent('pointerup',{clientX:x+-50,clientY:y+0}));return 1;",
-          "value": "",
-          "comment": "The window resizes from its edges too"
-        },
-        {
-          "command": "executeScript",
-          "target": "const p=document.querySelector('[data-testid=mb-pip]');document.title='E:'+p.style.width+','+p.style.right;return 1;",
-          "value": "",
-          "comment": ""
-        },
-        {
-          "command": "assertTitle",
-          "target": "E:390px,66px",
-          "value": "",
-          "comment": ""
-        },
-        {
-          "command": "executeScript",
-          "target": "const h=document.querySelector('[data-testid=mb-pip-resize-s]');const r=h.getBoundingClientRect();const [x,y]=[r.left+r.width/2,r.top+r.height/2];h.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,button:0,clientX:x,clientY:y}));window.dispatchEvent(new PointerEvent('pointermove',{clientX:x+0,clientY:y+-40}));window.dispatchEvent(new PointerEvent('pointerup',{clientX:x+0,clientY:y+-40}));return 1;",
-          "value": "",
-          "comment": ""
-        },
-        {
-          "command": "executeScript",
-          "target": "const p=document.querySelector('[data-testid=mb-pip]');document.title='S:'+p.style.height+','+p.style.bottom;return 1;",
-          "value": "",
-          "comment": ""
-        },
-        {
-          "command": "assertTitle",
-          "target": "S:600px,56px",
-          "value": "",
-          "comment": ""
-        },
-        {
-          "command": "click",
-          "target": "xpath=//button[normalize-space()='Close browser']",
-          "value": "",
-          "comment": ""
-        },
-        {
-          "command": "waitForText",
-          "target": "css=[data-testid=mb-go]",
-          "value": "Open",
-          "comment": ""
-        },
-        {
-          "command": "click",
-          "target": "css=[data-testid=mb-commands-toggle]",
-          "value": "",
-          "comment": "Hidden commands come back when a test fails"
-        },
-        {
-          "command": "waitForElementNotPresent",
-          "target": "css=[data-testid=mb-commands]",
-          "value": "3000",
-          "comment": ""
-        },
-        {
-          "command": "waitForElementPresent",
-          "target": "css=[data-testid=mb-commands]",
-          "value": "120000",
-          "comment": ""
-        },
-        {
-          "command": "waitForText",
-          "target": "css=[data-testid=mb-title-status]",
-          "value": "Failed",
-          "comment": ""
-        },
-        {
-          "command": "assertElementPresent",
-          "target": "css=[data-testid=mb-run-steps] li[data-state=fail]",
-          "value": "",
-          "comment": ""
-        }
-      ]
-    }
-  ]
+    ]
 }

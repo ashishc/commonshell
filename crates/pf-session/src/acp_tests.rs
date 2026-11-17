@@ -270,7 +270,7 @@ fn another_agent_runs_in_a_chat_tab() {
             .any(|i| matches!(i, ChatItem::ToolUse { name, .. } if name == "Write hello.txt"))
     );
 
-    // Allowed: the agent writes through Hindwise and reads it back.
+    // Allowed: the agent writes through Commonshell and reads it back.
     let rid = log
         .iter()
         .find_map(|i| match i {
@@ -341,12 +341,12 @@ fn another_agent_runs_in_a_chat_tab() {
     // offered to the agent with the next message (once).
     m.send(&id, "install").unwrap();
     wait_for("the lesson", || {
-        texts(&m, &id).iter().any(|i| matches!(i, ChatItem::Notice { text } if text.starts_with("Hindwise noticed: `npm ci` failed")))
+        texts(&m, &id).iter().any(|i| matches!(i, ChatItem::Notice { text } if text.starts_with("Commonshell noticed: `npm ci` failed")))
     });
     wait_for("ready", || m.info(&id).unwrap().status == Status::Ready);
     m.send(&id, "report").unwrap();
     wait_for("the report", || {
-        texts(&m, &id).iter().any(|i| matches!(i, ChatItem::Text { text } if text == "Blocks: 2. First: Hindwise noticed in your last turn:"))
+        texts(&m, &id).iter().any(|i| matches!(i, ChatItem::Text { text } if text == "Blocks: 2. First: Commonshell noticed in your last turn:"))
     });
     wait_for("ready", || m.info(&id).unwrap().status == Status::Ready);
     m.send(&id, "report").unwrap();

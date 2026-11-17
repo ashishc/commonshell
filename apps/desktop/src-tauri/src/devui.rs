@@ -51,7 +51,7 @@ fn serving(url: &Url) -> bool {
     }
     let mut reply = String::new();
     let _ = s.take(64 * 1024).read_to_string(&mut reply);
-    reply.starts_with("HTTP/1.1 200") && reply.contains("<title>Hindwise</title>")
+    reply.starts_with("HTTP/1.1 200") && reply.contains("<title>Commonshell</title>")
 }
 
 /// Something answers on the dev server's port.
@@ -132,12 +132,12 @@ pub fn start(app: &AppHandle) {
                     && let Some(w) = app.get_webview_window("main")
                 {
                     let text = format!(
-                        "This Hindwise was built from {}, but another checkout's Vite is using {url}. \
-                         Stop that Vite and start Hindwise again.",
+                        "This Commonshell was built from {}, but another checkout's Vite is using {url}. \
+                         Stop that Vite and start Commonshell again.",
                         ui_dir().display()
                     );
                     let _ = w.eval(format!(
-                        "document.title = 'Hindwise'; document.body.replaceChildren(); \
+                        "document.title = 'Commonshell'; document.body.replaceChildren(); \
                          document.body.style.cssText = 'font: 14px -apple-system, sans-serif; padding: 48px'; \
                          document.body.textContent = {};",
                         serde_json::Value::String(text)
