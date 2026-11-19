@@ -1,0 +1,67 @@
+{
+ "version": "2.0",
+ "name": "ios-safari",
+ "url": "http://127.0.0.1:8765",
+ "tests": [
+  {
+   "name": "C: Safari type, tap, scroll, title",
+   "commands": [
+    {
+     "command": "open",
+     "target": "http://127.0.0.1:8765/",
+     "value": ""
+    },
+    {
+     "command": "waitForElementVisible",
+     "target": "id=name",
+     "value": "30000"
+    },
+    {
+     "command": "type",
+     "target": "id=name",
+     "value": "Ash"
+    },
+    {
+     "command": "assertValue",
+     "target": "id=name",
+     "value": "Ash"
+    },
+    {
+     "command": "tap",
+     "target": "id=go",
+     "value": ""
+    },
+    {
+     "command": "assertText",
+     "target": "id=out",
+     "value": "Hello Ash"
+    },
+    {
+     "command": "hideKeyboard",
+     "target": "",
+     "value": ""
+    },
+    {
+     "command": "scrollDown",
+     "target": "",
+     "value": ""
+    },
+    {
+     "command": "executeScript",
+     "target": "return String(window.scrollY > 0)",
+     "value": "sc"
+    },
+    {
+     "command": "assert",
+     "target": "sc",
+     "value": "true"
+    },
+    {
+     "command": "assertTitle",
+     "target": "iOS check",
+     "value": ""
+    }
+   ]
+  }
+ ]
+}

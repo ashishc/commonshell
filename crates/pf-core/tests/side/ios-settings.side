@@ -1,0 +1,157 @@
+{
+ "version": "2.0",
+ "name": "ios-settings",
+ "url": "",
+ "tests": [
+  {
+   "name": "A: Settings navigation and locators",
+   "commands": [
+    {
+     "command": "waitForElementVisible",
+     "target": "General",
+     "value": "30000"
+    },
+    {
+     "command": "tap",
+     "target": "General",
+     "value": ""
+    },
+    {
+     "command": "waitForElementVisible",
+     "target": "About",
+     "value": "10000"
+    },
+    {
+     "command": "back",
+     "target": "",
+     "value": ""
+    },
+    {
+     "command": "waitForElementVisible",
+     "target": "General",
+     "value": "10000"
+    },
+    {
+     "command": "assertElementPresent",
+     "target": "predicate=label == \"General\"",
+     "value": ""
+    },
+    {
+     "command": "assertElementPresent",
+     "target": "classChain=**/XCUIElementTypeButton[`label == \"General\"`]",
+     "value": ""
+    },
+    {
+     "command": "scrollDown",
+     "target": "",
+     "value": ""
+    },
+    {
+     "command": "scrollUp",
+     "target": "",
+     "value": ""
+    },
+    {
+     "command": "waitForElementVisible",
+     "target": "General",
+     "value": "10000"
+    }
+   ]
+  },
+  {
+   "name": "B: field value, keyboard and switch",
+   "commands": [
+    {
+     "command": "waitForElementVisible",
+     "target": "predicate=type == \"XCUIElementTypeSearchField\"",
+     "value": "30000"
+    },
+    {
+     "command": "tap",
+     "target": "predicate=type == \"XCUIElementTypeSearchField\"",
+     "value": ""
+    },
+    {
+     "command": "pause",
+     "target": "1000",
+     "value": ""
+    },
+    {
+     "command": "type",
+     "target": "predicate=type == \"XCUIElementTypeSearchField\"",
+     "value": "Keyboard"
+    },
+    {
+     "command": "assertValue",
+     "target": "predicate=type == \"XCUIElementTypeSearchField\"",
+     "value": "Keyboard"
+    },
+    {
+     "command": "hideKeyboard",
+     "target": "",
+     "value": ""
+    },
+    {
+     "command": "executeScript",
+     "target": "mobile: terminateApp {\"bundleId\":\"com.apple.Preferences\"}",
+     "value": ""
+    },
+    {
+     "command": "executeScript",
+     "target": "mobile: activateApp {\"bundleId\":\"com.apple.Preferences\"}",
+     "value": ""
+    },
+    {
+     "command": "waitForElementVisible",
+     "target": "General",
+     "value": "10000"
+    },
+    {
+     "command": "tap",
+     "target": "General",
+     "value": ""
+    },
+    {
+     "command": "waitForElementVisible",
+     "target": "Keyboard",
+     "value": "10000"
+    },
+    {
+     "command": "tap",
+     "target": "Keyboard",
+     "value": ""
+    },
+    {
+     "command": "waitForElementVisible",
+     "target": "KeyboardAllowPaddle",
+     "value": "10000"
+    },
+    {
+     "command": "assertChecked",
+     "target": "KeyboardAllowPaddle",
+     "value": ""
+    },
+    {
+     "command": "uncheck",
+     "target": "KeyboardAllowPaddle",
+     "value": ""
+    },
+    {
+     "command": "assertNotChecked",
+     "target": "KeyboardAllowPaddle",
+     "value": ""
+    },
+    {
+     "command": "check",
+     "target": "KeyboardAllowPaddle",
+     "value": ""
+    },
+    {
+     "command": "assertChecked",
+     "target": "KeyboardAllowPaddle",
+     "value": ""
+    }
+   ]
+  }
+ ]
+}
