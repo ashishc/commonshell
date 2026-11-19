@@ -1,0 +1,107 @@
+{
+  "version": "2.0",
+  "name": "browser-led",
+  "url": "http://127.0.0.1:4878",
+  "tests": [
+    {
+      "name": "no light while nothing uses the microbrowser",
+      "commands": [
+        {
+          "command": "setWindowSize",
+          "target": "1100x760",
+          "value": ""
+        },
+        {
+          "command": "open",
+          "target": "/",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=microbrowser-toggle]",
+          "value": ""
+        },
+        {
+          "command": "pause",
+          "target": "3500",
+          "value": ""
+        },
+        {
+          "command": "assertElementNotPresent",
+          "target": "css=[data-testid=microbrowser-toggle-led]",
+          "value": ""
+        }
+      ]
+    },
+    {
+      "name": "the light pulses while a test runs",
+      "commands": [
+        {
+          "command": "open",
+          "target": "/",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=microbrowser-toggle]",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=microbrowser-toggle-led][data-led=pulse]",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "const t=document.querySelector('[data-testid=microbrowser-toggle]').title; if(!t.includes('test is running')) throw new Error('tooltip: '+t); return true",
+          "value": ""
+        }
+      ]
+    },
+    {
+      "name": "the light goes off when the run ends",
+      "commands": [
+        {
+          "command": "open",
+          "target": "/",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=microbrowser-toggle]",
+          "value": ""
+        },
+        {
+          "command": "waitForElementNotPresent",
+          "target": "css=[data-testid=microbrowser-toggle-led]",
+          "value": ""
+        }
+      ]
+    },
+    {
+      "name": "the light stays on while the shared browser is open",
+      "commands": [
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=microbrowser-toggle-led][data-led=on]",
+          "value": ""
+        }
+      ]
+    },
+    {
+      "name": "the light goes off once the shared browser closes",
+      "commands": [
+        {
+          "command": "pause",
+          "target": "3500",
+          "value": ""
+        },
+        {
+          "command": "assertElementNotPresent",
+          "target": "css=[data-testid=microbrowser-toggle-led]",
+          "value": ""
+        }
+      ]
+    }
+  ]
+}

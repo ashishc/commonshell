@@ -2,7 +2,7 @@ import { Suspense, lazy, useCallback, useEffect, useRef, useState } from "react"
 import { Plus, FolderOpen, X } from "lucide-react";
 import { ChatView } from "./components/ChatView";
 import { Logo } from "./components/Logo";
-import { MicrobrowserPip, readMinimized, useLiveRun, writeMinimized } from "./components/Microbrowser";
+import { MicrobrowserPip, readMinimized, useBrowserOpen, useLiveRun, writeMinimized } from "./components/Microbrowser";
 import { SessionRow, SessionsPanel, useHistory } from "./components/SessionsPanel";
 import type { Tab as SettingsTab } from "./components/SettingsPanel";
 import { TitleBar } from "./components/TitleBar";
@@ -90,6 +90,7 @@ function SessionsShell(): React.JSX.Element {
   const [switching, setSwitching] = useState(false);
   const [sessionsOpen, setSessionsOpen] = useState(false);
   const [microbrowser, setMicrobrowser] = useState(false);
+  const browserOpen = useBrowserOpen();
   // Minimized, the window is gone from the screen; the Browser button brings it back.
   const [mbMinimized, setMbMinimized] = useState(readMinimized);
   const minimizeMicrobrowser = (on: boolean) => {
@@ -347,6 +348,7 @@ function SessionsShell(): React.JSX.Element {
         onPhone={() => openSettings("phone")}
         microbrowserOpen={microbrowser && !mbMinimized}
         browserBusy={live.runs.some((r) => !r.done)}
+        browserOpen={browserOpen}
         onMicrobrowser={() => {
           if (microbrowser && mbMinimized) minimizeMicrobrowser(false);
           else setMicrobrowser((v) => !v);
