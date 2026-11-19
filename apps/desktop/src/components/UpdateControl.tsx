@@ -20,7 +20,7 @@ function useInstall(): { armed: boolean; install: () => Promise<void> } {
   return { armed, install };
 }
 
-/** Title bar button: shown only while a new version is ready or downloading. */
+/** Title bar button (top right): shown only while a new version is ready or downloading. Its tooltip has the release notes. */
 export function UpdateButton(): React.JSX.Element | null {
   const update = useUpdate();
   const { armed, install } = useInstall();
@@ -46,9 +46,9 @@ export function UpdateButton(): React.JSX.Element | null {
       title={
         armed
           ? "Working sessions stop now. Each one reopens and resumes after the restart."
-          : `Install version ${update.version} and restart`
+          : `Install version ${update.version} and restart${update.status === "available" && update.notes ? `\n\nWhat's new:\n${update.notes}` : ""}`
       }
-      className="flex h-7 shrink-0 items-center gap-1.5 rounded-md bg-accent px-2.5 text-[length:calc(12.5px*var(--pf-text,1))] font-medium text-white transition-colors hover:opacity-90 disabled:opacity-70"
+      className="ml-1.5 flex h-7 shrink-0 items-center gap-1.5 rounded-md bg-accent px-2.5 text-[length:calc(12.5px*var(--pf-text,1))] font-medium text-white transition-colors hover:opacity-90 disabled:opacity-70"
     >
       <ArrowDownToLine size={14} strokeWidth={2} />
       <span className="whitespace-nowrap">{label}</span>

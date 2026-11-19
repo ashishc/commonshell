@@ -177,6 +177,7 @@ export function TitleBar(props: {
           onClick={() => props.onView("settings")}
           icon={<Settings size={15} strokeWidth={1.8} />}
         />
+        <UpdateButton />
       </header>
       <div className="flex min-w-0 items-center gap-2 border-b border-line bg-canvas px-2">
           <div data-tauri-drag-region role="tablist" className="flex min-w-0 shrink items-center gap-1 overflow-x-auto overflow-y-hidden py-1 pf-no-scrollbar">
@@ -279,9 +280,6 @@ export function TitleBar(props: {
             onWorktree={() => props.onWorktree(activeCwd || undefined)}
             onSchedule={() => setScheduling(true)}
           />
-        </div>
-        <div className="ml-auto shrink-0 pl-1">
-          <UpdateButton />
         </div>
       </div>
     {scheduling && <ScheduleDialog cwd={activeCwd} onClose={() => setScheduling(false)} />}

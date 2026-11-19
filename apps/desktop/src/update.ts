@@ -18,6 +18,7 @@ type Pending = { version: string; notes?: string; install: () => Promise<void> }
 let state: UpdateState = { status: "idle" };
 const listeners = new Set<() => void>();
 let pending: Pending | null = null;
+let checking = false;
 
 function set(next: UpdateState): void {
   state = next;
@@ -36,8 +37,10 @@ export function useUpdate(): UpdateState {
 
 /** Asks the update server whether a newer release exists. A background check stays quiet on failure. */
 export async function checkForUpdate(manual: boolean): Promise<void> {
-  if (!sessionsAvailable || state.status === "checking" || state.status === "installing") return;
-  set({ status: "checking" });
+  if (!sessionsAvailable || checking || state.status === "installing") return;
+  checking = true;
+  // A background re-check leaves the title bar's Update button in place while it runs.
+  if (manual) set({ status: "checking" });
   try {
     const { check } = await import("@tauri-apps/plugin-updater");
     const update = await check();
@@ -65,7 +68,10 @@ export async function checkForUpdate(manual: boolean): Promise<void> {
     set({ status: "available", version: update.version, notes: update.body });
   } catch (e) {
     // The update server is not reachable, or this build has no release key yet.
-    set(manual ? { status: "error", message: String(e) } : { status: "idle" });
+    // A background check keeps what it had (an update found earlier stays offered).
+    if (manual) set({ status: "error", message: String(e) });
+  } finally {
+    checking = false;
   }
 }
 
@@ -91,12 +97,12 @@ export async function busySessionCount(): Promise<number> {
   }
 }
 
-const CHECK_AFTER_START_MS = 20_000;
-const CHECK_EVERY_MS = 6 * 60 * 60 * 1000;
+const CHECK_AFTER_START_MS = 5_000;
+const CHECK_EVERY_MS = 60 * 60 * 1000;
 
 let started = false;
 
-/** Checks once shortly after launch, then every six hours. Safe to call more than once. */
+/** Checks once shortly after launch, then every hour. Safe to call more than once. */
 export function startUpdateChecks(): void {
   if (!sessionsAvailable || started) return;
   started = true;

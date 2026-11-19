@@ -1,0 +1,242 @@
+{
+  "version": "2.0",
+  "name": "update button",
+  "url": "http://127.0.0.1:4880",
+  "tests": [
+    {
+      "name": "A: no update, no button",
+      "commands": [
+        {
+          "command": "setWindowSize",
+          "target": "1280x800",
+          "value": ""
+        },
+        {
+          "command": "open",
+          "target": "http://127.0.0.1:4880/",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=view-settings]",
+          "value": "15000"
+        },
+        {
+          "command": "pause",
+          "target": "6500",
+          "value": ""
+        },
+        {
+          "command": "assertElementNotPresent",
+          "target": "css=[data-testid=update-button]",
+          "value": ""
+        }
+      ]
+    },
+    {
+      "name": "B: offered soon after launch, top right",
+      "commands": [
+        {
+          "command": "setWindowSize",
+          "target": "1280x800",
+          "value": ""
+        },
+        {
+          "command": "open",
+          "target": "http://127.0.0.1:4880/?update=9.9.9&notes=Faster%20startup",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=update-button]",
+          "value": "15000"
+        },
+        {
+          "command": "assertText",
+          "target": "css=[data-testid=update-button]",
+          "value": "Update to 9.9.9"
+        },
+        {
+          "command": "assertElementPresent",
+          "target": "css=header[data-testid=session-tabs] > [data-testid=view-settings] + [data-testid=update-button]:last-child",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "return document.querySelector('[data-testid=update-button]').title === \"Install version 9.9.9 and restart\\n\\nWhat's new:\\nFaster startup\" ? 'notes' : document.querySelector('[data-testid=update-button]').title",
+          "value": "tip"
+        },
+        {
+          "command": "assert",
+          "target": "tip",
+          "value": "notes"
+        },
+        {
+          "command": "executeScript",
+          "target": "const b=document.querySelector('[data-testid=update-button]').getBoundingClientRect(); return b.right > window.innerWidth - 20 && b.top < 44 ? 'top-right' : 'elsewhere ' + JSON.stringify(b)",
+          "value": "where"
+        },
+        {
+          "command": "assert",
+          "target": "where",
+          "value": "top-right"
+        },
+        {
+          "command": "assertElementNotPresent",
+          "target": "css=header + div [data-testid=update-button]",
+          "value": ""
+        }
+      ]
+    },
+    {
+      "name": "C: Settings About still offers it",
+      "commands": [
+        {
+          "command": "setWindowSize",
+          "target": "1280x800",
+          "value": ""
+        },
+        {
+          "command": "open",
+          "target": "http://127.0.0.1:4880/?update=9.9.9&notes=Faster%20startup",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=update-button]",
+          "value": "15000"
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=view-settings]",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=settings-tab-about]",
+          "value": "5000"
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=settings-tab-about]",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=update-card]",
+          "value": "5000"
+        },
+        {
+          "command": "waitForText",
+          "target": "css=[data-testid=update-card] [role=status]",
+          "value": "Version 9.9.9 is ready. Open sessions reopen and resume after the restart."
+        },
+        {
+          "command": "assertText",
+          "target": "css=[data-testid=update-card] pre",
+          "value": "Faster startup"
+        },
+        {
+          "command": "assertText",
+          "target": "css=[data-testid=update-install]",
+          "value": "Install 9.9.9 and restart"
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=settings-close]",
+          "value": ""
+        },
+        {
+          "command": "assertElementPresent",
+          "target": "css=[data-testid=update-button]",
+          "value": ""
+        }
+      ]
+    },
+    {
+      "name": "D: installing downloads and restarts",
+      "commands": [
+        {
+          "command": "setWindowSize",
+          "target": "1280x800",
+          "value": ""
+        },
+        {
+          "command": "open",
+          "target": "http://127.0.0.1:4880/?update=9.9.9&notes=Faster%20startup",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=update-button]",
+          "value": "15000"
+        },
+        {
+          "command": "executeScript",
+          "target": "sessionStorage.removeItem('pfu-labels'); const seen=[]; const rec=()=>{const b=document.querySelector('[data-testid=update-button]'); if(!b) return; const t=b.textContent+(b.disabled?' (disabled)':''); if(seen[seen.length-1]!==t){seen.push(t); sessionStorage.setItem('pfu-labels', JSON.stringify(seen));}}; new MutationObserver(rec).observe(document.body,{subtree:true,childList:true,characterData:true,attributes:true}); rec(); return true",
+          "value": "watching"
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=update-button]",
+          "value": ""
+        },
+        {
+          "command": "waitForText",
+          "target": "css=[data-testid=update-button]",
+          "value": "Downloading 50%"
+        },
+        {
+          "command": "executeScript",
+          "target": "return location.search.includes('updated=1') ? 'restarted' : 'waiting'",
+          "value": "before"
+        },
+        {
+          "command": "assert",
+          "target": "before",
+          "value": "waiting"
+        },
+        {
+          "command": "pause",
+          "target": "2500",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=view-settings]",
+          "value": "10000"
+        },
+        {
+          "command": "executeScript",
+          "target": "return location.search",
+          "value": "where"
+        },
+        {
+          "command": "assert",
+          "target": "where",
+          "value": "?updated=1"
+        },
+        {
+          "command": "executeScript",
+          "target": "return sessionStorage.getItem('pfu-labels')",
+          "value": "labels"
+        },
+        {
+          "command": "assert",
+          "target": "labels",
+          "value": "[\"Update to 9.9.9\",\"Downloading 0% (disabled)\",\"Downloading 25% (disabled)\",\"Downloading 50% (disabled)\",\"Downloading 75% (disabled)\",\"Downloading 100% (disabled)\"]"
+        },
+        {
+          "command": "pause",
+          "target": "6000",
+          "value": ""
+        },
+        {
+          "command": "assertElementNotPresent",
+          "target": "css=[data-testid=update-button]",
+          "value": ""
+        }
+      ]
+    }
+  ]
+}
