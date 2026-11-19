@@ -93,3 +93,12 @@ Don't write a whole `.side` file in one go.
   from the harness when a screen has finished loading would let them wait instead.
 - `mode-switch.side` still has fixed pauses while a real agent's terminal starts; they can
   only be replaced with a real agent to check against.
+
+## Publishing the test library
+
+The repository is MIT-licensed (`LICENSE`). Before publishing it or any part of it, run
+`scripts/check-public.sh`: it fails on a real home folder (fixtures use `/Users/me` or
+`/Users/sam`), an old product name, or a private key or token in a tracked file.
+`tests/experiments/` holds one-off explorations against live sites (Commonshell's own
+phone app, its analytics dashboard, developer.apple.com); they hold no secrets, but they
+are not tests and are left out of the suite.
