@@ -113,5 +113,30 @@ cs_side() {
   "$CS" test $url --side "$f" --target "$CS_TARGET" --no-visual --no-reflect "$@"
 }
 
+# Tests hand values or "I got here" to the shell: `cs_handoff dir` serves 127.0.0.1:$handoff_port
+# (pid $handoff), and a request to /<name> (body optional) writes dir/<name>. In a .side file:
+# executeScript fetch('http://127.0.0.1:<port>/<name>', {method: 'POST', mode: 'no-cors', body: ...}).
+cs_handoff() {
+  mkdir -p "$1"
+  handoff_port="$(cs_port HANDOFF_PORT)"
+  python3 -I -c '
+import os, sys
+from http.server import BaseHTTPRequestHandler, HTTPServer
+out = sys.argv[1]
+class H(BaseHTTPRequestHandler):
+    def save(self):
+        name = os.path.basename(self.path.split("?")[0]) or "handed"
+        body = self.rfile.read(int(self.headers.get("content-length", 0)))
+        open(os.path.join(out, name), "wb").write(body or b"1")
+        self.send_response(204); self.send_header("access-control-allow-origin", "*"); self.end_headers()
+    do_POST = do_GET = save
+    def log_message(self, *a): pass
+HTTPServer(("127.0.0.1", int(sys.argv[2])), H).serve_forever()
+' "$1" "$handoff_port" &
+  handoff=$!
+  cs_wait_url "http://127.0.0.1:$handoff_port/.ready" 10
+  rm -f "$1/.ready"
+}
+
 # Remove our own data folder at exit (call from the script's trap).
 cs_cleanup() { [ -n "${cs_own_home:-}" ] && rm -rf "$cs_own_home"; return 0; }

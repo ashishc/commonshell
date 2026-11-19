@@ -4,32 +4,18 @@
 #  1. Counting is on by default: Settings counts, and About lists what is counted.
 #  2. Switching it off stops counting (and clears what was waiting); switching it
 #     on again counts. Only fixed event names and values are ever written.
-# CS: the cs binary (default target/debug/cs).
+# PORT: the bridge's port (default: a free one). See scripts/lib.sh.
 set -eu
-root="$(cd "$(dirname "$0")/.." && pwd)"
-cd "$root"
-CS="${CS:-$root/target/debug/cs}"
-(cd apps/desktop && npx vite build >/dev/null)
-cargo build -q -p cs-session --example bridge
-state="$(mktemp -d)"
-# Short: the bridge binds a socket in its home.
-home="$HOME/.cs-tel-test-$$"
-mkdir -p "$home"
+. "$(dirname "$0")/lib.sh"
+cs_build_ui
+port="$(cs_port PORT)"
+state="$(cs_tmp state)" home="$(cs_tmp tel)"
 echo '{"settings": {"mode": "chat"}}' > "$state/sessions.json"
 bridge=""
-stop() {
-  [ -n "$bridge" ] && kill "$bridge" 2>/dev/null
-  sleep 0.3
-  rm -rf "$state" "$home"
-}
+stop() { [ -n "$bridge" ] && kill "$bridge" 2>/dev/null; rm -rf "$state" "$home"; cs_cleanup; }
 trap stop EXIT
-# The bridge uses this home; `cs test` keeps the real one, so the browser is shown in Commonshell.
-serve() {
-  [ -n "$bridge" ] && kill "$bridge" 2>/dev/null && sleep 0.3
-  (COMMONSHELL_HOME="$home" exec target/debug/examples/bridge apps/desktop/dist "$state" 4871) > "$state/bridge.log" 2>&1 &
-  bridge=$!
-  for _ in $(seq 1 60); do grep -q "bridge on" "$state/bridge.log" 2>/dev/null && break; sleep 0.25; done
-}
+# The bridge counts in its own home; `cs test` keeps another.
+url="http://127.0.0.1:$port"
 panels() {
   python3 -I - "$home/telemetry/outbox.jsonl" <<'EOF'
 import json, sys
@@ -53,14 +39,14 @@ EOF
 }
 
 # 1.
-serve
-"$CS" test --side apps/desktop/tests/telemetry.side --test "telemetry: counting is on by default, and About says what is counted" --shared-browser --no-visual --no-reflect
+cs_bridge "$home" "$state" "$port"
+cs_side apps/desktop/tests/telemetry.side "$url" --test "telemetry: counting is on by default, and About says what is counted"
 [ ! -f "$home/telemetry.json" ] || { echo "FAIL: the default was written as a choice" >&2; exit 1; }
 [ "$(panels)" = "settings" ] || { echo "FAIL: expected the Settings view counted, got '$(panels)'" >&2; exit 1; }
 echo "default: counting is on, and the Settings view was counted"
 
 # 2.
-"$CS" test --side apps/desktop/tests/telemetry.side --test "telemetry: switching off stops counting, and switching on counts again" --shared-browser --no-visual --no-reflect
+cs_side apps/desktop/tests/telemetry.side "$url" --test "telemetry: switching off stops counting, and switching on counts again"
 grep -q '"enabled":true' "$home/telemetry.json" || { echo "FAIL: switching on was not saved" >&2; exit 1; }
 [ "$(panels)" = "team" ] || { echo "FAIL: expected only the Team view after switching on, got '$(panels)'" >&2; exit 1; }
 echo "switch: off counted nothing, on counted the Team view"

@@ -139,6 +139,11 @@
                     "comment": "Where you left it, after a reload"
                 },
                 {
+                    "command": "executeScript",
+                    "target": "try { fetch('http://127.0.0.1:__HANDOFF__/ticker', {method: 'POST', mode: 'no-cors'}).catch(() => {}); } catch (e) {} return 1;",
+                    "value": ""
+                },
+                {
                     "command": "waitForElementPresent",
                     "target": "css=[data-testid=mb-run-steps] li[data-state=ok]",
                     "value": "90000",
@@ -927,6 +932,11 @@
                     "target": "css=[data-testid=mb-commands]",
                     "value": "3000",
                     "comment": ""
+                },
+                {
+                    "command": "executeScript",
+                    "target": "try { fetch('http://127.0.0.1:__HANDOFF__/failer', {method: 'POST', mode: 'no-cors'}).catch(() => {}); } catch (e) {} return 1;",
+                    "value": ""
                 },
                 {
                     "command": "waitForElementPresent",

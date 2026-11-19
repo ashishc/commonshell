@@ -39,7 +39,7 @@
         {
           "command": "assertText",
           "target": "css=[data-testid=settings-tab-team]",
-          "value": "Teams",
+          "value": "Team",
           "comment": ""
         },
         {
@@ -98,7 +98,7 @@
         {
           "command": "assertText",
           "target": "css=[data-testid=settings-tab-team]",
-          "value": "Teams",
+          "value": "Team",
           "comment": ""
         },
         {
