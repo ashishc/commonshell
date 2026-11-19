@@ -42,6 +42,8 @@ pub struct Session {
     base: String,
     pub server: String,
     pub id: String,
+    /// An Appium session on iOS (XCUITest), native app or Safari.
+    pub ios: bool,
 }
 
 impl Session {
@@ -59,14 +61,15 @@ impl Session {
             .with_context(|| format!("cannot reach WebDriver at {server}"))?;
         let value = unwrap_response(resp).await?;
         let id = value["sessionId"].as_str().context("WebDriver returned no sessionId")?;
-        Ok(Self { http, base: format!("{server}/session/{id}"), id: id.to_string(), server })
+        let ios = capabilities["platformName"].as_str().is_some_and(|p| p.eq_ignore_ascii_case("ios"));
+        Ok(Self { http, base: format!("{server}/session/{id}"), id: id.to_string(), server, ios })
     }
 
     /// Join a session someone else started (the Commonshell app's shared browser).
     pub fn attach(server: &str, id: &str) -> Result<Self> {
         let http = reqwest::Client::builder().timeout(Duration::from_secs(120)).build()?;
         let server = server.trim_end_matches('/').to_string();
-        Ok(Self { http, base: format!("{server}/session/{id}"), id: id.to_string(), server })
+        Ok(Self { http, base: format!("{server}/session/{id}"), id: id.to_string(), server, ios: false })
     }
 
     /// A Chrome DevTools Protocol command (chromedriver only).
@@ -268,7 +271,13 @@ impl Session {
 
     /// Hide the on-screen keyboard (Appium only).
     pub async fn hide_keyboard(&self) -> Result<()> {
-        self.execute("mobile: hideKeyboard", vec![json!({})]).await.map(|_| ())
+        if self.execute("mobile: hideKeyboard", vec![json!({})]).await.is_ok() {
+            return Ok(());
+        }
+        // iOS (XCUITest) can't always tell how an app dismisses its keyboard;
+        // it can when told which keys to tap. Never "Cancel": that clears a search.
+        let keys = json!({"keys": ["Done", "Search", "Return", "return", "Go", "Next"]});
+        self.execute("mobile: hideKeyboard", vec![keys]).await.map(|_| ())
     }
 
     /// Run an asynchronous script; it finishes by calling its last argument.

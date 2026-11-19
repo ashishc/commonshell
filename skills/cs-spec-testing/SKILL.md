@@ -3,7 +3,7 @@ name: cs-spec-testing
 description: Use for any test work in a Commonshell session (writing, running or fixing integration, end-to-end, UI, web or phone tests, or Selenium IDE .side files) and whenever there is a spec to verify (requirements, acceptance criteria, an issue or a PR description). Turns the spec into manual test cases, checks each step against the real target, then builds and runs the .side file and reports coverage.
 metadata:
   managed-by: commonshell
-  version: "1"
+  version: "2"
 ---
 
 # Spec-based testing
@@ -24,10 +24,9 @@ step is proven on the real target before it goes into the file.
    or reading the page (`curl`) for selectors. Record what you saw next to the step.
 4. **Only then add the checked steps to the .side file.** One .side test per case; its name
    starts with the case ID (`LOGIN-1 wrong password shows an error`).
-5. **Run the whole file**: `cs test --side <file> --no-visual --no-reflect` plus the target's
-   flags (see `cs-web-testing`, `cs-appium-testing`). A coming
-   `cs test --target microbrowser|headless|external|android|ios` will replace those flags
-   once it lands; `cs test --help` shows what this build has.
+5. **Run the whole file**: `cs test --side <file> --target <target> --no-visual --no-reflect`,
+   with `microbrowser`, `headless` (the default), `android` or `ios` (see `cs-web-testing`,
+   `cs-appium-testing`).
 6. **Report a coverage table**: spec item, case, status (pass, fail, blocked, not covered).
    Format: [references/coverage-report.md](references/coverage-report.md).
 

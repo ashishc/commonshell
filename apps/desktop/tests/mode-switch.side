@@ -47,9 +47,9 @@
           "value": "30000"
         },
         {
-          "command": "pause",
-          "target": "8000",
-          "value": ""
+          "command": "waitForElementPresent",
+          "target": "xpath=//*[@data-testid='session-active']//*[contains(@class,'xterm-rows')][contains(., 'Accessing')]",
+          "value": "60000"
         },
         {
           "command": "click",
@@ -77,9 +77,9 @@
           "value": "30000"
         },
         {
-          "command": "pause",
-          "target": "8000",
-          "value": ""
+          "command": "waitForElementPresent",
+          "target": "xpath=//*[@data-testid='session-active']//*[contains(@class,'xterm-rows')][contains(., 'workspace?')]",
+          "value": "60000"
         },
         {
           "command": "executeScript",
@@ -247,9 +247,9 @@
           "value": "30000"
         },
         {
-          "command": "pause",
-          "target": "6000",
-          "value": ""
+          "command": "waitForElementPresent",
+          "target": "xpath=//*[@data-testid='session-active']//*[contains(@class,'xterm-rows')][contains(., 'Accessing')]",
+          "value": "60000"
         },
         {
           "command": "assertElementNotPresent",
@@ -267,9 +267,9 @@
           "value": "30000"
         },
         {
-          "command": "pause",
-          "target": "6000",
-          "value": ""
+          "command": "waitForElementPresent",
+          "target": "xpath=//*[@data-testid='session-active']//*[contains(@class,'xterm-rows')][contains(., 'workspace?')]",
+          "value": "60000"
         },
         {
           "command": "assertElementNotPresent",

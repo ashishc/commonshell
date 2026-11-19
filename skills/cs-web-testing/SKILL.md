@@ -3,7 +3,7 @@ name: cs-web-testing
 description: Use when testing a web app or web page with Commonshell, either in the Commonshell microbrowser (the shared browser the person watches and can take over) or in headless Chrome, including mobile-web emulation, local fixtures, picking real selectors, and turning the person's own clicks (the browser recording) into a test.
 metadata:
   managed-by: commonshell
-  version: "1"
+  version: "2"
 ---
 
 # Web testing with Commonshell
@@ -15,14 +15,15 @@ The file format and every command are in `cs-selenium-testing`.
 
 | Target | Command | When |
 |--------|---------|------|
-| Microbrowser | `cs test --side f.side --shared-browser --no-visual --no-reflect` | Default in a Commonshell session: the person watches every step and can take over. |
-| Headless Chrome | `cs test --side f.side --no-visual --no-reflect` | CI, quick checks, or when the app isn't running. |
+| Microbrowser | `cs test --side f.side --target microbrowser --no-visual --no-reflect` | Default in a Commonshell session: the person watches every step and can take over. |
+| Headless Chrome | `cs test --side f.side --target headless --no-visual --no-reflect` (the default) | CI, quick checks, or when the app isn't running. |
 | Headed Chrome | add `--headed` | Debugging a run in a visible window. |
 | Mobile web (emulated) | add `--mobile` | Phone-sized 390×844 screen, touch, mobile user agent. |
 
-`--shared-browser` can't be combined with `--headed` or `--mobile`. Run one test with
-`--test "<name>"`; `cs runs` lists past runs and `cs runs <id>` shows one in detail.
-A coming `cs test --target microbrowser|headless|...` flag will replace these flags once it lands.
+`--headed` and `--mobile` go with `--target headless` only. `--target external` (the
+person's own browser, through the Commonshell browser extension) isn't available yet and
+says so. Run one test with `--test "<name>"`; `cs runs` lists past runs and `cs runs <id>`
+shows one in detail.
 
 **Microbrowser.** The .side file runs in the browser shown in Commonshell
 (Microbrowser → Browse). If it isn't open, Commonshell opens it on the file's `url` (the

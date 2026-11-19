@@ -23,14 +23,19 @@
       })();
     </script>
     <title>Commonshell</title>
-    <!-- Cookieless usage counts (Analite). No cookies, no identifiers. -->
-    <script
-      id="analite-script"
-      data-site-id="pathfinder-pwa"
-      data-platform="pwa"
-      src="https://app.analite.dev/tracker.js"
-      defer
-    ></script>
+    <!-- Cookieless usage counts (Analite). No cookies, no identifiers. Not from a copy
+         served on this machine (tests, pwa:dev): that isn't a person using the app. -->
+    <script>
+      if (!/^(localhost|127\.\d+\.\d+\.\d+|\[::1\])$/.test(location.hostname)) {
+        const s = document.createElement("script");
+        s.id = "analite-script";
+        s.dataset.siteId = "pathfinder-pwa";
+        s.dataset.platform = "pwa";
+        s.src = "https://app.analite.dev/tracker.js";
+        s.defer = true;
+        document.head.appendChild(s);
+      }
+    </script>
   </head>
   <body>
     <div id="root" style="height: 100dvh"></div>

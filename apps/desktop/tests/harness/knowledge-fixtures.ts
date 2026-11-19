@@ -253,6 +253,9 @@ export const mocks: Record<string, (payload?: unknown) => unknown> = {
     if (name === "browse") {
       // A page in the Mac's browser: a plain picture, and a tap lands in a field.
       const action = (p as { args?: { action?: string } }).args?.action;
+      // What the phone asked the Mac's browser to do (tap, text, key, go…), for the tests to read.
+      const calls = ((window as unknown as { __browse?: unknown[] }).__browse ??= []);
+      if (action && action !== "status" && action !== "state") calls.push((p as { args?: unknown }).args);
       const frame =
         "data:image/svg+xml;utf8," +
         encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="390" height="700"><rect width="390" height="700" fill="#fff"/><rect x="24" y="200" width="342" height="48" rx="8" fill="none" stroke="#999"/><text x="36" y="230" font-size="16" fill="#666">Email</text></svg>');

@@ -229,7 +229,7 @@ export function SettingsPanel(props: {
           </button>
         </div>}
 
-        <div role="tablist" aria-label="Settings sections" className={`flex gap-1 border-b border-line ${phone ? "overflow-x-auto cs-no-scrollbar" : "flex-wrap"}`}>
+        <div role="tablist" aria-label="Settings sections" className="flex flex-wrap gap-1 border-b border-line">
           {TABS.filter(({ id }) => !(phone && id === "phone")).map(({ id, label, icon: Icon }) => (
             <button
               key={id}
@@ -239,11 +239,9 @@ export function SettingsPanel(props: {
               aria-selected={tab === id}
               aria-controls="settings-tabpanel"
               data-testid={`settings-tab-${id}`}
-              onClick={(e) => {
+              onClick={() => {
                 setTab(id);
                 if (id === "knowledge" || id === "team") telemetryPanel(id);
-                // On a phone the row scrolls: bring the picked tab, and the next, into view.
-                if (phone) e.currentTarget.scrollIntoView({ inline: "center", block: "nearest", behavior: "smooth" });
               }}
               className={`-mb-px flex shrink-0 items-center gap-1.5 border-b-2 px-3 pt-1 pb-2.5 whitespace-nowrap text-[length:calc(13px*var(--cs-text,1))] font-medium transition-colors ${
                 tab === id ? "border-accent text-fg" : "border-transparent text-dim hover:text-fg"

@@ -347,14 +347,9 @@
           "value": "Backup is on."
         },
         {
-          "command": "executeScript",
-          "target": "return document.querySelector('[data-testid=team-backup-status]').textContent.startsWith('To /tmp/cs-ui-backup · last ')",
-          "value": "on"
-        },
-        {
-          "command": "assert",
-          "target": "on",
-          "value": "true"
+          "command": "waitForElementPresent",
+          "target": "xpath=//*[@data-testid='team-backup-status'][starts-with(., 'To /tmp/cs-ui-backup · last ')]",
+          "value": "30000"
         },
         {
           "command": "click",

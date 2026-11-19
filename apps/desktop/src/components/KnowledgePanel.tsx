@@ -42,7 +42,8 @@ export function openKnowledgeOn(view: "learnings" | "usage"): void {
   openOn = view;
 }
 
-export function KnowledgePanel(props: { onTeams?: () => void }): React.JSX.Element {
+/** `phone`: laid out for a phone's narrow width (see PhoneMemory). */
+export function KnowledgePanel(props: { onTeams?: () => void; phone?: boolean }): React.JSX.Element {
   const [view, setView] = useState<"learnings" | "usage">(() => {
     const next = openOn;
     openOn = "learnings";
@@ -67,12 +68,12 @@ export function KnowledgePanel(props: { onTeams?: () => void }): React.JSX.Eleme
           </button>
         ))}
       </div>
-      {view === "learnings" ? <LearningsView onTeams={props.onTeams} /> : <UsagePanel />}
+      {view === "learnings" ? <LearningsView onTeams={props.onTeams} phone={props.phone} /> : <UsagePanel />}
     </div>
   );
 }
 
-function LearningsView(props: { onTeams?: () => void }): React.JSX.Element {
+function LearningsView(props: { onTeams?: () => void; phone?: boolean }): React.JSX.Element {
   const [data, setData] = useState<Knowledge | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -192,7 +193,7 @@ function LearningsView(props: { onTeams?: () => void }): React.JSX.Element {
       </div>
 
       <Card title="Knowledge graph">
-        <Graph data={data} />
+        <Graph data={data} phone={props.phone} />
       </Card>
 
       <div className="grid grid-cols-[minmax(0,1fr)] gap-5 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
@@ -434,7 +435,7 @@ function fill(n: KnowledgeNode): string {
   return "var(--viz-learning)";
 }
 
-function Graph({ data }: { data: Knowledge }): React.JSX.Element {
+function Graph({ data, phone }: { data: Knowledge; phone?: boolean }): React.JSX.Element {
   const placed = useMemo(() => layout(data.graph.nodes, data.graph.edges), [data]);
   const byId = useMemo(() => new Map(placed.map((n) => [n.id, n])), [placed]);
   const [filter, setFilter] = useState<Filter>("all");
@@ -527,7 +528,8 @@ function Graph({ data }: { data: Knowledge }): React.JSX.Element {
         <div
           role="radiogroup"
           aria-label="Show lessons"
-          className="flex min-w-0 flex-1 gap-0.5 overflow-x-auto rounded-lg bg-raised p-0.5 cs-no-scrollbar"
+          // On a phone the filters wrap: a row that scrolls sideways hides most of them.
+          className={`flex min-w-0 flex-1 gap-0.5 rounded-lg bg-raised p-0.5 ${phone ? "flex-wrap" : "overflow-x-auto cs-no-scrollbar"}`}
         >
           {filters
             .filter((f) => f.id === "all" || counts[f.id] > 0)

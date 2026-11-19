@@ -15,7 +15,7 @@ cat > /tmp/step.side <<'EOF'
    {"command": "verifyText", "target": "css=.error", "value": "?"}
  ]}]}
 EOF
-cs test --side /tmp/step.side --shared-browser --no-visual --no-reflect
+cs test --side /tmp/step.side --target microbrowser --no-visual --no-reflect
 ```
 
 In the microbrowser the page stays where the step left it, so the next check can start

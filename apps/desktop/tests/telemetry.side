@@ -24,13 +24,15 @@
         { "command": "click", "target": "css=[data-testid=view-settings]", "value": "" },
         { "command": "waitForElementPresent", "target": "css=[data-testid=telemetry-switch][aria-checked=true]", "value": "10000" },
         { "command": "click", "target": "css=[data-testid=telemetry-switch]", "value": "" },
-        { "command": "waitForElementPresent", "target": "css=[data-testid=telemetry-switch][aria-checked=false]", "value": "5000" },
+        { "command": "waitForElementPresent", "target": "css=[data-testid=telemetry-switch][aria-checked=false]:not([disabled])", "value": "5000" },
+        { "command": "executeScript", "target": "for (let i = 0; i < 100; i++) { const s = await window.__TAURI_INTERNALS__.invoke('session', {name: 'telemetry_status', args: {}}); if (s.enabled === false) return true; await new Promise(r => setTimeout(r, 100)); } throw new Error('the switch was not saved off')", "value": "" },
         { "command": "click", "target": "css=[data-testid=settings-tab-knowledge]", "value": "" },
         { "command": "waitForElementPresent", "target": "css=[data-testid=settings-tab-knowledge][aria-selected=true]", "value": "5000" },
         { "command": "click", "target": "css=[data-testid=settings-tab-general]", "value": "" },
-        { "command": "waitForElementPresent", "target": "css=[data-testid=telemetry-switch][aria-checked=false]", "value": "5000" },
+        { "command": "waitForElementPresent", "target": "css=[data-testid=telemetry-switch][aria-checked=false]:not([disabled])", "value": "5000" },
         { "command": "click", "target": "css=[data-testid=telemetry-switch]", "value": "" },
         { "command": "waitForElementPresent", "target": "css=[data-testid=telemetry-switch][aria-checked=true]", "value": "5000" },
+        { "command": "executeScript", "target": "for (let i = 0; i < 100; i++) { const s = await window.__TAURI_INTERNALS__.invoke('session', {name: 'telemetry_status', args: {}}); if (s.enabled === true) return true; await new Promise(r => setTimeout(r, 100)); } throw new Error('the switch was not saved on')", "value": "" },
         { "command": "click", "target": "css=[data-testid=settings-tab-team]", "value": "" },
         { "command": "waitForElementPresent", "target": "css=[data-testid=settings-tab-team][aria-selected=true]", "value": "5000" }
       ]

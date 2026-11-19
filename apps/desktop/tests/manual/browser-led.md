@@ -11,3 +11,11 @@ shared browser). Live run events go to the bridge's `live.sock`, as `cs test` se
 4. Open the shared browser by hand (Browser → enter an address → Open), then close the
    Microbrowser panel. The light stays on, steady (not pulsing): the browser is still open.
 5. Close the shared browser (its last tab). Within a few seconds the light goes off.
+
+Automated in browser-led.side, each case on a page of its own (every `cs test` opens a new
+browser), with no fixed pauses:
+
+- 1 waits for the first answer to the app's browser status check (the bridge counts them
+  on `<html data-browse-checks>`), then checks there is no light.
+- 4 and 5 open the app again and wait for the light (on, then gone); the app checks every
+  3 seconds.

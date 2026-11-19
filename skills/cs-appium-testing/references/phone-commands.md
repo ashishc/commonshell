@@ -8,8 +8,8 @@
 | `swipeLeft`, `swipeRight`, `swipeUp`, `swipeDown` | loc, or empty | `200` px or `40%` | A one-finger touch drag in that direction, from the element (default 150 px) or across the screen's middle (default half the screen). |
 | `scrollDown`, `scrollUp` | loc, or empty | same | `scrollDown` drags up, so content below comes into view. |
 | `back` | | | Android system back; in mobile web the browser's back. |
-| `hideKeyboard` | | | `mobile: hideKeyboard` with no arguments (see the iOS pitfall below). |
-| `check`, `uncheck` | loc of a switch/checkbox | | Reads Android `checked` or the iOS switch `value`, clicks only when it differs. |
+| `hideKeyboard` | | | `mobile: hideKeyboard`; on iOS, retried with the usual key names (Done, Search, Return, Go, Next). |
+| `check`, `uncheck` | loc of a switch/checkbox, or an iOS settings row | | Reads Android `checked` or the iOS switch `value`, clicks only when it differs. On iOS it uses the switch inside the row. |
 | `assertChecked`, `assertNotChecked` | loc | | Same state check. |
 | `open` | deep link (`myapp://orders/42`) | | Empty target does nothing in a native app. |
 
@@ -21,7 +21,7 @@ variable name for the result. In a native app this is the only kind of script th
 ```json
 {"command": "executeScript", "target": "mobile: startActivity {\"action\": \"android.settings.DISPLAY_SETTINGS\"}", "value": ""}
 {"command": "executeScript", "target": "mobile: getDeviceTime", "value": "now"}
-{"command": "executeScript", "target": "mobile: hideKeyboard {\"keys\": [\"Done\", \"Return\"]}", "value": ""}
+{"command": "executeScript", "target": "mobile: hideKeyboard {\"keys\": [\"Send\"]}", "value": ""}
 ```
 
 Inside the .side file's JSON the inner quotes are escaped (`\"`). Arguments must be one JSON
@@ -48,7 +48,7 @@ own before putting it in a case.
 | Script | Arguments |
 |--------|-----------|
 | `mobile: activateApp` / `mobile: terminateApp` | `{"bundleId": "com.apple.Preferences"}` |
-| `mobile: hideKeyboard` | `{"keys": ["Done", "Return"]}` (without keys it fails) |
+| `mobile: hideKeyboard` | `{"keys": ["Send"]}`, the key that dismisses it (the `hideKeyboard` command already tries the usual ones) |
 | `mobile: scroll` | `{"direction": "down"}`, or `{"predicateString": "label == \"Privacy\""}` |
 | `mobile: swipe` | `{"direction": "left"}` |
 | `mobile: pressButton` | `{"name": "home"}` |

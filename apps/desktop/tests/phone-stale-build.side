@@ -18,7 +18,12 @@
         },
         {
           "command": "executeScript",
-          "target": "localStorage.setItem('cs.pwa.macs', JSON.stringify([{id:'m1',name:'Studio',addr:{},added:Date.now()}])); localStorage.setItem('cs.pwa.mac', JSON.stringify('m1')); localStorage.setItem('cs.phone.tab', JSON.stringify('session')); sessionStorage.removeItem('cs.pwa.chunk-reload'); location.reload(); return true",
+          "target": "localStorage.setItem('cs.pwa.macs', JSON.stringify([{id:'m1',name:'Studio',addr:{},added:Date.now()}])); localStorage.setItem('cs.pwa.mac', JSON.stringify('m1')); localStorage.setItem('cs.phone.tab', JSON.stringify('session')); sessionStorage.removeItem('cs.pwa.chunk-reload'); document.documentElement.dataset.seeding='1'; location.reload(); return true",
+          "value": ""
+        },
+        {
+          "command": "waitForElementNotPresent",
+          "target": "css=html[data-seeding]",
           "value": ""
         },
         {
@@ -28,27 +33,22 @@
         },
         {
           "command": "executeScript",
-          "target": "const d=document.querySelector('[data-testid=install-dismiss]'); if(d) d.click(); window.__before=1; return true",
-          "value": ""
+          "target": "if (sessionStorage.getItem('cs.pwa.chunk-reload')) return 'warm-up'; document.documentElement.dataset.before='1'; document.querySelector('[data-testid=phone-tab-projects]').click(); return 'tap'",
+          "value": "how"
         },
         {
-          "command": "pause",
-          "target": "300",
-          "value": ""
+          "command": "waitForElementNotPresent",
+          "target": "css=html[data-before]",
+          "value": "10000"
         },
         {
-          "command": "click",
+          "command": "waitForElementPresent",
           "target": "css=[data-testid=phone-tab-projects]",
           "value": ""
         },
         {
-          "command": "pause",
-          "target": "2500",
-          "value": ""
-        },
-        {
           "command": "executeScript",
-          "target": "if (window.__before) throw new Error('the app did not reload for the missing chunk'); return true",
+          "target": "if (!sessionStorage.getItem('cs.pwa.chunk-reload')) throw new Error('the app did not reload for the missing chunk'); return true",
           "value": ""
         }
       ]
@@ -68,7 +68,12 @@
         },
         {
           "command": "executeScript",
-          "target": "localStorage.setItem('cs.pwa.macs', JSON.stringify([{id:'m1',name:'Studio',addr:{},added:Date.now()}])); localStorage.setItem('cs.pwa.mac', JSON.stringify('m1')); localStorage.setItem('cs.phone.tab', JSON.stringify('session')); sessionStorage.removeItem('cs.pwa.chunk-reload'); location.reload(); return true",
+          "target": "localStorage.setItem('cs.pwa.macs', JSON.stringify([{id:'m1',name:'Studio',addr:{},added:Date.now()}])); localStorage.setItem('cs.pwa.mac', JSON.stringify('m1')); localStorage.setItem('cs.phone.tab', JSON.stringify('session')); sessionStorage.removeItem('cs.pwa.chunk-reload'); document.documentElement.dataset.seeding='1'; location.reload(); return true",
+          "value": ""
+        },
+        {
+          "command": "waitForElementNotPresent",
+          "target": "css=html[data-seeding]",
           "value": ""
         },
         {
@@ -78,12 +83,22 @@
         },
         {
           "command": "executeScript",
-          "target": "const d=document.querySelector('[data-testid=install-dismiss]'); if(d) d.click(); window.__before=1; return true",
+          "target": "document.documentElement.dataset.before=\"1\"; return true",
           "value": ""
         },
         {
-          "command": "pause",
-          "target": "300",
+          "command": "waitForElementVisible",
+          "target": "css=[data-testid=install-dismiss]",
+          "value": ""
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=install-dismiss]",
+          "value": ""
+        },
+        {
+          "command": "waitForElementNotPresent",
+          "target": "css=[data-testid=install-dismiss]",
           "value": ""
         },
         {
@@ -92,9 +107,9 @@
           "value": ""
         },
         {
-          "command": "pause",
-          "target": "1500",
-          "value": ""
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=projects]",
+          "value": "10000"
         },
         {
           "command": "assertElementNotPresent",

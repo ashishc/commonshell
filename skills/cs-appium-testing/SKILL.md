@@ -3,7 +3,7 @@ name: cs-appium-testing
 description: Use when testing a native Android or iOS app, or the mobile web on a real phone, emulator or iOS Simulator, with Commonshell's .side runner through Appium (UiAutomator2 or XCUITest), including setup checks, native locators, swipes, the back button, the keyboard and mobile scripts.
 metadata:
   managed-by: commonshell
-  version: "1"
+  version: "2"
 ---
 
 # Phone testing with Appium
@@ -34,18 +34,18 @@ Inspector shows the same tree). Use the names, ids and types you see there.
 
 ```sh
 # Native app: an installed app id, or a path/URL to .apk/.aab/.app/.ipa/.zip
-cs test --side tests/side/settings.side --appium $APPIUM --platform android --app com.android.settings --no-visual --no-reflect
-cs test --side tests/side/settings.side --appium $APPIUM --platform ios --device "iPhone 17 Pro" --app com.apple.Preferences --no-visual --no-reflect
+cs test --side tests/side/settings.side --target android --app com.android.settings --no-visual --no-reflect
+cs test --side tests/side/settings.side --target ios --device "iPhone 17 Pro" --app com.apple.Preferences --no-visual --no-reflect
 # Mobile web: no --app (Chrome on Android, Safari on iOS, or --browser NAME)
-cs test --side tests/side/shop.side --appium $APPIUM --platform ios --device "iPhone 17 Pro" --no-visual --no-reflect
+cs test --side tests/side/shop.side --target ios --device "iPhone 17 Pro" --no-visual --no-reflect
 ```
 
-`--platform` is `android` or `ios`; `--device` is the device or simulator name (iOS
-simulators need one); `--app` and `--browser` exclude each other; `--appium` excludes
-`--shared-browser`, `--mobile` and `--headed`. Extra capabilities (`appium:udid`,
-`appium:platformVersion`, ...) go in `[test] capabilities` in `~/.commonshell/config.toml`
-and are merged on top. A coming `cs test --target android|ios` will replace these flags once
-it lands.
+`--target` is `android` or `ios`; Appium is http://127.0.0.1:4723 unless `--appium <url>`.
+`--device` is the device or simulator name (iOS simulators need one); `--app` and
+`--browser` exclude each other; `--headed`, `--mobile` and `--tab` are for other targets.
+Extra capabilities (`appium:udid`, `appium:platformVersion`, ...) go in `[test] capabilities`
+in `~/.commonshell/config.toml` and are merged on top. The older `--appium <url> --platform
+android|ios` still works and means the same.
 
 ## Native apps differ from pages
 
@@ -65,11 +65,12 @@ it lands.
 
 - **iOS 26 Settings rows are `XCUIElementTypeButton`, not `Cell`.** Don't locate rows by
   Cell type.
-- **iOS switches:** a row and a row-wide Switch share one accessibility id, and that Switch
-  wraps the small one that actually flips. Target the inner one:
-  `` -ios class chain=**/XCUIElementTypeSwitch[`name == "Wi-Fi"`]/XCUIElementTypeSwitch ``.
-- **`hideKeyboard` on iOS** fails with "Did not know how to dismiss the keyboard" unless it
-  gets key names: use `executeScript` `mobile: hideKeyboard {"keys": ["Done", "Return"]}`.
+- **iOS switches:** target the settings row by its accessibility id (`Wi-Fi`): `check`,
+  `uncheck`, `assertChecked` and `assertNotChecked` use the switch inside the row, the one
+  that actually flips. A plain `click` on the row doesn't flip it.
+- **`hideKeyboard` on iOS** retries with the usual key names (Done, Search, Return, Go,
+  Next) when XCUITest can't tell how to dismiss the keyboard. For a key with another name,
+  use `executeScript` `mobile: hideKeyboard {"keys": ["<key name>"]}`.
 - **Android `startActivity`** takes an intent action as `{"action": "..."}`; `intent` means
   a component, and an action there fails with "unable to resolve Intent".
 - **Typing right after a tap** into a field that animates in (Android Settings search)

@@ -220,10 +220,10 @@ past runs). For any test work, use the Commonshell skills: cs-spec-testing (this
 cs-selenium-testing (every command and locator) and cs-appium-testing (Android and iOS). How to work: first write the manual test cases (numbered steps with the expected result) in a .md file next to \
 the .side file, then run each step on its own against the target and check it, and only then add the checked steps to the \
 .side file. Never write a whole .side file in one go. \
-Where it runs: --shared-browser runs it in the Commonshell microbrowser, the browser the user watches live and can take over \
+Where it runs (--target): --target microbrowser runs it in the Commonshell microbrowser, the browser the user watches live and can take over \
 (opened on the test's site if it isn't open; if they are already on a page there, it runs from that page); use it for web \
-tests unless told otherwise. Without it, a fresh headless browser (--headed shows it, --mobile is a phone-sized screen). \
-Phones go through Appium (`--appium <url> --platform android|ios`; see cs-appium-testing). What the user did by hand in the microbrowser is recorded as a .side file at {recording}; read \
+tests unless told otherwise. --target headless (the default) is a fresh headless browser (--headed shows it, --mobile is a phone-sized screen). \
+Phones go through Appium (`--target android|ios`; see cs-appium-testing). What the user did by hand in the microbrowser is recorded as a .side file at {recording}; read \
 it when they refer to what they just did or ask to turn it into a test. \
 Asserts take the element in target and the expected text in value, except assertTitle/verifyTitle (title in target). \
 Read the page or the app's element tree first (curl the page; GET <appium>/session/<id>/source) so locators are real, \

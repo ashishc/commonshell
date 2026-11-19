@@ -4,7 +4,13 @@ Run against the test bridge (`SERVE=1 scripts/test-update-ui.sh`, port 4880). Th
 fakes the updater: opening the app with `?update=<version>&notes=<text>` makes the update
 check offer that version; installing streams four progress steps, and the restart reloads
 the page without the offer (as if the new version were running). Automated version:
-`update-button.side` (A to D; E needs a working agent session, so it stays manual).
+`update-button.side`: A to D in `scripts/test-update-ui.sh`; E in `scripts/test-agents-ui.sh`,
+whose bridge has a stand-in agent that keeps a session waiting on a permission card.
+
+The bridge has two test hooks so the automated cases don't pause: `?checkAfter=<ms>` runs the
+first update check sooner than the app's 5 seconds (A, C, D and E use 200; B keeps the real
+delay), and `<html data-update-checks>` counts the checks that have answered, so "no button"
+is checked right after a check rather than after a fixed wait.
 
 ## A. No update: no button
 
@@ -36,6 +42,7 @@ the page without the offer (as if the new version were running). Automated versi
 ## E. A working session asks for a second click
 
 10. Open `?update=9.9.9` again, start a session and send it a prompt so it is working
-    (tab LED pulses). Click "Update to 9.9.9". The button changes to "Restart to update"
-    and its tooltip says working sessions stop and reopen after the restart. Nothing
-    downloads yet. A second click installs as in D.
+    (tab LED pulses) or waiting for you (with the stand-in agent: pick "Fake agent", trust
+    the folder, send "make a file"; its permission card stays open). Click "Update to 9.9.9".
+    The button changes to "Restart to update" and its tooltip says working sessions stop and
+    reopen after the restart. Nothing downloads yet. A second click installs as in D.

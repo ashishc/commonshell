@@ -9,6 +9,7 @@ const ENDPOINT = "https://app.analite.dev/collect/batch";
 const SITE_ID = "pathfinder-pwa";
 const FLUSH_AFTER_MS = 5_000;
 const MAX_QUEUED = 50;
+const LOCAL = /^(localhost|127\.\d+\.\d+\.\d+|\[::1\])$/;
 
 type NoProps = Record<string, never>;
 
@@ -42,6 +43,8 @@ export function setSurface(name: "pwa"): void {
 /** Queue one event. Sent in a batch a few seconds later, or when the page is hidden. */
 export function track<E extends EventName>(name: E, props?: PwaEvents[E]): void {
   if (surface !== "pwa") return;
+  // A copy served on this machine (tests, `npm run pwa:dev`) isn't a person using the app.
+  if (LOCAL.test(location.hostname)) return;
   if (queue.length >= MAX_QUEUED) return;
   queue.push({ e: name, ep: JSON.stringify(props ?? {}), pf: surface });
   timer ??= setTimeout(() => void flush(), FLUSH_AFTER_MS);

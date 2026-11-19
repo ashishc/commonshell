@@ -1,0 +1,57 @@
+{
+ "version": "2.0",
+ "name": "android-settings",
+ "url": "",
+ "tests": [
+  {
+   "name": "C: native switch and locators",
+   "commands": [
+    {
+     "command": "executeScript",
+     "target": "mobile: startActivity {\"action\": \"android.settings.DISPLAY_SETTINGS\"}",
+     "value": ""
+    },
+    {
+     "command": "waitForElementVisible",
+     "target": "Dark theme",
+     "value": "15000"
+    },
+    {
+     "command": "assertNotChecked",
+     "target": "Dark theme",
+     "value": ""
+    },
+    {
+     "command": "check",
+     "target": "Dark theme",
+     "value": ""
+    },
+    {
+     "command": "assertChecked",
+     "target": "Dark theme",
+     "value": ""
+    },
+    {
+     "command": "uncheck",
+     "target": "Dark theme",
+     "value": ""
+    },
+    {
+     "command": "assertNotChecked",
+     "target": "Dark theme",
+     "value": ""
+    },
+    {
+     "command": "assertElementPresent",
+     "target": "id=com.android.settings:id/switchWidget",
+     "value": ""
+    },
+    {
+     "command": "assertElementPresent",
+     "target": "uiautomator=new UiSelector().text(\"Dark theme\")",
+     "value": ""
+    }
+   ]
+  }
+ ]
+}

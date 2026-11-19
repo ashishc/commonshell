@@ -13,7 +13,7 @@
         },
         {
           "command": "open",
-          "target": "http://127.0.0.1:4880/",
+          "target": "/?checkAfter=200",
           "value": ""
         },
         {
@@ -22,9 +22,9 @@
           "value": "15000"
         },
         {
-          "command": "pause",
-          "target": "6500",
-          "value": ""
+          "command": "waitForElementPresent",
+          "target": "css=html[data-update-checks]",
+          "value": "10000"
         },
         {
           "command": "assertElementNotPresent",
@@ -43,7 +43,7 @@
         },
         {
           "command": "open",
-          "target": "http://127.0.0.1:4880/?update=9.9.9&notes=Faster%20startup",
+          "target": "/?update=9.9.9&notes=Faster%20startup",
           "value": ""
         },
         {
@@ -98,7 +98,7 @@
         },
         {
           "command": "open",
-          "target": "http://127.0.0.1:4880/?update=9.9.9&notes=Faster%20startup",
+          "target": "/?checkAfter=200&update=9.9.9&notes=Faster%20startup",
           "value": ""
         },
         {
@@ -163,7 +163,7 @@
         },
         {
           "command": "open",
-          "target": "http://127.0.0.1:4880/?update=9.9.9&notes=Faster%20startup",
+          "target": "/?checkAfter=200&update=9.9.9&notes=Faster%20startup",
           "value": ""
         },
         {
@@ -197,9 +197,9 @@
           "value": "waiting"
         },
         {
-          "command": "pause",
-          "target": "2500",
-          "value": ""
+          "command": "waitForElementNotPresent",
+          "target": "css=[data-testid=update-button]",
+          "value": "10000"
         },
         {
           "command": "waitForElementPresent",
@@ -214,7 +214,7 @@
         {
           "command": "assert",
           "target": "where",
-          "value": "?updated=1"
+          "value": "?checkAfter=200&updated=1"
         },
         {
           "command": "executeScript",
@@ -227,9 +227,9 @@
           "value": "[\"Update to 9.9.9\",\"Downloading 0% (disabled)\",\"Downloading 25% (disabled)\",\"Downloading 50% (disabled)\",\"Downloading 75% (disabled)\",\"Downloading 100% (disabled)\"]"
         },
         {
-          "command": "pause",
-          "target": "6000",
-          "value": ""
+          "command": "waitForElementPresent",
+          "target": "css=html[data-update-checks]",
+          "value": "10000"
         },
         {
           "command": "assertElementNotPresent",

@@ -68,7 +68,7 @@
                 },
                 {
                     "command": "executeScript",
-                    "target": "const t=document.querySelector('[data-testid=mb-titlebar]');const r=t.getBoundingClientRect();const x=r.left+60,y=r.top+15;t.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,button:0,clientX:x,clientY:y}));window.dispatchEvent(new PointerEvent('pointermove',{clientX:x-150,clientY:y-40}));window.dispatchEvent(new PointerEvent('pointerup',{clientX:x-150,clientY:y-40}));return 1;",
+                    "target": "const t=document.querySelector('[data-testid=mb-titlebar]');const r=t.getBoundingClientRect();const x=r.left+60,y=r.top+15;t.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,button:0,clientX:x,clientY:y}));window.dispatchEvent(new PointerEvent('pointermove',{clientX:x-150,clientY:y-40}));window.dispatchEvent(new PointerEvent('pointerup',{clientX:x-150,clientY:y-40}));await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(r))));return 1;",
                     "value": "",
                     "comment": "Dragging the title bar moves it"
                 },
@@ -86,7 +86,7 @@
                 },
                 {
                     "command": "executeScript",
-                    "target": "const h=document.querySelector('[data-testid=mb-pip-resize]');const r=h.getBoundingClientRect();const x=r.left+4,y=r.top+4;h.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,button:0,clientX:x,clientY:y}));window.dispatchEvent(new PointerEvent('pointermove',{clientX:x-60,clientY:y-30}));window.dispatchEvent(new PointerEvent('pointerup',{clientX:x-60,clientY:y-30}));return 1;",
+                    "target": "const h=document.querySelector('[data-testid=mb-pip-resize]');const r=h.getBoundingClientRect();const x=r.left+4,y=r.top+4;h.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,button:0,clientX:x,clientY:y}));window.dispatchEvent(new PointerEvent('pointermove',{clientX:x-60,clientY:y-30}));window.dispatchEvent(new PointerEvent('pointerup',{clientX:x-60,clientY:y-30}));await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(r))));return 1;",
                     "value": "",
                     "comment": "The top-left corner resizes it"
                 },
@@ -137,6 +137,11 @@
                     "target": "P:166px,56px",
                     "value": "",
                     "comment": "Where you left it, after a reload"
+                },
+                {
+                    "command": "executeScript",
+                    "target": "try { fetch('http://127.0.0.1:__HANDOFF__/ticker', {method: 'POST', mode: 'no-cors'}).catch(() => {}); } catch (e) {} return 1;",
+                    "value": ""
                 },
                 {
                     "command": "waitForElementPresent",
@@ -242,7 +247,7 @@
                 },
                 {
                     "command": "executeScript",
-                    "target": "const h=document.querySelector('[data-testid=mb-titlebar]');const r=h.getBoundingClientRect();const x=r.left+60,y=r.top+15;h.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,button:0,clientX:x,clientY:y}));window.dispatchEvent(new PointerEvent('pointermove',{clientX:x+130,clientY:y+30}));window.dispatchEvent(new PointerEvent('pointerup',{clientX:x+130,clientY:y+30}));return 1;",
+                    "target": "const h=document.querySelector('[data-testid=mb-titlebar]');const r=h.getBoundingClientRect();const x=r.left+60,y=r.top+15;h.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,button:0,clientX:x,clientY:y}));window.dispatchEvent(new PointerEvent('pointermove',{clientX:x+130,clientY:y+30}));window.dispatchEvent(new PointerEvent('pointerup',{clientX:x+130,clientY:y+30}));await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(r))));return 1;",
                     "value": "",
                     "comment": "Dropped near the corner, it snaps to the margin"
                 },
@@ -702,7 +707,7 @@
                 },
                 {
                     "command": "executeScript",
-                    "target": "const h=document.querySelector('[data-testid=mb-commands-bar]');const r=h.getBoundingClientRect();const [x,y]=[r.left+20,r.top+r.height/2];h.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,button:0,clientX:x,clientY:y}));window.dispatchEvent(new PointerEvent('pointermove',{clientX:x+0,clientY:y+-100}));window.dispatchEvent(new PointerEvent('pointerup',{clientX:x+0,clientY:y+-100}));return 1;",
+                    "target": "const h=document.querySelector('[data-testid=mb-commands-bar]');const r=h.getBoundingClientRect();const [x,y]=[r.left+20,r.top+r.height/2];h.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,button:0,clientX:x,clientY:y}));window.dispatchEvent(new PointerEvent('pointermove',{clientX:x+0,clientY:y+-100}));window.dispatchEvent(new PointerEvent('pointerup',{clientX:x+0,clientY:y+-100}));await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(r))));return 1;",
                     "value": "",
                     "comment": "Drag the bar up: taller commands, smaller page"
                 },
@@ -720,7 +725,7 @@
                 },
                 {
                     "command": "executeScript",
-                    "target": "const h=document.querySelector('[data-testid=mb-commands-bar]');const r=h.getBoundingClientRect();const [x,y]=[r.left+20,r.top+r.height/2];h.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,button:0,clientX:x,clientY:y}));window.dispatchEvent(new PointerEvent('pointermove',{clientX:x+0,clientY:y+400}));window.dispatchEvent(new PointerEvent('pointerup',{clientX:x+0,clientY:y+400}));return 1;",
+                    "target": "const h=document.querySelector('[data-testid=mb-commands-bar]');const r=h.getBoundingClientRect();const [x,y]=[r.left+20,r.top+r.height/2];h.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,button:0,clientX:x,clientY:y}));window.dispatchEvent(new PointerEvent('pointermove',{clientX:x+0,clientY:y+400}));window.dispatchEvent(new PointerEvent('pointerup',{clientX:x+0,clientY:y+400}));await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(r))));return 1;",
                     "value": "",
                     "comment": "Dragged nearly shut, it hides"
                 },
@@ -870,7 +875,7 @@
                 },
                 {
                     "command": "executeScript",
-                    "target": "const h=document.querySelector('[data-testid=mb-pip-resize-e]');const r=h.getBoundingClientRect();const [x,y]=[r.left+r.width/2,r.top+r.height/2];h.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,button:0,clientX:x,clientY:y}));window.dispatchEvent(new PointerEvent('pointermove',{clientX:x+-50,clientY:y+0}));window.dispatchEvent(new PointerEvent('pointerup',{clientX:x+-50,clientY:y+0}));return 1;",
+                    "target": "const h=document.querySelector('[data-testid=mb-pip-resize-e]');const r=h.getBoundingClientRect();const [x,y]=[r.left+r.width/2,r.top+r.height/2];h.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,button:0,clientX:x,clientY:y}));window.dispatchEvent(new PointerEvent('pointermove',{clientX:x+-50,clientY:y+0}));window.dispatchEvent(new PointerEvent('pointerup',{clientX:x+-50,clientY:y+0}));await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(r))));return 1;",
                     "value": "",
                     "comment": "The window resizes from its edges too"
                 },
@@ -888,7 +893,7 @@
                 },
                 {
                     "command": "executeScript",
-                    "target": "const h=document.querySelector('[data-testid=mb-pip-resize-s]');const r=h.getBoundingClientRect();const [x,y]=[r.left+r.width/2,r.top+r.height/2];h.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,button:0,clientX:x,clientY:y}));window.dispatchEvent(new PointerEvent('pointermove',{clientX:x+0,clientY:y+-40}));window.dispatchEvent(new PointerEvent('pointerup',{clientX:x+0,clientY:y+-40}));return 1;",
+                    "target": "const h=document.querySelector('[data-testid=mb-pip-resize-s]');const r=h.getBoundingClientRect();const [x,y]=[r.left+r.width/2,r.top+r.height/2];h.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,button:0,clientX:x,clientY:y}));window.dispatchEvent(new PointerEvent('pointermove',{clientX:x+0,clientY:y+-40}));window.dispatchEvent(new PointerEvent('pointerup',{clientX:x+0,clientY:y+-40}));await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(r))));return 1;",
                     "value": "",
                     "comment": ""
                 },
@@ -927,6 +932,11 @@
                     "target": "css=[data-testid=mb-commands]",
                     "value": "3000",
                     "comment": ""
+                },
+                {
+                    "command": "executeScript",
+                    "target": "try { fetch('http://127.0.0.1:__HANDOFF__/failer', {method: 'POST', mode: 'no-cors'}).catch(() => {}); } catch (e) {} return 1;",
+                    "value": ""
                 },
                 {
                     "command": "waitForElementPresent",

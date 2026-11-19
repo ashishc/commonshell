@@ -233,7 +233,7 @@ pub fn app_note(settings: &Settings) -> Option<String> {
     };
     Some(format!(
         "The app being built: the user's app runs at {url}.{start} To see or use its UI, open it in the Commonshell \
-         microbrowser with `cs test {url} \"<what to check>\" --shared-browser`, or a .side file run with --shared-browser \
+         microbrowser with `cs test {url} \"<what to check>\" --target microbrowser`, or a .side file run with --target microbrowser \
          (see the microbrowser note), so the user watches; check UI changes there before saying they work."
     ))
 }

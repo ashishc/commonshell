@@ -51,6 +51,18 @@ pub const SHIPPED: &[(&str, u32, &str, &str)] = &[
     ("cs-appium-testing", 1, "SKILL.md", "0cf4c1b67655365dddd1cdc32e597ce934d5aa95aaccaba28eb177995fc4bf70"),
     ("cs-appium-testing", 1, "references/phone-commands.md", "510842c85863ae7522517d4ba788e1a866859312f33e2d1e42aa5bfd65485f61"),
     ("cs-appium-testing", 1, "references/setup.md", "18976e5139f0ccc1a8e9c02dc7f336cdeab3feb589dc7305149d74deb79e64f8"),
+    // Version 2: `cs test --target`, and the iOS switch and keyboard fixes in the runner.
+    ("cs-spec-testing", 2, "SKILL.md", "ae1dc48e5269bf91583ebd48df8391c44aaf607c1e22769c4b2da0e522a89905"),
+    ("cs-spec-testing", 2, "references/case-template.md", "8e0de6fe14a82301ab20c33225f9796df3ca5a2c7328e16d88fda652b77cbc0a"),
+    ("cs-spec-testing", 2, "references/coverage-report.md", "42e071dd10273cfe51e51c3b407c070fe30353160db7b17ba47656d108f43edf"),
+    ("cs-web-testing", 2, "SKILL.md", "6d34a908e97c19de4ef6e698a27aae5e8d63e0175cdb7116f07463d21aebbb72"),
+    ("cs-web-testing", 2, "references/web-recipes.md", "debe71632a660c4b872ffc3f5cc63e404e9af1db0938d0b3bb10713abdb528f4"),
+    ("cs-selenium-testing", 2, "SKILL.md", "aaef72f1c748e647a9e1f9e1cc6ccfea47b05e275a2b1659068b9bb44a8de896"),
+    ("cs-selenium-testing", 2, "references/commands.md", "df2b87a64f88f11b0c90b5415f3c716d2ed8329af2a732ad92ce4d90134bc96a"),
+    ("cs-selenium-testing", 2, "references/locators.md", "008a8f2b556515b62787dd9bc76bd2edc0e446980a98a67045638fb3860fb114"),
+    ("cs-appium-testing", 2, "SKILL.md", "7638669e6388118729200cf68a899b0e8929a49f78d7cdf83d9a9d4d4eebb461"),
+    ("cs-appium-testing", 2, "references/phone-commands.md", "13d53743d5093d3ddfc4449fd984064b289fb95b29e61de5b644d8825f7d4851"),
+    ("cs-appium-testing", 2, "references/setup.md", "18976e5139f0ccc1a8e9c02dc7f336cdeab3feb589dc7305149d74deb79e64f8"),
 ];
 
 /// The value `metadata.managed-by` holds in Commonshell's skills.

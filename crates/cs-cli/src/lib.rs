@@ -144,33 +144,39 @@ enum Command {
         /// Where to save a passing generated test (default: <repo>/tests/commonshell/)
         #[arg(long)]
         save_to: Option<PathBuf>,
-        /// Show the browser window
+        /// Where to run: microbrowser (the browser in the Commonshell app), headless
+        /// (default), external (your own browser, needs the extension), android or ios (Appium)
+        #[arg(long, value_parser = ["microbrowser", "headless", "external", "android", "ios"])]
+        target: Option<String>,
+        /// Show the browser window (headless target)
         #[arg(long)]
         headed: bool,
         #[arg(long)]
         no_reflect: bool,
-        /// Test the mobile web: a phone-sized screen with touch and a mobile user agent
-        #[arg(long, conflicts_with = "shared_browser")]
+        /// Test the mobile web: a phone-sized screen with touch and a mobile user agent (headless target)
+        #[arg(long)]
         mobile: bool,
-        /// Run in the browser open in the Commonshell app (Microbrowser → Browse),
-        /// so the user watches it there and can take over
-        #[arg(long, conflicts_with = "headed")]
+        /// Same as --target microbrowser
+        #[arg(long)]
         shared_browser: bool,
-        /// Run on a phone through this Appium server, e.g. http://127.0.0.1:4723
-        #[arg(long, requires = "platform", conflicts_with_all = ["shared_browser", "mobile", "headed"])]
+        /// Appium server for --target android|ios (default http://127.0.0.1:4723)
+        #[arg(long)]
         appium: Option<String>,
-        /// Phone platform for --appium: android or ios
-        #[arg(long, requires = "appium")]
+        /// With --appium and no --target: android or ios (same as --target android|ios)
+        #[arg(long)]
         platform: Option<String>,
-        /// Native app to test with --appium: .apk/.app/.ipa path or URL, or an installed app's id
-        #[arg(long, requires = "appium", conflicts_with = "browser")]
+        /// Native app for android/ios: .apk/.app/.ipa path or URL, or an installed app's id
+        #[arg(long, conflicts_with = "browser")]
         app: Option<String>,
-        /// Device or simulator name for --appium (iOS simulators need one)
-        #[arg(long, requires = "appium")]
+        /// Device or simulator name for android/ios (iOS simulators need one)
+        #[arg(long)]
         device: Option<String>,
-        /// Mobile browser for --appium without --app (default Chrome on Android, Safari on iOS)
-        #[arg(long, requires = "appium")]
+        /// Mobile browser for android/ios without --app (default Chrome on Android, Safari on iOS)
+        #[arg(long)]
         browser: Option<String>,
+        /// The tab to test in, for --target external
+        #[arg(long)]
+        tab: Option<String>,
     },
     /// Recent web test runs, or one run in detail
     Runs {
@@ -539,17 +545,21 @@ async fn run(cli: Cli) -> Result<()> {
             app,
             device,
             browser,
+            target,
+            tab,
         } => {
-            let appium = match (appium, platform) {
-                (Some(server), Some(platform)) => Some(webtest::appium::AppiumTarget {
-                    server,
-                    platform: platform.parse()?,
-                    app,
-                    device,
-                    browser,
-                }),
-                _ => None,
-            };
+            let target = webtest::Target::resolve(webtest::TargetChoice {
+                target,
+                shared_browser,
+                appium,
+                platform,
+                app,
+                device,
+                browser,
+                tab,
+                headed,
+                mobile,
+            })?;
             let mut store = open_store()?;
             let config = Config::load()?;
             let router = Router::from_config(&config.llm)?;
@@ -570,8 +580,7 @@ async fn run(cli: Cli) -> Result<()> {
                 mobile,
                 // Shown live in the Commonshell app's microbrowser when it's open.
                 live: webtest::connect_live(),
-                shared: shared_browser,
-                appium,
+                target,
             };
             if req.side.is_none() {
                 eprintln!("Reading the page and writing a test…");

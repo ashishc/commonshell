@@ -106,6 +106,8 @@ let started = false;
 export function startUpdateChecks(): void {
   if (!sessionsAvailable || started) return;
   started = true;
-  setTimeout(() => void checkForUpdate(false), CHECK_AFTER_START_MS);
+  // The test bridge may ask for a sooner first check (its `?checkAfter=`).
+  const after = (window as { __csUpdateCheckAfterMs?: number }).__csUpdateCheckAfterMs ?? CHECK_AFTER_START_MS;
+  setTimeout(() => void checkForUpdate(false), after);
   setInterval(() => void checkForUpdate(false), CHECK_EVERY_MS);
 }
