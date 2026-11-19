@@ -57,7 +57,7 @@ const PERMISSIONS: { value: string; label: string }[] = [
 ];
 
 export const inputClass =
-  "w-72 max-w-full rounded-lg border border-line bg-canvas px-2.5 py-1.5 text-[length:calc(13px*var(--pf-text,1))] text-fg outline-none placeholder:text-subtle focus:border-accent";
+  "w-72 max-w-full rounded-lg border border-line bg-canvas px-2.5 py-1.5 text-[length:calc(13px*var(--cs-text,1))] text-fg outline-none placeholder:text-subtle focus:border-accent";
 
 /** The usage-counts switch. Off until the person turns it on; see telemetry.ts. */
 function TelemetrySetting(): React.JSX.Element {
@@ -105,7 +105,7 @@ function TelemetrySetting(): React.JSX.Element {
 export function Card({ title, children }: { title: string; children: React.ReactNode }): React.JSX.Element {
   return (
     <section className="flex flex-col gap-2">
-      <h3 className="px-1 text-[length:calc(11px*var(--pf-text,1))] font-semibold tracking-[0.08em] text-subtle uppercase">{title}</h3>
+      <h3 className="px-1 text-[length:calc(11px*var(--cs-text,1))] font-semibold tracking-[0.08em] text-subtle uppercase">{title}</h3>
       <div className="divide-y divide-line rounded-xl border border-line bg-surface">{children}</div>
     </section>
   );
@@ -115,10 +115,10 @@ export function Row(props: { label: string; hint?: string; htmlFor?: string; chi
   return (
     <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 px-4 py-3">
       <div className="min-w-0">
-        <label htmlFor={props.htmlFor} className="block text-[length:calc(13px*var(--pf-text,1))] font-medium text-fg">
+        <label htmlFor={props.htmlFor} className="block text-[length:calc(13px*var(--cs-text,1))] font-medium text-fg">
           {props.label}
         </label>
-        {props.hint && <p className="mt-0.5 text-[length:calc(12px*var(--pf-text,1))] text-dim">{props.hint}</p>}
+        {props.hint && <p className="mt-0.5 text-[length:calc(12px*var(--cs-text,1))] text-dim">{props.hint}</p>}
       </div>
       {props.children}
     </div>
@@ -217,7 +217,7 @@ export function SettingsPanel(props: {
     <div data-testid="settings" className={phone ? "flex w-full flex-col gap-6 px-4 pb-8" : "mx-auto flex w-full max-w-2xl flex-col gap-7 px-6 pb-8"}>
       <div className={phone ? "sticky -top-1 z-10 -mx-4 flex flex-col bg-canvas px-4 pt-2" : "sticky top-0 z-10 -mx-6 flex flex-col gap-4 bg-canvas px-6 pt-8"}>
         {!phone && <div className="flex items-center justify-between">
-          <h2 className="text-[length:calc(20px*var(--pf-text,1))] font-semibold tracking-tight">Settings</h2>
+          <h2 className="text-[length:calc(20px*var(--cs-text,1))] font-semibold tracking-tight">Settings</h2>
           <button
             type="button"
             data-testid="settings-close"
@@ -229,7 +229,7 @@ export function SettingsPanel(props: {
           </button>
         </div>}
 
-        <div role="tablist" aria-label="Settings sections" className={`flex gap-1 border-b border-line ${phone ? "overflow-x-auto pf-no-scrollbar" : "flex-wrap"}`}>
+        <div role="tablist" aria-label="Settings sections" className={`flex gap-1 border-b border-line ${phone ? "overflow-x-auto cs-no-scrollbar" : "flex-wrap"}`}>
           {TABS.filter(({ id }) => !(phone && id === "phone")).map(({ id, label, icon: Icon }) => (
             <button
               key={id}
@@ -245,7 +245,7 @@ export function SettingsPanel(props: {
                 // On a phone the row scrolls: bring the picked tab, and the next, into view.
                 if (phone) e.currentTarget.scrollIntoView({ inline: "center", block: "nearest", behavior: "smooth" });
               }}
-              className={`-mb-px flex shrink-0 items-center gap-1.5 border-b-2 px-3 pt-1 pb-2.5 whitespace-nowrap text-[length:calc(13px*var(--pf-text,1))] font-medium transition-colors ${
+              className={`-mb-px flex shrink-0 items-center gap-1.5 border-b-2 px-3 pt-1 pb-2.5 whitespace-nowrap text-[length:calc(13px*var(--cs-text,1))] font-medium transition-colors ${
                 tab === id ? "border-accent text-fg" : "border-transparent text-dim hover:text-fg"
               }`}
             >
@@ -280,7 +280,7 @@ export function SettingsPanel(props: {
                         set("theme", value);
                         props.onPatch({ theme: value });
                       }}
-                      className={`flex items-center gap-1.5 rounded-md px-3 py-1 text-[length:calc(12.5px*var(--pf-text,1))] font-medium transition-colors ${
+                      className={`flex items-center gap-1.5 rounded-md px-3 py-1 text-[length:calc(12.5px*var(--cs-text,1))] font-medium transition-colors ${
                         form.theme === value ? "bg-surface text-fg shadow-card" : "text-dim hover:text-fg"
                       }`}
                     >
@@ -305,7 +305,7 @@ export function SettingsPanel(props: {
                   >
                     <Minus size={14} strokeWidth={2.2} />
                   </button>
-                  <span data-testid="text-scale-value" className="w-12 text-center text-[length:calc(12.5px*var(--pf-text,1))] font-medium tabular-nums">
+                  <span data-testid="text-scale-value" className="w-12 text-center text-[length:calc(12.5px*var(--cs-text,1))] font-medium tabular-nums">
                     {textScale}%
                   </span>
                   <button
@@ -348,8 +348,8 @@ export function SettingsPanel(props: {
                       />
                       <Icon size={18} strokeWidth={1.7} className={selected ? "text-accent" : "text-dim"} />
                       <span className="min-w-0">
-                        <span className="block text-[length:calc(13px*var(--pf-text,1))] font-medium text-fg">{title}</span>
-                        <span className="mt-0.5 block text-[length:calc(12px*var(--pf-text,1))] leading-snug text-dim">{description}</span>
+                        <span className="block text-[length:calc(13px*var(--cs-text,1))] font-medium text-fg">{title}</span>
+                        <span className="mt-0.5 block text-[length:calc(12px*var(--cs-text,1))] leading-snug text-dim">{description}</span>
                       </span>
                     </label>
                   );
@@ -472,11 +472,11 @@ export function SettingsPanel(props: {
       {(dirty || error) && (
         <div className="flex min-h-9 items-center justify-end gap-3">
           {error && (
-            <p data-testid="settings-error" className="mr-auto text-[length:calc(12.5px*var(--pf-text,1))] text-danger">
+            <p data-testid="settings-error" className="mr-auto text-[length:calc(12.5px*var(--cs-text,1))] text-danger">
               {error}
             </p>
           )}
-          {dirty && modeChanged && <span className="text-[length:calc(12px*var(--pf-text,1))] text-dim">Open tabs restart in the new mode. Conversations carry over.</span>}
+          {dirty && modeChanged && <span className="text-[length:calc(12px*var(--cs-text,1))] text-dim">Open tabs restart in the new mode. Conversations carry over.</span>}
           {dirty && (
             <>
               <button
@@ -489,7 +489,7 @@ export function SettingsPanel(props: {
                     open_at_login: form.open_at_login,
                   })
                 }
-                className="rounded-lg px-3 py-1.5 text-[length:calc(13px*var(--pf-text,1))] font-medium text-dim hover:bg-raised hover:text-fg"
+                className="rounded-lg px-3 py-1.5 text-[length:calc(13px*var(--cs-text,1))] font-medium text-dim hover:bg-raised hover:text-fg"
               >
                 Discard
               </button>
@@ -498,7 +498,7 @@ export function SettingsPanel(props: {
                 data-testid="settings-save"
                 onClick={save}
                 disabled={saving}
-                className="rounded-lg bg-ink px-4 py-1.5 text-[length:calc(13px*var(--pf-text,1))] font-medium text-ink-fg hover:opacity-90 disabled:opacity-40"
+                className="rounded-lg bg-ink px-4 py-1.5 text-[length:calc(13px*var(--cs-text,1))] font-medium text-ink-fg hover:opacity-90 disabled:opacity-40"
               >
                 {saving ? "Saving…" : "Save"}
               </button>

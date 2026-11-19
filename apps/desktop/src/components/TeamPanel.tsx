@@ -6,9 +6,9 @@ import { teams, type Role, type Team, type TeamInvite, type TeamMember } from ".
 import { Card, Row, inputClass } from "./SettingsPanel";
 
 const buttonClass =
-  "flex shrink-0 items-center gap-1.5 rounded-lg bg-ink px-3 py-1.5 text-[length:calc(13px*var(--pf-text,1))] font-medium text-ink-fg hover:opacity-90 disabled:opacity-40";
+  "flex shrink-0 items-center gap-1.5 rounded-lg bg-ink px-3 py-1.5 text-[length:calc(13px*var(--cs-text,1))] font-medium text-ink-fg hover:opacity-90 disabled:opacity-40";
 const quietButtonClass =
-  "flex shrink-0 items-center gap-1.5 rounded-lg px-2.5 py-1 text-[length:calc(12.5px*var(--pf-text,1))] font-medium text-dim hover:bg-raised hover:text-fg disabled:opacity-50";
+  "flex shrink-0 items-center gap-1.5 rounded-lg px-2.5 py-1 text-[length:calc(12.5px*var(--cs-text,1))] font-medium text-dim hover:bg-raised hover:text-fg disabled:opacity-50";
 
 // The shared input style is wide; role pickers are narrow. A function, not a
 // constant: SettingsPanel imports this module, so `inputClass` isn't defined
@@ -54,7 +54,7 @@ function Teams(props: { phone?: boolean }): React.JSX.Element {
   if (!list) {
     return (
       <Card title="Team">
-        <p className={`px-4 py-3 text-[length:calc(12.5px*var(--pf-text,1))] ${error ? "text-danger" : "text-dim"}`}>{error ?? "Loading…"}</p>
+        <p className={`px-4 py-3 text-[length:calc(12.5px*var(--cs-text,1))] ${error ? "text-danger" : "text-dim"}`}>{error ?? "Loading…"}</p>
       </Card>
     );
   }
@@ -132,7 +132,7 @@ function StartCard(props: {
 
   return (
     <Card title={props.first ? "Team" : "Another team"}>
-      <p className="px-4 py-3 text-[length:calc(12.5px*var(--pf-text,1))] text-dim">
+      <p className="px-4 py-3 text-[length:calc(12.5px*var(--cs-text,1))] text-dim">
         Share what Claude learns with your teammates. Learnings go straight between your Macs, end-to-end encrypted,
         with no account or server.
       </p>
@@ -154,10 +154,10 @@ function StartCard(props: {
         className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 px-4 py-3"
       >
         <div className="min-w-0">
-          <label htmlFor="team-new-name" className="block text-[length:calc(13px*var(--pf-text,1))] font-medium text-fg">
+          <label htmlFor="team-new-name" className="block text-[length:calc(13px*var(--cs-text,1))] font-medium text-fg">
             Create a team
           </label>
-          <p className="mt-0.5 text-[length:calc(12px*var(--pf-text,1))] text-dim">You'll be its admin, and can invite people.</p>
+          <p className="mt-0.5 text-[length:calc(12px*var(--cs-text,1))] text-dim">You'll be its admin, and can invite people.</p>
         </div>
         <div className="flex w-72 max-w-full gap-2">
           <input
@@ -186,16 +186,16 @@ function StartCard(props: {
         className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 px-4 py-3"
       >
         <div className="min-w-0">
-          <label htmlFor="team-link" className="block text-[length:calc(13px*var(--pf-text,1))] font-medium text-fg">
+          <label htmlFor="team-link" className="block text-[length:calc(13px*var(--cs-text,1))] font-medium text-fg">
             Join a team
           </label>
-          <p className="mt-0.5 text-[length:calc(12px*var(--pf-text,1))] text-dim">Paste the invite link a team admin sent you.</p>
+          <p className="mt-0.5 text-[length:calc(12px*var(--cs-text,1))] text-dim">Paste the invite link a team admin sent you.</p>
         </div>
         <div className="flex w-72 max-w-full gap-2">
           <input
             id="team-link"
             data-testid="team-link"
-            placeholder="pf://team/…"
+            placeholder="cs://team/…"
             value={link}
             onChange={(e) => setLink(e.target.value)}
             className={`${inputClass} min-w-0 flex-1 font-mono`}
@@ -212,7 +212,7 @@ function StartCard(props: {
       </form>
 {!props.phone && (
       <details className="px-4 py-3">
-        <summary data-testid="team-restore-open" className="cursor-default text-[length:calc(12.5px*var(--pf-text,1))] font-medium text-dim">
+        <summary data-testid="team-restore-open" className="cursor-default text-[length:calc(12.5px*var(--cs-text,1))] font-medium text-dim">
           Restore from a backup
         </summary>
         <form
@@ -222,7 +222,7 @@ function StartCard(props: {
           }}
           className="mt-3 flex flex-col gap-2"
         >
-          <p className="text-[length:calc(12px*var(--pf-text,1))] text-dim">
+          <p className="text-[length:calc(12px*var(--cs-text,1))] text-dim">
             Lost every Mac in the team? Point at the backup folder and paste the recovery key.
           </p>
           <input
@@ -237,7 +237,7 @@ function StartCard(props: {
             <input
               data-testid="team-restore-key"
               aria-label="Recovery key"
-              placeholder="pfkey1.…"
+              placeholder="cskey1.…"
               value={restoreKey}
               onChange={(e) => setRestoreKey(e.target.value)}
               className={`${inputClass} min-w-0 flex-1 font-mono`}
@@ -257,7 +257,7 @@ function StartCard(props: {
       {(error || !props.first) && (
         <div className="flex items-center justify-end gap-3 px-4 py-2.5">
           {error && (
-            <p data-testid="team-error" className="mr-auto text-[length:calc(12.5px*var(--pf-text,1))] text-danger">
+            <p data-testid="team-error" className="mr-auto text-[length:calc(12.5px*var(--cs-text,1))] text-danger">
               {error}
             </p>
           )}
@@ -338,7 +338,7 @@ function TeamCard({
     return (
       <Card title={team.name}>
         <div data-testid="team-removed" className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
-          <p className="text-[length:calc(12.5px*var(--pf-text,1))] text-dim">
+          <p className="text-[length:calc(12.5px*var(--cs-text,1))] text-dim">
             You're no longer in this team. You keep the learnings you already had.
           </p>
           <button
@@ -358,7 +358,7 @@ function TeamCard({
   return (
     <Card title={team.name}>
       <div data-testid="team" data-team={team.name} className="flex items-center justify-between gap-3 px-4 py-2.5">
-        <span className="text-[length:calc(12.5px*var(--pf-text,1))] text-dim">
+        <span className="text-[length:calc(12.5px*var(--cs-text,1))] text-dim">
           {team.members.length} member{team.members.length === 1 ? "" : "s"} · you're{" "}
           {isAdmin ? "an admin" : "a member"}
         </span>
@@ -377,10 +377,10 @@ function TeamCard({
       {isAdmin && !invite && (
         <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 px-4 py-3">
           <div className="min-w-0">
-            <label htmlFor={`invite-role-${team.id}`} className="block text-[length:calc(13px*var(--pf-text,1))] font-medium text-fg">
+            <label htmlFor={`invite-role-${team.id}`} className="block text-[length:calc(13px*var(--cs-text,1))] font-medium text-fg">
               Invite a teammate
             </label>
-            <p className="mt-0.5 text-[length:calc(12px*var(--pf-text,1))] text-dim">Admins can invite and remove people; members share learnings.</p>
+            <p className="mt-0.5 text-[length:calc(12px*var(--cs-text,1))] text-dim">Admins can invite and remove people; members share learnings.</p>
           </div>
           <div className="flex gap-2">
             <select
@@ -414,7 +414,7 @@ function TeamCard({
             dangerouslySetInnerHTML={{ __html: invite.svg }}
           />
           <div className="flex min-w-0 flex-1 flex-col gap-2">
-            <p className="text-[length:calc(13px*var(--pf-text,1))] font-medium text-fg">
+            <p className="text-[length:calc(13px*var(--cs-text,1))] font-medium text-fg">
               Send this link to your teammate{invite.role === "admin" ? " (they'll join as an admin)" : ""}
             </p>
             <div className="flex gap-2">
@@ -423,13 +423,13 @@ function TeamCard({
                 data-testid="team-invite-text"
                 value={invite.link}
                 onFocus={(e) => e.target.select()}
-                className={`${inputClass} min-w-0 flex-1 font-mono text-[length:calc(12px*var(--pf-text,1))]`}
+                className={`${inputClass} min-w-0 flex-1 font-mono text-[length:calc(12px*var(--cs-text,1))]`}
               />
               <button type="button" data-testid="team-invite-copy" onClick={() => void copy()} className={buttonClass}>
                 {copied ? <Check size={14} /> : <Copy size={14} />} {copied ? "Copied" : "Copy"}
               </button>
             </div>
-            <p className="text-[length:calc(12px*var(--pf-text,1))] text-subtle">
+            <p className="text-[length:calc(12px*var(--cs-text,1))] text-subtle">
               They paste it in Settings → Team. It works once, for 7 days, while you or a teammate is online.
             </p>
             <button type="button" onClick={() => setInvite(null)} className={`${quietButtonClass} self-start`}>
@@ -458,7 +458,7 @@ function TeamCard({
 
       <div className="flex min-h-11 items-center justify-end gap-3 px-4 py-2.5">
         {notice && (
-          <p data-testid="team-notice" className={`mr-auto text-[length:calc(12.5px*var(--pf-text,1))] ${notice.error ? "text-danger" : "text-dim"}`}>
+          <p data-testid="team-notice" className={`mr-auto text-[length:calc(12.5px*var(--cs-text,1))] ${notice.error ? "text-danger" : "text-dim"}`}>
             {notice.text}
           </p>
         )}
@@ -503,8 +503,8 @@ function BackupSection(props: {
     <div data-testid="team-backup" className="flex flex-col gap-2 px-4 py-3">
       <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
         <div className="min-w-0">
-          <p className="text-[length:calc(13px*var(--pf-text,1))] font-medium text-fg">Backup</p>
-          <p data-testid="team-backup-status" className="mt-0.5 text-[length:calc(12px*var(--pf-text,1))] text-dim">
+          <p className="text-[length:calc(13px*var(--cs-text,1))] font-medium text-fg">Backup</p>
+          <p data-testid="team-backup-status" className="mt-0.5 text-[length:calc(12px*var(--cs-text,1))] text-dim">
             {!b
               ? "Off. Back up to a folder your cloud drive syncs; it's encrypted on this Mac first."
               : b.last_error
@@ -561,7 +561,7 @@ function BackupSection(props: {
           data-testid="team-recovery-key"
           className="flex flex-col gap-2 rounded-lg border border-line bg-canvas p-3"
         >
-          <p className="text-[length:calc(12px*var(--pf-text,1))] text-dim">
+          <p className="text-[length:calc(12px*var(--cs-text,1))] text-dim">
             Recovery key. Keep it somewhere safe, apart from the backup: with both, anyone can read the team's
             learnings. It changes when someone leaves or is removed.
           </p>
@@ -571,7 +571,7 @@ function BackupSection(props: {
               data-testid="team-recovery-key-text"
               value={key}
               onFocus={(e) => e.target.select()}
-              className={`${inputClass} min-w-0 flex-1 font-mono text-[length:calc(12px*var(--pf-text,1))]`}
+              className={`${inputClass} min-w-0 flex-1 font-mono text-[length:calc(12px*var(--cs-text,1))]`}
             />
             <button type="button" onClick={() => void copy()} className={buttonClass}>
               {copied ? <Check size={14} /> : <Copy size={14} />} {copied ? "Copied" : "Copy"}
@@ -611,11 +611,11 @@ function MemberRow(props: {
   return (
     <div data-testid="team-member" data-member={m.name} className="flex items-center gap-3 px-4 py-2.5">
       <div className="min-w-0 flex-1">
-        <p className="truncate text-[length:calc(13px*var(--pf-text,1))] font-medium text-fg">
+        <p className="truncate text-[length:calc(13px*var(--cs-text,1))] font-medium text-fg">
           {m.name}
           {m.this_device && <span className="font-normal text-subtle"> (you)</span>}
         </p>
-        <p className="text-[length:calc(12px*var(--pf-text,1))] text-dim" title={m.last_error ?? undefined}>
+        <p className="text-[length:calc(12px*var(--cs-text,1))] text-dim" title={m.last_error ?? undefined}>
           {status}
         </p>
       </div>
@@ -646,7 +646,7 @@ function MemberRow(props: {
       ) : (
         <span
           data-testid="team-role-label"
-          className="rounded-md bg-raised px-2 py-0.5 text-[length:calc(11.5px*var(--pf-text,1))] font-medium text-dim"
+          className="rounded-md bg-raised px-2 py-0.5 text-[length:calc(11.5px*var(--cs-text,1))] font-medium text-dim"
         >
           {m.role === "admin" ? "Admin" : "Member"}
         </span>
@@ -753,7 +753,7 @@ function LibraryCard({ teams: mine, phone }: { teams: Team[]; phone?: boolean })
   return (
     <Card title="Team library">
       <div className="flex items-center justify-between gap-3 px-4 py-2.5">
-        <span className="text-[length:calc(12.5px*var(--pf-text,1))] text-dim">
+        <span className="text-[length:calc(12.5px*var(--cs-text,1))] text-dim">
           {collections.length} collections · {chunks} searchable chunks
         </span>
         <button
@@ -761,7 +761,7 @@ function LibraryCard({ teams: mine, phone }: { teams: Team[]; phone?: boolean })
           data-testid="library-sync"
           onClick={() => void sync()}
           disabled={syncing}
-          className="flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-[length:calc(12.5px*var(--pf-text,1))] font-medium text-dim hover:bg-raised hover:text-fg disabled:opacity-50"
+          className="flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-[length:calc(12.5px*var(--cs-text,1))] font-medium text-dim hover:bg-raised hover:text-fg disabled:opacity-50"
         >
           <RefreshCw size={14} className={syncing ? "animate-spin" : ""} />
           Sync
@@ -817,7 +817,7 @@ function LibraryCard({ teams: mine, phone }: { teams: Team[]; phone?: boolean })
       {status && (
         <p
           data-testid="library-status"
-          className={`px-4 py-2 text-[length:calc(12.5px*var(--pf-text,1))] ${status.error ? "text-danger" : "text-dim"}`}
+          className={`px-4 py-2 text-[length:calc(12.5px*var(--cs-text,1))] ${status.error ? "text-danger" : "text-dim"}`}
         >
           {status.text}
         </p>
@@ -836,15 +836,15 @@ function LibraryCard({ teams: mine, phone }: { teams: Team[]; phone?: boolean })
             className={`${inputClass} w-full pl-8`}
           />
         </div>
-        {hits && hits.length === 0 && <p className="mt-2 text-[length:calc(12.5px*var(--pf-text,1))] text-dim">No matches.</p>}
+        {hits && hits.length === 0 && <p className="mt-2 text-[length:calc(12.5px*var(--cs-text,1))] text-dim">No matches.</p>}
         {hits?.map((h, i) => (
           <div key={`${h.collection}/${h.path}:${h.start_line}`} data-testid={`library-hit-${i}`} className="mt-2.5">
-            <div className="font-mono text-[length:calc(12.5px*var(--pf-text,1))] text-fg">
+            <div className="font-mono text-[length:calc(12.5px*var(--cs-text,1))] text-fg">
               {h.collection}/{h.path}
               {h.start_line > 0 && <span className="text-subtle">{`:${h.start_line}-${h.end_line}`}</span>}
             </div>
             {h.snippet && (
-              <pre className="mt-1 max-h-20 overflow-hidden text-[length:calc(11.5px*var(--pf-text,1))] whitespace-pre-wrap text-dim">
+              <pre className="mt-1 max-h-20 overflow-hidden text-[length:calc(11.5px*var(--cs-text,1))] whitespace-pre-wrap text-dim">
                 {h.snippet.split("\n").slice(0, 3).join("\n")}
               </pre>
             )}
@@ -860,10 +860,10 @@ function LibraryCard({ teams: mine, phone }: { teams: Team[]; phone?: boolean })
         >
           <div className="min-w-0">
             <div className="flex items-baseline gap-2">
-              <span className="truncate text-[length:calc(13px*var(--pf-text,1))] font-medium">{c.title}</span>
-              <span className="font-mono text-[length:calc(11.5px*var(--pf-text,1))] text-subtle">{c.id}</span>
+              <span className="truncate text-[length:calc(13px*var(--cs-text,1))] font-medium">{c.title}</span>
+              <span className="font-mono text-[length:calc(11.5px*var(--cs-text,1))] text-subtle">{c.id}</span>
             </div>
-            <p className="text-[length:calc(12px*var(--pf-text,1))] text-dim">
+            <p className="text-[length:calc(12px*var(--cs-text,1))] text-dim">
               {c.files} files · {formatBytes(c.bytes)} · by {c.author}
               {c.pending && <span className="text-accent"> · not shared yet</span>}
             </p>

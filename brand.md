@@ -71,7 +71,7 @@ keeping everything on your Mac. Commonshell is made by the maker of OpenAloud.
   (R2 bucket commonshell-releases). Since 2026-11-16 it is signed with the Developer ID of
   Ashish Chaudhari (2BLRWLQHQ7) and notarized; release with scripts/release-mac.sh --upload.
 - Don't use "Claude" in the product name (Anthropic's trademark).
-- Users shouldn't see "pathfinder" anywhere.
+- Users shouldn't see "commonshell" anywhere.
 
 ## Known gaps (brand audit, 2026-11-14)
 - Product descriptions now use the value proposition (2026-11-14): README, About page,
@@ -82,4 +82,4 @@ keeping everything on your Mac. Commonshell is made by the maker of OpenAloud.
   the app's mark (C>_ in saffron and gold on graphite).
 - The pairing QR opens app.commonshell.com (2026-11-18). Phones paired before then still
   use pathfinder-app-g3z.pages.dev, which serves the same app. The site names the
-  ~/.pathfinder folder.
+  ~/.commonshell folder.

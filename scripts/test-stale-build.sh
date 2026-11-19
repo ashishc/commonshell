@@ -5,7 +5,7 @@
 set -eu
 root="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$root/apps/desktop"
-PF="${PF:-$root/target/debug/pf}"
+CS="${CS:-$root/target/debug/cs}"
 PORT=4891
 npm run pwa:build >/dev/null
 held="$(mktemp -d)"
@@ -15,7 +15,7 @@ trap 'mv "$held"/*.js dist-pwa/assets/ 2>/dev/null; kill $serve 2>/dev/null; rm 
 for _ in $(seq 1 60); do curl -sf -o /dev/null "http://127.0.0.1:$PORT/" && break; sleep 0.5; done
 side=tests/phone-stale-build.side
 mv dist-pwa/assets/ProjectsPanel-*.js "$held/"
-"$PF" test --side $side --test "a chunk gone after a redeploy reloads the app" --shared-browser --no-visual --no-reflect
+"$CS" test --side $side --test "a chunk gone after a redeploy reloads the app" --shared-browser --no-visual --no-reflect
 mv "$held"/ProjectsPanel-*.js dist-pwa/assets/
-"$PF" test --side $side --test "projects opens and no page is cached as a chunk" --shared-browser --no-visual --no-reflect
+"$CS" test --side $side --test "projects opens and no page is cached as a chunk" --shared-browser --no-visual --no-reflect
 echo "phone stale build: all passed"

@@ -1,6 +1,6 @@
 {
   "version": "2.0",
-  "name": "Pathfinder teams",
+  "name": "Commonshell teams",
   "url": "http://127.0.0.1:1420",
   "tests": [
     {
@@ -53,7 +53,7 @@
         },
         {
           "command": "executeScript",
-          "target": "return document.querySelector('[data-testid=team-error]').textContent.startsWith('Not a Pathfinder team invite')",
+          "target": "return document.querySelector('[data-testid=team-error]').textContent.startsWith('Not a Commonshell team invite')",
           "value": "badLink"
         },
         {
@@ -184,7 +184,7 @@
         {
           "command": "type",
           "target": "css=[data-testid=library-path]",
-          "value": "/tmp/pf-ui-src"
+          "value": "/tmp/cs-ui-src"
         },
         {
           "command": "type",
@@ -334,7 +334,7 @@
         {
           "command": "type",
           "target": "css=[data-testid=team-backup-dir]",
-          "value": "/tmp/pf-ui-backup"
+          "value": "/tmp/cs-ui-backup"
         },
         {
           "command": "click",
@@ -348,7 +348,7 @@
         },
         {
           "command": "executeScript",
-          "target": "return document.querySelector('[data-testid=team-backup-status]').textContent.startsWith('To /tmp/pf-ui-backup · last ')",
+          "target": "return document.querySelector('[data-testid=team-backup-status]').textContent.startsWith('To /tmp/cs-ui-backup · last ')",
           "value": "on"
         },
         {
@@ -368,7 +368,7 @@
         },
         {
           "command": "executeScript",
-          "target": "const k = document.querySelector('[data-testid=team-recovery-key-text]').value; if (!k.startsWith('pfkey1.')) throw new Error(k); return fetch('http://127.0.0.1:4892/', { method: 'POST', body: k }).then(() => k.length)",
+          "target": "const k = document.querySelector('[data-testid=team-recovery-key-text]').value; if (!k.startsWith('cskey1.')) throw new Error(k); return fetch('http://127.0.0.1:4892/', { method: 'POST', body: k }).then(() => k.length)",
           "value": "keyLength"
         },
         {

@@ -1,5 +1,5 @@
 // Backend calls. Inside the desktop app this goes through Tauri IPC; in a
-// browser (`pf serve`) it posts to /api/<name> with the page's token.
+// browser (`cs serve`) it posts to /api/<name> with the page's token.
 import type { Device, Goal, Pattern, PatternScope, Task, TaskAttempt, TaskStatus, TestRun, TodayTask, SyncResult } from "./types";
 
 const inTauri = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
@@ -9,10 +9,10 @@ async function call<T>(name: string, args: Record<string, unknown> = {}): Promis
     const { invoke } = await import("@tauri-apps/api/core");
     return invoke<T>("api", { name, args });
   }
-  const token = document.querySelector<HTMLMetaElement>('meta[name="pf-token"]')?.content ?? "";
+  const token = document.querySelector<HTMLMetaElement>('meta[name="cs-token"]')?.content ?? "";
   const res = await fetch(`/api/${name}`, {
     method: "POST",
-    headers: { "content-type": "application/json", "x-pf-token": token },
+    headers: { "content-type": "application/json", "x-cs-token": token },
     body: JSON.stringify(args),
   });
   const body = (await res.json()) as { ok: boolean; value?: T; error?: string };

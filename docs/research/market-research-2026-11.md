@@ -124,7 +124,7 @@ twice, and it all stays on your Mac — with your phone as a second screen.*
 5. **Make the phone a supporting pillar, not the headline.** It's a strong demo ("answer your agent from
    the train"), but Happy is free and Remote Control is built in.
 6. **Fix the trust basics before the push.** Sign and notarize the installer (in progress), connect
-   commonshell.com, and remove "pathfinder" from what users see.
+   commonshell.com, and remove "commonshell" from what users see.
 
 ## 7. To validate (not yet evidence)
 

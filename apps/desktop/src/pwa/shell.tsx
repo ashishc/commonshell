@@ -21,9 +21,9 @@ export function PhoneShell(): React.JSX.Element {
       <header className="flex h-14 shrink-0 items-center gap-3 border-b border-line bg-canvas/95 pr-2 pl-4">
         <Logo size={26} />
         <div className="flex min-w-0 flex-1 flex-col">
-          <span className="text-[length:calc(16px*var(--pf-text,1))] font-semibold tracking-tight">Sessions</span>
-          <span className="flex items-center gap-1.5 text-[length:calc(12px*var(--pf-text,1))] text-subtle">
-            <span className="size-1.5 rounded-full bg-accent pf-pulse" aria-hidden="true" />
+          <span className="text-[length:calc(16px*var(--cs-text,1))] font-semibold tracking-tight">Sessions</span>
+          <span className="flex items-center gap-1.5 text-[length:calc(12px*var(--cs-text,1))] text-subtle">
+            <span className="size-1.5 rounded-full bg-accent cs-pulse" aria-hidden="true" />
             Connecting to your Mac…
           </span>
         </div>
@@ -44,7 +44,7 @@ export function PhoneShell(): React.JSX.Element {
             <span className={`grid h-7 w-14 place-items-center rounded-full ${i === 0 ? "bg-accent-soft text-fg" : "text-subtle"}`}>
               <Icon size={20} strokeWidth={i === 0 ? 2.1 : 1.8} />
             </span>
-            <span className={`text-[length:calc(11px*var(--pf-text,1))] leading-none ${i === 0 ? "font-semibold text-fg" : "font-medium text-subtle"}`}>{label}</span>
+            <span className={`text-[length:calc(11px*var(--cs-text,1))] leading-none ${i === 0 ? "font-semibold text-fg" : "font-medium text-subtle"}`}>{label}</span>
           </div>
         ))}
       </nav>

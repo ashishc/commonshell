@@ -1,5 +1,5 @@
 // The phone web app's link to its Macs: what src-tauri/src/phone.rs does for
-// the Android app, on the browser build of the link (crates/pf-web). The phone
+// the Android app, on the browser build of the link (crates/cs-web). The phone
 // UI calls the same `session` commands either way: phone_status, pair,
 // select_mac, link, connect, visible, resume, and any session command, which
 // goes to the picked Mac (reconnecting once if the link had dropped).
@@ -7,7 +7,7 @@
 // A browser can't send Wake-on-LAN or probe the Mac's ports, so "asleep" and
 // "Commonshell closed" both show as offline here, and it keeps retrying.
 
-import init, { PfDevice, type PfSession } from "./pkg/pf_web.js";
+import init, { CsDevice, type CsSession } from "./pkg/cs_web.js";
 import { subscribePush } from "./push";
 
 type Json = Record<string, unknown>;
@@ -21,9 +21,9 @@ interface Mac {
   added: number;
 }
 
-const KEY = "pf.pwa.key";
-const MACS = "pf.pwa.macs";
-const PICKED = "pf.pwa.mac";
+const KEY = "cs.pwa.key";
+const MACS = "cs.pwa.macs";
+const PICKED = "cs.pwa.mac";
 
 /** One connection attempt (relays add a little to the first one). */
 const QUICK = 12_000;
@@ -58,13 +58,13 @@ function deviceName(): string {
 }
 
 export class Link {
-  private device: Promise<PfDevice> | null = null;
-  private client: PfSession | null = null;
+  private device: Promise<CsDevice> | null = null;
+  private client: CsSession | null = null;
   /** Bumped by each connection attempt: events from an older one are dropped. */
   private generation = 0;
   private retrying = false;
   /** One attempt at a time; others wait for it. */
-  private attempting: Promise<PfSession> | null = null;
+  private attempting: Promise<CsSession> | null = null;
   private visible = true;
   /** Web push reaches this browser: the service worker shows notifications, not the page. */
   private pushOn = false;
@@ -72,11 +72,11 @@ export class Link {
 
   constructor(private emit: Emit) {}
 
-  private start(): Promise<PfDevice> {
+  private start(): Promise<CsDevice> {
     this.device ??= (async () => {
       await init();
       const saved = load<string | null>(KEY, null);
-      const device = await PfDevice.start(saved ?? undefined);
+      const device = await CsDevice.start(saved ?? undefined);
       if (!saved) save(KEY, device.secret());
       // Keep the key (and the paired Macs) from being cleared to free space.
       void navigator.storage?.persist?.();
@@ -97,7 +97,7 @@ export class Link {
     return all.find((m) => m.id === picked) ?? all[0] ?? null;
   }
 
-  private live(): PfSession | null {
+  private live(): CsSession | null {
     return this.client && !this.client.is_closed() ? this.client : null;
   }
 
@@ -114,7 +114,7 @@ export class Link {
   }
 
   /** Connected, or why not; then keeps retrying in the background. */
-  private async connected(): Promise<PfSession> {
+  private async connected(): Promise<CsSession> {
     const live = this.live();
     if (live) return live;
     const mac = this.mac();
@@ -130,12 +130,12 @@ export class Link {
     }
   }
 
-  private attempt(mac: Mac): Promise<PfSession> {
+  private attempt(mac: Mac): Promise<CsSession> {
     this.attempting ??= this.tryOnce(mac).finally(() => (this.attempting = null));
     return this.attempting;
   }
 
-  private async tryOnce(mac: Mac): Promise<PfSession> {
+  private async tryOnce(mac: Mac): Promise<CsSession> {
     const live = this.live();
     if (live) return live;
     const device = await this.start();
@@ -174,7 +174,7 @@ export class Link {
   }
 
   /** The Mac's pushed events, as the Android app passes them on. */
-  private async pump(client: PfSession, mac: Mac, generation: number): Promise<void> {
+  private async pump(client: CsSession, mac: Mac, generation: number): Promise<void> {
     for (;;) {
       const raw = await client.next_event().catch(() => undefined);
       if (raw === undefined) return;

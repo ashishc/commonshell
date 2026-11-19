@@ -7,7 +7,7 @@ import { UpdateCard } from "./UpdateControl";
 
 // The About page: what Commonshell is, who makes it, and exactly what it
 // counts about how it is used. COUNTED must match the events in
-// crates/pf-core/src/telemetry.rs and pwa/track.ts: add a line here when you add
+// crates/cs-core/src/telemetry.rs and pwa/track.ts: add a line here when you add
 // an event there.
 
 const MAKER_URL = "https://openaloud.com";
@@ -40,7 +40,7 @@ const NEVER: string[] = [
   "Anything that identifies you or links one count to another.",
 ];
 
-const body = "text-[length:calc(13.5px*var(--pf-text,1))] leading-relaxed";
+const body = "text-[length:calc(13.5px*var(--cs-text,1))] leading-relaxed";
 
 export function AboutPanel(props: { /** On a paired phone: no Mac app updater. */ phone?: boolean }): React.JSX.Element {
   const [version, setVersion] = useState<string | null>(null);
@@ -58,11 +58,11 @@ export function AboutPanel(props: { /** On a paired phone: no Mac app updater. *
         <Logo size={56} />
         <div className="flex min-w-0 flex-col gap-1">
           <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
-            <h2 className="text-[length:calc(20px*var(--pf-text,1))] font-semibold tracking-tight text-fg">Commonshell</h2>
+            <h2 className="text-[length:calc(20px*var(--cs-text,1))] font-semibold tracking-tight text-fg">Commonshell</h2>
             {version && (
               <span
                 data-testid="about-version"
-                className="rounded-full bg-raised px-2 py-0.5 font-mono text-[length:calc(11.5px*var(--pf-text,1))] text-dim"
+                className="rounded-full bg-raised px-2 py-0.5 font-mono text-[length:calc(11.5px*var(--cs-text,1))] text-dim"
               >
                 {version}
               </span>
@@ -89,7 +89,7 @@ export function AboutPanel(props: { /** On a paired phone: no Mac app updater. *
             type="button"
             data-testid="about-maker-link"
             onClick={() => openExternal(MAKER_URL)}
-            className="flex items-center gap-1.5 self-start rounded-lg border border-line px-3 py-1.5 text-[length:calc(13px*var(--pf-text,1))] font-medium text-fg hover:bg-raised"
+            className="flex items-center gap-1.5 self-start rounded-lg border border-line px-3 py-1.5 text-[length:calc(13px*var(--cs-text,1))] font-medium text-fg hover:bg-raised"
           >
             More about the maker at openaloud.com
             <ArrowUpRight size={14} strokeWidth={2} className="text-subtle" />
@@ -113,14 +113,14 @@ export function AboutPanel(props: { /** On a paired phone: no Mac app updater. *
           <ul data-testid="about-counted" className="flex flex-col gap-2.5">
             {COUNTED.map(({ event, what }) => (
               <li key={event} className={`flex gap-3 ${body} text-fg`}>
-                <code className="shrink-0 self-start rounded bg-raised px-1.5 py-0.5 font-mono text-[length:calc(12px*var(--pf-text,1))] text-dim">
+                <code className="shrink-0 self-start rounded bg-raised px-1.5 py-0.5 font-mono text-[length:calc(12px*var(--cs-text,1))] text-dim">
                   {event}
                 </code>
                 <span className="min-w-0">{what}</span>
               </li>
             ))}
           </ul>
-          <p className={`text-[length:calc(12.5px*var(--pf-text,1))] leading-relaxed text-dim`}>
+          <p className={`text-[length:calc(12.5px*var(--cs-text,1))] leading-relaxed text-dim`}>
             Every count carries the app version and your platform. Counts are grouped into ranges and sent every five minutes.
           </p>
         </div>

@@ -96,10 +96,10 @@ if (params.get("show") === "projects") {
 } else if (params.get("show") === "phoneapp") {
   // The whole phone app, with a paired Mac and two sessions (test-only data).
   // ?tab= and ?view= pick the screen it opens on.
-  if (params.get("tab")) localStorage.setItem("pf.phone.tab", params.get("tab")!);
-  if (params.get("view")) localStorage.setItem("pf.phone.view", params.get("view")!);
-  if (params.get("ptheme")) localStorage.setItem("pf.phone.theme", params.get("ptheme")!);
-  if (params.get("ptext")) localStorage.setItem("pf.phone.textScale", params.get("ptext")!);
+  if (params.get("tab")) localStorage.setItem("cs.phone.tab", params.get("tab")!);
+  if (params.get("view")) localStorage.setItem("cs.phone.view", params.get("view")!);
+  if (params.get("ptheme")) localStorage.setItem("cs.phone.theme", params.get("ptheme")!);
+  if (params.get("ptext")) localStorage.setItem("cs.phone.textScale", params.get("ptext")!);
   if (params.get("sheet") === "sessions") {
     setTimeout(() => (document.querySelector('[aria-label="Choose a session"]') as HTMLButtonElement | null)?.click(), 1500);
     if (params.get("which") === "history") {
@@ -113,8 +113,8 @@ if (params.get("show") === "projects") {
   document.getElementById("root")!.style.cssText = `width:${width}px;max-width:none;padding:0;margin:0;height:100vh`;
   root.render(
     <PhoneApp
-      macs={[{ id: "m1", name: "Kiyaan's MacBook" }]}
-      mac={{ id: "m1", name: "Kiyaan's MacBook" }}
+      macs={[{ id: "m1", name: "Sam's MacBook" }]}
+      mac={{ id: "m1", name: "Sam's MacBook" }}
       onSwitchMac={() => {}}
       onPairAnother={() => {}}
       onPairAgain={() => {}}

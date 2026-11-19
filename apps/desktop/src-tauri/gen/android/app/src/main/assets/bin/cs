@@ -1,0 +1,23 @@
+#!/bin/sh
+# cs, Commonshell's command-line tool, as installed inside Commonshell.app
+# (Contents/Resources/bin/cs): the app binary run in CLI mode. Hooks, MCP servers
+# and tests call this; link it onto your PATH to use `cs` in a terminal.
+
+# Follow symlinks to the real file, so a link elsewhere still finds the app.
+self=$0
+while [ -L "$self" ]; do
+  link=$(readlink "$self")
+  case $link in
+    /*) self=$link ;;
+    *) self=$(dirname "$self")/$link ;;
+  esac
+done
+here=$(cd "$(dirname "$self")" && pwd -P)
+
+# The app binary is named after the product (tauri.conf.json mainBinaryName);
+# cs-desktop is the Cargo name, for builds that don't rename it.
+for app in "$here/../../MacOS/Commonshell" "$here/../../MacOS/cs-desktop"; do
+  [ -x "$app" ] && CS_EXE="$here/cs" exec "$app" cs "$@"
+done
+echo "cs: the Commonshell app binary is missing from $(cd "$here/../.." && pwd -P)/MacOS" >&2
+exit 127

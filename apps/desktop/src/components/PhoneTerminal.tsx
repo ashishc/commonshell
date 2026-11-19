@@ -66,10 +66,10 @@ export function PhoneTerminal(props: { session: SessionInfo }): React.JSX.Elemen
             {screen.text || " "}
           </pre>
         ) : (
-          <p className="px-1 py-6 text-center text-[length:calc(13px*var(--pf-text,1))] text-dim">{error ?? "Loading the terminal…"}</p>
+          <p className="px-1 py-6 text-center text-[length:calc(13px*var(--cs-text,1))] text-dim">{error ?? "Loading the terminal…"}</p>
         )}
       </div>
-      <p className="shrink-0 border-t border-line px-4 py-2 text-[length:calc(12px*var(--pf-text,1))] text-subtle">
+      <p className="shrink-0 border-t border-line px-4 py-2 text-[length:calc(12px*var(--cs-text,1))] text-subtle">
         Read-only on the phone. Type in this terminal on your Mac.
       </p>
     </div>

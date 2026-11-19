@@ -6,7 +6,7 @@ Files to write (return each COMPLETE file):
 
 No comments or prose before the first import. TypeScript strict; React function components; Tailwind classes only.
 
-The card shows what Pathfinder needs on this Mac and whether it's there, so a new user can get set up. It's rendered
+The card shows what Commonshell needs on this Mac and whether it's there, so a new user can get set up. It's rendered
 first in `SettingsPanel`, as `<SetupCard claudePath={form.claude_path} />`.
 
 ## 1. `apps/desktop/src/setup.ts`
@@ -14,7 +14,7 @@ first in `SettingsPanel`, as `<SetupCard claudePath={form.claude_path} />`.
 Exactly this content (add nothing else):
 
 ```ts
-// What Pathfinder needs on this Mac (desktop only). Mirrors
+// What Commonshell needs on this Mac (desktop only). Mirrors
 // apps/desktop/src-tauri/src/setup.rs; keep in sync.
 
 import { sessionsAvailable } from "./sessions";
@@ -27,7 +27,7 @@ export interface SetupStatus {
   chrome: { found: boolean; path?: string | null };
   docker: { found: boolean; path?: string; running: boolean };
   memory_graph: { up: boolean; url?: string };
-  pf: { launcher: string; bundled: boolean; on_path: boolean };
+  cs: { launcher: string; bundled: boolean; on_path: boolean };
 }
 
 async function invoke<T>(cmd: string, args: Record<string, unknown> = {}): Promise<T> {
@@ -39,8 +39,8 @@ export const setup = {
   status: (claudePath: string | null) => invoke<SetupStatus>("setup_status", { claudePath }),
   /** Runs Anthropic's Claude Code installer; resolves with its last lines of output. */
   installClaude: () => invoke<string>("setup_install_claude"),
-  /** Links ~/.local/bin/pf to the pf launcher inside the app. */
-  linkPf: () => invoke<{ link: string; dir_on_path: boolean }>("setup_link_pf"),
+  /** Links ~/.local/bin/cs to the cs launcher inside the app. */
+  linkPf: () => invoke<{ link: string; dir_on_path: boolean }>("setup_link_cs"),
 };
 
 export async function openUrl(url: string): Promise<void> {
@@ -68,7 +68,7 @@ If `setupAvailable` is false, return `null`.
 State:
 - `status: SetupStatus | null`, loaded with `setup.status(props.claudePath)` on mount, and again when `props.claudePath` changes.
 - `loading: boolean`, true while a status load runs.
-- `busy: "claude" | "pf" | null`, the action running.
+- `busy: "claude" | "cs" | null`, the action running.
 - `message: string | null`, the result of the last action.
 - `error: string | null`.
 
@@ -89,9 +89,9 @@ Action buttons have class
 and are disabled while `busy` is not null.
 
 Rows (`key` is used in the test ids):
-1. **macOS** (`macos`). Hint: `"Pathfinder and Claude Code need macOS {minimum} or later."` Badge: ok,
+1. **macOS** (`macos`). Hint: `"Commonshell and Claude Code need macOS {minimum} or later."` Badge: ok,
    `"macOS {version}"` when `supported`; otherwise missing, `"macOS {version}: please update"`. No button.
-2. **Claude Code** (`claude`). Hint when found: `status.claude.path`. Hint when missing: `"Pathfinder runs Claude
+2. **Claude Code** (`claude`). Hint when found: `status.claude.path`. Hint when missing: `"Commonshell runs Claude
    Code. Install it with Anthropic's installer, then sign in with your own Claude account in a new session."`
    Badge: ok, `version` (or `"Installed"` if version is empty) when found; otherwise missing, `"Not installed"`.
    When missing, button `data-testid="setup-claude-install"`, label `"Install Claude Code"` (or
@@ -110,9 +110,9 @@ Rows (`key` is used in the test ids):
 
    When `!docker.found`, button `data-testid="setup-docker-get"`, label `"Get Docker"`, click:
    `void openUrl("https://docs.docker.com/desktop/setup/install/mac-install/")`.
-5. **`pf` command** (`pf`). Only rendered when `status.pf.bundled` is true. Hint: `"Use Pathfinder from a terminal."`
+5. **`cs` command** (`cs`). Only rendered when `status.cs.bundled` is true. Hint: `"Use Commonshell from a terminal."`
    Badge: ok, `"On your PATH"` when `on_path`; otherwise optional, `"Not linked"`. When not `on_path`, button
-   `data-testid="setup-pf-link"`, label `"Add to PATH"` (or `"Adding…"` while `busy === "pf"`). Click: set `busy`, clear
+   `data-testid="setup-cs-link"`, label `"Add to PATH"` (or `"Adding…"` while `busy === "cs"`). Click: set `busy`, clear
    `message` and `error`, then call `setup.linkPf()`. On success set `message` to `"Linked " + link` and, if
    `!dir_on_path`, append `". Add ~/.local/bin to your PATH to use it in a terminal."`, then `reload()`. On failure
    set `error`. Finally clear `busy`.

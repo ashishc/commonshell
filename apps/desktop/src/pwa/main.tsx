@@ -2,6 +2,8 @@
 // Android shell (shim.ts). Installable (manifest, service worker), and works
 // on iPhone and Android.
 
+// First: storage from before the rename is copied before anything reads it.
+import { pairCode } from "../legacyStorage";
 import "./install";
 import { link } from "./shim";
 
@@ -29,8 +31,8 @@ async function start(): Promise<void> {
   const session = hash.get("session");
   if (session) {
     try {
-      localStorage.setItem("pf.phone.active", JSON.stringify(session));
-      localStorage.setItem("pf.phone.tab", JSON.stringify("session"));
+      localStorage.setItem("cs.phone.active", JSON.stringify(session));
+      localStorage.setItem("cs.phone.tab", JSON.stringify("session"));
     } catch {
       /* storage unavailable */
     }
@@ -44,14 +46,14 @@ async function start(): Promise<void> {
   const iphone = /iPhone|iPad|iPod/.test(navigator.userAgent);
   if (code && iphone && !installed) {
     try {
-      sessionStorage.setItem("pf.phone.pairCode", `pf1.${code.replace(/^pf1\./, "")}`);
+      sessionStorage.setItem("cs.phone.pairCode", pairCode(code));
     } catch {
       /* storage unavailable */
     }
   } else if (code) {
     track("pair_attempted");
     try {
-      await link.run("pair", { code: `pf1.${code.replace(/^pf1\./, "")}` });
+      await link.run("pair", { code: pairCode(code) });
       track("pair_succeeded");
     } catch (e) {
       track("pair_failed");

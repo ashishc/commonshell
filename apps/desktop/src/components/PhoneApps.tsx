@@ -37,7 +37,7 @@ const SCREENS: Record<AppId, { full?: boolean; render: (c: Ctx) => React.ReactNo
           <FilesPanel session={c.active} layout="phone" />
         </div>
       ) : (
-        <p className="px-5 py-10 text-center text-[length:calc(14px*var(--pf-text,1))] text-dim">Open a session to see its folder's files.</p>
+        <p className="px-5 py-10 text-center text-[length:calc(14px*var(--cs-text,1))] text-dim">Open a session to see its folder's files.</p>
       ),
   },
   usage: { full: true, render: () => <PhoneMemory /> },
@@ -61,7 +61,7 @@ export function AppsHome(props: { onOpen: (id: AppId) => void }): React.JSX.Elem
             <span className="grid size-14 place-items-center rounded-2xl border border-line bg-surface text-fg shadow-card">
               <a.icon size={24} strokeWidth={1.8} />
             </span>
-            <span className="max-w-full truncate text-[length:min(calc(12px*var(--pf-text,1)),14px)] font-medium">{a.label}</span>
+            <span className="max-w-full truncate text-[length:min(calc(12px*var(--cs-text,1)),14px)] font-medium">{a.label}</span>
           </button>
         ))}
       </div>
@@ -84,7 +84,7 @@ export function AppScreen(props: { id: AppId; macName: string; active: SessionIn
             type="button"
             data-testid="phone-app-back"
             onClick={props.onBack}
-            className="flex items-center gap-0.5 rounded-lg py-1.5 pr-3 pl-1 text-[length:calc(15px*var(--pf-text,1))] font-medium text-dim active:bg-raised"
+            className="flex items-center gap-0.5 rounded-lg py-1.5 pr-3 pl-1 text-[length:calc(15px*var(--cs-text,1))] font-medium text-dim active:bg-raised"
           >
             <ChevronLeft size={20} strokeWidth={2} />
             Apps
@@ -119,7 +119,7 @@ function PhoneSettingsApp(props: { macName: string }): React.JSX.Element {
     const r = await sessions.setSettings(next);
     setSettings(r.settings);
   };
-  if (!settings) return <p className="px-5 py-10 text-center text-[length:calc(14px*var(--pf-text,1))] text-dim">{error ?? "Loading settings…"}</p>;
+  if (!settings) return <p className="px-5 py-10 text-center text-[length:calc(14px*var(--cs-text,1))] text-dim">{error ?? "Loading settings…"}</p>;
   return (
     <SettingsPanel
       settings={settings}

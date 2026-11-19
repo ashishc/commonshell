@@ -15,5 +15,5 @@ Shows recent web test runs (`api.testRuns(20)`), newest first.
   - If `console_errors` or `network_failures` are non-empty: a muted line like "2 console errors · 1 failed request".
   - If `run.visual`: "Visual check: {verdict}" plus issues joined by "; ".
   - Thumbnails: the last two entries of `run.outcome.screenshots`. Load each with `api.screenshot(path)` in a `useEffect` inside a small `Thumb` component (show a gray placeholder `h-24 w-36 rounded-lg` while loading; render nothing if loading fails). Render `<img data-testid="run-thumb" className="h-24 w-36 rounded-lg object-cover object-top border" alt="Screenshot">` inside a button; clicking opens a full-screen overlay `<div data-testid="thumb-viewer" className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4">` with the image (`max-h-full max-w-full`); clicking the overlay closes it.
-- No runs: `<p data-testid="runs-empty">No test runs yet. Run pf test on your computer to see results here.</p>` (muted, centered).
+- No runs: `<p data-testid="runs-empty">No test runs yet. Run cs test on your computer to see results here.</p>` (muted, centered).
 - Errors per the conventions.

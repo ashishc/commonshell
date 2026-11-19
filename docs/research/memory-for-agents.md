@@ -1,17 +1,17 @@
 # Does memory help coding agents deliver faster and better work?
 
-Pathfinder research note, 2026-11-13. Draft for review.
+Commonshell research note, 2026-11-13. Draft for review.
 
 ## Abstract
 
 Coding agents start each session with no memory of earlier sessions. They repeat
 failed approaches, re-read the same files, and re-research answers they already
 have. We review the published evidence that persistent, retrieved memory improves
-agent speed and task quality, and set out what Pathfinder has measured so far. The
+agent speed and task quality, and set out what Commonshell has measured so far. The
 published evidence is consistent: memory of past experience improves success
 rates on benchmark tasks and can cut latency and tokens when retrieval is kept
 small. Our own measurements are too few to show a speed-up. The main
-question for Pathfinder is therefore whether recalled learnings reduce requests,
+question for Commonshell is therefore whether recalled learnings reduce requests,
 tokens and failed attempts in real coding sessions. We describe the experiment
 that would answer it.
 
@@ -52,10 +52,10 @@ summaries; we have not yet checked every table against the source PDFs.
 | Mem0 (Chhikara et al., 2025) | Extracted facts with add, update and delete operations | On LOCOMO, about 26% relative gain in LLM-judged quality over OpenAI's memory feature; about 91% lower p95 latency and over 90% lower token cost than full-context prompting. |
 | Zep / Graphiti (Rasmussen et al., 2025) | Temporal knowledge graph; facts carry validity periods | Up to 18.5% accuracy gain and about 90% lower latency on LongMemEval, with the largest gains on temporal and knowledge-update questions. |
 
-Three points from this work bear on Pathfinder:
+Three points from this work bear on Commonshell:
 
 - **Insights beat raw trajectories.** ExpeL's ablation is the clearest case: a
-  short distilled lesson helped more than replaying a past run. Pathfinder stores
+  short distilled lesson helped more than replaying a past run. Commonshell stores
   learnings (what worked, what failed, and why), not transcripts.
 - **Retrieval must be selective.** Mem0's latency and token gains come from
   retrieving a small set of facts instead of the whole history. Gains disappear
@@ -66,11 +66,11 @@ Three points from this work bear on Pathfinder:
 Benchmark results do not transfer directly to coding work. Most published
 numbers come from question answering, web navigation or simulated worlds, not from
 repository changes with tests. We treat them as evidence that the mechanism works,
-not as a forecast of Pathfinder's gains.
+not as a forecast of Commonshell's gains.
 
-## 3. What Pathfinder does
+## 3. What Commonshell does
 
-Pathfinder's learning memory records each learning (worked, failed, decision,
+Commonshell's learning memory records each learning (worked, failed, decision,
 environment, note, procedure) as an append-only, content-hashed event. Learnings
 are recalled at session start and on the first prompt, within a budget of 1,800
 characters. Research answers carry their fetch date and are superseded, not
@@ -83,14 +83,14 @@ transcripts, a small recall budget, and explicit supersession for stale facts.
 
 ## 4. What we have measured
 
-All data below comes from the local token report (`pf memory research --stats
+All data below comes from the local token report (`cs memory research --stats
 --tokens`) and the harness runs in `specs/research-reuse/`.
 
 **Baseline usage (before the research-reuse rework), 2026-11-07 to 2026-11-12:**
 
 - 3,338 main-thread requests across 305 typed prompts: 10.5 requests per prompt.
 - 98.5% of context tokens read from the prompt cache.
-- Research lookups skipped by Pathfinder: 32 in total.
+- Research lookups skipped by Commonshell: 32 in total.
 
 **Harness runs, same scenario before and after the rework:**
 
@@ -138,7 +138,7 @@ same codebase. Use held-out tasks from a different repository for the claim
 that matters commercially. Prompt caching makes token counts depend on timing, so
 measure uncached input separately.
 
-Until that experiment runs, Pathfinder should not claim faster or better coding.
+Until that experiment runs, Commonshell should not claim faster or better coding.
 It can claim that learnings are recalled, research is reused with its date and
 source, and failed approaches are remembered.
 

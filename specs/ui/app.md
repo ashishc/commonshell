@@ -3,7 +3,7 @@
 Write `apps/desktop/src/App.tsx` (default export `App`). The components it uses already exist (see context files).
 
 - Layout: `div` with `flex h-full flex-col bg-zinc-50 dark:bg-zinc-950`.
-- Header (`px-4 pt-[max(env(safe-area-inset-top),1rem)] pb-3`): `<h1 className="text-xl font-semibold">Pathfinder</h1>`; on the right, when `navigator.onLine` is false, a small pill `<span data-testid="offline">Offline</span>` (listen to `online`/`offline` window events). The app keeps working offline because data is local.
+- Header (`px-4 pt-[max(env(safe-area-inset-top),1rem)] pb-3`): `<h1 className="text-xl font-semibold">Commonshell</h1>`; on the right, when `navigator.onLine` is false, a small pill `<span data-testid="offline">Offline</span>` (listen to `online`/`offline` window events). The app keeps working offline because data is local.
 - Main (`flex-1 overflow-y-auto px-4 pb-28`, content wrapped in `mx-auto w-full max-w-xl flex flex-col gap-4`):
   - Tab "today": `<QuickAdd onAdded={bump} />` then `<TodayList refreshKey={refreshKey} />`, where `bump` increments a `refreshKey` state number.
   - Tab "patterns": `<PatternInbox onChanged={loadStatus} />`.

@@ -73,12 +73,12 @@ function ToolRow(props: { use: ToolUse; result?: ToolResult; running: boolean; c
   const preview = toolPreview(use.input, props.cwd);
   const detail = inputDetail(use.name, use.input);
   return (
-    <details data-testid="tool-row" className="group rounded-lg border border-line bg-surface text-[length:calc(12.5px*var(--pf-text,1))] open:bg-canvas/40">
+    <details data-testid="tool-row" className="group rounded-lg border border-line bg-surface text-[length:calc(12.5px*var(--cs-text,1))] open:bg-canvas/40">
       <summary className="flex cursor-default list-none items-center gap-2 px-2.5 py-1.5 select-none [&::-webkit-details-marker]:hidden">
         <ChevronRight size={13} strokeWidth={2} className="shrink-0 text-subtle transition-transform group-open:rotate-90" />
         <Icon size={14} strokeWidth={1.8} className="shrink-0 text-dim" />
         <span className="shrink-0 font-medium text-fg">{use.name}</span>
-        <span className="min-w-0 flex-1 truncate font-mono text-[length:calc(11.5px*var(--pf-text,1))] text-subtle">{preview}</span>
+        <span className="min-w-0 flex-1 truncate font-mono text-[length:calc(11.5px*var(--cs-text,1))] text-subtle">{preview}</span>
         {result ? (
           result.is_error ? (
             <span className="flex shrink-0 items-center gap-1 text-danger">
@@ -88,18 +88,18 @@ function ToolRow(props: { use: ToolUse; result?: ToolResult; running: boolean; c
             <Check size={14} strokeWidth={2.2} className="shrink-0 text-ok" aria-label="Done" />
           )
         ) : running ? (
-          <span className="size-1.5 shrink-0 rounded-full bg-accent pf-pulse" aria-label="Running" />
+          <span className="size-1.5 shrink-0 rounded-full bg-accent cs-pulse" aria-label="Running" />
         ) : null}
       </summary>
       <div className="space-y-2 border-t border-line px-3 py-2.5">
         {detail && (
-          <pre className="max-h-48 overflow-auto rounded-md bg-raised px-2.5 py-2 font-mono text-[length:calc(11.5px*var(--pf-text,1))] leading-relaxed whitespace-pre-wrap text-dim">
+          <pre className="max-h-48 overflow-auto rounded-md bg-raised px-2.5 py-2 font-mono text-[length:calc(11.5px*var(--cs-text,1))] leading-relaxed whitespace-pre-wrap text-dim">
             <Linkified text={detail} />
           </pre>
         )}
         {result && (
           <pre
-            className={`max-h-80 overflow-auto rounded-md px-2.5 py-2 font-mono text-[length:calc(11.5px*var(--pf-text,1))] leading-relaxed whitespace-pre-wrap ${
+            className={`max-h-80 overflow-auto rounded-md px-2.5 py-2 font-mono text-[length:calc(11.5px*var(--cs-text,1))] leading-relaxed whitespace-pre-wrap ${
               result.is_error ? "bg-danger-soft text-danger" : "bg-raised text-fg"
             }`}
           >
@@ -125,7 +125,7 @@ function TurnFooter({ item }: { item: Extract<ChatItem, { kind: "done" }> }): Re
     <div className="flex flex-col gap-2">
       <div
         data-testid="turn-footer"
-        className={`flex items-center gap-2 text-[length:calc(11.5px*var(--pf-text,1))] tabular-nums ${item.is_error ? "text-danger" : "text-subtle"}`}
+        className={`flex items-center gap-2 text-[length:calc(11.5px*var(--cs-text,1))] tabular-nums ${item.is_error ? "text-danger" : "text-subtle"}`}
       >
         <span className="h-px flex-1 bg-line" />
         <span>{item.is_error ? "Turn failed" : parts.join(" · ")}</span>
@@ -158,7 +158,7 @@ function applyChat(prev: ChatItem[], e: ChatEvent, at: Place): { items: ChatItem
 
 /** Phone only: the last log seen per session, so a cold start (Android
  * stopped the app in the background) shows the chat at once. */
-const CACHE_PREFIX = "pf.chat.";
+const CACHE_PREFIX = "cs.chat.";
 const CACHE_MAX_CHARS = 1_500_000;
 const CACHE_SESSIONS = 6;
 
@@ -187,7 +187,7 @@ function writeCache(id: string, items: ChatItem[], at: Place): void {
   }
 }
 
-const DRAFT_PREFIX = "pf.draft.";
+const DRAFT_PREFIX = "cs.draft.";
 
 function readDraft(id: string): string {
   try {
@@ -400,13 +400,13 @@ function ChatViewImpl({
           const el = e.currentTarget;
           pinned.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
         }}
-        className="pf-no-scrollbar min-h-0 flex-1 overflow-y-auto"
+        className="cs-no-scrollbar min-h-0 flex-1 overflow-y-auto"
       >
         <div className="mx-auto flex max-w-3xl flex-col gap-4 px-6 pt-6 pb-8">
           {loaded && items.length === 0 && (
             <div className="flex flex-col items-center gap-2 pt-[12vh] text-center">
-              <p className="text-[length:calc(15px*var(--pf-text,1))] font-medium text-fg">What should {agent} work on?</p>
-              <p className="flex items-center gap-1.5 text-[length:calc(12.5px*var(--pf-text,1))] text-subtle">
+              <p className="text-[length:calc(15px*var(--cs-text,1))] font-medium text-fg">What should {agent} work on?</p>
+              <p className="flex items-center gap-1.5 text-[length:calc(12.5px*var(--cs-text,1))] text-subtle">
                 <FolderOpen size={13} strokeWidth={1.8} /> {prettyPath(session.cwd)}
               </p>
             </div>
@@ -424,7 +424,7 @@ function ChatViewImpl({
                 }
                 setShown((n) => n + CHAT_WINDOW);
               }}
-              className="self-center rounded-full border border-line px-3 py-1 text-[length:calc(12.5px*var(--pf-text,1))] text-dim hover:bg-raised hover:text-fg"
+              className="self-center rounded-full border border-line px-3 py-1 text-[length:calc(12.5px*var(--cs-text,1))] text-dim hover:bg-raised hover:text-fg"
             >
               {start > 0 ? `Show earlier (${start} more)` : "Show earlier"}
             </button>
@@ -436,14 +436,14 @@ function ChatViewImpl({
                 return (
                   <div
                     key={index}
-                    className="max-w-[80%] self-end rounded-2xl rounded-br-md bg-raised px-4 py-2.5 text-[length:calc(14px*var(--pf-text,1))] leading-relaxed whitespace-pre-wrap [overflow-wrap:anywhere] text-fg"
+                    className="max-w-[80%] self-end rounded-2xl rounded-br-md bg-raised px-4 py-2.5 text-[length:calc(14px*var(--cs-text,1))] leading-relaxed whitespace-pre-wrap [overflow-wrap:anywhere] text-fg"
                   >
                     <Linkified text={item.text} />
                   </div>
                 );
               case "text":
                 return (
-                  <div key={index} data-testid="chat-reply" className="min-w-0 text-[length:calc(14px*var(--pf-text,1))] text-fg">
+                  <div key={index} data-testid="chat-reply" className="min-w-0 text-[length:calc(14px*var(--cs-text,1))] text-fg">
                     <Markdown text={item.text} />
                   </div>
                 );
@@ -460,10 +460,10 @@ function ChatViewImpl({
                 return (
                   <div
                     key={index}
-                    className="flex gap-2.5 rounded-lg border border-line bg-canvas px-3 py-2.5 text-[length:calc(12.5px*var(--pf-text,1))] text-dim"
+                    className="flex gap-2.5 rounded-lg border border-line bg-canvas px-3 py-2.5 text-[length:calc(12.5px*var(--cs-text,1))] text-dim"
                   >
                     <CircleAlert size={15} strokeWidth={1.8} className="mt-0.5 shrink-0" />
-                    <pre className="min-w-0 flex-1 font-mono text-[length:calc(11.5px*var(--pf-text,1))] whitespace-pre-wrap [overflow-wrap:anywhere]">
+                    <pre className="min-w-0 flex-1 font-mono text-[length:calc(11.5px*var(--cs-text,1))] whitespace-pre-wrap [overflow-wrap:anywhere]">
                       <Linkified text={item.text} />
                     </pre>
                   </div>
@@ -472,10 +472,10 @@ function ChatViewImpl({
           })}
           {session.prompt && <TerminalPromptCard key={session.prompt.question} sessionId={session.id} prompt={session.prompt} />}
           {busy && !waiting && (
-            <div className="flex items-center gap-2 text-[length:calc(12.5px*var(--pf-text,1))] text-dim" aria-live="polite">
+            <div className="flex items-center gap-2 text-[length:calc(12.5px*var(--cs-text,1))] text-dim" aria-live="polite">
               <span className="flex gap-1">
                 {[0, 1, 2].map((i) => (
-                  <span key={i} className="pf-dot size-1.5 rounded-full bg-accent" style={{ animationDelay: `${i * 0.15}s` }} />
+                  <span key={i} className="cs-dot size-1.5 rounded-full bg-accent" style={{ animationDelay: `${i * 0.15}s` }} />
                 ))}
               </span>
               {agent} is working
@@ -487,13 +487,13 @@ function ChatViewImpl({
       <div className="shrink-0 px-6 pb-5">
         <div className="mx-auto max-w-3xl">
           {error && (
-            <p data-testid="chat-error" className="mb-2 text-[length:calc(12.5px*var(--pf-text,1))] text-danger">
+            <p data-testid="chat-error" className="mb-2 text-[length:calc(12.5px*var(--cs-text,1))] text-danger">
               {error}
             </p>
           )}
           {session.status === "exited" ? (
             <div className="flex items-center justify-between rounded-2xl border border-line bg-canvas px-4 py-3">
-              <span className="text-[length:calc(13px*var(--pf-text,1))] text-dim">{agent} stopped in this session.</span>
+              <span className="text-[length:calc(13px*var(--cs-text,1))] text-dim">{agent} stopped in this session.</span>
               <button
                 data-testid="chat-restart"
                 type="button"
@@ -501,7 +501,7 @@ function ChatViewImpl({
                   setError(null);
                   sessions.restart(session.id).catch((err) => setError(String(err)));
                 }}
-                className="flex items-center gap-1.5 rounded-lg bg-ink px-3 py-1.5 text-[length:calc(12.5px*var(--pf-text,1))] font-medium text-ink-fg hover:opacity-90"
+                className="flex items-center gap-1.5 rounded-lg bg-ink px-3 py-1.5 text-[length:calc(12.5px*var(--cs-text,1))] font-medium text-ink-fg hover:opacity-90"
               >
                 <RotateCw size={13} strokeWidth={2} /> Restart
               </button>
@@ -537,14 +537,14 @@ function ChatViewImpl({
                     void submit();
                   }
                 }}
-                className="block max-h-52 min-w-0 flex-1 resize-none bg-transparent px-4 py-3 text-[length:calc(14px*var(--pf-text,1))] leading-relaxed outline-none [field-sizing:content] placeholder:text-subtle md:min-h-[calc(3lh+1rem)] md:w-full md:pt-3 md:pb-1"
+                className="block max-h-52 min-w-0 flex-1 resize-none bg-transparent px-4 py-3 text-[length:calc(14px*var(--cs-text,1))] leading-relaxed outline-none [field-sizing:content] placeholder:text-subtle md:min-h-[calc(3lh+1rem)] md:w-full md:pt-3 md:pb-1"
               />
               <div className="flex shrink-0 items-center gap-2 pr-2 pb-2 md:px-3 md:pb-2.5">
-                <span className="hidden min-w-0 items-center gap-1.5 truncate text-[length:calc(11.5px*var(--pf-text,1))] text-subtle md:flex">
+                <span className="hidden min-w-0 items-center gap-1.5 truncate text-[length:calc(11.5px*var(--cs-text,1))] text-subtle md:flex">
                   <FolderOpen size={12} strokeWidth={1.8} className="shrink-0" />
                   <span className="truncate font-mono">{prettyPath(session.cwd)}</span>
                 </span>
-                <span className="ml-auto hidden shrink-0 text-[length:calc(11px*var(--pf-text,1))] whitespace-nowrap text-subtle md:inline">
+                <span className="ml-auto hidden shrink-0 text-[length:calc(11px*var(--cs-text,1))] whitespace-nowrap text-subtle md:inline">
                   <kbd>⏎</kbd> to send
                 </span>
                 {busy && draft.trim() === "" ? (

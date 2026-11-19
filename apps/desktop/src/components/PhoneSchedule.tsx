@@ -81,14 +81,14 @@ export function PhoneSchedule(props: { onOpenSettings: () => void }): React.JSX.
         <button
           type="button"
           onClick={props.onOpenSettings}
-          className="mt-1 shrink-0 rounded-full px-3 py-1.5 text-[length:calc(13px*var(--pf-text,1))] font-medium text-dim active:bg-raised"
+          className="mt-1 shrink-0 rounded-full px-3 py-1.5 text-[length:calc(13px*var(--cs-text,1))] font-medium text-dim active:bg-raised"
         >
           Settings
         </button>
       </ScreenHeader>
 
       {settings && !settings.enabled && (
-        <p className="rounded-2xl bg-raised px-4 py-3 text-[length:calc(13px*var(--pf-text,1))] leading-relaxed text-dim">
+        <p className="rounded-2xl bg-raised px-4 py-3 text-[length:calc(13px*var(--cs-text,1))] leading-relaxed text-dim">
           Scheduling is paused on your Mac. New schedules wait until it is turned back on in Settings.
         </p>
       )}
@@ -98,17 +98,17 @@ export function PhoneSchedule(props: { onOpenSettings: () => void }): React.JSX.
         New scheduled session
       </PrimaryButton>
 
-      {error && <p className="rounded-2xl bg-danger-soft px-4 py-3 text-[length:calc(13px*var(--pf-text,1))] text-danger">{error}</p>}
+      {error && <p className="rounded-2xl bg-danger-soft px-4 py-3 text-[length:calc(13px*var(--cs-text,1))] text-danger">{error}</p>}
 
-      {list === null && !error && <p className="text-center text-[length:calc(13px*var(--pf-text,1))] text-subtle">Loading…</p>}
+      {list === null && !error && <p className="text-center text-[length:calc(13px*var(--cs-text,1))] text-subtle">Loading…</p>}
 
       {list?.length === 0 && (
         <div className="flex flex-col items-center gap-2 rounded-2xl border border-line bg-surface px-6 py-10 text-center">
           <span className="grid size-11 place-items-center rounded-full bg-accent-soft text-accent">
             <Clock size={20} />
           </span>
-          <p className="text-[length:calc(15px*var(--pf-text,1))] font-medium">Nothing scheduled</p>
-          <p className="text-[length:calc(13px*var(--pf-text,1))] leading-relaxed text-subtle">Give the agent a task and a time. It will work on it while you're away.</p>
+          <p className="text-[length:calc(15px*var(--cs-text,1))] font-medium">Nothing scheduled</p>
+          <p className="text-[length:calc(13px*var(--cs-text,1))] leading-relaxed text-subtle">Give the agent a task and a time. It will work on it while you're away.</p>
         </div>
       )}
 
@@ -161,14 +161,14 @@ function ScheduleRow(props: { s: Schedule; onCancel?: () => void }): React.JSX.E
   return (
     <div data-testid="schedule-item" className="flex items-start gap-3 px-4 py-3.5">
       <div className="flex min-w-0 flex-1 flex-col gap-1">
-        <span className="line-clamp-2 text-[length:calc(14.5px*var(--pf-text,1))] leading-snug font-medium">{s.prompt}</span>
-        <span className="truncate font-mono text-[length:calc(11.5px*var(--pf-text,1))] text-subtle">{s.cwd}</span>
-        {meta.length > 0 && <span className="text-[length:calc(12px*var(--pf-text,1))] leading-snug text-dim">{meta.join(" · ")}</span>}
+        <span className="line-clamp-2 text-[length:calc(14.5px*var(--cs-text,1))] leading-snug font-medium">{s.prompt}</span>
+        <span className="truncate font-mono text-[length:calc(11.5px*var(--cs-text,1))] text-subtle">{s.cwd}</span>
+        {meta.length > 0 && <span className="text-[length:calc(12px*var(--cs-text,1))] leading-snug text-dim">{meta.join(" · ")}</span>}
       </div>
       <div className="flex shrink-0 flex-col items-end gap-2">
-        <span className={`rounded-full px-2.5 py-1 text-[length:calc(11.5px*var(--pf-text,1))] font-medium ${tone.tone}`}>{tone.label}</span>
+        <span className={`rounded-full px-2.5 py-1 text-[length:calc(11.5px*var(--cs-text,1))] font-medium ${tone.tone}`}>{tone.label}</span>
         {props.onCancel && (
-          <button type="button" onClick={props.onCancel} className="text-[length:calc(12.5px*var(--pf-text,1))] font-medium text-dim active:text-fg">
+          <button type="button" onClick={props.onCancel} className="text-[length:calc(12.5px*var(--cs-text,1))] font-medium text-dim active:text-fg">
             {s.state === "running" ? "Stop" : "Cancel"}
           </button>
         )}
@@ -235,12 +235,12 @@ function AddSchedule(props: { settings: ScheduleSettings | null; onClose: () => 
             value={folderValue}
             onChange={(e) => setFolder(e.target.value)}
             placeholder="~/code/app"
-            className={`${phoneInput} font-mono text-[length:calc(13.5px*var(--pf-text,1))]`}
+            className={`${phoneInput} font-mono text-[length:calc(13.5px*var(--cs-text,1))]`}
           />
         </Field>
 
         <div className="flex flex-col gap-2">
-          <span className="text-[length:calc(13.5px*var(--pf-text,1))] font-medium">Start</span>
+          <span className="text-[length:calc(13.5px*var(--cs-text,1))] font-medium">Start</span>
           <Segmented
             label="Start"
             value={start}
@@ -273,19 +273,19 @@ function AddSchedule(props: { settings: ScheduleSettings | null; onClose: () => 
         </div>
 
         <div className="flex flex-col gap-2">
-          <span className="text-[length:calc(13.5px*var(--pf-text,1))] font-medium">Close after idle</span>
+          <span className="text-[length:calc(13.5px*var(--cs-text,1))] font-medium">Close after idle</span>
           <Segmented
             label="Close after idle"
             value={String(idleValue)}
             onChange={(v) => setIdle(Number(v))}
             options={IDLE.map((m) => ({ value: String(m), label: `${m}m` }))}
           />
-          <span className="text-[length:calc(12px*var(--pf-text,1))] leading-snug text-subtle">
+          <span className="text-[length:calc(12px*var(--cs-text,1))] leading-snug text-subtle">
             A session that is working, or waiting for your answer, is never closed.
           </span>
         </div>
 
-        {error && <p className="rounded-2xl bg-danger-soft px-4 py-3 text-[length:calc(13px*var(--pf-text,1))] text-danger">{error}</p>}
+        {error && <p className="rounded-2xl bg-danger-soft px-4 py-3 text-[length:calc(13px*var(--cs-text,1))] text-danger">{error}</p>}
       </div>
     </Sheet>
   );

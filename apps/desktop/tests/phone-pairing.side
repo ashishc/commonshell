@@ -44,7 +44,7 @@
         {
           "command": "type",
           "target": "css=[data-testid=pair-paste-code]",
-          "value": "pf1.used"
+          "value": "cs1.used"
         },
         {
           "command": "click",
@@ -59,7 +59,7 @@
         {
           "command": "type",
           "target": "css=[data-testid=pair-paste-code]",
-          "value": "pf1.fresh"
+          "value": "cs1.fresh"
         },
         {
           "command": "click",
@@ -88,7 +88,7 @@
         },
         {
           "command": "executeScript",
-          "target": "sessionStorage.setItem('pf.phone.pairCode','pf1.kept'); location.reload(); return true",
+          "target": "sessionStorage.setItem('cs.phone.pairCode','cs1.kept'); location.reload(); return true",
           "value": ""
         },
         {
@@ -118,7 +118,7 @@
         },
         {
           "command": "executeScript",
-          "target": "if (window.fake.pairedWith !== 'pf1.kept' || sessionStorage.getItem('pf.phone.pairCode')) throw new Error('paired with ' + window.fake.pairedWith); return true",
+          "target": "if (window.fake.pairedWith !== 'cs1.kept' || sessionStorage.getItem('cs.phone.pairCode')) throw new Error('paired with ' + window.fake.pairedWith); return true",
           "value": ""
         }
       ]
@@ -143,7 +143,7 @@
         },
         {
           "command": "waitForElementVisible",
-          "target": "css=[data-testid=pair-code] svg[data-code='pf1.code-1']",
+          "target": "css=[data-testid=pair-code] svg[data-code='cs1.code-1']",
           "value": ""
         },
         {
@@ -163,7 +163,7 @@
         },
         {
           "command": "waitForElementVisible",
-          "target": "css=[data-testid=pair-code] svg[data-code='pf1.code-2']",
+          "target": "css=[data-testid=pair-code] svg[data-code='cs1.code-2']",
           "value": ""
         },
         {

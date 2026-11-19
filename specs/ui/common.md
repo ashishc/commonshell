@@ -1,4 +1,4 @@
-# Shared conventions for the Pathfinder UI (apps/desktop/src)
+# Shared conventions for the Commonshell UI (apps/desktop/src)
 
 - React 19 function components in TypeScript (strict mode, `noUnusedLocals`). Tailwind CSS v4 utility classes only. No other libraries.
 - Import the backend client as `import { api } from "../api";` (or `"./api"` from App.tsx) and types from `"../types"`. Do not change api.ts or types.ts.

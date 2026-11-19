@@ -83,7 +83,7 @@ export function PermissionsPanel(props: {
   return (
     <div data-testid="permissions" className="flex flex-col gap-7">
       <Card title="Permission grading">
-        <p className="px-4 py-3 text-[length:calc(12.5px*var(--pf-text,1))] text-dim">
+        <p className="px-4 py-3 text-[length:calc(12.5px*var(--cs-text,1))] text-dim">
           Every action an agent asks to take is graded, from G0 (reads) to G5 (destructive). Safe ones can go ahead
           without asking, based on fixed rules and what you've approved before. Changes to agent settings, keys and
           memory are always refused.
@@ -107,8 +107,8 @@ export function PermissionsPanel(props: {
                 className="mt-0.5"
               />
               <span className="min-w-0">
-                <span className={`block text-[length:calc(13px*var(--pf-text,1))] font-medium ${m.danger ? "text-danger" : "text-fg"}`}>{m.label}</span>
-                <span className="mt-0.5 block text-[length:calc(12px*var(--pf-text,1))] text-dim">{m.disabled ?? m.hint}</span>
+                <span className={`block text-[length:calc(13px*var(--cs-text,1))] font-medium ${m.danger ? "text-danger" : "text-fg"}`}>{m.label}</span>
+                <span className="mt-0.5 block text-[length:calc(12px*var(--cs-text,1))] text-dim">{m.disabled ?? m.hint}</span>
               </span>
             </label>
           ))}
@@ -116,7 +116,7 @@ export function PermissionsPanel(props: {
       </Card>
 
       <Card title="Track record">
-        <p className="px-4 py-3 text-[length:calc(12.5px*var(--pf-text,1))] text-dim">
+        <p className="px-4 py-3 text-[length:calc(12.5px*var(--cs-text,1))] text-dim">
           How often Commonshell's call matched yours. A grade is ready for Balanced after {NEEDED} answers with almost
           no wrong guesses (none for G3).
         </p>
@@ -124,7 +124,7 @@ export function PermissionsPanel(props: {
           const s = info?.stats[g.id];
           return (
             <Row key={g.id} label={g.label} hint={readiness(g.id, s)}>
-              <span data-testid={`grade-${g.id}`} className="text-[length:calc(12px*var(--pf-text,1))] text-dim tabular-nums">
+              <span data-testid={`grade-${g.id}`} className="text-[length:calc(12px*var(--cs-text,1))] text-dim tabular-nums">
                 {s ? `${s.would_save} would skip · ${s.false_allows} wrong · ${s.auto_allowed} auto` : "—"}
               </span>
             </Row>
@@ -134,7 +134,7 @@ export function PermissionsPanel(props: {
 
       <Card title="Learned">
         {projects.length === 0 && (
-          <p className="px-4 py-3 text-[length:calc(12.5px*var(--pf-text,1))] text-dim">
+          <p className="px-4 py-3 text-[length:calc(12.5px*var(--cs-text,1))] text-dim">
             Nothing yet. Approvals you give are remembered per project.
           </p>
         )}
@@ -143,8 +143,8 @@ export function PermissionsPanel(props: {
             <div key={`${cwd}:${sig}`} data-testid="trust-row" className="flex items-center gap-3 px-4 py-2.5">
               <ShieldCheck size={14} className={r.denials > 0 ? "text-danger" : "text-ok"} />
               <div className="min-w-0 flex-1">
-                <p className="truncate font-mono text-[length:calc(12.5px*var(--pf-text,1))] text-fg">{sig}</p>
-                <p className="truncate text-[length:calc(11.5px*var(--pf-text,1))] text-dim">
+                <p className="truncate font-mono text-[length:calc(12.5px*var(--cs-text,1))] text-fg">{sig}</p>
+                <p className="truncate text-[length:calc(11.5px*var(--cs-text,1))] text-dim">
                   {cwd} · approved {r.approvals}×{r.denials > 0 ? ` · denied ${r.denials}×` : ""}
                   {r.last_approved_at ? ` · ${timeAgo(Date.parse(r.last_approved_at) / 1000)}` : ""}
                 </p>
@@ -163,19 +163,19 @@ export function PermissionsPanel(props: {
       </Card>
 
       <Card title="Recent decisions">
-        {(info?.recent ?? []).length === 0 && <p className="px-4 py-3 text-[length:calc(12.5px*var(--pf-text,1))] text-dim">None yet.</p>}
+        {(info?.recent ?? []).length === 0 && <p className="px-4 py-3 text-[length:calc(12.5px*var(--cs-text,1))] text-dim">None yet.</p>}
         {info?.recent.slice(0, 20).map((e, i) => (
           <div key={i} data-testid="decision-row" className="flex items-center gap-3 px-4 py-2">
-            <span className="w-7 shrink-0 font-mono text-[length:calc(11.5px*var(--pf-text,1))] text-subtle">{e.grade}</span>
-            <span className="min-w-0 flex-1 truncate text-[length:calc(12.5px*var(--pf-text,1))] text-fg" title={e.reason}>
+            <span className="w-7 shrink-0 font-mono text-[length:calc(11.5px*var(--cs-text,1))] text-subtle">{e.grade}</span>
+            <span className="min-w-0 flex-1 truncate text-[length:calc(12.5px*var(--cs-text,1))] text-fg" title={e.reason}>
               {e.signature === "denied" ? e.reason : e.signature}
             </span>
-            <span className="shrink-0 text-[length:calc(11.5px*var(--pf-text,1))] text-dim">
+            <span className="shrink-0 text-[length:calc(11.5px*var(--cs-text,1))] text-dim">
               {e.auto ? `${e.auto === "allow" ? "allowed" : "denied"} automatically` : e.answer ? `you: ${e.answer}` : ""}
             </span>
           </div>
         ))}
-        {error && <p className="px-4 py-2 text-[length:calc(12.5px*var(--pf-text,1))] text-danger">{error}</p>}
+        {error && <p className="px-4 py-2 text-[length:calc(12.5px*var(--cs-text,1))] text-danger">{error}</p>}
       </Card>
     </div>
   );

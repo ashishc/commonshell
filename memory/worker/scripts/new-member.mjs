@@ -11,5 +11,5 @@ if (!id.test(team ?? "") || !id.test(user ?? "")) {
 }
 const token = randomBytes(32).toString("base64url");
 const hash = createHash("sha256").update(token).digest("hex");
-console.log(`Token for ${user} (put in their .env as PF_MEMORY_TOKEN; shown once):\n  ${token}\n`);
+console.log(`Token for ${user} (put in their .env as CS_MEMORY_TOKEN; shown once):\n  ${token}\n`);
 console.log(`Add to the MEMBERS secret JSON:\n  "${hash}": {"team": "${team}", "user": "${user}"}`);

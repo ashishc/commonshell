@@ -1,7 +1,7 @@
 {
   "id": "4430d418-e46c-43d8-9c82-3eb805352a8f",
   "version": "2.0",
-  "name": "Pathfinder UI",
+  "name": "Commonshell UI",
   "url": "http://127.0.0.1:4870",
   "tests": [
     {

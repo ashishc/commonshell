@@ -1,0 +1,35 @@
+[package]
+name = "cs-web"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+# The phone web app's link to a paired Mac, compiled to WebAssembly
+# (scripts/build-cs-web.sh). The same pairing and session protocols as the
+# phone app (cs_sync, cs_remote) on iroh's browser build: from a browser every
+# connection goes through a relay, end-to-end encrypted.
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+anyhow = "1.0.104"
+base64 = "0.23.1"
+iroh = { version = "1.4", default-features = false, features = ["tls-ring"] }
+n0-future = "0.3.2"
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.154"
+tokio = { version = "1.54.1", features = ["sync"] }
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+js-sys = "0.3.107"
+wasm-bindgen = "0.2.130"
+wasm-bindgen-futures = "0.4.80"
+
+[dev-dependencies]
+cs-core = { path = "../cs-core" }
+cs-remote = { path = "../cs-remote", features = ["server"] }
+cs-session = { path = "../cs-session" }
+cs-sync = { path = "../cs-sync" }
+tempfile = "3"
+tokio = { version = "1.54.1", features = ["macros", "rt-multi-thread", "signal", "time"] }

@@ -1,4 +1,4 @@
-// Pathfinder team storage: the only thing that holds storage credentials.
+// Commonshell team storage: the only thing that holds storage credentials.
 //
 // A team member authenticates with a bearer token; the Worker answers with
 // short-lived presigned URLs scoped to what that member may do, and lets team

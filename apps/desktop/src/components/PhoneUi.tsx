@@ -11,8 +11,8 @@ export function ScreenHeader(props: { title: string; subtitle?: string; children
   return (
     <header className="flex items-start justify-between gap-3 pt-[max(env(safe-area-inset-top),0.75rem)]">
       <div className="flex min-w-0 flex-col gap-1">
-        <h1 className="text-[length:calc(22px*var(--pf-text,1))] leading-tight font-semibold tracking-tight">{props.title}</h1>
-        {props.subtitle && <p className="text-[length:calc(13px*var(--pf-text,1))] leading-relaxed text-subtle">{props.subtitle}</p>}
+        <h1 className="text-[length:calc(22px*var(--cs-text,1))] leading-tight font-semibold tracking-tight">{props.title}</h1>
+        {props.subtitle && <p className="text-[length:calc(13px*var(--cs-text,1))] leading-relaxed text-subtle">{props.subtitle}</p>}
       </div>
       {props.children}
     </header>
@@ -23,7 +23,7 @@ export function ScreenHeader(props: { title: string; subtitle?: string; children
 export function Section(props: { label?: string; children: React.ReactNode }): React.JSX.Element {
   return (
     <section className="flex flex-col gap-2">
-      {props.label && <h2 className="px-1 text-[length:calc(11px*var(--pf-text,1))] font-semibold tracking-[0.08em] text-subtle uppercase">{props.label}</h2>}
+      {props.label && <h2 className="px-1 text-[length:calc(11px*var(--cs-text,1))] font-semibold tracking-[0.08em] text-subtle uppercase">{props.label}</h2>}
       <div className="divide-y divide-line overflow-hidden rounded-2xl border border-line bg-surface">{props.children}</div>
     </section>
   );
@@ -48,7 +48,7 @@ export function Segmented(props: {
             role="radio"
             aria-checked={on}
             onClick={() => props.onChange(o.value)}
-            className={`relative flex min-w-0 flex-1 items-center justify-center gap-1.5 rounded-lg px-2 py-2 text-[length:calc(13px*var(--pf-text,1))] font-medium whitespace-nowrap transition-colors active:opacity-80 ${
+            className={`relative flex min-w-0 flex-1 items-center justify-center gap-1.5 rounded-lg px-2 py-2 text-[length:calc(13px*var(--cs-text,1))] font-medium whitespace-nowrap transition-colors active:opacity-80 ${
               on ? "bg-surface text-fg shadow-sm" : "text-dim"
             }`}
           >
@@ -86,8 +86,8 @@ export function ToggleRow(props: { title: string; detail?: string; children: Rea
   return (
     <div className="flex items-center justify-between gap-4 px-4 py-3.5">
       <div className="flex min-w-0 flex-col gap-0.5">
-        <span className="text-[length:calc(15px*var(--pf-text,1))] font-medium">{props.title}</span>
-        {props.detail && <span className="text-[length:calc(12.5px*var(--pf-text,1))] leading-snug text-subtle">{props.detail}</span>}
+        <span className="text-[length:calc(15px*var(--cs-text,1))] font-medium">{props.title}</span>
+        {props.detail && <span className="text-[length:calc(12.5px*var(--cs-text,1))] leading-snug text-subtle">{props.detail}</span>}
       </div>
       <div className="shrink-0">{props.children}</div>
     </div>
@@ -114,11 +114,11 @@ export function Sheet(props: { title: string; onClose: () => void; children: Rea
       >
         <div className="mx-auto mt-2 h-1 w-10 shrink-0 rounded-full bg-line" aria-hidden="true" />
         <div className="flex items-center justify-between gap-3 px-5 pt-3 pb-2">
-          <h2 className="text-[length:calc(18px*var(--pf-text,1))] font-semibold tracking-tight">{props.title}</h2>
+          <h2 className="text-[length:calc(18px*var(--cs-text,1))] font-semibold tracking-tight">{props.title}</h2>
           <button
             type="button"
             onClick={props.onClose}
-            className="rounded-full px-3 py-1.5 text-[length:calc(13.5px*var(--pf-text,1))] font-medium text-dim active:bg-raised"
+            className="rounded-full px-3 py-1.5 text-[length:calc(13.5px*var(--cs-text,1))] font-medium text-dim active:bg-raised"
           >
             Close
           </button>
@@ -134,16 +134,16 @@ export function Sheet(props: { title: string; onClose: () => void; children: Rea
 export function Field(props: { label: string; hint?: string; children: React.ReactNode }): React.JSX.Element {
   return (
     <label className="flex flex-col gap-2">
-      <span className="text-[length:calc(13.5px*var(--pf-text,1))] font-medium">{props.label}</span>
+      <span className="text-[length:calc(13.5px*var(--cs-text,1))] font-medium">{props.label}</span>
       {props.children}
-      {props.hint && <span className="text-[length:calc(12px*var(--pf-text,1))] leading-snug text-subtle">{props.hint}</span>}
+      {props.hint && <span className="text-[length:calc(12px*var(--cs-text,1))] leading-snug text-subtle">{props.hint}</span>}
     </label>
   );
 }
 
 /** The field style shared by phone forms. */
 export const phoneInput =
-  "w-full rounded-xl border border-line bg-canvas px-3.5 py-3 text-[length:calc(15px*var(--pf-text,1))] outline-none placeholder:text-subtle focus:border-accent";
+  "w-full rounded-xl border border-line bg-canvas px-3.5 py-3 text-[length:calc(15px*var(--cs-text,1))] outline-none placeholder:text-subtle focus:border-accent";
 
 /** The primary action at the foot of a screen or sheet. */
 export function PrimaryButton(props: { onClick: () => void; disabled?: boolean; testid?: string; children: React.ReactNode }): React.JSX.Element {
@@ -153,7 +153,7 @@ export function PrimaryButton(props: { onClick: () => void; disabled?: boolean; 
       data-testid={props.testid}
       disabled={props.disabled}
       onClick={props.onClick}
-      className="flex w-full items-center justify-center gap-2 rounded-2xl bg-ink py-3.5 text-[length:calc(15px*var(--pf-text,1))] font-semibold text-ink-fg active:opacity-90 disabled:opacity-40"
+      className="flex w-full items-center justify-center gap-2 rounded-2xl bg-ink py-3.5 text-[length:calc(15px*var(--cs-text,1))] font-semibold text-ink-fg active:opacity-90 disabled:opacity-40"
     >
       {props.children}
     </button>

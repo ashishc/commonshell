@@ -66,7 +66,7 @@ notarize() {
 (cd "$ROOT/apps/desktop" && npx tauri build --target universal-apple-darwin --bundles app)
 
 # 2. Sign with the hardened runtime and a secure timestamp, as notarization requires:
-# the helper programs inside the bundle first (such as Resources/bin/pf), then the app.
+# the helper programs inside the bundle first (such as Resources/bin/cs), then the app.
 MAIN=$(/usr/libexec/PlistBuddy -c "Print :CFBundleExecutable" "$APP/Contents/Info.plist")
 find "$APP/Contents" -type f -perm -u+x ! -path "*/MacOS/$MAIN" | while read -r f; do
   if file -b "$f" | grep -q "Mach-O"; then

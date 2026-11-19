@@ -1,4 +1,4 @@
-// Agent sessions (desktop only). Mirrors crates/pf-session (serde); keep in sync.
+// Agent sessions (desktop only). Mirrors crates/cs-session (serde); keep in sync.
 // Commands go through the `session` IPC command; process output arrives as
 // `session` events.
 
@@ -189,7 +189,7 @@ export interface HistoryEntry {
   engine?: string | null;
 }
 
-/** A file the session read, edited or wrote (pf_session::files). */
+/** A file the session read, edited or wrote (cs_session::files). */
 export interface TouchedFile {
   path: string;
   /** Relative to the session folder when inside it, else with `~`. */
@@ -224,7 +224,7 @@ export interface FileView {
   readonly?: string | null;
 }
 
-/** An entry of a folder in the session folder (pf_session::workspace). */
+/** An entry of a folder in the session folder (cs_session::workspace). */
 export interface DirEntry {
   name: string;
   path: string;

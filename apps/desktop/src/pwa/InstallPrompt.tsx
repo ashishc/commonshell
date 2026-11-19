@@ -16,7 +16,7 @@ export function captureInstallPrompt(): void {
   window.addEventListener("beforeinstallprompt", (e) => {
     e.preventDefault();
     deferred = e as InstallEvent;
-    window.dispatchEvent(new Event("pf-install-ready"));
+    window.dispatchEvent(new Event("cs-install-ready"));
   });
 }
 
@@ -38,10 +38,10 @@ export function InstallPrompt(): React.JSX.Element | null {
   useEffect(() => {
     const onReady = () => setReady(true);
     const onInstalled = () => setOpen(false);
-    window.addEventListener("pf-install-ready", onReady);
+    window.addEventListener("cs-install-ready", onReady);
     window.addEventListener("appinstalled", onInstalled);
     return () => {
-      window.removeEventListener("pf-install-ready", onReady);
+      window.removeEventListener("cs-install-ready", onReady);
       window.removeEventListener("appinstalled", onInstalled);
     };
   }, []);
@@ -78,10 +78,10 @@ export function InstallPrompt(): React.JSX.Element | null {
         ) : undefined
       }
     >
-      <div data-testid="install-prompt" className="flex flex-col gap-4 pb-2 text-[length:calc(15px*var(--pf-text,1))] leading-relaxed text-dim">
+      <div data-testid="install-prompt" className="flex flex-col gap-4 pb-2 text-[length:calc(15px*var(--cs-text,1))] leading-relaxed text-dim">
         <p>Install Commonshell to open it from your home screen, full screen, like any other app.</p>
         {!ready && (
-          <p data-testid="install-steps" className="rounded-xl bg-raised px-4 py-3 text-[length:calc(14px*var(--pf-text,1))] text-fg">
+          <p data-testid="install-steps" className="rounded-xl bg-raised px-4 py-3 text-[length:calc(14px*var(--cs-text,1))] text-fg">
             {isIphone()
               ? "Tap Share, then Add to Home Screen. Open Commonshell from the home screen to pair your Mac."
               : "Open your browser's menu and choose Install app, or Add to Home screen."}
@@ -91,7 +91,7 @@ export function InstallPrompt(): React.JSX.Element | null {
           type="button"
           data-testid="install-dismiss"
           onClick={() => setOpen(false)}
-          className="self-center py-1 text-[length:calc(14px*var(--pf-text,1))] font-medium text-subtle active:text-fg"
+          className="self-center py-1 text-[length:calc(14px*var(--cs-text,1))] font-medium text-subtle active:text-fg"
         >
           Not now
         </button>

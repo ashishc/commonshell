@@ -91,10 +91,10 @@ export function ScheduleDialog(props: { cwd: string; onClose: () => void }): Rea
       <div className="flex max-h-[min(760px,92vh)] w-full max-w-xl flex-col overflow-hidden rounded-2xl border border-line bg-surface shadow-pop">
         <div className="flex items-start justify-between gap-4 px-6 pt-5">
           <div className="flex flex-col gap-1">
-            <h2 id="schedule-title" className="text-[length:calc(17px*var(--pf-text,1))] font-semibold tracking-tight">
+            <h2 id="schedule-title" className="text-[length:calc(17px*var(--cs-text,1))] font-semibold tracking-tight">
               Scheduled sessions
             </h2>
-            <p className="text-[length:calc(12.5px*var(--pf-text,1))] leading-relaxed text-dim">
+            <p className="text-[length:calc(12.5px*var(--cs-text,1))] leading-relaxed text-dim">
               Start an agent with a prompt, now or on a schedule. It closes by itself once it has been idle.
             </p>
           </div>
@@ -122,7 +122,7 @@ export function ScheduleDialog(props: { cwd: string; onClose: () => void }): Rea
               aria-selected={tab === id}
               data-testid={`schedule-tab-${id}`}
               onClick={() => setTab(id)}
-              className={`-mb-px border-b-2 px-2 pb-2.5 text-[length:calc(13px*var(--pf-text,1))] font-medium transition-colors ${
+              className={`-mb-px border-b-2 px-2 pb-2.5 text-[length:calc(13px*var(--cs-text,1))] font-medium transition-colors ${
                 tab === id ? "border-accent text-fg" : "border-transparent text-dim hover:text-fg"
               }`}
             >
@@ -133,7 +133,7 @@ export function ScheduleDialog(props: { cwd: string; onClose: () => void }): Rea
 
         <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-6 py-5">
           {error && (
-            <p data-testid="schedule-error" className="rounded-lg bg-danger-soft px-3 py-2 text-[length:calc(12.5px*var(--pf-text,1))] text-danger">
+            <p data-testid="schedule-error" className="rounded-lg bg-danger-soft px-3 py-2 text-[length:calc(12.5px*var(--cs-text,1))] text-danger">
               {error}
             </p>
           )}
@@ -155,7 +155,7 @@ export function ScheduleDialog(props: { cwd: string; onClose: () => void }): Rea
               onError={setError}
             />
           ) : (
-            <p className="text-[length:calc(12.5px*var(--pf-text,1))] text-dim">Loading…</p>
+            <p className="text-[length:calc(12.5px*var(--cs-text,1))] text-dim">Loading…</p>
           )}
         </div>
       </div>
@@ -214,13 +214,13 @@ function ScheduleForm(props: {
   return (
     <>
       {paused && (
-        <p className="rounded-lg bg-raised px-3 py-2 text-[length:calc(12.5px*var(--pf-text,1))] text-dim">
+        <p className="rounded-lg bg-raised px-3 py-2 text-[length:calc(12.5px*var(--cs-text,1))] text-dim">
           Scheduling is paused in Settings. Schedules you add will wait until it is turned back on.
         </p>
       )}
 
       <label className="flex flex-col gap-1.5">
-        <span className="text-[length:calc(12.5px*var(--pf-text,1))] font-medium">What should the agent do?</span>
+        <span className="text-[length:calc(12.5px*var(--cs-text,1))] font-medium">What should the agent do?</span>
         <textarea
           data-testid="schedule-prompt"
           value={prompt}
@@ -228,24 +228,24 @@ function ScheduleForm(props: {
           rows={3}
           maxLength={4000}
           placeholder="Run the test suite and fix anything that fails."
-          className="resize-none rounded-lg border border-line bg-canvas px-3 py-2.5 text-[length:calc(13.5px*var(--pf-text,1))] leading-relaxed outline-none placeholder:text-subtle focus:border-accent"
+          className="resize-none rounded-lg border border-line bg-canvas px-3 py-2.5 text-[length:calc(13.5px*var(--cs-text,1))] leading-relaxed outline-none placeholder:text-subtle focus:border-accent"
         />
       </label>
 
       <label className="flex flex-col gap-1.5">
-        <span className="text-[length:calc(12.5px*var(--pf-text,1))] font-medium">Folder</span>
+        <span className="text-[length:calc(12.5px*var(--cs-text,1))] font-medium">Folder</span>
         <input
           data-testid="schedule-folder"
           value={folderValue}
           onChange={(e) => setFolder(e.target.value)}
           placeholder="~/code/app"
-          className="rounded-lg border border-line bg-canvas px-3 py-2 font-mono text-[length:calc(12.5px*var(--pf-text,1))] outline-none placeholder:text-subtle focus:border-accent"
+          className="rounded-lg border border-line bg-canvas px-3 py-2 font-mono text-[length:calc(12.5px*var(--cs-text,1))] outline-none placeholder:text-subtle focus:border-accent"
         />
       </label>
 
       <div className="flex flex-col gap-5">
         <div className="flex flex-col gap-2">
-          <span className="text-[length:calc(12.5px*var(--pf-text,1))] font-medium">Start</span>
+          <span className="text-[length:calc(12.5px*var(--cs-text,1))] font-medium">Start</span>
           <Segmented
             label="Start"
             value={start}
@@ -263,7 +263,7 @@ function ScheduleForm(props: {
               type="datetime-local"
               value={onceAt}
               onChange={(e) => setOnceAt(e.target.value)}
-              className="rounded-lg border border-line bg-canvas px-3 py-2 text-[length:calc(13px*var(--pf-text,1))] outline-none focus:border-accent"
+              className="rounded-lg border border-line bg-canvas px-3 py-2 text-[length:calc(13px*var(--cs-text,1))] outline-none focus:border-accent"
             />
           )}
           {repeating && (
@@ -272,12 +272,12 @@ function ScheduleForm(props: {
               type="time"
               value={timeOfDay}
               onChange={(e) => setTimeOfDay(e.target.value)}
-              className="rounded-lg border border-line bg-canvas px-3 py-2 text-[length:calc(13px*var(--pf-text,1))] outline-none focus:border-accent"
+              className="rounded-lg border border-line bg-canvas px-3 py-2 text-[length:calc(13px*var(--cs-text,1))] outline-none focus:border-accent"
             />
           )}
         </div>
         <div className="flex flex-col gap-2">
-          <span className="text-[length:calc(12.5px*var(--pf-text,1))] font-medium">Close after idle</span>
+          <span className="text-[length:calc(12.5px*var(--cs-text,1))] font-medium">Close after idle</span>
           <Segmented
             label="Close after idle"
             value={String(idleValue)}
@@ -288,7 +288,7 @@ function ScheduleForm(props: {
       </div>
 
       <div className="flex items-center justify-between gap-4">
-        <p className="text-[length:calc(11.5px*var(--pf-text,1))] leading-relaxed text-subtle">
+        <p className="text-[length:calc(11.5px*var(--cs-text,1))] leading-relaxed text-subtle">
           A session that is working, or waiting for your answer, is never closed.
         </p>
         <button
@@ -296,7 +296,7 @@ function ScheduleForm(props: {
           data-testid="schedule-submit"
           disabled={!canSubmit}
           onClick={() => void submit()}
-          className="flex shrink-0 items-center gap-2 rounded-lg bg-ink px-4 py-2 text-[length:calc(13px*var(--pf-text,1))] font-medium text-ink-fg hover:opacity-90 disabled:opacity-40"
+          className="flex shrink-0 items-center gap-2 rounded-lg bg-ink px-4 py-2 text-[length:calc(13px*var(--cs-text,1))] font-medium text-ink-fg hover:opacity-90 disabled:opacity-40"
         >
           <Clock size={15} strokeWidth={2} />
           {busy ? "Scheduling…" : start === "now" ? "Start now" : "Schedule"}
@@ -304,16 +304,16 @@ function ScheduleForm(props: {
       </div>
 
       <section className="flex flex-col gap-2 border-t border-line pt-5">
-        <h3 className="text-[length:calc(11px*var(--pf-text,1))] font-semibold tracking-[0.08em] text-subtle uppercase">Scheduled</h3>
-        {props.list === null && <p className="text-[length:calc(12.5px*var(--pf-text,1))] text-dim">Loading…</p>}
-        {props.list?.length === 0 && <p className="text-[length:calc(12.5px*var(--pf-text,1))] text-dim">Nothing scheduled yet.</p>}
+        <h3 className="text-[length:calc(11px*var(--cs-text,1))] font-semibold tracking-[0.08em] text-subtle uppercase">Scheduled</h3>
+        {props.list === null && <p className="text-[length:calc(12.5px*var(--cs-text,1))] text-dim">Loading…</p>}
+        {props.list?.length === 0 && <p className="text-[length:calc(12.5px*var(--cs-text,1))] text-dim">Nothing scheduled yet.</p>}
         <ul className="flex flex-col divide-y divide-line rounded-xl border border-line">
           {props.list?.slice(0, 30).map((s) => (
             <li key={s.id} data-testid="schedule-item" className="flex items-start gap-3 px-4 py-3">
               <div className="flex min-w-0 flex-1 flex-col gap-1">
-                <span className="truncate text-[length:calc(13px*var(--pf-text,1))] font-medium">{s.prompt}</span>
-                <span className="truncate font-mono text-[length:calc(11.5px*var(--pf-text,1))] text-subtle">{s.cwd}</span>
-                <span className="text-[length:calc(11.5px*var(--pf-text,1))] text-dim">
+                <span className="truncate text-[length:calc(13px*var(--cs-text,1))] font-medium">{s.prompt}</span>
+                <span className="truncate font-mono text-[length:calc(11.5px*var(--cs-text,1))] text-subtle">{s.cwd}</span>
+                <span className="text-[length:calc(11.5px*var(--cs-text,1))] text-dim">
                   {s.repeat && s.repeat !== "once" && s.time_of_day ? `${REPEAT_LABEL[s.repeat]} at ${s.time_of_day} · ` : ""}
                   {s.state === "pending" && s.start_at ? `Next ${when(s.start_at)}` : null}
                   {s.state === "pending" && !s.start_at ? "Starts now" : null}
@@ -322,7 +322,7 @@ function ScheduleForm(props: {
                   {s.runs > 1 ? ` · ${s.runs} runs` : ""}
                 </span>
               </div>
-              <span className={`shrink-0 rounded-full px-2 py-0.5 text-[length:calc(11px*var(--pf-text,1))] font-medium ${STATE_TONE[s.state]}`}>
+              <span className={`shrink-0 rounded-full px-2 py-0.5 text-[length:calc(11px*var(--cs-text,1))] font-medium ${STATE_TONE[s.state]}`}>
                 {STATE_LABEL[s.state]}
               </span>
               {(s.state === "pending" || s.state === "running") && (
@@ -330,7 +330,7 @@ function ScheduleForm(props: {
                   type="button"
                   data-testid="schedule-cancel"
                   onClick={() => void cancel(s.id)}
-                  className="shrink-0 rounded-md px-2 py-1 text-[length:calc(12px*var(--pf-text,1))] font-medium text-dim hover:bg-raised hover:text-fg"
+                  className="shrink-0 rounded-md px-2 py-1 text-[length:calc(12px*var(--cs-text,1))] font-medium text-dim hover:bg-raised hover:text-fg"
                 >
                   {s.state === "running" ? "Stop" : "Cancel"}
                 </button>
@@ -392,7 +392,7 @@ function SettingsForm(props: {
           value={s.default_folder}
           onChange={(e) => setS({ ...s, default_folder: e.target.value })}
           placeholder="~/code/app"
-          className="w-full rounded-lg border border-line bg-canvas px-3 py-2 font-mono text-[length:calc(12.5px*var(--pf-text,1))] outline-none placeholder:text-subtle focus:border-accent"
+          className="w-full rounded-lg border border-line bg-canvas px-3 py-2 font-mono text-[length:calc(12.5px*var(--cs-text,1))] outline-none placeholder:text-subtle focus:border-accent"
         />
       </Row>
 
@@ -405,7 +405,7 @@ function SettingsForm(props: {
             max={10}
             value={s.max_running}
             onChange={(e) => setS({ ...s, max_running: Number(e.target.value) })}
-            className="w-20 rounded-lg border border-line bg-canvas px-3 py-2 text-[length:calc(13px*var(--pf-text,1))] tabular-nums outline-none focus:border-accent"
+            className="w-20 rounded-lg border border-line bg-canvas px-3 py-2 text-[length:calc(13px*var(--cs-text,1))] tabular-nums outline-none focus:border-accent"
           />
         </div>
       </Row>
@@ -418,7 +418,7 @@ function SettingsForm(props: {
             onChange={(on) => setS({ ...s, window_from: on ? 9 : null, window_to: on ? 18 : null })}
           />
           {windowOn && (
-            <div className="flex items-center gap-2 text-[length:calc(13px*var(--pf-text,1))]">
+            <div className="flex items-center gap-2 text-[length:calc(13px*var(--cs-text,1))]">
               <HourSelect
                 label="From"
                 value={s.window_from ?? 9}
@@ -427,7 +427,7 @@ function SettingsForm(props: {
               <span className="text-dim">to</span>
               <HourSelect label="To" value={s.window_to ?? 18} onChange={(h) => setS({ ...s, window_to: h })} />
               {(s.window_from ?? 0) > (s.window_to ?? 0) && (
-                <span className="text-[length:calc(11.5px*var(--pf-text,1))] text-subtle">Runs overnight</span>
+                <span className="text-[length:calc(11.5px*var(--cs-text,1))] text-subtle">Runs overnight</span>
               )}
             </div>
           )}
@@ -435,13 +435,13 @@ function SettingsForm(props: {
       </Row>
 
       <div className="flex items-center justify-end gap-3 border-t border-line pt-4">
-        {saved && !dirty && <span className="text-[length:calc(12px*var(--pf-text,1))] text-dim">Saved</span>}
+        {saved && !dirty && <span className="text-[length:calc(12px*var(--cs-text,1))] text-dim">Saved</span>}
         <button
           type="button"
           data-testid="settings-save"
           disabled={!dirty || saving}
           onClick={() => void save()}
-          className="rounded-lg bg-ink px-4 py-2 text-[length:calc(13px*var(--pf-text,1))] font-medium text-ink-fg hover:opacity-90 disabled:opacity-40"
+          className="rounded-lg bg-ink px-4 py-2 text-[length:calc(13px*var(--cs-text,1))] font-medium text-ink-fg hover:opacity-90 disabled:opacity-40"
         >
           {saving ? "Saving…" : "Save settings"}
         </button>
@@ -454,8 +454,8 @@ function Row(props: { title: string; hint: string; children: React.ReactNode }):
   return (
     <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)] sm:gap-6">
       <div className="flex flex-col gap-1">
-        <span className="text-[length:calc(13px*var(--pf-text,1))] font-medium">{props.title}</span>
-        <span className="text-[length:calc(12px*var(--pf-text,1))] leading-relaxed text-subtle">{props.hint}</span>
+        <span className="text-[length:calc(13px*var(--cs-text,1))] font-medium">{props.title}</span>
+        <span className="text-[length:calc(12px*var(--cs-text,1))] leading-relaxed text-subtle">{props.hint}</span>
       </div>
       <div className="min-w-0">{props.children}</div>
     </div>
@@ -516,7 +516,7 @@ function Segmented(props: {
             role="radio"
             aria-checked={on}
             onClick={() => props.onChange(o.value)}
-            className={`flex-1 whitespace-nowrap rounded-md px-2.5 py-1.5 text-[length:calc(12px*var(--pf-text,1))] font-medium transition-colors ${
+            className={`flex-1 whitespace-nowrap rounded-md px-2.5 py-1.5 text-[length:calc(12px*var(--cs-text,1))] font-medium transition-colors ${
               on ? "bg-surface text-fg shadow-sm" : "text-dim hover:text-fg"
             }`}
           >

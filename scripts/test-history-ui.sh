@@ -3,17 +3,17 @@
 # (apps/desktop/tests/session-history.side): a closed Kiro tab is listed with
 # Kiro's first prompt and time, read from a stand-in ~/.kiro/sessions.
 # SERVE=1: only set up and serve on PORT (default 4875), for manual checks.
-# PF: the pf binary to run the test (default target/debug/pf).
+# CS: the cs binary to run the test (default target/debug/cs).
 set -eu
 root="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$root"
-PF="${PF:-$root/target/debug/pf}"
+CS="${CS:-$root/target/debug/cs}"
 PORT="${PORT:-4875}"
 (cd apps/desktop && npx vite build >/dev/null)
-cargo build -q -p pf-session --example bridge
+cargo build -q -p cs-session --example bridge
 state="$(mktemp -d)" home="$(mktemp -d)"
 trap 'kill $bridge 2>/dev/null; rm -rf "$state" "$home"' EXIT
-mkdir -p "$home/.pathfinder" "$home/.claude" # the bridge expects these
+mkdir -p "$home/.commonshell" "$home/.claude" # the bridge expects these
 kiro="$home/.kiro/sessions/ecbac375510ee918/sess_hist"
 mkdir -p "$kiro"
 cat > "$kiro/session.json" <<JSON
@@ -35,5 +35,5 @@ JSON
 bridge=$!
 for _ in $(seq 1 40); do grep -q "bridge on" "$state/bridge.log" 2>/dev/null && break; sleep 0.25; done
 if [ -n "${SERVE:-}" ]; then echo "serving on http://127.0.0.1:$PORT"; wait $bridge || cat "$state/bridge.log"; exit 0; fi
-"$PF" test --side apps/desktop/tests/session-history.side --shared-browser --no-visual --no-reflect || { tail -40 "$state/bridge.log"; exit 1; }
+"$CS" test --side apps/desktop/tests/session-history.side --shared-browser --no-visual --no-reflect || { tail -40 "$state/bridge.log"; exit 1; }
 echo "session history UI: all passed"

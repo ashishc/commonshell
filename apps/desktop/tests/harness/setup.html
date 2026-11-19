@@ -7,7 +7,7 @@
     <script>
       // Test-only: stand in for Tauri IPC with a fresh Mac that has nothing
       // installed, so the real Setup card can run in a browser. Installing
-      // Claude Code and linking pf change the fake Mac; opened links are
+      // Claude Code and linking cs change the fake Mac; opened links are
       // recorded in document.body.dataset.opened.
       const mac = {
         macos: { version: "15.4", supported: true, minimum: 13 },
@@ -15,7 +15,7 @@
         chrome: { found: false, path: null },
         docker: { found: false, running: false },
         memory_graph: { up: false, url: "http://127.0.0.1:8000/mcp" },
-        pf: { launcher: "/Applications/Commonshell.app/Contents/Resources/bin/pf", bundled: true, on_path: false },
+        cs: { launcher: "/Applications/Commonshell.app/Contents/Resources/bin/cs", bundled: true, on_path: false },
       };
       const failInstall = new URLSearchParams(location.search).has("fail-install");
       const wait = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -30,9 +30,9 @@
               if (failInstall) throw "the installer failed (exit status: 1):\ncurl: (6) Could not resolve host: claude.ai";
               mac.claude = { ...mac.claude, found: true, path: "/Users/me/.local/bin/claude", version: "2.1.311 (Claude Code)" };
               return "Claude Code successfully installed!";
-            case "setup_link_pf":
-              mac.pf = { ...mac.pf, on_path: true };
-              return { link: "/Users/me/.local/bin/pf", dir_on_path: false };
+            case "setup_link_cs":
+              mac.cs = { ...mac.cs, on_path: true };
+              return { link: "/Users/me/.local/bin/cs", dir_on_path: false };
             case "plugin:opener|open_url":
               document.body.dataset.opened = ((document.body.dataset.opened || "") + " " + args.url).trim();
               return null;

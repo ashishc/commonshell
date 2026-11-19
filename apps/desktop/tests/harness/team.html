@@ -7,10 +7,10 @@
     <script>
       // Test-only: stand in for Tauri IPC so the real Team panel can run in a
       // browser. Its calls go to tests/harness/team-bridge.mjs, which runs
-      // `pf team api` against a test profile.
+      // `cs team api` against a test profile.
       window.__TAURI_INTERNALS__ = {
         invoke: async (cmd, payload) => {
-          // `team` (library, cloud settings) and `api` (teams_*) both become `pf team api`.
+          // `team` (library, cloud settings) and `api` (teams_*) both become `cs team api`.
           if (cmd !== "team" && cmd !== "api") throw new Error("harness: unsupported command " + cmd);
           const r = await fetch("http://127.0.0.1:4891/team", { method: "POST", body: JSON.stringify(payload) });
           const body = await r.json();

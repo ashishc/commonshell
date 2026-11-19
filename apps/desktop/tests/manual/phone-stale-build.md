@@ -10,4 +10,4 @@ page itself). The phone is marked paired with a stand-in Mac, so the tabs show.
    imported module".
 4. Put the file back and tap Projects again: the projects screen opens (no error).
 5. The service worker hasn't kept the page under the chunk's name: the cache
-   `pathfinder-v2` has no `/assets/ProjectsPanel-*.js` entry whose type is text/html.
+   `commonshell-v2` has no `/assets/ProjectsPanel-*.js` entry whose type is text/html.

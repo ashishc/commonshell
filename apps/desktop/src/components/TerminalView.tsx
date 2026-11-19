@@ -172,12 +172,12 @@ export function TerminalView({ session, active }: { session: SessionInfo; active
       <div ref={hostRef} data-testid="terminal" className="min-h-0 flex-1 pt-3 pr-1 pl-4" />
       {session.status === "exited" && (
         <div className="flex items-center justify-between gap-3 border-t border-line bg-canvas px-4 py-2.5">
-          <span className="text-[length:calc(12.5px*var(--pf-text,1))] text-dim">{session.shell ? "The shell exited." : "Claude stopped in this session."}</span>
+          <span className="text-[length:calc(12.5px*var(--cs-text,1))] text-dim">{session.shell ? "The shell exited." : "Claude stopped in this session."}</span>
           <button
             type="button"
             data-testid="terminal-restart"
             onClick={() => sessions.restart(id).catch(() => {})}
-            className="flex items-center gap-1.5 rounded-lg bg-ink px-3 py-1.5 text-[length:calc(12.5px*var(--pf-text,1))] font-medium text-ink-fg hover:opacity-90"
+            className="flex items-center gap-1.5 rounded-lg bg-ink px-3 py-1.5 text-[length:calc(12.5px*var(--cs-text,1))] font-medium text-ink-fg hover:opacity-90"
           >
             <RotateCw size={13} strokeWidth={2} /> Restart
           </button>
