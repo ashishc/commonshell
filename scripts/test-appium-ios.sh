@@ -1,19 +1,24 @@
 #!/bin/sh
 # Run the iOS Appium .side tests (cases in crates/cs-core/tests/manual/appium-ios.md).
-# Needs a booted simulator named $DEVICE and Appium with the XCUITest driver at $APPIUM.
-set -e
-cd "$(dirname "$0")/.."
-APPIUM=${APPIUM:-http://127.0.0.1:4799}
-DEVICE=${DEVICE:-iPhone 17 Pro}
-CS=${CS:-target/debug/cs}
+# Needs a booted simulator named $DEVICE and Appium with the XCUITest driver at $APPIUM
+# (default http://127.0.0.1:4723). Exits 77 (skipped) when either is missing.
+# PAGE_PORT: the Safari test's page server, default 8765 (the .side file's url). See scripts/lib.sh.
+set -eu
+. "$(dirname "$0")/lib.sh"
+APPIUM="${APPIUM:-http://127.0.0.1:4723}"
+DEVICE="${DEVICE:-iPhone 17 Pro}"
 SIDE=crates/cs-core/tests/side
+curl -sf -m 3 "$APPIUM/status" >/dev/null || { echo "SKIP: no Appium at $APPIUM"; exit 77; }
+xcrun simctl list devices booted 2>/dev/null | grep -qF "$DEVICE (" ||
+  { echo "SKIP: no booted simulator named $DEVICE"; exit 77; }
 # The Safari test's page, served on this Mac only (the simulator shares its network).
-PAGE=$(mktemp -d)
-cp "$SIDE/ios-page.html" "$PAGE/index.html"
-python3 -m http.server 8765 --bind 127.0.0.1 --directory "$PAGE" >/dev/null 2>&1 &
-SERVER=$!
-trap 'kill $SERVER; rm -rf "$PAGE"' EXIT
-sleep 1
-"$CS" test --side "$SIDE/ios-settings.side" --appium "$APPIUM" --platform ios --device "$DEVICE" --app com.apple.Preferences --no-visual --no-reflect
-"$CS" test --side "$SIDE/ios-safari.side" --appium "$APPIUM" --platform ios --device "$DEVICE" --no-visual --no-reflect
+page_port="${PAGE_PORT:-8765}"
+page="$(cs_tmp ios-page)"
+cp "$SIDE/ios-page.html" "$page/index.html"
+python3 -I -m http.server "$page_port" --bind 127.0.0.1 --directory "$page" >/dev/null 2>&1 &
+server=$!
+trap 'kill $server 2>/dev/null; rm -rf "$page"; cs_cleanup' EXIT
+cs_wait_url "http://127.0.0.1:$page_port/" 10
+"$CS" test --side "$SIDE/ios-settings.side" --target ios --appium "$APPIUM" --device "$DEVICE" --app com.apple.Preferences --no-visual --no-reflect
+"$CS" test "http://127.0.0.1:$page_port/" --side "$SIDE/ios-safari.side" --target ios --appium "$APPIUM" --device "$DEVICE" --no-visual --no-reflect
 echo "iOS Appium: all passed"

@@ -22,6 +22,7 @@ cs_tmp() { mktemp -d "$CS_TMP/cs-${1:-t}.XXXXXX"; }
 if [ -z "${COMMONSHELL_HOME:-}" ]; then
   COMMONSHELL_HOME="$(cs_tmp run)"
   cs_own_home="$COMMONSHELL_HOME"
+  trap 'cs_cleanup' EXIT # a script's own trap replaces this one and calls cs_cleanup
 fi
 export COMMONSHELL_HOME
 export CS_MEMORY_HOME="${CS_MEMORY_HOME:-$COMMONSHELL_HOME/memory}"

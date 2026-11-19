@@ -1,24 +1,25 @@
 #!/bin/sh
-# End-to-end test of the phone web app: builds it, serves it on
-# 127.0.0.1:1441, starts a stand-in Mac (crates/cs-web/examples/test_mac.rs,
-# relays on: a browser can only connect through one, so this needs the
-# internet), and runs tests/commonshell/pwa.side with the Mac's pairing code
-# (single use, so each run starts a fresh Mac). CS: the cs binary to run it.
+# End-to-end test of the phone web app: serves the built app on 127.0.0.1, starts a
+# stand-in Mac (crates/cs-web/examples/test_mac.rs, relays on: a browser can only
+# connect through one, so this needs the internet, and its peer-to-peer endpoint
+# listens on all interfaces), and runs tests/commonshell/pwa.side with the Mac's
+# pairing code (single use, so each run starts a fresh Mac). scripts/test-all.sh runs
+# it only with --with-network. PORT: default a free one. CS_PREBUILT=1 skips the
+# app build. See scripts/lib.sh.
 set -eu
-root="$(cd "$(dirname "$0")/.." && pwd)"
-cd "$root"
-CS="${CS:-cs}"
-(cd apps/desktop && npm run pwa:build >/dev/null)
-cargo build -p cs-web --example test_mac
-state="$root/target/test-mac"
-rm -rf "$state"
-"${CARGO_TARGET_DIR:-$root/target}/debug/examples/test_mac" "$state" > target/test-mac.log 2>&1 &
+. "$(dirname "$0")/lib.sh"
+[ -n "${CS_PREBUILT:-}" ] || (cd apps/desktop && npm run pwa:build >/dev/null)
+cargo build -q -p cs-web --example test_mac
+port="$(cs_port PORT)"
+tmp="$(cs_tmp pwa)"
+"${CARGO_TARGET_DIR:-$root/target}/debug/examples/test_mac" "$tmp/mac" > "$tmp/mac.log" 2>&1 &
 mac=$!
-(cd apps/desktop/dist-pwa && exec python3 -m http.server 1441 --bind 127.0.0.1) > target/pwa-http.log 2>&1 &
+python3 -I -m http.server "$port" --bind 127.0.0.1 --directory apps/desktop/dist-pwa > "$tmp/web.log" 2>&1 &
 web=$!
-trap 'kill $mac $web 2>/dev/null' EXIT
-for _ in $(seq 1 40); do grep -q "^PAIR" target/test-mac.log 2>/dev/null && break; sleep 1; done
-code="$(grep "^PAIR" target/test-mac.log | cut -d' ' -f2)"
+trap 'kill $mac $web 2>/dev/null; wait 2>/dev/null; rm -rf "$tmp"; cs_cleanup' EXIT
+cs_wait_log "$tmp/mac.log" "^PAIR" 40
+code="$(grep "^PAIR" "$tmp/mac.log" | cut -d' ' -f2)"
 [ -n "$code" ] || { echo "the test Mac didn't start" >&2; exit 1; }
-sed "s#__CODE__#$code#" tests/commonshell/pwa.side > target/pwa.side
-"$CS" test --side target/pwa.side --shared-browser --no-visual --no-reflect
+sed "s#__CODE__#$code#" tests/commonshell/pwa.side > "$tmp/pwa.side"
+cs_side "$tmp/pwa.side" "http://127.0.0.1:$port"
+echo "phone web app: all passed"
