@@ -36,6 +36,31 @@ const SHIM: &str = r#"(() => {
       if (cmd === "knowledge") return window.__TAURI_INTERNALS__.invoke("session", { name: "knowledge", args: {} });
       if (cmd === "microbrowser_replay") return window.__TAURI_INTERNALS__.invoke("session", { name: "microbrowser_replay", args: {} });
       if (cmd.startsWith("telemetry_")) return window.__TAURI_INTERNALS__.invoke("session", { name: cmd, args });
+      // App updates, faked: `?update=0.9.0&notes=...` offers that version. Installing streams
+      // download progress; the restart reloads the page without the offer (the new version).
+      if (cmd === "plugin:updater|check") {
+        const q = new URLSearchParams(location.search);
+        if (!q.get("update")) return null;
+        return { rid: 1, currentVersion: "0.0.0", version: q.get("update"), body: q.get("notes") ?? undefined, rawJson: {} };
+      }
+      if (cmd === "plugin:updater|download_and_install") {
+        const send = (index, message) => callbacks.get(args.onEvent.id)?.({ index, message });
+        const total = 4000000, chunk = 1000000;
+        send(0, { event: "Started", data: { contentLength: total } });
+        for (let i = 1; i <= total / chunk; i++) {
+          await new Promise((r) => setTimeout(r, 400));
+          send(i, { event: "Progress", data: { chunkLength: chunk } });
+        }
+        send(total / chunk + 1, { event: "Finished" });
+        return null;
+      }
+      if (cmd === "plugin:process|restart") {
+        const q = new URLSearchParams(location.search);
+        q.delete("update"); q.delete("notes"); q.set("updated", "1");
+        location.search = q.toString();
+        return null;
+      }
+      if (cmd === "plugin:resources|close") return null;
       throw `bridge: unsupported command ${cmd}`;
     },
   };
