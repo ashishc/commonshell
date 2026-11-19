@@ -1,14 +1,23 @@
 # Commonshell
 
-A coding agent that remembers what worked on your project.
+A coding agent that remembers what worked on your project, and spends fewer
+tokens doing it.
 
-Commonshell is a macOS app for software builders who use Claude Code. It runs
-Claude Code in tabs, records what worked, what failed and why on each project,
+Commonshell is a macOS app for software builders who use Claude Code or Kiro. It
+runs them in tabs, records what worked, what failed and why on each project,
 and gives that back to the next session. Everything stays on your Mac. One
 native binary, no runtime to install.
 
 ## What it does
 
+- **Fewer tokens, out of the box.** Every Claude tab starts with settings that
+  cut what you pay for: the prompt cache lasts an hour instead of 5 minutes (a
+  tab you come back to after a break reads its cache instead of rebuilding it),
+  long conversations compact at 300k tokens instead of near 1M, the skill list
+  sent with every request is kept short, and long command output goes to a file
+  instead of the context. Your own Claude settings win. The title bar shows the
+  tokens saved; `pf agent off save_tokens` turns it off. On this project's own
+  Mac, 90% of cache writes over two weeks were rebuilds after a break.
 - **Fewer repeated failures.** When something works, fails or is decided, it is
   saved with its date and reason, and recalled the next time a session opens on
   that project.
@@ -19,6 +28,8 @@ native binary, no runtime to install.
   so the agent doesn't have to rediscover them.
 - **Local-first.** Learnings and files stay on your Mac. Teams can share
   learnings peer to peer, with no server in between.
+- **Your choice of agent.** Claude Code, Kiro, Codex, OpenCode or Antigravity in
+  any tab, all with the same learning memory.
 - **Follow along from your phone.** The phone web app shows your Mac's sessions
   and lets you reply, over an encrypted link.
 
@@ -96,7 +107,7 @@ pf reflect                       # reflect on episodes that haven't been yet
 pf episodes
 
 pf test https://localhost:3000 "checkout shows the total"   # generate, run, save a .side test
-pf test --side tests/pathfinder/checkout.side               # re-run a saved test
+pf test --side tests/commonshell/checkout.side               # re-run a saved test
 pf runs [id]
 
 pf sync pair                     # show a QR code / pairing code, wait for the other device
@@ -298,6 +309,17 @@ pf library sync | list | remove <id>
 - Offline, additions stay queued and upload on the next sync.
 
 ## Token usage
+
+Commonshell saves tokens in every Claude tab unless you turn it off (`pf agent
+off save_tokens`, or Settings → Memory). The settings are in
+`crates/pf-memory/src/stack.rs` (`TOKEN_SETTINGS`); any you set yourself in
+`~/.claude/settings.json` are left as you set them. The savings shown in the
+title bar and under Memory → Usage come from two places: caches kept warm
+across a 5–60 minute break, measured from Claude's own usage records in input
+tokens' worth (a read costs 0.1, a rebuild 1.25, and the dearer one-hour writes
+are subtracted), counted only where Claude would otherwise cache for 5 minutes
+(API key, Bedrock, Vertex); and web lookups answered from memory, estimated at
+1,500 tokens each.
 
 `pf usage` shows where a project's Claude Code tokens go, from the session logs
 in `~/.claude/projects/` (run it in the project, or pass `--project DIR`; `--all`

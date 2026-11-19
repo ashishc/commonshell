@@ -5,7 +5,7 @@ import { timeAgo } from "../format";
 import type { Device } from "../types";
 
 /** Where the phone web app is hosted unless set in Settings. */
-export const DEFAULT_PHONE_WEB = "https://pathfinder-app-g3z.pages.dev";
+export const DEFAULT_PHONE_WEB = "https://app.commonshell.com";
 
 /**
  * Settings → Phone: pair a phone to continue sessions from it, in the phone

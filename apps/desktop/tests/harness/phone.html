@@ -120,6 +120,13 @@
         opened: [],
         chatLogCalls: 0,
         resumeCalls: 0,
+        createCalls: [],
+        created: q.get("shell") ? [{ ...session, id: "sh1", title: "zsh", shell: true, mode: "terminal" }] : [],
+        settings: {
+          mode: "chat", theme: "light", default_cwd: null, claude_path: null, model: null, permission_mode: null,
+          auto_titles: true, keep_awake: false, open_at_login: false, permissions: "balanced", phone_web_url: null,
+          agent: null, app_url: null, app_start: null,
+        },
         emit(event, payload) {
           for (const l of listeners) if (l.event === event) callbacks.get(l.handler)?.({ event, id: l.id, payload });
         },
@@ -181,9 +188,35 @@
             case "ensure":
               return {};
             case "list":
-              return { sessions: [structuredClone(session)], settings: { theme: "light", mode: "chat" } };
+              return { sessions: [structuredClone(session), ...structuredClone(fake.created)], settings: structuredClone(fake.settings) };
+            // The New session sheet and what it starts (fake.createCalls records them).
+            case "engines":
+              return { engines: [
+                { id: "claude", label: "Claude Code", installed: true },
+                { id: "kiro", label: "Kiro", installed: true },
+                { id: "opencode", label: "OpenCode", installed: false },
+              ] };
+            case "agents":
+              return { agents: [] };
+            case "create_agent":
+            case "create_worktree":
+            case "create_engine": {
+              const a = args.args ?? {};
+              fake.createCalls.push({ name, args: structuredClone(a) });
+              const s = { ...session, id: "s" + (fake.created.length + 2), title: `${a.engine ?? name} in ${a.cwd ?? "default"}`, cwd: a.cwd ?? session.cwd, engine: a.engine };
+              fake.created.push(s);
+              return { session: structuredClone(s) };
+            }
+            // A terminal tab's screen (shell sessions: ?shell=1).
+            case "pty_screen":
+              return { text: "~/app $ npm run build\nvite v6 building for production...\n✓ built in 2.85s\n~/app $", cols: 80, rows: 24 };
+            case "set_settings":
+              fake.settings = structuredClone(args.args.settings);
+              return { sessions: [structuredClone(session)], settings: structuredClone(fake.settings) };
+            case "permissions":
+              return { mode: fake.settings.permissions, stats: {}, projects: {}, recent: [] };
             case "history":
-              return { entries: [] };
+              return { entries: [session, ...fake.created].map((s) => ({ id: s.id, title: s.title, cwd: s.cwd, open: true, status: s.status, last_active: null, preview: null, shell: s.shell })) };
             case "microbrowser_replay":
               return { events: [] };
             case "files":

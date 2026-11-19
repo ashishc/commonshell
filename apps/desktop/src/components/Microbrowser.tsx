@@ -124,6 +124,33 @@ const localSource: RunSource = {
   },
 };
 
+/** Whether the shared browser is open, for the title bar's in-use light. Asks
+ * every few seconds while the window shows (`status` is instant: no frame). */
+export function useBrowserOpen(source: RunSource = localSource): boolean {
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    let alive = true;
+    const check = () => {
+      if (document.visibilityState !== "visible") return;
+      source.browse({ action: "status" }).then(
+        (s) => alive && setOpen(s.open),
+        () => alive && setOpen(false),
+      );
+    };
+    check();
+    const timer = setInterval(check, 3000);
+    document.addEventListener("visibilitychange", check);
+    return () => {
+      alive = false;
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", check);
+    };
+    // The source is fixed for the app's life.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  return open;
+}
+
 /** Follow live runs. One `pf test` can run several tests; they are kept
  * together as a batch until it reports "saved". `onStart` fires per test.
  * `resync` reloads the current batch (after a reconnect). */
@@ -357,7 +384,7 @@ function StepList({ steps, testid = "mb-steps" }: { steps: LiveStep[]; testid?: 
 /** The shared browser's tabs: pick one, close one, or open another. */
 function TabStrip(props: { tabs: BrowserTab[]; act: Act; onNew: () => void }): React.JSX.Element {
   return (
-    <div role="tablist" data-testid="mb-tabs" className="flex min-w-0 items-center gap-1 overflow-x-auto overflow-y-hidden [scrollbar-width:none]">
+    <div role="tablist" data-testid="mb-tabs" className="flex min-w-0 items-center gap-1 overflow-x-auto overflow-y-hidden pf-no-scrollbar">
       {props.tabs.map((t, i) => (
         <div
           key={t.id}

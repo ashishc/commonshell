@@ -32,7 +32,7 @@ use webdriver::Session;
 
 #[derive(Debug, Clone)]
 pub enum SaveTo {
-    /// `<repo>/tests/pathfinder/` when inside a git repo, else `~/.pathfinder/tests/`.
+    /// `<repo>/tests/commonshell/` when inside a git repo, else `~/.pathfinder/tests/`.
     Auto,
     Path(PathBuf),
     Never,
@@ -563,7 +563,7 @@ fn slug(name: &str) -> String {
 
 fn auto_save_path(cwd: &Path, name: &str) -> Result<PathBuf> {
     let dir = match crate::context::repo_root(cwd) {
-        Some(root) => root.join("tests").join("pathfinder"),
+        Some(root) => root.join("tests").join("commonshell"),
         None => config::data_dir()?.join("tests"),
     };
     let base = slug(name);

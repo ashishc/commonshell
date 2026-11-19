@@ -64,6 +64,21 @@ pub const PHONE_COMMANDS: &[&str] = &[
     "interrupt",
     "reopen",
     "create",
+    // The desktop's New ▾ choices: a Commonshell agent, its own worktree, or
+    // another coding agent (Kiro, OpenCode), in a folder on the Mac, like `create`.
+    "create_agent",
+    "create_worktree",
+    "create_engine",
+    "engines",
+    "agents",
+    // A terminal tab's screen as text, read-only (no `write` or `resize`).
+    "pty_screen",
+    // Settings → Permissions: what is trusted, and taking trust back.
+    "permissions",
+    "revoke_trust",
+    // Settings, except the fields that name a program to run or where pairing
+    // links point (`PHONE_KEEPS_SETTINGS`, kept by the server).
+    "set_settings",
     "ensure",
     "restart",
     "rename",

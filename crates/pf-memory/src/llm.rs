@@ -44,7 +44,7 @@ pub fn summary_model() -> String {
         .unwrap_or_else(|| "haiku".into())
 }
 
-/// `claude`: `PF_CLAUDE_BIN`, else on PATH, else where Anthropic's installer and Homebrew put it.
+/// `claude`: `PF_CLAUDE_BIN`, else on PATH, else where Anthropic's installer, Homebrew or Amazon's toolbox put it.
 pub fn claude_bin() -> Option<std::path::PathBuf> {
     if let Some(p) = std::env::var_os("PF_CLAUDE_BIN").map(std::path::PathBuf::from) {
         return p.is_file().then_some(p);
@@ -55,7 +55,7 @@ pub fn claude_bin() -> Option<std::path::PathBuf> {
     let home = std::env::home_dir().unwrap_or_default();
     on_path
         .into_iter()
-        .chain([home.join(".local/bin/claude"), home.join(".claude/local/claude")])
+        .chain([home.join(".local/bin/claude"), home.join(".claude/local/claude"), home.join(".toolbox/bin/claude")])
         .chain(["/opt/homebrew/bin/claude", "/usr/local/bin/claude"].map(std::path::PathBuf::from))
         .find(|p| p.is_file())
 }

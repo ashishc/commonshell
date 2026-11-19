@@ -49,6 +49,11 @@ pub enum Mode {
     Balanced,
     /// Also network installs once trusted. Only with a sandbox.
     Autonomous,
+    /// Never ask: every request goes ahead, destructive ones and those beyond
+    /// the project included, with no sandbox. Claude tabs start with
+    /// `--permission-mode bypassPermissions`, Kiro's own UI with
+    /// `--trust-all-tools`. The person turns it on knowingly.
+    Yolo,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -663,6 +668,7 @@ impl TrustRecord {
 pub fn decide(mode: Mode, grade: Grade, record: Option<&TrustRecord>) -> Verdict {
     let trusted = record.is_some_and(|r| r.trusted(grade));
     let allow = match (mode, grade) {
+        (Mode::Yolo, _) => true,
         (_, Grade::G4 | Grade::G5) => false,
         (Mode::Shadow, _) => false,
         (Mode::Careful, g) => g == Grade::G0,
@@ -1166,6 +1172,9 @@ mod tests {
             "shadow changes nothing"
         );
         assert_eq!(decide(Mode::Careful, Grade::G0, None), Verdict::Allow);
+        for g in [Grade::G0, Grade::G3, Grade::G4, Grade::G5] {
+            assert_eq!(decide(Mode::Yolo, g, None), Verdict::Allow, "yolo never asks ({g:?})");
+        }
         assert_eq!(decide(Mode::Careful, Grade::G1, None), Verdict::Ask);
         assert_eq!(decide(Mode::Balanced, Grade::G1, None), Verdict::Allow);
         assert_eq!(decide(Mode::Balanced, Grade::G2, None), Verdict::Ask);

@@ -75,6 +75,7 @@ pub fn dispatch(m: &Manager, name: &str, args: &Value) -> Result<Value> {
             json!({})
         }
         "pty_snapshot" => serde_json::to_value(m.pty_snapshot(&id()?)?)?,
+        "pty_screen" => serde_json::to_value(m.pty_screen(&id()?)?)?,
         "send" => {
             m.send(&id()?, &arg::<String>(args, "text")?)?;
             json!({})

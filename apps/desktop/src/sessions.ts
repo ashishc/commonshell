@@ -25,11 +25,11 @@ export interface SessionInfo {
   shell: boolean;
   /** Its own git worktree, when it has one: its own branch and folder. */
   worktree?: { repo: string; path: string; branch: string; base: string };
-  /** Terminal mode: the menu Claude Code is showing (answer with `sessions.answer`). */
+  /** The menu waiting on an answer (with `sessions.answer`): Claude Code's in terminal mode, or "trust this folder?" before a chat starts. */
   prompt?: TerminalPrompt;
 }
 
-export type GradingMode = "shadow" | "careful" | "balanced" | "autonomous";
+export type GradingMode = "shadow" | "careful" | "balanced" | "autonomous" | "yolo";
 
 export interface GradeStats {
   answered: number;
@@ -138,9 +138,13 @@ export type ChatItem =
       decision: Decision | null;
     };
 
-/** A rule Claude Code suggests for "allow for this session" (passed back as is). */
+/** A rule Claude Code suggests for "allow for this session" (passed back as is),
+ * or one of an ACP agent's answer options (`kind` allow_always, …). */
 export type PermissionSuggestion = {
-  type: string;
+  type?: string;
+  kind?: string;
+  name?: string;
+  optionId?: string;
   mode?: string;
   destination?: string;
   rules?: { toolName?: string; ruleContent?: string }[];
@@ -181,6 +185,8 @@ export interface HistoryEntry {
   preview: string | null;
   /** An open shell tab. */
   shell: boolean;
+  /** The coding agent other than Claude Code that runs it ("kiro"…). */
+  engine?: string | null;
 }
 
 /** A file the session read, edited or wrote (pf_session::files). */
@@ -309,6 +315,8 @@ export const sessions = {
   resize: (id: string, cols: number, rows: number) => call<object>("resize", { id, cols, rows }),
   /** Terminal scrollback (base64) and the byte offset it ends at. */
   ptySnapshot: (id: string) => call<{ data: string; offset: number }>("pty_snapshot", { id }),
+  /** What a terminal shows now, as text, and its size (the phone's read-only view). */
+  ptyScreen: (id: string) => call<{ text: string; cols: number; rows: number }>("pty_screen", { id }),
   send: (id: string, text: string) => call<object>("send", { id, text }),
   /** Stop what Claude is doing now. */
   interrupt: (id: string) => call<object>("interrupt", { id }),

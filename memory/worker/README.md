@@ -1,6 +1,6 @@
-# Pathfinder team Worker
+# Commonshell team Worker
 
-The only thing that holds storage credentials. Pathfinder authenticates with a
+The only thing that holds storage credentials. Commonshell authenticates with a
 member token and gets back short-lived presigned URLs for Cloudflare R2, scoped
 to what that member may do. Team admins also manage members through it.
 
@@ -17,7 +17,7 @@ to what that member may do. Team admins also manage members through it.
 | `DELETE /v1/team/members/{user}` | | admins; the token stops working at once |
 
 URLs live `URL_TTL_SECONDS` (default 300 s, max 900). Library blobs are capped at
-`MAX_BLOB_BYTES` (default 50 MB) by declared size; Pathfinder verifies every
+`MAX_BLOB_BYTES` (default 50 MB) by declared size; Commonshell verifies every
 downloaded file against its sha256, so a wrong upload can't be passed off as a
 file.
 
@@ -36,7 +36,7 @@ file.
 6. Make yourself the first admin: `npm run new-member -- <team-id> <your-id>`
    prints a token and a line for the `MEMBERS` secret. Store it with
    `npx wrangler secret put MEMBERS` → `{"<hash>": {"team": "acme", "user": "you"}}`.
-7. `npx wrangler deploy`. In Pathfinder, Settings → Team: set the team ID, your
+7. `npx wrangler deploy`. In Commonshell, Settings → Team: set the team ID, your
    ID, the Worker URL and your token.
 
 ## Managing the team

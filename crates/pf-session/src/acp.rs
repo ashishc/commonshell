@@ -303,7 +303,9 @@ fn tool_output(content: &Value) -> String {
         .flatten()
         .filter_map(|c| match c["type"].as_str() {
             Some("content") => content_text(&c["content"]),
-            Some("diff") => c["path"].as_str().map(|p| format!("edited {p}")),
+            Some("diff") => c["path"]
+                .as_str()
+                .map(|p| format!("edited {}", p.strip_prefix("file://").unwrap_or(p))),
             Some("terminal") => Some("[terminal]".into()),
             _ => None,
         })
@@ -333,6 +335,45 @@ fn tool_use(u: &Value) -> ChatItem {
             .to_string(),
         input,
     }
+}
+
+/// The tool call a `session/update` is about, if any.
+pub fn call_id(params: &Value) -> Option<&str> {
+    params["update"]["toolCallId"].as_str()
+}
+
+/// The tool-use item for an update about a call not seen yet: some agents
+/// (Kiro) skip `tool_call` and start with `tool_call_update`.
+pub fn first_update(params: &Value) -> Option<ChatItem> {
+    let u = &params["update"];
+    (u["sessionUpdate"] == "tool_call_update").then(|| tool_use(u))
+}
+
+/// Fill in a tool call shown before its input or title were known (later
+/// updates carry them). True when `item` changed.
+pub fn fill_call(item: &mut ChatItem, params: &Value) -> bool {
+    let ChatItem::ToolUse { name, input, .. } = item else {
+        return false;
+    };
+    let u = &params["update"];
+    let mut changed = false;
+    if let Some(raw) = u["rawInput"].as_object().filter(|r| !r.is_empty())
+        && !input
+            .as_object()
+            .is_some_and(|i| i.keys().any(|k| !k.starts_with('_')))
+    {
+        for (k, v) in raw {
+            input[k] = v.clone();
+        }
+        changed = true;
+    }
+    if name == "tool"
+        && let Some(t) = u["title"].as_str().or(u["kind"].as_str())
+    {
+        *name = t.to_string();
+        changed = true;
+    }
+    changed
 }
 
 /// How one `session/update` changes the chat: items to add, or text to add
@@ -408,14 +449,43 @@ fn tool_result(u: &Value) -> Option<ChatItem> {
 /// The permission card for a `session/request_permission` request. The
 /// JSON-RPC id (as JSON text) is the request id, and the agent's options are
 /// kept as the suggestions so the answer can pick one.
-pub fn permission_item(id: &Value, params: &Value) -> ChatItem {
+///
+/// `known` is the input of the tool call already shown, if any: agents like
+/// Kiro send only a title with the question, so the card would otherwise not
+/// say what is asked, and grading could not judge it.
+pub fn permission_item(id: &Value, params: &Value, known: Option<&Value>) -> ChatItem {
     let call = &params["toolCall"];
     let mut input = call["rawInput"].clone();
-    if !input.is_object() {
-        input = json!({});
+    if !input.as_object().is_some_and(|i| !i.is_empty()) {
+        input = known
+            .filter(|k| k.is_object())
+            .cloned()
+            .unwrap_or_else(|| json!({}));
     }
-    if let Some(kind) = call["kind"].as_str() {
+    let kiro = &params["_meta"]["kiro"];
+    let kind = call["kind"]
+        .as_str()
+        .or(input["_kind"].as_str())
+        .or_else(|| kiro_kind(kiro["toolId"].as_str()))
+        .or_else(|| kiro_kind(kiro["consent"]["capability"].as_str()))
+        .map(String::from);
+    if let Some(kind) = kind {
         input["_kind"] = json!(kind);
+    }
+    if input["command"].is_null()
+        && let Some(c) = kiro["command"].as_str()
+    {
+        input["command"] = json!(c);
+    }
+    let named = ["path", "file_path", "_locations"]
+        .iter()
+        .any(|k| !input[*k].is_null());
+    if !named
+        && input["_kind"] != "execute"
+        && let Some(r) = kiro["consent"]["resource"].as_str()
+    {
+        let root = kiro["consent"]["workspaceRoot"].as_str().unwrap_or_default();
+        input["path"] = json!(std::path::Path::new(root).join(r).display().to_string());
     }
     ChatItem::Permission {
         request_id: id.to_string(),
@@ -430,6 +500,19 @@ pub fn permission_item(id: &Value, params: &Value) -> ChatItem {
         suggestions: params["options"].as_array().cloned().unwrap_or_default(),
         decision: None,
     }
+}
+
+/// Kiro's tool ids and consent capabilities as ACP tool kinds.
+fn kiro_kind(tool: Option<&str>) -> Option<&'static str> {
+    Some(match tool? {
+        "fs_write" | "write" | "str_replace" => "edit",
+        "fs_read" | "read" => "read",
+        "run_command" | "execute_bash" | "shell" | "execute" => "execute",
+        "grep" | "glob" | "code" => "search",
+        "web_fetch" | "web_search" | "fetch" => "fetch",
+        "delete" | "fs_delete" => "delete",
+        _ => return None,
+    })
 }
 
 /// The reply to a permission request: the agent's option that matches the
@@ -554,6 +637,7 @@ mod tests {
         let item = permission_item(
             &json!(7),
             &json!({"toolCall": {"toolCallId": "t", "title": "Run npm test", "kind": "execute", "rawInput": {"command": "npm test"}}, "options": options}),
+            None,
         );
         let ChatItem::Permission {
             request_id,
@@ -571,6 +655,43 @@ mod tests {
         );
         assert_eq!(input["_kind"], "execute");
         assert_eq!(suggestions.len(), 3);
+    }
+
+    /// Kiro 3.x: no `tool_call`, a title-only permission question, `file://` diffs.
+    #[test]
+    fn kiro_shaped_calls_and_questions_say_what_they_do() {
+        let pending = json!({"update": {"sessionUpdate": "tool_call_update", "toolCallId": "w1", "status": "pending",
+            "rawInput": {"path": "/p/hello.txt", "text": "hi"}, "locations": [{"path": "/p/hello.txt"}]}});
+        let Some(ChatItem::ToolUse { id, input, .. }) = first_update(&pending) else { panic!() };
+        assert_eq!((id.as_str(), input["path"].as_str()), ("w1", Some("/p/hello.txt")));
+
+        // Seen already: the question takes the call's input.
+        let ask = json!({"toolCall": {"toolCallId": "w1", "status": "pending", "title": "Write File"},
+            "options": [{"optionId": "accept", "kind": "allow_once"}],
+            "_meta": {"kiro": {"toolId": "fs_write", "consent": {"capability": "fs_write", "resource": "hello.txt", "workspaceRoot": "/p"}}}});
+        let ChatItem::Permission { input, .. } = permission_item(&json!(1), &ask, Some(&input)) else { panic!() };
+        assert_eq!((input["_kind"].as_str(), input["path"].as_str()), (Some("edit"), Some("/p/hello.txt")));
+        // Not seen: from Kiro's own details.
+        let ChatItem::Permission { input, .. } = permission_item(&json!(1), &ask, None) else { panic!() };
+        assert_eq!((input["_kind"].as_str(), input["path"].as_str()), (Some("edit"), Some("/p/hello.txt")));
+        let run = json!({"toolCall": {"toolCallId": "c1", "title": "ls"},
+            "_meta": {"kiro": {"toolId": "run_command", "command": "ls", "consent": {"capability": "shell", "resource": "ls"}}}});
+        let ChatItem::Permission { input, .. } = permission_item(&json!(2), &run, None) else { panic!() };
+        assert_eq!((input["_kind"].as_str(), input["command"].as_str()), (Some("execute"), Some("ls")));
+        assert!(input["path"].is_null());
+
+        // A call shown before its input gets it from a later update.
+        let mut shown = first_update(&json!({"update": {"sessionUpdate": "tool_call_update", "toolCallId": "c1", "status": "pending"}})).unwrap();
+        let later = json!({"update": {"sessionUpdate": "tool_call_update", "toolCallId": "c1", "status": "in_progress",
+            "title": "List files", "rawInput": {"command": "ls"}}});
+        assert!(fill_call(&mut shown, &later));
+        assert!(!fill_call(&mut shown, &later), "only once");
+        let ChatItem::ToolUse { name, input, .. } = shown else { panic!() };
+        assert_eq!((name.as_str(), input["command"].as_str()), ("List files", Some("ls")));
+
+        let done = json!({"update": {"sessionUpdate": "tool_call_update", "toolCallId": "w1", "status": "completed",
+            "content": [{"type": "diff", "path": "file:///p/hello.txt", "newText": "hi"}]}});
+        assert!(matches!(&update_items(&done)[..], [Change::Push(ChatItem::ToolResult { content, .. })] if content == "edited /p/hello.txt"));
     }
 
     #[test]

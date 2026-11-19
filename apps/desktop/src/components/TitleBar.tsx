@@ -1,26 +1,26 @@
 import {
-  Brain,
   Wrench,
   ChevronDown,
   GitBranch,
   Clock,
   FileCode2,
   History,
-  ListChecks,
   Globe,
   Smartphone,
   Plus,
   Settings,
   Sparkles,
   SquareTerminal,
-  Users,
   X,
 } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import { APPS, type AppId } from "../apps";
 import { macWindow, prettyPath } from "../format";
 import { sessions, type EngineInfo, type SessionInfo, type SessionStatus } from "../sessions";
 import { Logo } from "./Logo";
 import { ScheduleDialog } from "./ScheduleDialog";
+import { TokensSavedButton } from "./SavingsChip";
 import { UpdateButton } from "./UpdateControl";
 
 /** What a tab's LED shows: the session status, or "done" for work finished while you were on another tab. */
@@ -76,10 +76,14 @@ export function TitleBar(props: {
   onPhone: () => void;
   /** Opens Settings on the Memory and Teams sections. */
   onMemory: () => void;
+  /** Opens where token use and savings are shown. */
+  onUsage?: () => void;
   onTeam: () => void;
   microbrowserOpen: boolean;
   /** A test is running in the browser: its button is highlighted. */
   browserBusy?: boolean;
+  /** The shared browser is open (driven by hand, by Claude, or from the phone). */
+  browserOpen?: boolean;
   onMicrobrowser: () => void;
   filesOpen: boolean;
   onFiles: () => void;
@@ -116,40 +120,24 @@ export function TitleBar(props: {
           working={props.sessions.some((s) => s.status === "busy")}
         />
 
+        <TokensSavedButton onClick={props.onUsage ?? props.onMemory} />
+
         <div data-tauri-drag-region className="min-w-0 flex-1" />
 
         <ToolsMenu
           pressed={props.view === "projects"}
-          tools={[
-            {
-              testid: "projects-toggle",
-              label: "Projects",
-              hint: "Track each project's tasks",
-              icon: <ListChecks size={15} strokeWidth={1.8} />,
-              onClick: () => props.onView("projects"),
-            },
-            {
-              testid: "schedule-toggle",
-              label: "Schedule",
-              hint: "Run a session later or repeatedly",
-              icon: <Clock size={15} strokeWidth={1.8} />,
-              onClick: () => setScheduling(true),
-            },
-            {
-              testid: "memory-toggle",
-              label: "Memory",
-              hint: "What your agents learned",
-              icon: <Brain size={15} strokeWidth={1.8} />,
-              onClick: props.onMemory,
-            },
-            {
-              testid: "team-toggle",
-              label: "Team",
-              hint: "Share learnings with your team",
-              icon: <Users size={15} strokeWidth={1.8} />,
-              onClick: props.onTeam,
-            },
-          ]}
+          tools={APPS.filter((a) => a.tools).map((a) => {
+            const open: Record<AppId, () => void> = {
+              projects: () => props.onView("projects"),
+              schedule: () => setScheduling(true),
+              memory: props.onMemory,
+              team: props.onTeam,
+              files: props.onFiles,
+              usage: props.onUsage ?? props.onMemory,
+              settings: () => props.onView("settings"),
+            };
+            return { testid: `${a.id}-toggle`, label: a.label, hint: a.hint, icon: <a.icon size={15} strokeWidth={1.8} />, onClick: open[a.id] };
+          })}
         />
         <div className="mx-1.5 h-5 w-px bg-line" />
         <ToolbarButton
@@ -167,6 +155,8 @@ export function TitleBar(props: {
           hint="watch web tests"
           pressed={props.microbrowserOpen}
           busy={props.browserBusy}
+          led={props.browserBusy ? "pulse" : props.browserOpen ? "on" : undefined}
+          ledLabel={props.browserBusy ? "a test is running in the microbrowser" : "the microbrowser is open"}
           onClick={props.onMicrobrowser}
           showLabel
           icon={<Globe size={15} strokeWidth={1.8} />}
@@ -189,7 +179,7 @@ export function TitleBar(props: {
         />
       </header>
       <div className="flex min-w-0 items-center gap-2 border-b border-line bg-canvas px-2">
-          <div data-tauri-drag-region role="tablist" className="flex min-w-0 shrink items-center gap-1 overflow-x-auto overflow-y-hidden py-1 [scrollbar-width:none]">
+          <div data-tauri-drag-region role="tablist" className="flex min-w-0 shrink items-center gap-1 overflow-x-auto overflow-y-hidden py-1 pf-no-scrollbar">
             {props.sessions.map((s, i) => {
               const active = props.view === "session" && s.id === props.activeId;
               const led: Led = s.status === "ready" && props.done.has(s.id) ? "done" : s.status;
@@ -310,19 +300,8 @@ function AgentMenu(props: {
   const [open, setOpen] = useState(false);
   const [engines, setEngines] = useState<EngineInfo[] | null>(null);
   const ref = useRef<HTMLDivElement>(null);
-  // Placed against the window, under the arrow and kept fully on screen: the
-  // tab row it sits in scrolls and would clip it.
-  const [at, setAt] = useState<{ left: number; top: number } | null>(null);
-  const place = () => {
-    // Lined up with the whole New button (its group), not just the arrow.
-    const r = (ref.current?.parentElement ?? ref.current)?.getBoundingClientRect();
-    if (!r) return;
-    const width = 256;
-    setAt({
-      left: Math.max(8, Math.min(r.left, window.innerWidth - width - 8)),
-      top: r.bottom + 6,
-    });
-  };
+  // Lined up with the whole New button (its group), not just the arrow.
+  const { menuRef, style } = useDropdown(open, () => setOpen(false), ref, "left", 256, engines, () => ref.current?.parentElement);
 
   useEffect(() => {
     if (!open) return;
@@ -330,16 +309,6 @@ function AgentMenu(props: {
       .engines()
       .then(setEngines)
       .catch(() => setEngines([]));
-    const away = (e: MouseEvent) => {
-      if (!ref.current?.contains(e.target as Node)) setOpen(false);
-    };
-    place();
-    window.addEventListener("mousedown", away);
-    window.addEventListener("resize", place);
-    return () => {
-      window.removeEventListener("mousedown", away);
-      window.removeEventListener("resize", place);
-    };
   }, [open]);
 
   return (
@@ -355,12 +324,13 @@ function AgentMenu(props: {
       >
         <ChevronDown size={13} strokeWidth={2} />
       </button>
-      {open && (
+      {open && createPortal(
         <div
+          ref={menuRef}
           role="menu"
           data-testid="agent-menu-list"
-          style={at ? { left: at.left, top: at.top } : { visibility: "hidden" }}
-          className="fixed z-50 max-h-[calc(100vh-56px)] w-64 overflow-y-auto rounded-lg border border-line bg-surface p-1 shadow-card"
+          style={style}
+          className="fixed z-50 w-64 overflow-y-auto overscroll-contain rounded-lg border border-line bg-surface p-1 shadow-pop"
         >
           <button
             type="button"
@@ -447,31 +417,62 @@ function AgentMenu(props: {
               {!e.installed && <span className="text-[length:calc(11px*var(--pf-text,1))]">not installed</span>}
             </button>
           ))}
-        </div>
+        </div>,
+        document.body,
       )}
     </div>
   );
 }
 
-type Tool = { testid: string; label: string; hint: string; icon: React.ReactNode; onClick: () => void };
+/**
+ * Where a title-bar dropdown goes: in a portal on <body> (so no scrolling or
+ * clipping ancestor can cut it), under its anchor, kept inside the window
+ * sideways, and no taller than the room left below it (it scrolls past that).
+ * Closes on a click outside the toggle and the menu, or Escape.
+ */
+function useDropdown(
+  open: boolean,
+  close: () => void,
+  /** The toggle button's wrapper: clicks in it don't count as outside. */
+  toggle: React.RefObject<HTMLElement | null>,
+  align: "left" | "right",
+  width: number,
+  /** Re-measure when this changes (content loaded after opening). */
+  content?: unknown,
+  /** What the menu lines up with, when not the toggle. */
+  anchor?: () => HTMLElement | null | undefined,
+): { menuRef: React.RefObject<HTMLDivElement | null>; style: React.CSSProperties } {
+  const menuRef = useRef<HTMLDivElement>(null);
+  const [style, setStyle] = useState<React.CSSProperties>({ visibility: "hidden" });
+  const closeRef = useRef(close);
+  closeRef.current = close;
+  const anchorRef = useRef(anchor ?? (() => toggle.current));
+  anchorRef.current = anchor ?? (() => toggle.current);
 
-/** Tools ▾ in the title bar: the app's other screens (Projects, Schedule, Memory, Team) in one menu. */
-function ToolsMenu(props: { tools: Tool[]; pressed?: boolean }): React.JSX.Element {
-  const [open, setOpen] = useState(false);
-  const ref = useRef<HTMLDivElement>(null);
-  const [at, setAt] = useState<{ right: number; top: number } | null>(null);
-  useEffect(() => {
-    if (!open) return;
-    // Placed against the window, right-aligned under the button and kept on screen.
+  useLayoutEffect(() => {
+    if (!open) {
+      setStyle({ visibility: "hidden" });
+      return;
+    }
     const place = () => {
-      const r = ref.current?.getBoundingClientRect();
-      if (r) setAt({ right: Math.max(8, window.innerWidth - r.right), top: r.bottom + 6 });
+      const r = anchorRef.current()?.getBoundingClientRect();
+      if (!r) return;
+      const gap = 6;
+      const edge = 8;
+      const top = r.bottom + gap;
+      const maxHeight = Math.max(120, window.innerHeight - top - edge);
+      const left =
+        align === "left"
+          ? Math.max(edge, Math.min(r.left, window.innerWidth - width - edge))
+          : Math.max(edge, Math.min(r.right - width, window.innerWidth - width - edge));
+      setStyle({ left, top, maxHeight });
     };
     place();
     const away = (e: MouseEvent) => {
-      if (!ref.current?.contains(e.target as Node)) setOpen(false);
+      const t = e.target as Node;
+      if (!toggle.current?.contains(t) && !menuRef.current?.contains(t)) closeRef.current();
     };
-    const key = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
+    const key = (e: KeyboardEvent) => e.key === "Escape" && closeRef.current();
     window.addEventListener("mousedown", away);
     window.addEventListener("keydown", key);
     window.addEventListener("resize", place);
@@ -480,7 +481,19 @@ function ToolsMenu(props: { tools: Tool[]; pressed?: boolean }): React.JSX.Eleme
       window.removeEventListener("keydown", key);
       window.removeEventListener("resize", place);
     };
-  }, [open]);
+  }, [open, align, width, content, toggle]);
+
+  return { menuRef, style };
+}
+
+type Tool = { testid: string; label: string; hint: string; icon: React.ReactNode; onClick: () => void };
+
+/** Tools ▾ in the title bar: the app's other screens (Projects, Schedule, Memory, Team) in one menu. */
+function ToolsMenu(props: { tools: Tool[]; pressed?: boolean }): React.JSX.Element {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  // Right-aligned under the button.
+  const { menuRef, style } = useDropdown(open, () => setOpen(false), ref, "right", 256);
   return (
     <div ref={ref} className="relative shrink-0">
       <button
@@ -500,12 +513,13 @@ function ToolsMenu(props: { tools: Tool[]; pressed?: boolean }): React.JSX.Eleme
         <span className="font-medium">Tools</span>
         <ChevronDown size={13} strokeWidth={2} className={`transition-transform ${open ? "rotate-180" : ""}`} />
       </button>
-      {open && (
+      {open && createPortal(
         <div
+          ref={menuRef}
           role="menu"
           data-testid="tools-menu-list"
-          style={at ? { right: at.right, top: at.top } : { visibility: "hidden" }}
-          className="fixed z-50 w-64 rounded-lg border border-line bg-surface p-1 shadow-card"
+          style={style}
+          className="fixed z-50 w-64 overflow-y-auto overscroll-contain rounded-lg border border-line bg-surface p-1 shadow-pop"
         >
           {props.tools.map((t) => (
             <button
@@ -526,7 +540,8 @@ function ToolsMenu(props: { tools: Tool[]; pressed?: boolean }): React.JSX.Eleme
               </span>
             </button>
           ))}
-        </div>
+        </div>,
+        document.body,
       )}
     </div>
   );
@@ -538,8 +553,11 @@ function ToolbarButton(props: {
   hint?: string;
   icon: React.ReactNode;
   pressed?: boolean;
-  /** Activity is happening behind this button: it is highlighted and pulses. */
+  /** Activity is happening behind this button: it is highlighted. */
   busy?: boolean;
+  /** An in-use light on the icon: pulsing while something runs, steady while open. */
+  led?: "pulse" | "on";
+  ledLabel?: string;
   showLabel?: boolean;
   /** Sessions running, shown as a count on the button. */
   badge?: number;
@@ -553,7 +571,7 @@ function ToolbarButton(props: {
       data-testid={props.testid}
       aria-label={props.label}
       aria-pressed={props.pressed}
-      title={props.hint ? `${props.label} (${props.hint})` : props.label}
+      title={[props.hint ? `${props.label} (${props.hint})` : props.label, props.led && props.ledLabel].filter(Boolean).join(": ")}
       onClick={props.onClick}
       className={`flex h-7 shrink-0 items-center gap-1.5 rounded-md text-[length:calc(12.5px*var(--pf-text,1))] transition-colors ${
         props.showLabel ? "px-2" : "w-7 justify-center"
@@ -561,8 +579,17 @@ function ToolbarButton(props: {
         props.busy ? "bg-accent-soft text-accent" : props.pressed ? "bg-raised text-fg" : "text-dim hover:bg-raised hover:text-fg"
       }`}
     >
-      {props.icon}
-      {props.busy && <span data-testid={`${props.testid}-busy`} className="size-1.5 shrink-0 rounded-full bg-accent pf-pulse" />}
+      <span className="relative grid place-items-center">
+        {props.icon}
+        {props.led && (
+          <span
+            data-testid={`${props.testid}-led`}
+            data-led={props.led}
+            className={`absolute -top-0.5 -right-0.5 size-2 rounded-full bg-ok shadow-[0_0_6px_var(--ok)] ring-2 ring-surface ${props.led === "pulse" ? "pf-pulse" : ""}`}
+          />
+        )}
+      </span>
+      {props.busy && <span data-testid={`${props.testid}-busy`} className="sr-only">running</span>}
       {props.showLabel && <span className="hidden font-medium min-[860px]:inline">{props.label}</span>}
       {!!props.badge && (
         <span

@@ -259,7 +259,7 @@ impl Teams {
             };
             let folder = conf
                 .dir
-                .join("Pathfinder backups")
+                .join("Commonshell backups")
                 .join(folder_name(&state.name, team));
             std::fs::create_dir_all(&folder)?;
             let me = &self.id[..8];
@@ -436,7 +436,8 @@ fn newest_for(from: &Path, team: &str, key_id: &str) -> Result<PathBuf> {
         return Ok(from.to_path_buf());
     }
     let mut dirs = vec![from.to_path_buf()];
-    for d in [from.to_path_buf(), from.join("Pathfinder backups")] {
+    // Backups made before the rename are in "Pathfinder backups": still found.
+    for d in [from.to_path_buf(), from.join("Commonshell backups"), from.join("Pathfinder backups")] {
         if let Ok(rd) = std::fs::read_dir(&d) {
             dirs.extend(
                 rd.filter_map(|e| e.ok().map(|e| e.path()))

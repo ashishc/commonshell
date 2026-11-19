@@ -109,6 +109,23 @@ fn claude(claude_path: Option<String>) -> Value {
     json!({"found": version.is_some(), "path": path, "version": version, "installer": CLAUDE_INSTALLER})
 }
 
+/// Kiro CLI: found on the login PATH, its version, and whether it's signed in
+/// (`kiro-cli whoami`). Optional: Commonshell runs it when a tab picks Kiro.
+fn kiro() -> Value {
+    let Some(path) = pf_session::engines::resolve("kiro-cli", pf_session::spawn::login_path()) else {
+        return json!({"found": false});
+    };
+    let mut cmd = with_login_path(&path);
+    cmd.arg("--version");
+    let version = run_for(cmd, Duration::from_secs(10))
+        .filter(|o| o.status.success())
+        .map(|o| first_line(&o.stdout));
+    let mut cmd = with_login_path(&path);
+    cmd.arg("whoami");
+    let signed_in = run_for(cmd, Duration::from_secs(10)).is_some_and(|o| o.status.success());
+    json!({"found": version.is_some(), "path": path, "version": version, "signed_in": signed_in})
+}
+
 fn chrome() -> Value {
     let app = "Google Chrome.app/Contents/MacOS/Google Chrome";
     let path = [
@@ -184,6 +201,7 @@ pub async fn setup_status(claude_path: Option<String>) -> Result<Value, String> 
         json!({
             "macos": macos(),
             "claude": claude(claude_path),
+            "kiro": kiro(),
             "chrome": chrome(),
             "docker": docker(),
             "memory_graph": memory_graph(),
@@ -290,7 +308,7 @@ mod tests {
     #[test]
     #[ignore]
     fn print_this_macs_status() {
-        let status = json!({"macos": macos(), "claude": claude(None), "chrome": chrome(),
+        let status = json!({"macos": macos(), "claude": claude(None), "kiro": kiro(), "chrome": chrome(),
             "docker": docker(), "memory_graph": memory_graph(), "pf": pf()});
         println!("{}", serde_json::to_string_pretty(&status).unwrap());
     }

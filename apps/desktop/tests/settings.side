@@ -239,7 +239,7 @@
         {
           "command": "assertValue",
           "target": "css=[data-testid=phone-web]",
-          "value": "https://pathfinder-app-g3z.pages.dev"
+          "value": "https://app.commonshell.com"
         },
         {
           "command": "executeScript",
@@ -289,7 +289,7 @@
         {
           "command": "type",
           "target": "css=[data-testid=phone-web]",
-          "value": "https://pathfinder-app-g3z.pages.dev"
+          "value": "https://app.commonshell.com"
         },
         {
           "command": "click",

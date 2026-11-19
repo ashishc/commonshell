@@ -23,7 +23,7 @@
         },
         {
           "command": "executeScript",
-          "target": "const s=150/100;const e=document.documentElement;if(e.scrollWidth>window.innerWidth)throw new Error('sideways scroll: '+e.scrollWidth+' > '+window.innerWidth);const t=document.querySelector('[data-testid=phone-tab-settings]');if(!t)throw new Error('tab bar missing');const r=t.getBoundingClientRect();if(r.bottom>window.innerHeight+1)throw new Error('tab bar off screen: '+r.bottom);const p=document.querySelector('[data-testid=settings-text-preview]');const f=parseFloat(getComputedStyle(p).fontSize);if(Math.abs(f-14*s)>0.05)throw new Error('font '+f+' expected '+(14*s));return 1;",
+          "target": "const s=150/100;const e=document.documentElement;if(e.scrollWidth>window.innerWidth)throw new Error('sideways scroll: '+e.scrollWidth+' > '+window.innerWidth);const t=document.querySelector('[data-testid=phone-tab-apps]');if(!t)throw new Error('tab bar missing');const r=t.getBoundingClientRect();if(r.bottom>window.innerHeight+1)throw new Error('tab bar off screen: '+r.bottom);const p=document.querySelector('[data-testid=settings-text-preview]');const f=parseFloat(getComputedStyle(p).fontSize);if(Math.abs(f-14*s)>0.05)throw new Error('font '+f+' expected '+(14*s));return 1;",
           "value": ""
         },
         {
@@ -53,7 +53,7 @@
         },
         {
           "command": "executeScript",
-          "target": "const s=80/100;const e=document.documentElement;if(e.scrollWidth>window.innerWidth)throw new Error('sideways scroll: '+e.scrollWidth+' > '+window.innerWidth);const t=document.querySelector('[data-testid=phone-tab-settings]');if(!t)throw new Error('tab bar missing');const r=t.getBoundingClientRect();if(r.bottom>window.innerHeight+1)throw new Error('tab bar off screen: '+r.bottom);const p=document.querySelector('[data-testid=settings-text-preview]');const f=parseFloat(getComputedStyle(p).fontSize);if(Math.abs(f-14*s)>0.05)throw new Error('font '+f+' expected '+(14*s));return 1;",
+          "target": "const s=80/100;const e=document.documentElement;if(e.scrollWidth>window.innerWidth)throw new Error('sideways scroll: '+e.scrollWidth+' > '+window.innerWidth);const t=document.querySelector('[data-testid=phone-tab-apps]');if(!t)throw new Error('tab bar missing');const r=t.getBoundingClientRect();if(r.bottom>window.innerHeight+1)throw new Error('tab bar off screen: '+r.bottom);const p=document.querySelector('[data-testid=settings-text-preview]');const f=parseFloat(getComputedStyle(p).fontSize);if(Math.abs(f-14*s)>0.05)throw new Error('font '+f+' expected '+(14*s));return 1;",
           "value": ""
         },
         {
@@ -98,7 +98,7 @@
         },
         {
           "command": "executeScript",
-          "target": "const s=105/100;const e=document.documentElement;if(e.scrollWidth>window.innerWidth)throw new Error('sideways scroll: '+e.scrollWidth+' > '+window.innerWidth);const t=document.querySelector('[data-testid=phone-tab-settings]');if(!t)throw new Error('tab bar missing');const r=t.getBoundingClientRect();if(r.bottom>window.innerHeight+1)throw new Error('tab bar off screen: '+r.bottom);const p=document.querySelector('[data-testid=settings-text-preview]');const f=parseFloat(getComputedStyle(p).fontSize);if(Math.abs(f-14*s)>0.05)throw new Error('font '+f+' expected '+(14*s));return 1;",
+          "target": "const s=105/100;const e=document.documentElement;if(e.scrollWidth>window.innerWidth)throw new Error('sideways scroll: '+e.scrollWidth+' > '+window.innerWidth);const t=document.querySelector('[data-testid=phone-tab-apps]');if(!t)throw new Error('tab bar missing');const r=t.getBoundingClientRect();if(r.bottom>window.innerHeight+1)throw new Error('tab bar off screen: '+r.bottom);const p=document.querySelector('[data-testid=settings-text-preview]');const f=parseFloat(getComputedStyle(p).fontSize);if(Math.abs(f-14*s)>0.05)throw new Error('font '+f+' expected '+(14*s));return 1;",
           "value": ""
         },
         {
@@ -118,7 +118,7 @@
         },
         {
           "command": "executeScript",
-          "target": "const s=95/100;const e=document.documentElement;if(e.scrollWidth>window.innerWidth)throw new Error('sideways scroll: '+e.scrollWidth+' > '+window.innerWidth);const t=document.querySelector('[data-testid=phone-tab-settings]');if(!t)throw new Error('tab bar missing');const r=t.getBoundingClientRect();if(r.bottom>window.innerHeight+1)throw new Error('tab bar off screen: '+r.bottom);const p=document.querySelector('[data-testid=settings-text-preview]');const f=parseFloat(getComputedStyle(p).fontSize);if(Math.abs(f-14*s)>0.05)throw new Error('font '+f+' expected '+(14*s));return 1;",
+          "target": "const s=95/100;const e=document.documentElement;if(e.scrollWidth>window.innerWidth)throw new Error('sideways scroll: '+e.scrollWidth+' > '+window.innerWidth);const t=document.querySelector('[data-testid=phone-tab-apps]');if(!t)throw new Error('tab bar missing');const r=t.getBoundingClientRect();if(r.bottom>window.innerHeight+1)throw new Error('tab bar off screen: '+r.bottom);const p=document.querySelector('[data-testid=settings-text-preview]');const f=parseFloat(getComputedStyle(p).fontSize);if(Math.abs(f-14*s)>0.05)throw new Error('font '+f+' expected '+(14*s));return 1;",
           "value": ""
         }
       ]

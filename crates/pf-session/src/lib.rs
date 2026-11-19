@@ -12,12 +12,14 @@ pub mod chat;
 pub mod engines;
 pub mod files;
 pub mod grade;
+pub mod kiro;
 pub mod observe;
 pub mod power;
 pub mod sandbox;
 pub mod spawn;
 pub mod terminal;
 pub mod titles;
+pub mod trust;
 pub mod workspace;
 pub mod agents;
 pub mod worktree;
@@ -167,7 +169,8 @@ pub struct SessionInfo {
     /// That agent's own id for the conversation, to load it again.
     #[serde(skip)]
     pub engine_session: Option<String>,
-    /// Terminal mode: the menu Claude Code is showing, for answering from a phone.
+    /// The menu waiting on an answer: Claude Code's in terminal mode, or
+    /// "trust this folder?" before a chat-mode agent starts (see `trust`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub prompt: Option<TerminalPrompt>,
     /// The git worktree it runs in, when it has its own (see [`worktree`]).
@@ -215,7 +218,8 @@ pub enum SessionEvent {
         status: Status,
         mode: Mode,
     },
-    /// Terminal mode: a menu appeared on screen (or went away).
+    /// A menu appeared (or went away): Claude Code's on screen in terminal
+    /// mode, or Commonshell's "trust this folder?" before a chat starts.
     Prompt {
         id: String,
         prompt: Option<TerminalPrompt>,
@@ -256,12 +260,24 @@ pub struct HistoryEntry {
     pub preview: Option<String>,
     /// A shell tab (open ones only; closed shells aren't listed).
     pub shell: bool,
+    /// The coding agent other than Claude Code that runs it (`"kiro"`…).
+    pub engine: Option<String>,
 }
 
 #[derive(Serialize)]
 pub struct PtySnapshot {
     pub data: String,
     pub offset: u64,
+}
+
+/// What a terminal shows right now, as plain text, and its size: a phone
+/// draws it read-only without the scrollback, and without resizing the Mac's
+/// terminal to fit.
+#[derive(Serialize)]
+pub struct PtyScreen {
+    pub text: String,
+    pub cols: u16,
+    pub rows: u16,
 }
 
 #[derive(Serialize, Deserialize, Default)]
@@ -381,6 +397,9 @@ struct Inner {
     note: Option<String>,
     /// Launch setup for agent sessions (set by the app).
     agent: Option<AgentSetup>,
+    /// Extra `claude` arguments for tabs that aren't agent sessions (set by
+    /// the app: settings that save tokens).
+    plain_args: Vec<String>,
     settings: Settings,
     sessions: Vec<Session>,
     recent: Vec<RecentSession>,
@@ -408,6 +427,8 @@ pub struct Manager {
     has_phone: Arc<std::sync::atomic::AtomicBool>,
     /// Permission grading: learned trust and the decision log (`grade`).
     grades: Arc<Mutex<grade::Store>>,
+    /// Folders chat-mode agents may start in (see `trust`).
+    folders: Arc<Mutex<trust::Folders>>,
 }
 
 impl Manager {
@@ -442,6 +463,7 @@ impl Manager {
         Ok(Self {
             inner: Arc::new(Mutex::new(Inner {
                 note: None,
+                plain_args: Vec::new(),
                 agent: None,
                 settings: saved.settings,
                 sessions,
@@ -458,6 +480,7 @@ impl Manager {
                 st.mode = permissions;
                 st
             })),
+            folders: Arc::new(Mutex::new(trust::Folders::open(&state_dir))),
         })
         .inspect(Manager::spawn_title_watcher)
         .inspect(Manager::spawn_terminal_watcher)
@@ -698,33 +721,55 @@ impl Manager {
             let open: Vec<SessionInfo> = inner.sessions.iter().map(|s| s.info.clone()).collect();
             (open, inner.recent.clone())
         };
-        // Transcript reads happen outside the lock.
+        // Transcript reads happen outside the lock. Claude Code's transcript
+        // is under the tab's id; another agent's conversation is its own
+        // (Kiro's is read from its store; others only say they have one).
+        let conversation = |id: &str, engine: Option<&str>, engine_session: Option<&str>| {
+            match (engine, engine_session) {
+                (None, _) => chat::first_prompt(id).map(|p| (Some(p), chat::last_active(id))),
+                (Some(_), None) => None,
+                (Some(engine), Some(sid)) => Some(
+                    kiro::conversation(sid)
+                        .filter(|_| engine == "kiro")
+                        .map_or((None, None), |c| (c.first_prompt.or(c.title), c.last_active)),
+                ),
+            }
+        };
         let mut rows: Vec<HistoryEntry> = open
             .into_iter()
-            .map(|s| HistoryEntry {
-                last_active: chat::last_active(&s.id),
-                preview: chat::first_prompt(&s.id),
-                status: Some(s.status),
-                open: true,
-                shell: s.shell,
-                id: s.id,
-                title: s.title,
-                cwd: s.cwd,
+            .map(|s| {
+                let (preview, last_active) =
+                    conversation(&s.id, s.engine.as_deref(), s.engine_session.as_deref())
+                        .unwrap_or((None, None));
+                HistoryEntry {
+                    last_active,
+                    preview,
+                    status: Some(s.status),
+                    open: true,
+                    shell: s.shell,
+                    id: s.id,
+                    title: s.title,
+                    cwd: s.cwd,
+                    engine: s.engine,
+                }
             })
             .collect();
         let mut closed: Vec<HistoryEntry> = recent
             .into_iter()
             .filter_map(|r| {
-                let preview = chat::first_prompt(&r.id)?; // nothing to resume
+                // Nothing to resume: not listed.
+                let (preview, last_active) =
+                    conversation(&r.id, r.engine.as_deref(), r.engine_session.as_deref())?;
                 Some(HistoryEntry {
-                    last_active: chat::last_active(&r.id).or(Some(r.closed_at)),
-                    preview: Some(preview),
+                    last_active: last_active.or(Some(r.closed_at)),
+                    preview,
                     status: None,
                     open: false,
                     shell: false,
                     id: r.id,
                     title: r.title,
                     cwd: r.cwd,
+                    engine: r.engine,
                 })
             })
             .collect();
@@ -864,13 +909,14 @@ impl Manager {
     /// take the title Claude Code writes into the transcript; restored chat
     /// tabs with a conversation get one generated.
     fn spawn_title_watcher(&self) {
-        let (weak, sink, state_file, power, has_phone, grades) = (
+        let (weak, sink, state_file, power, has_phone, grades, folders) = (
             Arc::downgrade(&self.inner),
             self.sink.clone(),
             self.state_file.clone(),
             self.power.clone(),
             self.has_phone.clone(),
             self.grades.clone(),
+            self.folders.clone(),
         );
         thread::spawn(move || {
             loop {
@@ -883,6 +929,7 @@ impl Manager {
                     power: power.clone(),
                     has_phone: has_phone.clone(),
                     grades: grades.clone(),
+                    folders: folders.clone(),
                 };
                 let pending: Vec<(String, Mode)> = {
                     let inner = me.lock();
@@ -1004,6 +1051,12 @@ impl Manager {
         self.lock().note = note;
     }
 
+    /// Extra `claude` arguments for Claude tabs that aren't agent sessions,
+    /// from the next launch on.
+    pub fn set_plain_args(&self, args: Vec<String>) {
+        self.lock().plain_args = args;
+    }
+
     /// How agent sessions launch (see [`Manager::create_agent`]). Applies to
     /// agent sessions started from now on.
     pub fn set_agent(&self, setup: Option<AgentSetup>) {
@@ -1065,21 +1118,26 @@ impl Manager {
         let to_restart: Vec<String> = {
             let mut inner = self.lock();
             let mode_changed = inner.settings.mode != settings.mode;
+            // Turning Yolo on or off changes launch flags (Claude's permission
+            // mode, Kiro's trust): idle tabs restart with them, resuming their
+            // conversation. Working tabs keep going; Commonshell's grading
+            // already answers their requests the new way.
+            let yolo_changed = (inner.settings.permissions == grade::Mode::Yolo)
+                != (settings.permissions == grade::Mode::Yolo);
             inner.settings = settings;
             self.save(&inner);
-            if !mode_changed {
+            if !mode_changed && !yolo_changed {
                 return Ok(());
             }
+            let restart_when: &[Status] = if mode_changed {
+                &[Status::Starting, Status::Ready, Status::Busy, Status::Waiting]
+            } else {
+                &[Status::Ready]
+            };
             inner
                 .sessions
                 .iter()
-                .filter(|s| {
-                    !s.info.shell
-                        && matches!(
-                            s.info.status,
-                            Status::Starting | Status::Ready | Status::Busy | Status::Waiting
-                        )
-                })
+                .filter(|s| !s.info.shell && restart_when.contains(&s.info.status))
                 .map(|s| s.info.id.clone())
                 .collect()
         };
@@ -1103,6 +1161,12 @@ impl Manager {
             }
             _ => bail!("session is not running in terminal mode"),
         }
+    }
+
+    pub fn pty_screen(&self, id: &str) -> Result<PtyScreen> {
+        let mut inner = self.lock();
+        let s = inner.get(id)?;
+        Ok(PtyScreen { text: s.screen.text(), cols: s.size.cols, rows: s.size.rows })
     }
 
     pub fn resize(&self, id: &str, cols: u16, rows: u16) -> Result<()> {
@@ -1398,6 +1462,37 @@ impl Manager {
     /// the way a person would, moving with the arrow keys and pressing Enter;
     /// "esc" dismisses it. Only menus can be answered this way, not typed into.
     pub fn answer(&self, id: &str, key: &str) -> Result<()> {
+        let asked_trust = {
+            let mut inner = self.lock();
+            let s = inner.get(id)?;
+            let pending = s.proc.is_none()
+                && s.info.prompt.as_ref().is_some_and(|p| p.question == trust::QUESTION);
+            if pending {
+                s.info.prompt = None;
+                (self.sink)(SessionEvent::Prompt { id: id.into(), prompt: None });
+                if key != trust::YES {
+                    s.info.status = Status::Exited;
+                    push_item(
+                        &self.sink,
+                        s,
+                        ChatItem::Notice {
+                            text: "Not started: this folder isn't trusted. Restart to be asked again.".into(),
+                        },
+                    );
+                }
+                Some(s.info.cwd.clone())
+            } else {
+                None
+            }
+        };
+        if let Some(cwd) = asked_trust {
+            if key != trust::YES {
+                self.emit_status(id);
+                return Ok(());
+            }
+            self.trust_folder(&cwd)?;
+            return self.start(id);
+        }
         let keys: Vec<&[u8]> = {
             let mut inner = self.lock();
             let s = inner.get(id)?;
@@ -1526,6 +1621,11 @@ impl Manager {
                 settings.mode
             };
             s.info.status = Status::Starting;
+            // A menu left by the old process (or a trust question) no longer applies.
+            if s.info.prompt.is_some() {
+                s.info.prompt = None;
+                (self.sink)(SessionEvent::Prompt { id: id.into(), prompt: None });
+            }
             (
                 settings,
                 s.info.cwd.clone(),
@@ -1562,6 +1662,21 @@ impl Manager {
         }
 
         let engine = self.lock().get(id)?.info.engine.clone();
+        if settings.mode == Mode::Chat && !self.folder_trusted(&cwd) {
+            let agent = match &engine {
+                Some(e) => engines::find(&settings.engines, e).map_or_else(|| e.clone(), |e| e.label),
+                None => "Claude".into(),
+            };
+            let prompt = trust::prompt(&spawn::usable_cwd(&cwd).display().to_string(), &agent);
+            let mut inner = self.lock();
+            let s = inner.get(id)?;
+            s.info.prompt = Some(prompt.clone());
+            s.info.status = Status::Waiting;
+            drop(inner);
+            (self.sink)(SessionEvent::Prompt { id: id.into(), prompt: Some(prompt) });
+            self.emit_status(id);
+            return Ok(());
+        }
         if let Some(engine) = engine {
             return self.start_engine(id, generation, &settings, &cwd, size, &engine);
         }
@@ -1583,6 +1698,9 @@ impl Manager {
             if let Some(a) = &agent {
                 args.extend(a.args.iter().cloned());
                 args.extend(spawn::pin_model_and_effort(&args));
+            } else {
+                // Agent sessions carry these in their own settings file.
+                args.extend(self.lock().plain_args.iter().cloned());
             }
             let cwd = spawn::usable_cwd(&cwd);
             match settings.mode {
@@ -1590,6 +1708,11 @@ impl Manager {
                 Mode::Chat => self.launch_chat(id, generation, &bin, &args, &cwd),
             }
         });
+        if launched.is_ok()
+            && let Some(dir) = self.state_file.parent()
+        {
+            note_claude_tab(dir, id);
+        }
         if let Err(e) = &launched {
             let mut inner = self.lock();
             if let Ok(s) = inner.get(id) {
@@ -1629,7 +1752,7 @@ impl Manager {
         cmd.env("TERM", "xterm-256color");
         cmd.env("COLORTERM", "truecolor");
         // Not Terminal.app's: its shell startup would save and restore sessions.
-        cmd.env("TERM_PROGRAM", "Pathfinder");
+        cmd.env("TERM_PROGRAM", "Commonshell");
         cmd.env_remove("TERM_PROGRAM_VERSION");
         cmd.env_remove("TERM_SESSION_ID");
         for var in spawn::PARENT_SESSION_VARS {
@@ -1943,6 +2066,21 @@ impl Manager {
         })
     }
 
+    /// Let chat-mode agents start in `folder` (and the folders inside it).
+    pub fn trust_folder(&self, folder: &str) -> Result<()> {
+        let folder = spawn::usable_cwd(folder);
+        self.folders
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .trust(&folder)
+            .with_context(|| format!("remembering that {} is trusted", folder.display()))
+    }
+
+    fn folder_trusted(&self, folder: &str) -> bool {
+        let folder = spawn::usable_cwd(folder);
+        self.folders.lock().unwrap_or_else(|e| e.into_inner()).trusted(&folder)
+    }
+
     /// Forget what was learned about a kind of action in a project.
     pub fn revoke_trust(&self, cwd: &str, signature: &str) -> Result<()> {
         if !self
@@ -1978,7 +2116,20 @@ impl Manager {
                     let bin = engines::resolve(bin, spawn::login_path()).with_context(|| {
                         format!("{} is not installed ({bin} not found)", engine.label)
                     })?;
-                    self.launch_pty(id, generation, &bin, args, &cwd, size)
+                    let args = self.engine_pty_args(&engine, args);
+                    if engine.id != "kiro" || args.first().map(String::as_str) != Some("chat") {
+                        return self.launch_pty(id, generation, &bin, &args, &cwd, size);
+                    }
+                    // Kiro's UI picks up this tab's conversation again after a
+                    // restart (of the app, the tab, or a switch from chat mode).
+                    let known = self.lock().get(id)?.info.engine_session.clone();
+                    let args = kiro::with_resume(&args, known.as_deref());
+                    let since = chrono::Utc::now() - chrono::Duration::seconds(2);
+                    self.launch_pty(id, generation, &bin, &args, &cwd, size)?;
+                    if known.is_none() {
+                        self.learn_kiro_session(id, generation, bin, cwd.clone(), since);
+                    }
+                    Ok(())
                 }
                 Mode::Chat => self.launch_acp(id, generation, &engine, &cwd),
             });
@@ -2002,6 +2153,74 @@ impl Manager {
         launched
     }
 
+    /// A new Kiro terminal tab: find the conversation it started (Kiro saves
+    /// it within seconds) and keep its id, so the tab resumes it next time.
+    fn learn_kiro_session(
+        &self,
+        id: &str,
+        generation: u64,
+        bin: std::path::PathBuf,
+        cwd: std::path::PathBuf,
+        since: chrono::DateTime<chrono::Utc>,
+    ) {
+        let me = self.clone();
+        let id = id.to_string();
+        thread::spawn(move || {
+            for _ in 0..30 {
+                thread::sleep(Duration::from_secs(3));
+                let saved = kiro::saved_sessions(&bin, &cwd, spawn::login_path());
+                let mut inner = me.lock();
+                let taken: Vec<String> =
+                    inner.sessions.iter().filter_map(|s| s.info.engine_session.clone()).collect();
+                let Ok(s) = inner.get(&id) else { return };
+                if s.generation != generation || s.info.engine_session.is_some() {
+                    return;
+                }
+                if let Some(found) = kiro::new_session(&saved, since, &taken) {
+                    s.info.engine_session = Some(found);
+                    me.save(&inner);
+                    return;
+                }
+            }
+        });
+    }
+
+    /// Terminal-mode arguments for another coding agent. Kiro's own UI gets
+    /// learning memory through a Kiro agent profile (see `kiro`), as its chat
+    /// mode does through ACP; if the profile can't be written, Kiro starts
+    /// as it would on its own.
+    fn engine_pty_args(&self, engine: &engines::Engine, args: &[String]) -> Vec<String> {
+        if engine.id != "kiro" || args.first().map(String::as_str) != Some("chat") {
+            return args.to_vec();
+        }
+        let yolo = self.lock().settings.permissions == grade::Mode::Yolo;
+        let args = &kiro::with_yolo(args, yolo);
+        let (note, mcp) = {
+            let inner = self.lock();
+            let agent = inner.agent.as_ref();
+            let note = match (&inner.note, agent.map(|a| &a.note)) {
+                (Some(n), Some(a)) => format!("{n}\n\n{a}"),
+                (Some(n), None) => n.clone(),
+                (None, Some(a)) => a.clone(),
+                (None, None) => String::new(),
+            };
+            (note, agent.map(|a| a.mcp.clone()).unwrap_or_default())
+        };
+        if note.is_empty() && mcp.is_empty() {
+            return args.to_vec();
+        }
+        let installed = kiro::agents_dir()
+            .context("no home folder")
+            .and_then(|dir| kiro::install_in(&dir, &kiro::profile(&note, &mcp)));
+        match installed {
+            Ok(_) => kiro::with_agent(args),
+            Err(e) => {
+                eprintln!("Kiro agent profile not written, starting Kiro without memory: {e:#}");
+                args.to_vec()
+            }
+        }
+    }
+
     /// Chat mode for another coding agent: start it, then (on a thread) the
     /// ACP handshake, loading the earlier conversation when it can.
     fn launch_acp(
@@ -2017,9 +2236,12 @@ impl Manager {
             .with_context(|| format!("{} is not installed ({first} not found)", engine.label))?
             .display()
             .to_string();
-        // Autonomous mode runs the agent in a sandbox: writes only inside the project.
-        let sandboxed =
-            self.lock().settings.permissions == grade::Mode::Autonomous && sandbox::available();
+        // Autonomous mode runs the agent in a sandbox: writes only inside the
+        // project. An agent that already sandboxes itself (Toolbox's kiro-cli
+        // via `aim sandbox`) keeps that one: macOS refuses a second inside it.
+        let sandboxed = self.lock().settings.permissions == grade::Mode::Autonomous
+            && sandbox::available()
+            && !sandbox::sandboxes_itself(std::path::Path::new(&argv[0]));
         if sandboxed {
             let home = std::env::home_dir().unwrap_or_default();
             argv = sandbox::wrap(&argv, cwd, &home);
@@ -2185,7 +2407,32 @@ impl Manager {
                 if s.generation != generation {
                     return;
                 }
+                let mut already_shown = false;
+                if let Some(call) = acp::call_id(&params) {
+                    let shown = s.log.iter().rposition(
+                        |i| matches!(i, ChatItem::ToolUse { id, .. } if id == call),
+                    );
+                    already_shown = shown.is_some();
+                    match shown {
+                        Some(seq) => {
+                            if acp::fill_call(&mut s.log[seq], &params) {
+                                let item = s.log[seq].clone();
+                                (self.sink)(SessionEvent::ChatUpdate { id: id.into(), seq, item });
+                            }
+                        }
+                        None => {
+                            if let Some(item) = acp::first_update(&params) {
+                                push_item(&self.sink, s, item);
+                            }
+                        }
+                    }
+                }
                 for change in acp::update_items(&params) {
+                    if already_shown
+                        && matches!(change, acp::Change::Push(ChatItem::ToolUse { .. }))
+                    {
+                        continue;
+                    }
                     apply_change(&self.sink, s, change);
                 }
             }
@@ -2202,7 +2449,14 @@ impl Manager {
                         let _ = conn.respond(&rid, acp::permission_outcome(None, &[]));
                         return;
                     }
-                    let item = acp::permission_item(&rid, &params);
+                    let call = params["toolCall"]["toolCallId"].as_str();
+                    let known = s.log.iter().rev().find_map(|i| match i {
+                        ChatItem::ToolUse { id, input, .. } if Some(id.as_str()) == call => {
+                            Some(input)
+                        }
+                        _ => None,
+                    });
+                    let item = acp::permission_item(&rid, &params, known);
                     if let Some(answer) = self.grade_item(s, &item) {
                         let options = params["options"].as_array().cloned().unwrap_or_default();
                         let _ =
@@ -2401,6 +2655,48 @@ fn push_answered(sink: &Sink, s: &mut Session, mut item: ChatItem, answer: (Deci
 
 /// At the end of a turn: what it taught, shown now and offered to the agent
 /// with the next message.
+/// The Claude sessions Commonshell started, one id per line: what its token
+/// savings are measured over (closed tabs drop out of `sessions.json`).
+const CLAUDE_TABS: &str = "claude-tabs.txt";
+
+fn note_claude_tab(dir: &Path, id: &str) {
+    let path = dir.join(CLAUDE_TABS);
+    let known = fs::read_to_string(&path).unwrap_or_default();
+    if known.lines().any(|l| l == id) {
+        return;
+    }
+    let line = format!("{id}\n");
+    if let Err(e) = fs::OpenOptions::new().create(true).append(true).open(&path).and_then(|mut f| f.write_all(line.as_bytes())) {
+        eprintln!("could not note session {id}: {e}");
+    }
+}
+
+/// Every Claude session id Commonshell started from `state_dir`: those it noted,
+/// plus the open and recently closed tabs (from before it noted them).
+pub fn claude_tab_ids(state_dir: &Path) -> std::collections::HashSet<String> {
+    let mut ids: std::collections::HashSet<String> = fs::read_to_string(state_dir.join(CLAUDE_TABS))
+        .unwrap_or_default()
+        .lines()
+        .map(str::trim)
+        .filter(|l| !l.is_empty())
+        .map(String::from)
+        .collect();
+    let saved: serde_json::Value = fs::read_to_string(state_dir.join("sessions.json"))
+        .ok()
+        .and_then(|t| serde_json::from_str(&t).ok())
+        .unwrap_or_default();
+    for list in ["sessions", "recent"] {
+        for s in saved[list].as_array().into_iter().flatten() {
+            if s["shell"] != true && s["engine"].is_null()
+                && let Some(id) = s["id"].as_str()
+            {
+                ids.insert(id.to_string());
+            }
+        }
+    }
+    ids
+}
+
 fn note_lessons(sink: &Sink, s: &mut Session) {
     let found = observe::lessons(observe::last_turn(&s.log));
     if found.is_empty() {
@@ -2537,6 +2833,13 @@ fn folder_name(cwd: &str) -> String {
         .unwrap_or_else(|| cwd.to_string())
 }
 
+/// Tests start agents in temporary folders: trust them all.
+#[cfg(test)]
+fn trusting(m: Manager) -> Manager {
+    m.trust_folder("/").unwrap();
+    m
+}
+
 #[cfg(test)]
 mod acp_tests;
 
@@ -2548,7 +2851,7 @@ mod tests {
         let events = Arc::new(Mutex::new(Vec::new()));
         let e = events.clone();
         let sink: Sink = Arc::new(move |ev| e.lock().unwrap().push(ev));
-        (Manager::open(dir.to_path_buf(), sink).unwrap(), events)
+        (trusting(Manager::open(dir.to_path_buf(), sink).unwrap()), events)
     }
 
     /// A stand-in `claude`: echoes its args, then acts per mode.
@@ -2690,6 +2993,43 @@ esac
             "{}",
             pty_text(&m, &s.id)
         );
+    }
+
+    #[test]
+    fn chat_mode_asks_before_starting_in_an_untrusted_folder() {
+        let dir = tempfile::tempdir().unwrap();
+        let work = tempfile::tempdir().unwrap();
+        let m = Manager::open(dir.path().into(), Arc::new(|_| {})).unwrap();
+        m.set_settings(Settings {
+            mode: Mode::Chat,
+            claude_path: Some(fake_claude(dir.path())),
+            ..Settings::default()
+        })
+        .unwrap();
+        let s = m.create(Some(work.path().to_string_lossy().into())).unwrap();
+        assert_eq!(s.status, Status::Waiting, "not started before the answer");
+        let prompt = s.prompt.expect("the trust question");
+        assert_eq!(prompt.question, trust::QUESTION);
+        assert!(m.send(&s.id, "hello").is_err());
+
+        m.answer(&s.id, trust::NO).unwrap();
+        let info = m.list().into_iter().find(|i| i.id == s.id).unwrap();
+        assert_eq!((info.status, info.prompt), (Status::Exited, None));
+        assert!(matches!(m.chat_log(&s.id).unwrap().last(), Some(ChatItem::Notice { .. })));
+
+        m.restart(&s.id).unwrap();
+        assert!(m.list()[0].prompt.is_some(), "asked again");
+        m.answer(&s.id, trust::YES).unwrap();
+        assert_eq!(m.list()[0].status, Status::Ready);
+        m.send(&s.id, "hello").unwrap();
+        wait_for(|| m.chat_log(&s.id).unwrap().iter().any(|i| matches!(i, ChatItem::Done { .. })));
+
+        // Remembered, and for folders inside it too.
+        let inner = work.path().join("inner");
+        fs::create_dir(&inner).unwrap();
+        let again = Manager::open(dir.path().into(), Arc::new(|_| {})).unwrap();
+        let s2 = again.create(Some(inner.to_string_lossy().into())).unwrap();
+        assert_eq!((s2.status, s2.prompt), (Status::Ready, None));
     }
 
     #[test]
@@ -2871,6 +3211,21 @@ esac
         wait_for(|| m.list()[0].prompt.is_none());
         assert_eq!(m.list()[0].status, Status::Ready);
         assert!(m.answer(&s.id, "1").is_err(), "nothing left to answer");
+
+        // A menu still on screen when the tab switches to chat goes with the terminal.
+        m.restart(&s.id).unwrap();
+        wait_for(|| m.list()[0].prompt.is_some());
+        m.set_settings(Settings {
+            mode: Mode::Chat,
+            claude_path: Some(fake_claude(dir.path())),
+            auto_titles: false,
+            ..Settings::default()
+        })
+        .unwrap();
+        let info = &m.list()[0];
+        assert_eq!((info.mode, info.status, info.prompt.clone()), (Mode::Chat, Status::Ready, None));
+        m.send(&s.id, "hello").unwrap();
+        wait_for(|| m.chat_log(&s.id).unwrap().iter().any(|i| matches!(i, ChatItem::Done { .. })));
     }
 
     #[test]

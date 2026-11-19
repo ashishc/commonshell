@@ -1,5 +1,7 @@
-import { AppWindow, Brain, Check, Clock, ListChecks, Users, ChevronDown, FileCode2, Globe, MessageSquare, Laptop, MoreHorizontal, Pencil, Plus, RotateCw, Settings, X, XCircle } from "lucide-react";
+import { AppWindow, Check, ChevronDown, FileCode2, Globe, Laptop, LayoutGrid, ListChecks, MessageSquare, MoreHorizontal, Pencil, Plus, RotateCw, SquareTerminal, X, XCircle } from "lucide-react";
 import { Suspense, lazy, useCallback, useEffect, useRef, useState } from "react";
+import { APPS, type AppId } from "../apps";
+import type { NewKind } from "./PhoneNewSession";
 import { onSessionEvent, sessions, type SessionInfo } from "../sessions";
 import { applyTextScale, applyTheme, phoneTextScale, phoneTheme } from "../theme";
 import { ChatView } from "./ChatView";
@@ -96,6 +98,7 @@ async function phoneCall<T>(name: string, args: Record<string, unknown> = {}): P
 
 const ACTIVE_KEY = "pf.phone.active";
 const TAB_KEY = "pf.phone.tab";
+const APP_KEY = "pf.phone.app";
 const VIEW_KEY = "pf.phone.view";
 const STATUS_KEY = "pf.phone.status";
 const LIST_KEY = "pf.phone.list";
@@ -148,18 +151,26 @@ function useSettled(on: boolean, ms: number): boolean {
 
 // Screens the first view doesn't need load when first opened, so the app starts fast.
 const FilesPanel = lazy(() => import("./FilesPanel").then((m) => ({ default: m.FilesPanel })));
-const PhoneMemory = lazy(() => import("./PhoneMemory").then((m) => ({ default: m.PhoneMemory })));
-const PhoneTeam = lazy(() => import("./PhoneTeam").then((m) => ({ default: m.PhoneTeam })));
-const PhoneSchedule = lazy(() => import("./PhoneSchedule").then((m) => ({ default: m.PhoneSchedule })));
-const PhoneSettings = lazy(() => import("./PhoneSettings").then((m) => ({ default: m.PhoneSettings })));
-const ProjectsPanel = lazy(() => import("./ProjectsPanel").then((m) => ({ default: m.ProjectsPanel })));
+const PhoneNewSession = lazy(() => import("./PhoneNewSession").then((m) => ({ default: m.PhoneNewSession })));
+const PhoneTerminal = lazy(() => import("./PhoneTerminal").then((m) => ({ default: m.PhoneTerminal })));
+const AppsHome = lazy(() => import("./PhoneApps").then((m) => ({ default: m.AppsHome })));
+const AppScreen = lazy(() => import("./PhoneApps").then((m) => ({ default: m.AppScreen })));
 
-type Tab = "session" | "projects" | "schedule" | "memory" | "team" | "settings";
-/** What the session screen shows: the chat, its files, or the Mac's test browser. */
-type View = "chat" | "files" | "browser";
+/** Bottom tabs: sessions, projects, the Mac's test browser, and every other app (see `APPS`). */
+type Tab = "session" | "projects" | "browser" | "apps";
+/** What the session screen shows: the chat, the terminal, or the folder's files. */
+type View = "chat" | "terminal" | "files";
 
-const TABS: Tab[] = ["session", "projects", "schedule", "memory", "team", "settings"];
-const VIEWS: View[] = ["chat", "files", "browser"];
+const TABS: Tab[] = ["session", "projects", "browser", "apps"];
+const VIEWS: View[] = ["chat", "terminal", "files"];
+/** Tabs that became apps: they open in Apps now. */
+const OLD_TABS = ["schedule", "memory", "team", "settings"];
+
+/** Whether a session has a terminal to show: shells, and Claude in terminal mode. */
+const hasTerminal = (s: SessionInfo | null | undefined) => !!s && (s.shell || s.mode === "terminal");
+/** Shells have no conversation: only their terminal and files. */
+const viewsFor = (s: SessionInfo | null | undefined): View[] =>
+  s?.shell ? ["terminal", "files"] : hasTerminal(s) ? ["chat", "terminal", "files"] : ["chat", "files"];
 
 export function PhoneApp(): React.JSX.Element {
   const [status, setStatus] = useState<Status | null>(() => readJson<Status>(STATUS_KEY));
@@ -382,14 +393,37 @@ function PhoneSessions(props: {
   /** Bottom tabs: the chat, or the microbrowser in its place. */
   const [tab, setTab] = useState<Tab>(() => {
     try {
-      // Files and Browser used to be tabs of their own: they open the session screen now.
       const saved = localStorage.getItem(TAB_KEY);
-      if (saved === "files" || saved === "browser") return "session";
+      if (saved === "files") return "session";
+      if (saved && OLD_TABS.includes(saved)) return "apps";
       return TABS.includes(saved as Tab) ? (saved as Tab) : "session";
     } catch {
       return "session";
     }
   });
+  /** The app open in the Apps tab, or null for the grid; kept across reloads. */
+  const [appOpen, setAppOpen] = useState<AppId | null>(() => {
+    try {
+      // A tab from before Apps (Memory, Settings…) opens as its app.
+      const saved = localStorage.getItem(TAB_KEY) ?? "";
+      if (OLD_TABS.includes(saved)) return saved as AppId;
+      const app = localStorage.getItem(APP_KEY);
+      return APPS.some((a) => a.id === app && !a.tab) ? (app as AppId) : null;
+    } catch {
+      return null;
+    }
+  });
+  useEffect(() => {
+    try {
+      if (appOpen) localStorage.setItem(APP_KEY, appOpen);
+      else localStorage.removeItem(APP_KEY);
+    } catch {
+      // only a convenience
+    }
+    if (appOpen) track("tab_viewed", { tab: appOpen });
+  }, [appOpen]);
+  /** The New session sheet. */
+  const [creating, setCreating] = useState(false);
   const [view, setView] = useState<View>(() => {
     try {
       const saved = localStorage.getItem(VIEW_KEY);
@@ -398,7 +432,7 @@ function PhoneSessions(props: {
       return "chat";
     }
   });
-  const watching = tab === "session" && view === "browser";
+  const watching = tab === "browser";
   useEffect(() => {
     try {
       localStorage.setItem(VIEW_KEY, view);
@@ -459,8 +493,6 @@ function PhoneSessions(props: {
       if (!mounted.current) return;
       // Reaching the Mac is proof of the link, whatever event we missed.
       setLink((l) => ({ ...l, state: "connected", error: null }));
-      // Shell tabs are terminals only; the phone is for chat.
-      r.sessions = r.sessions.filter((s) => !s.shell);
       writeJson(listKey, r.sessions);
       setList(r.sessions);
       setActiveId((id) => {
@@ -569,6 +601,8 @@ function PhoneSessions(props: {
   }, [activeId, activeKey]);
 
   const active = list?.find((s) => s.id === activeId) ?? null;
+  /** The view picked, or the first this session has (a shell has no chat). */
+  const shownView: View = viewsFor(active).includes(view) ? view : viewsFor(active)[0];
   // Reconnecting after the screen was off takes a moment: say so only if it lasts.
   const linkDown = link.state !== "connected" && (list !== null || link.state === "connecting");
   const transient = link.state === "connecting" || link.state === "waking";
@@ -588,13 +622,19 @@ function PhoneSessions(props: {
     }
   };
 
-  const create = async () => {
+  const create = async (how: NewKind = { kind: "agent" }, cwd?: string) => {
     setPicker(false);
+    setCreating(false);
     setTab("session");
     try {
-      const s = await sessions.createAgent();
+      const s = await (how.kind === "engine"
+        ? sessions.createEngine(how.engine, cwd)
+        : how.kind === "worktree"
+          ? sessions.createWorktree(cwd)
+          : sessions.createAgent(cwd));
       setList((p) => [...(p ?? []), s]);
       setActiveId(s.id);
+      setView(s.shell ? "terminal" : "chat");
     } catch (e) {
       setError(String(e));
     }
@@ -634,7 +674,7 @@ function PhoneSessions(props: {
 
   return (
     <>
-      <header className="flex h-14 shrink-0 items-center gap-1 border-b border-line bg-canvas/95 pr-2 pl-4 backdrop-blur">
+      {(tab === "session" || tab === "browser") && <header className="flex h-14 shrink-0 items-center gap-1 border-b border-line bg-canvas/95 pr-2 pl-4 backdrop-blur">
         <button
           type="button"
           onClick={() => setPicker(true)}
@@ -651,8 +691,8 @@ function PhoneSessions(props: {
           </span>
         </button>
         {active && <IconButton testid="active-more" label="Session actions" onClick={() => setActing({ id: active.id, title: active.title, step: "menu" })}><MoreHorizontal size={20} strokeWidth={1.9} /></IconButton>}
-        <IconButton label="New session" filled onClick={() => void create()}><Plus size={19} strokeWidth={2} /></IconButton>
-      </header>
+        <IconButton label="New session" filled onClick={() => setCreating(true)}><Plus size={19} strokeWidth={2} /></IconButton>
+      </header>}
 
       {showBanner && <LinkBanner link={link} macName={macName} onRetry={retry} />}
 
@@ -661,8 +701,7 @@ function PhoneSessions(props: {
           type="button"
           data-testid="phone-test-started"
           onClick={() => {
-            setTab("session");
-            setView("browser");
+            setTab("browser");
           }}
           className="flex items-center gap-2.5 border-b border-line bg-accent-soft px-4 py-2.5 text-left text-[length:calc(13px*var(--pf-text,1))]"
         >
@@ -692,11 +731,11 @@ function PhoneSessions(props: {
             {(
               [
                 ["chat", "Chat", MessageSquare],
+                ["terminal", "Terminal", SquareTerminal],
                 ["files", "Files", FileCode2],
-                ["browser", "Browser", Globe],
               ] as const
-            ).map(([id, label, Icon]) => {
-              const on = view === id;
+            ).filter(([id]) => viewsFor(active).includes(id)).map(([id, label, Icon]) => {
+              const on = shownView === id;
               return (
                 <button
                   key={id}
@@ -711,7 +750,6 @@ function PhoneSessions(props: {
                 >
                   <Icon size={14} strokeWidth={2} />
                   {label}
-                  {id === "browser" && running && <span className="size-1.5 rounded-full bg-accent pf-pulse" />}
                 </button>
               );
             })}
@@ -721,39 +759,29 @@ function PhoneSessions(props: {
 
       <main className="relative min-h-0 flex-1">
         {tab === "projects" ? (
-          <div className="absolute inset-0 overflow-y-auto bg-canvas pt-3">
-            <Suspense fallback={null}>
-              <ProjectsPanel phone />
-            </Suspense>
-          </div>
-        ) : tab === "schedule" ? (
-          <div className="absolute inset-0 overflow-y-auto bg-canvas pt-3">
-            <Suspense fallback={null}>
-              <PhoneSchedule onOpenSettings={() => setTab("settings")} />
-            </Suspense>
-          </div>
-        ) : tab === "memory" ? (
-          <div className="absolute inset-0 overflow-y-auto bg-canvas pt-3">
-            <Suspense fallback={null}>
-              <PhoneMemory />
-            </Suspense>
-          </div>
-        ) : tab === "team" ? (
-          <div className="absolute inset-0 overflow-y-auto bg-canvas pt-3">
-            <Suspense fallback={null}>
-              <PhoneTeam />
-            </Suspense>
-          </div>
-        ) : tab === "settings" ? (
-          <div className="absolute inset-0 overflow-y-auto bg-canvas pt-3">
-            <Suspense fallback={null}>
-              <PhoneSettings macName={macName} />
-            </Suspense>
-          </div>
-        ) : view === "files" && active ? (
+          <Suspense fallback={null}>
+            <AppScreen id="projects" macName={macName} active={active} onBack={() => {}} onOpen={(id) => { setTab("apps"); setAppOpen(id); }} />
+          </Suspense>
+        ) : tab === "apps" ? (
+          <Suspense fallback={null}>
+            {appOpen ? (
+              <AppScreen id={appOpen} macName={macName} active={active} onBack={() => setAppOpen(null)} onOpen={setAppOpen} />
+            ) : (
+              <div className="absolute inset-0 overflow-y-auto bg-canvas pt-3">
+                <AppsHome onOpen={setAppOpen} />
+              </div>
+            )}
+          </Suspense>
+        ) : shownView === "files" && active && !watching ? (
           <div className="absolute inset-0">
             <Suspense fallback={null}>
               <FilesPanel session={active} layout="phone" />
+            </Suspense>
+          </div>
+        ) : shownView === "terminal" && active && !watching ? (
+          <div className="absolute inset-0">
+            <Suspense fallback={null}>
+              <PhoneTerminal session={active} />
             </Suspense>
           </div>
         ) : watching ? (
@@ -773,7 +801,7 @@ function PhoneSessions(props: {
           <Centered>
             <span className="flex flex-col items-center gap-3">
               No sessions on {macName} yet.
-              <button type="button" onClick={() => void create()} className="rounded-xl bg-ink px-4 py-2.5 font-medium text-ink-fg">
+              <button type="button" onClick={() => setCreating(true)} className="rounded-xl bg-ink px-4 py-2.5 font-medium text-ink-fg">
                 Start a session
               </button>
             </span>
@@ -794,10 +822,8 @@ function PhoneSessions(props: {
           [
             ["session", "Sessions", MessageSquare],
             ["projects", "Projects", ListChecks],
-            ["schedule", "Schedule", Clock],
-            ["memory", "Memory", Brain],
-            ["team", "Team", Users],
-            ["settings", "Settings", Settings],
+            ["browser", "Browser", Globe],
+            ["apps", "Apps", LayoutGrid],
           ] as const
         ).map(([id, label, Icon]) => {
           const on = tab === id;
@@ -809,6 +835,8 @@ function PhoneSessions(props: {
               data-testid={`phone-tab-${id}`}
               aria-selected={on}
               onClick={() => {
+                // Apps again goes back to the grid.
+                if (id === "apps" && tab === "apps") setAppOpen(null);
                 setTab(id);
                 track("tab_viewed", { tab: id });
               }}
@@ -820,6 +848,7 @@ function PhoneSessions(props: {
                 }`}
               >
                 <Icon size={20} strokeWidth={on ? 2.1 : 1.8} />
+                {id === "browser" && running && <span aria-label="A test is running" className="absolute top-0 right-2 size-2 rounded-full bg-accent pf-pulse ring-2 ring-surface" />}
                 {id === "session" && liveCount > 0 && (
                   <span
                     data-testid="phone-session-count"
@@ -830,7 +859,7 @@ function PhoneSessions(props: {
                   </span>
                 )}
               </span>
-              {/* Six tabs share the width: the label grows with the text size up to 13px, then stays, so it never spills. */}
+              {/* The tabs share the width: the label grows with the text size up to 13px, then stays, so it never spills. */}
               <span
                 className={`max-w-full truncate text-[length:min(calc(11px*var(--pf-text,1)),13px)] leading-none ${on ? "font-semibold text-fg" : "font-medium text-subtle"}`}
               >
@@ -855,12 +884,30 @@ function PhoneSessions(props: {
           }}
           onClose={() => setPicker(false)}
           onOpen={(id, isOpen) => void open(id, isOpen)}
-          onNew={() => void create()}
+          onNew={() => {
+            setPicker(false);
+            setCreating(true);
+          }}
           onMore={(id, title) => {
             setPicker(false);
             setActing({ id, title, step: "menu" });
           }}
         />
+      )}
+
+      {creating && (
+        <Suspense fallback={null}>
+          <PhoneNewSession
+            open={list ?? []}
+            onStart={(how, cwd) => void create(how, cwd)}
+            onSchedule={() => {
+              setCreating(false);
+              setTab("apps");
+              setAppOpen("schedule");
+            }}
+            onClose={() => setCreating(false)}
+          />
+        </Suspense>
       )}
 
       {acting && (
@@ -890,7 +937,8 @@ function SessionPicker(props: {
   const { entries } = useHistory();
   // Active: sessions open on the Mac now. History: sessions you closed, which reopen.
   const [which, setWhich] = useState<"active" | "history">("active");
-  const real = (entries ?? []).filter((e) => !e.shell);
+  // Open shells are listed (their terminal shows read-only); closed shells aren't kept.
+  const real = entries ?? [];
   const activeList = real.filter((e) => e.open);
   const historyList = real.filter((e) => !e.open);
   const shown = which === "active" ? activeList : historyList;

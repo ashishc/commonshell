@@ -55,6 +55,9 @@ done
         let _ = fanout.send(e);
     });
     let manager = Manager::open(dir.join("sessions"), sink)?;
+    // Chat sessions ask before starting in a folder that isn't trusted (see
+    // pf_session::trust): the test's own folder is.
+    manager.trust_folder(&dir.join("work").to_string_lossy())?;
     manager.set_settings(Settings {
         mode: pf_session::Mode::Chat,
         claude_path: Some(claude.to_string_lossy().into_owned()),

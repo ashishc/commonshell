@@ -2,7 +2,7 @@
   "id": "pwa-compare",
   "version": "2.0",
   "name": "pwa-compare",
-  "url": "https://pathfinder-app-g3z.pages.dev/",
+  "url": "https://app.commonshell.com/",
   "tests": [
     {
       "name": "deployed phone app loads",

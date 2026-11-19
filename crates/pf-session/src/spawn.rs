@@ -27,23 +27,84 @@ pub const PARENT_SESSION_VARS: &[&str] = &[
     "CLAUDE_EFFORT",
 ];
 
-/// PATH as the user's login shell sets it. Apps launched from Finder get a
-/// bare PATH without Homebrew, nvm, or ~/.local/bin, where `claude` lives.
+/// Marks PATH in a shell's output, so banners and rc-file noise around it are ignored.
+const PATH_MARK: &str = "__PF_PATH__";
+
+/// PATH as `shell` prints it with `flags` (`-l`, or `-i -l` to also read
+/// `~/.zshrc`/`~/.bashrc`, where many installers add their directory).
+/// `None` if it fails or takes longer than `limit` (an rc file waiting on input).
+fn shell_path(shell: &str, flags: &[&str], limit: std::time::Duration) -> Option<String> {
+    use std::io::Read;
+    use std::process::Stdio;
+    let mut child = Command::new(shell)
+        .args(flags)
+        .arg("-c")
+        .arg(format!("printf '{PATH_MARK}%s{PATH_MARK}' \"$PATH\""))
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .ok()?;
+    let mut stdout = child.stdout.take()?;
+    let reader = std::thread::spawn(move || {
+        let mut buf = Vec::new();
+        let _ = stdout.read_to_end(&mut buf);
+        buf
+    });
+    let deadline = std::time::Instant::now() + limit;
+    loop {
+        match child.try_wait() {
+            Ok(Some(_)) => break,
+            Ok(None) if std::time::Instant::now() < deadline => {
+                std::thread::sleep(std::time::Duration::from_millis(20))
+            }
+            _ => {
+                let _ = child.kill();
+                let _ = child.wait();
+                return None;
+            }
+        }
+    }
+    let text = String::from_utf8_lossy(&reader.join().ok()?).into_owned();
+    let start = text.find(PATH_MARK)? + PATH_MARK.len();
+    let len = text[start..].find(PATH_MARK)?;
+    Some(text[start..start + len].to_string())
+}
+
+/// Directories CLIs commonly install to, for when the shell doesn't list them.
+fn usual_bin_dirs(home: &Path) -> Vec<PathBuf> {
+    vec![
+        PathBuf::from("/opt/homebrew/bin"),
+        PathBuf::from("/usr/local/bin"),
+        home.join(".local/bin"),
+        home.join(".claude/local"),
+        // Amazon's toolbox (`claude`, `kiro-cli`), Bun, npm's user prefix.
+        home.join(".toolbox/bin"),
+        home.join(".bun/bin"),
+        home.join(".npm-global/bin"),
+    ]
+}
+
+/// PATH as the user's shell sets it. Apps launched from Finder get a bare
+/// PATH without Homebrew, nvm, ~/.local/bin or ~/.toolbox/bin, where `claude`
+/// lives. A login shell alone misses directories added in `~/.zshrc`, so the
+/// interactive login shell is asked too (with a time limit).
 pub fn login_path() -> &'static OsString {
     static PATH: OnceLock<OsString> = OnceLock::new();
     PATH.get_or_init(|| {
         let mut dirs: Vec<PathBuf> = Vec::new();
         let shell = std::env::var("SHELL").unwrap_or_else(|_| "/bin/zsh".into());
-        if let Ok(out) = Command::new(&shell)
-            .args(["-l", "-c", "printf '%s' \"$PATH\""])
-            .output()
-            && out.status.success()
-        {
-            // Login shells may print banners first; PATH is the last line.
-            let text = String::from_utf8_lossy(&out.stdout);
-            dirs.extend(std::env::split_paths(
-                text.lines().last().unwrap_or_default(),
-            ));
+        let limit = std::time::Duration::from_secs(3);
+        // Both at once, so a slow rc file costs at most `limit`.
+        let asks: Vec<_> = [&["-i", "-l"][..], &["-l"][..]]
+            .into_iter()
+            .map(|flags| {
+                let shell = shell.clone();
+                std::thread::spawn(move || shell_path(&shell, flags, limit))
+            })
+            .collect();
+        for p in asks.into_iter().filter_map(|t| t.join().ok().flatten()) {
+            dirs.extend(std::env::split_paths(&p));
         }
         if let Some(cur) = std::env::var_os("PATH") {
             dirs.extend(std::env::split_paths(&cur));
@@ -51,12 +112,7 @@ pub fn login_path() -> &'static OsString {
         let home = std::env::var_os("HOME")
             .map(PathBuf::from)
             .unwrap_or_default();
-        dirs.extend([
-            PathBuf::from("/opt/homebrew/bin"),
-            PathBuf::from("/usr/local/bin"),
-            home.join(".local/bin"),
-            home.join(".claude/local"),
-        ]);
+        dirs.extend(usual_bin_dirs(&home));
         let mut seen = std::collections::HashSet::new();
         dirs.retain(|d| !d.as_os_str().is_empty() && seen.insert(d.clone()));
         std::env::join_paths(dirs).unwrap_or_default()
@@ -128,12 +184,17 @@ pub fn claude_args_with(
     if let Some(m) = settings.model.as_deref().filter(|m| !m.trim().is_empty()) {
         args.extend(["--model".into(), m.trim().into()]);
     }
-    if let Some(p) = settings
+    match settings
         .permission_mode
         .as_deref()
         .filter(|p| !p.trim().is_empty())
     {
-        args.extend(["--permission-mode".into(), p.trim().into()]);
+        Some(p) => args.extend(["--permission-mode".into(), p.trim().into()]),
+        // Yolo: Claude never asks (it shows its own warning once, to accept).
+        None if settings.permissions == crate::grade::Mode::Yolo => {
+            args.extend(["--permission-mode".into(), "bypassPermissions".into()])
+        }
+        None => {}
     }
     if let Some(a) = settings.agent.as_deref().map(str::trim).filter(|a| !a.is_empty()) {
         args.extend(["--agent".into(), a.into()]);
@@ -215,6 +276,27 @@ pub fn usable_cwd(cwd: &str) -> PathBuf {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn shell_path_reads_past_banners_and_gives_up_on_a_hung_shell() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = tempfile::tempdir().unwrap();
+        let noisy = dir.path().join("noisy");
+        std::fs::write(&noisy, "#!/bin/sh\necho 'Welcome!'\nPATH=/from/rc:/usr/bin\neval \"$2\"\necho bye\n").unwrap();
+        let hung = dir.path().join("hung");
+        std::fs::write(&hung, "#!/bin/sh\nsleep 30\n").unwrap();
+        for p in [&noisy, &hung] {
+            std::fs::set_permissions(p, std::fs::Permissions::from_mode(0o755)).unwrap();
+        }
+        let limit = std::time::Duration::from_millis(500);
+        assert_eq!(
+            super::shell_path(noisy.to_str().unwrap(), &[], limit).as_deref(),
+            Some("/from/rc:/usr/bin")
+        );
+        let t = std::time::Instant::now();
+        assert_eq!(super::shell_path(hung.to_str().unwrap(), &[], limit), None);
+        assert!(t.elapsed() < std::time::Duration::from_secs(5));
+    }
+
     #[test]
     fn default_agent_and_app_reach_claude() {
         let settings = Settings {

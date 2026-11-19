@@ -1,13 +1,11 @@
 #!/usr/bin/env node
 // Writes the latest.json that installed apps read to find a new release.
 //
-// Build each Mac architecture with the release key set (see apps/desktop/src-tauri/tauri.conf.json):
-//   TAURI_SIGNING_PRIVATE_KEY_PATH=~/.tauri/pathfinder-updater.key npx tauri build --target aarch64-apple-darwin
-//   TAURI_SIGNING_PRIVATE_KEY_PATH=~/.tauri/pathfinder-updater.key npx tauri build --target x86_64-apple-darwin
-// Then, from apps/desktop:
-//   node ../../scripts/update-manifest.mjs --version 0.2.0 --base-url https://updates.commonshell.com/pathfinder \
-//     --notes "What changed" --arm target/aarch64-apple-darwin/release/bundle/macos/Commonshell.app.tar.gz \
-//     --intel target/x86_64-apple-darwin/release/bundle/macos/Commonshell.app.tar.gz --out dist-release
+// scripts/release-mac.sh runs it for the universal app (the same archive for both
+// architectures) and uploads the result with --upload. By hand, from apps/desktop:
+//   node ../../scripts/update-manifest.mjs --version 0.2.0 --base-url https://dl.commonshell.com/updates \
+//     --notes "What changed" --arm Commonshell_0.2.0_universal.app.tar.gz \
+//     --intel Commonshell_0.2.0_universal.app.tar.gz --out dist-release
 // The archive's name is the URL path under --base-url. Upload the archives and latest.json
 // there (the release bucket). Never reuse a version number: installed apps compare versions.
 

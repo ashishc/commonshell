@@ -15,6 +15,31 @@ pub fn available() -> bool {
     cfg!(target_os = "macos") && Path::new(SANDBOX_EXEC).exists()
 }
 
+/// Whether an agent's command already runs itself in a sandbox: Amazon
+/// Toolbox's `kiro-cli` is a script that execs `aim sandbox --client …`.
+/// macOS refuses a second Seatbelt sandbox inside the first ("sandbox
+/// initialization failed"), so such an agent keeps its own and gets no
+/// Commonshell one on top.
+pub fn sandboxes_itself(bin: &Path) -> bool {
+    let Ok(mut real) = std::fs::canonicalize(bin) else { return false };
+    // `~/.toolbox/bin/<cmd>` is Toolbox's launcher; its globalInfo.json says
+    // which file it runs (`Commands.<cmd>.Path`).
+    if real.file_name().is_some_and(|n| n == "toolbox-exec")
+        && let Some(tools) = real.parent().and_then(Path::parent).and_then(Path::parent)
+        && let Some(cmd) = bin.file_name().and_then(|n| n.to_str())
+        && let Ok(info) = std::fs::read_to_string(tools.join("globalInfo.json"))
+        && let Ok(info) = serde_json::from_str::<serde_json::Value>(&info)
+        && let Some(path) = info["Commands"][cmd]["Path"].as_str()
+    {
+        real = path.into();
+    }
+    let Ok(head) = std::fs::read(&real).map(|b| b.into_iter().take(8 * 1024).collect::<Vec<u8>>())
+    else {
+        return false;
+    };
+    head.starts_with(b"#!") && String::from_utf8_lossy(&head).contains("aim sandbox")
+}
+
 fn quote(p: &Path) -> String {
     format!(
         "\"{}\"",
@@ -42,6 +67,8 @@ pub fn profile(project: &Path, home: &Path) -> String {
         h("Library/Caches"),
         h(".config"),
         h(".kiro"),
+        // Kiro CLI's sign-in, history and settings database.
+        h("Library/Application Support/kiro-cli"),
         h(".gemini"),
         h(".codex"),
     ];
@@ -81,6 +108,40 @@ pub fn wrap(argv: &[String], project: &Path, home: &Path) -> Vec<String> {
 mod tests {
     use super::*;
     use std::process::Command;
+
+    #[test]
+    fn an_agent_that_sandboxes_itself_is_seen() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = tempfile::tempdir().unwrap();
+        let shim = dir.path().join("kiro-cli");
+        std::fs::write(&shim, "#!/bin/bash\nif command -v aim >/dev/null; then\n  exec aim sandbox --client kiro-cli \"$@\"\nfi\n").unwrap();
+        std::fs::set_permissions(&shim, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let link = dir.path().join("link");
+        std::os::unix::fs::symlink(&shim, &link).unwrap();
+        assert!(sandboxes_itself(&link));
+        let plain = dir.path().join("plain");
+        std::fs::write(&plain, "#!/bin/sh\nexec kiro-cli-chat \"$@\"\n").unwrap();
+        assert!(!sandboxes_itself(&plain));
+        assert!(!sandboxes_itself(&dir.path().join("missing")));
+
+        // Toolbox: bin/<cmd> -> tools/toolbox/<v>/toolbox-exec, which runs the
+        // file globalInfo.json names.
+        let tools = dir.path().join("tools");
+        std::fs::create_dir_all(tools.join("toolbox/1.0")).unwrap();
+        std::fs::write(tools.join("toolbox/1.0/toolbox-exec"), "\u{7f}ELF").unwrap();
+        std::fs::write(
+            tools.join("globalInfo.json"),
+            serde_json::json!({"Commands": {"kiro-cli": {"Path": shim}}}).to_string(),
+        )
+        .unwrap();
+        std::fs::create_dir_all(dir.path().join("bin")).unwrap();
+        let cmd = dir.path().join("bin/kiro-cli");
+        std::os::unix::fs::symlink(tools.join("toolbox/1.0/toolbox-exec"), &cmd).unwrap();
+        assert!(sandboxes_itself(&cmd));
+        let other = dir.path().join("bin/other");
+        std::os::unix::fs::symlink(tools.join("toolbox/1.0/toolbox-exec"), &other).unwrap();
+        assert!(!sandboxes_itself(&other));
+    }
 
     #[test]
     fn writes_only_where_allowed() {

@@ -8,6 +8,8 @@ export const setupAvailable = sessionsAvailable;
 export interface SetupStatus {
   macos: { version: string; supported: boolean; minimum: number };
   claude: { found: boolean; path?: string; version?: string | null; installer: string };
+  /** Kiro CLI, optional: tabs can run it instead of Claude Code. */
+  kiro?: { found: boolean; path?: string; version?: string | null; signed_in?: boolean };
   chrome: { found: boolean; path?: string | null };
   docker: { found: boolean; path?: string; running: boolean };
   /** `off`: turned off with `pf agent off memory_graph`; learnings stay local. */

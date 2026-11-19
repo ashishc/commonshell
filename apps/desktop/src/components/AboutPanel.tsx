@@ -42,7 +42,7 @@ const NEVER: string[] = [
 
 const body = "text-[length:calc(13.5px*var(--pf-text,1))] leading-relaxed";
 
-export function AboutPanel(): React.JSX.Element {
+export function AboutPanel(props: { /** On a paired phone: no Mac app updater. */ phone?: boolean }): React.JSX.Element {
   const [version, setVersion] = useState<string | null>(null);
 
   useEffect(() => {
@@ -69,11 +69,12 @@ export function AboutPanel(): React.JSX.Element {
             )}
           </div>
           <p data-testid="about-value" className={`${body} font-medium text-fg`}>
-            A coding agent that remembers what worked on your project.
+            A coding agent that remembers what worked on your project, and spends fewer tokens doing it.
           </p>
           <p className={`${body} text-dim`}>
-            It runs Claude Code in tabs on your Mac, records what worked, what failed and why on each project, and gives
-            that back to the next session. Everything stays on your Mac.
+            It runs Claude Code and Kiro in tabs on your Mac, records what worked, what failed and why on each project,
+            and gives that back to the next session. Every tab starts with settings that cut tokens. Everything stays on
+            your Mac.
           </p>
         </div>
       </header>
@@ -96,7 +97,15 @@ export function AboutPanel(): React.JSX.Element {
         </div>
       </Card>
 
-      <UpdateCard version={version} />
+      {props.phone ? (
+        <Card title="Software update">
+          <p data-testid="update-phone" className={`px-4 py-3.5 ${body} text-dim`}>
+            This phone app updates itself. Update Commonshell on your Mac from its own Settings → About.
+          </p>
+        </Card>
+      ) : (
+        <UpdateCard version={version} />
+      )}
 
       <Card title="What we count">
         <div className="flex flex-col gap-4 px-4 py-4">
