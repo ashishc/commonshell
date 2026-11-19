@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Commonshell</title>
+  <link rel="stylesheet" href="ui.css">
+  <style>body { width: 320px; padding: 14px; } h1 { font-size: 15px; }</style>
+  <script type="module" src="popup.js"></script>
+</head>
+<body>
+  <h1><img src="icons/icon-32.png" alt="">Commonshell</h1>
+  <section id="idle" hidden>
+    <p>No test is running.</p>
+    <p class="muted">When Commonshell wants to run a test here, it opens a page asking you to allow it.</p>
+  </section>
+  <section id="active" hidden>
+    <p>Running <b id="run"></b></p>
+    <p class="muted">on <span id="tab"></span></p>
+    <div class="buttons"><button id="stop" class="primary">Stop</button></div>
+  </section>
+</body>
+</html>

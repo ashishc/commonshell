@@ -2,6 +2,7 @@ mod agent;
 mod mcp;
 mod memory;
 mod serve;
+mod skills;
 mod sync;
 mod team;
 mod teams;
@@ -236,6 +237,11 @@ enum Command {
     Agent {
         #[command(subcommand)]
         action: Option<agent::AgentAction>,
+    },
+    /// Commonshell's Agent Skills for testing (`cs skills list`, `cs skills install`)
+    Skills {
+        #[command(subcommand)]
+        action: skills::SkillsAction,
     },
 }
 
@@ -631,6 +637,7 @@ async fn run(cli: Cli) -> Result<()> {
         Command::Library { action } => team::library(action).await?,
         Command::Usage(args) => usage::run(args)?,
         Command::Agent { action } => agent::run(action)?,
+        Command::Skills { action } => skills::run(action)?,
         Command::Notify { message, title } => {
             mcp::notify_user(title.as_deref(), &message)?;
             println!("Sent.");

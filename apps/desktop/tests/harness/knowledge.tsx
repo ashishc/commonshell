@@ -39,6 +39,9 @@ if (params.get("show") === "projects") {
     { id: "c", title: "zsh", cwd: "/Users/me", status: "exited", mode: "terminal", shell: true, agent: false, engine: null, created_at: now, updated_at: now },
   ] as unknown as import("../../src/sessions").SessionInfo[];
   const noop = () => {};
+  // What the toolbar and Tools menu opened, for the tests to read.
+  const opened: string[] = ((window as unknown as { __opened: string[] }).__opened = []);
+  const rec = (what: string) => () => opened.push(what);
   document.getElementById("root")!.style.cssText = "max-width:none;padding:0;margin:0;width:100%";
   root.render(
     <div className="w-full overflow-hidden rounded-lg border border-line bg-canvas">
@@ -56,15 +59,15 @@ if (params.get("show") === "projects") {
         onShell={noop}
         onClose={noop}
         onRename={noop}
-        onView={noop}
+        onView={(v) => opened.push(v)}
         microbrowserOpen={false}
-        onMemory={noop}
+        onMemory={rec("memory")}
         onWorktree={noop}
-        onTeam={noop}
+        onTeam={rec("team")}
         browserBusy={new URLSearchParams(location.search).has("busy")}
         onMicrobrowser={noop}
         filesOpen={false}
-        onFiles={noop}
+        onFiles={rec("files")}
       />
     </div>,
   );

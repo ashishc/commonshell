@@ -227,6 +227,18 @@ pub fn run() {
                 {
                     eprintln!("couldn't update the Kiro profile: {e:#}");
                 }
+                // Commonshell's testing skills, for Claude Code, Kiro and other
+                // agents (`cs skills`); never over a copy the person edited.
+                std::thread::spawn(|| {
+                    let web_tests = cs_memory::Config::load()
+                        .map(|c| c.features.on(cs_memory::Feature::WebTests))
+                        .unwrap_or(true);
+                    if let (true, Ok(home)) = (web_tests, cs_core::bundled_skills::home()) {
+                        for e in cs_core::bundled_skills::install_for_agents(&home, false).1 {
+                            eprintln!("couldn't install the testing skills: {e:#}");
+                        }
+                    }
+                });
                 setup::carry_over_cli_link();
             }
             let state = init(app).map_err(|e| format!("Commonshell failed to start: {e:#}"))?;

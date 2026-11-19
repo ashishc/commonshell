@@ -65,6 +65,7 @@ crates/
 memory/                 Docker Compose stack, Graphiti config, .env.example, hook wrapper
   worker/               Cloudflare Worker that issues scoped presigned URLs
 apps/desktop/           Tauri 2 app; React + Tailwind UI in src/, Rust shell in src-tauri/
+apps/browser-extension/ Chrome extension for `cs test --target external` (see its PROTOCOL.md)
   src/pwa/              the phone web app: the phone UI on the browser (pwa.html, pwa-public/)
 specs/                  specs handed to the local model (see docs/local-llm.md)
 ```
