@@ -4,6 +4,456 @@
   "url": "http://127.0.0.1:1420",
   "tests": [
     {
+      "name": "memory w360 100%",
+      "commands": [
+        {
+          "command": "open",
+          "target": "/tests/harness/knowledge.html?show=phoneapp&tab=memory&ptext=100&width=360",
+          "value": ""
+        },
+        {
+          "command": "setWindowSize",
+          "target": "500x844",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=knowledge-filter-research]",
+          "value": "15000"
+        },
+        {
+          "command": "executeScript",
+          "target": "const R=document.getElementById('root');const box=R.getBoundingClientRect();const bad=[...R.querySelectorAll('*')].filter(el=>{if(getComputedStyle(el).position==='fixed')return false;const r=el.getBoundingClientRect();return r.width>0&&r.right>box.right+1}).slice(0,6).map(el=>el.tagName.toLowerCase()+' '+(el.getAttribute('data-testid')||'')+' right='+Math.round(el.getBoundingClientRect().right));if(R.scrollWidth>R.clientWidth||bad.length)throw new Error('root '+box.width+'px scroll '+R.scrollWidth+'>'+R.clientWidth+' :: '+bad.join(' | '));return 1;",
+          "value": ""
+        }
+      ]
+    },
+    {
+      "name": "session w360 100%",
+      "commands": [
+        {
+          "command": "open",
+          "target": "/tests/harness/knowledge.html?show=phoneapp&tab=session&ptext=100&width=360",
+          "value": ""
+        },
+        {
+          "command": "setWindowSize",
+          "target": "500x844",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=chat-list]",
+          "value": "15000"
+        },
+        {
+          "command": "executeScript",
+          "target": "const R=document.getElementById('root');const box=R.getBoundingClientRect();const bad=[...R.querySelectorAll('*')].filter(el=>{if(getComputedStyle(el).position==='fixed')return false;const r=el.getBoundingClientRect();return r.width>0&&r.right>box.right+1}).slice(0,6).map(el=>el.tagName.toLowerCase()+' '+(el.getAttribute('data-testid')||'')+' right='+Math.round(el.getBoundingClientRect().right));if(R.scrollWidth>R.clientWidth||bad.length)throw new Error('root '+box.width+'px scroll '+R.scrollWidth+'>'+R.clientWidth+' :: '+bad.join(' | '));return 1;",
+          "value": ""
+        }
+      ]
+    },
+    {
+      "name": "sheet-sessions w360 100%",
+      "commands": [
+        {
+          "command": "open",
+          "target": "/tests/harness/knowledge.html?show=phoneapp&tab=session&sheet=sessions&ptext=100&width=360",
+          "value": ""
+        },
+        {
+          "command": "setWindowSize",
+          "target": "500x844",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=sessions-tab-active][aria-selected=true]",
+          "value": "15000"
+        },
+        {
+          "command": "executeScript",
+          "target": "const R=document.getElementById('root');const box=R.getBoundingClientRect();const bad=[...R.querySelectorAll('*')].filter(el=>{if(getComputedStyle(el).position==='fixed')return false;const r=el.getBoundingClientRect();return r.width>0&&r.right>box.right+1}).slice(0,6).map(el=>el.tagName.toLowerCase()+' '+(el.getAttribute('data-testid')||'')+' right='+Math.round(el.getBoundingClientRect().right));if(R.scrollWidth>R.clientWidth||bad.length)throw new Error('root '+box.width+'px scroll '+R.scrollWidth+'>'+R.clientWidth+' :: '+bad.join(' | '));return 1;",
+          "value": ""
+        }
+      ]
+    },
+    {
+      "name": "sheet-history w360 100%",
+      "commands": [
+        {
+          "command": "open",
+          "target": "/tests/harness/knowledge.html?show=phoneapp&tab=session&sheet=sessions&which=history&ptext=100&width=360",
+          "value": ""
+        },
+        {
+          "command": "setWindowSize",
+          "target": "500x844",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=history-recent]",
+          "value": "15000"
+        },
+        {
+          "command": "executeScript",
+          "target": "const R=document.getElementById('root');const box=R.getBoundingClientRect();const bad=[...R.querySelectorAll('*')].filter(el=>{if(getComputedStyle(el).position==='fixed')return false;const r=el.getBoundingClientRect();return r.width>0&&r.right>box.right+1}).slice(0,6).map(el=>el.tagName.toLowerCase()+' '+(el.getAttribute('data-testid')||'')+' right='+Math.round(el.getBoundingClientRect().right));if(R.scrollWidth>R.clientWidth||bad.length)throw new Error('root '+box.width+'px scroll '+R.scrollWidth+'>'+R.clientWidth+' :: '+bad.join(' | '));return 1;",
+          "value": ""
+        }
+      ]
+    },
+    {
+      "name": "schedule w360 100%",
+      "commands": [
+        {
+          "command": "open",
+          "target": "/tests/harness/knowledge.html?show=phoneapp&tab=schedule&ptext=100&width=360",
+          "value": ""
+        },
+        {
+          "command": "setWindowSize",
+          "target": "500x844",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=schedule-item]",
+          "value": "15000"
+        },
+        {
+          "command": "executeScript",
+          "target": "const R=document.getElementById('root');const box=R.getBoundingClientRect();const bad=[...R.querySelectorAll('*')].filter(el=>{if(getComputedStyle(el).position==='fixed')return false;const r=el.getBoundingClientRect();return r.width>0&&r.right>box.right+1}).slice(0,6).map(el=>el.tagName.toLowerCase()+' '+(el.getAttribute('data-testid')||'')+' right='+Math.round(el.getBoundingClientRect().right));if(R.scrollWidth>R.clientWidth||bad.length)throw new Error('root '+box.width+'px scroll '+R.scrollWidth+'>'+R.clientWidth+' :: '+bad.join(' | '));return 1;",
+          "value": ""
+        }
+      ]
+    },
+    {
+      "name": "sheet-schedule w360 100%",
+      "commands": [
+        {
+          "command": "open",
+          "target": "/tests/harness/knowledge.html?show=phoneapp&tab=schedule&sheet=schedule&ptext=100&width=360",
+          "value": ""
+        },
+        {
+          "command": "setWindowSize",
+          "target": "500x844",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=schedule-submit]",
+          "value": "15000"
+        },
+        {
+          "command": "executeScript",
+          "target": "const R=document.getElementById('root');const box=R.getBoundingClientRect();const bad=[...R.querySelectorAll('*')].filter(el=>{if(getComputedStyle(el).position==='fixed')return false;const r=el.getBoundingClientRect();return r.width>0&&r.right>box.right+1}).slice(0,6).map(el=>el.tagName.toLowerCase()+' '+(el.getAttribute('data-testid')||'')+' right='+Math.round(el.getBoundingClientRect().right));if(R.scrollWidth>R.clientWidth||bad.length)throw new Error('root '+box.width+'px scroll '+R.scrollWidth+'>'+R.clientWidth+' :: '+bad.join(' | '));return 1;",
+          "value": ""
+        }
+      ]
+    },
+    {
+      "name": "team w360 100%",
+      "commands": [
+        {
+          "command": "open",
+          "target": "/tests/harness/knowledge.html?show=phoneapp&tab=team&ptext=100&width=360",
+          "value": ""
+        },
+        {
+          "command": "setWindowSize",
+          "target": "500x844",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=team-member]",
+          "value": "15000"
+        },
+        {
+          "command": "executeScript",
+          "target": "const R=document.getElementById('root');const box=R.getBoundingClientRect();const bad=[...R.querySelectorAll('*')].filter(el=>{if(getComputedStyle(el).position==='fixed')return false;const r=el.getBoundingClientRect();return r.width>0&&r.right>box.right+1}).slice(0,6).map(el=>el.tagName.toLowerCase()+' '+(el.getAttribute('data-testid')||'')+' right='+Math.round(el.getBoundingClientRect().right));if(R.scrollWidth>R.clientWidth||bad.length)throw new Error('root '+box.width+'px scroll '+R.scrollWidth+'>'+R.clientWidth+' :: '+bad.join(' | '));return 1;",
+          "value": ""
+        }
+      ]
+    },
+    {
+      "name": "settings w360 100%",
+      "commands": [
+        {
+          "command": "open",
+          "target": "/tests/harness/knowledge.html?show=phoneapp&tab=settings&ptext=100&width=360",
+          "value": ""
+        },
+        {
+          "command": "setWindowSize",
+          "target": "500x844",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=settings-tab-about]",
+          "value": "15000"
+        },
+        {
+          "command": "executeScript",
+          "target": "const R=document.getElementById('root');const box=R.getBoundingClientRect();const bad=[...R.querySelectorAll('*')].filter(el=>{if(getComputedStyle(el).position==='fixed')return false;const r=el.getBoundingClientRect();return r.width>0&&r.right>box.right+1}).slice(0,6).map(el=>el.tagName.toLowerCase()+' '+(el.getAttribute('data-testid')||'')+' right='+Math.round(el.getBoundingClientRect().right));if(R.scrollWidth>R.clientWidth||bad.length)throw new Error('root '+box.width+'px scroll '+R.scrollWidth+'>'+R.clientWidth+' :: '+bad.join(' | '));return 1;",
+          "value": ""
+        }
+      ]
+    },
+    {
+      "name": "browser w360 100%",
+      "commands": [
+        {
+          "command": "open",
+          "target": "/tests/harness/knowledge.html?show=phoneapp&tab=browser&ptext=100&width=360",
+          "value": ""
+        },
+        {
+          "command": "setWindowSize",
+          "target": "500x844",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=mb-page-size]",
+          "value": "15000"
+        },
+        {
+          "command": "executeScript",
+          "target": "const R=document.getElementById('root');const box=R.getBoundingClientRect();const bad=[...R.querySelectorAll('*')].filter(el=>{if(getComputedStyle(el).position==='fixed')return false;const r=el.getBoundingClientRect();return r.width>0&&r.right>box.right+1}).slice(0,6).map(el=>el.tagName.toLowerCase()+' '+(el.getAttribute('data-testid')||'')+' right='+Math.round(el.getBoundingClientRect().right));if(R.scrollWidth>R.clientWidth||bad.length)throw new Error('root '+box.width+'px scroll '+R.scrollWidth+'>'+R.clientWidth+' :: '+bad.join(' | '));return 1;",
+          "value": ""
+        }
+      ]
+    },
+    {
+      "name": "memory w360 130%",
+      "commands": [
+        {
+          "command": "open",
+          "target": "/tests/harness/knowledge.html?show=phoneapp&tab=memory&ptext=130&width=360",
+          "value": ""
+        },
+        {
+          "command": "setWindowSize",
+          "target": "500x844",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=knowledge-filter-research]",
+          "value": "15000"
+        },
+        {
+          "command": "executeScript",
+          "target": "const R=document.getElementById('root');const box=R.getBoundingClientRect();const bad=[...R.querySelectorAll('*')].filter(el=>{if(getComputedStyle(el).position==='fixed')return false;const r=el.getBoundingClientRect();return r.width>0&&r.right>box.right+1}).slice(0,6).map(el=>el.tagName.toLowerCase()+' '+(el.getAttribute('data-testid')||'')+' right='+Math.round(el.getBoundingClientRect().right));if(R.scrollWidth>R.clientWidth||bad.length)throw new Error('root '+box.width+'px scroll '+R.scrollWidth+'>'+R.clientWidth+' :: '+bad.join(' | '));return 1;",
+          "value": ""
+        }
+      ]
+    },
+    {
+      "name": "session w360 130%",
+      "commands": [
+        {
+          "command": "open",
+          "target": "/tests/harness/knowledge.html?show=phoneapp&tab=session&ptext=130&width=360",
+          "value": ""
+        },
+        {
+          "command": "setWindowSize",
+          "target": "500x844",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=chat-list]",
+          "value": "15000"
+        },
+        {
+          "command": "executeScript",
+          "target": "const R=document.getElementById('root');const box=R.getBoundingClientRect();const bad=[...R.querySelectorAll('*')].filter(el=>{if(getComputedStyle(el).position==='fixed')return false;const r=el.getBoundingClientRect();return r.width>0&&r.right>box.right+1}).slice(0,6).map(el=>el.tagName.toLowerCase()+' '+(el.getAttribute('data-testid')||'')+' right='+Math.round(el.getBoundingClientRect().right));if(R.scrollWidth>R.clientWidth||bad.length)throw new Error('root '+box.width+'px scroll '+R.scrollWidth+'>'+R.clientWidth+' :: '+bad.join(' | '));return 1;",
+          "value": ""
+        }
+      ]
+    },
+    {
+      "name": "sheet-sessions w360 130%",
+      "commands": [
+        {
+          "command": "open",
+          "target": "/tests/harness/knowledge.html?show=phoneapp&tab=session&sheet=sessions&ptext=130&width=360",
+          "value": ""
+        },
+        {
+          "command": "setWindowSize",
+          "target": "500x844",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=sessions-tab-active][aria-selected=true]",
+          "value": "15000"
+        },
+        {
+          "command": "executeScript",
+          "target": "const R=document.getElementById('root');const box=R.getBoundingClientRect();const bad=[...R.querySelectorAll('*')].filter(el=>{if(getComputedStyle(el).position==='fixed')return false;const r=el.getBoundingClientRect();return r.width>0&&r.right>box.right+1}).slice(0,6).map(el=>el.tagName.toLowerCase()+' '+(el.getAttribute('data-testid')||'')+' right='+Math.round(el.getBoundingClientRect().right));if(R.scrollWidth>R.clientWidth||bad.length)throw new Error('root '+box.width+'px scroll '+R.scrollWidth+'>'+R.clientWidth+' :: '+bad.join(' | '));return 1;",
+          "value": ""
+        }
+      ]
+    },
+    {
+      "name": "sheet-history w360 130%",
+      "commands": [
+        {
+          "command": "open",
+          "target": "/tests/harness/knowledge.html?show=phoneapp&tab=session&sheet=sessions&which=history&ptext=130&width=360",
+          "value": ""
+        },
+        {
+          "command": "setWindowSize",
+          "target": "500x844",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=history-recent]",
+          "value": "15000"
+        },
+        {
+          "command": "executeScript",
+          "target": "const R=document.getElementById('root');const box=R.getBoundingClientRect();const bad=[...R.querySelectorAll('*')].filter(el=>{if(getComputedStyle(el).position==='fixed')return false;const r=el.getBoundingClientRect();return r.width>0&&r.right>box.right+1}).slice(0,6).map(el=>el.tagName.toLowerCase()+' '+(el.getAttribute('data-testid')||'')+' right='+Math.round(el.getBoundingClientRect().right));if(R.scrollWidth>R.clientWidth||bad.length)throw new Error('root '+box.width+'px scroll '+R.scrollWidth+'>'+R.clientWidth+' :: '+bad.join(' | '));return 1;",
+          "value": ""
+        }
+      ]
+    },
+    {
+      "name": "schedule w360 130%",
+      "commands": [
+        {
+          "command": "open",
+          "target": "/tests/harness/knowledge.html?show=phoneapp&tab=schedule&ptext=130&width=360",
+          "value": ""
+        },
+        {
+          "command": "setWindowSize",
+          "target": "500x844",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=schedule-item]",
+          "value": "15000"
+        },
+        {
+          "command": "executeScript",
+          "target": "const R=document.getElementById('root');const box=R.getBoundingClientRect();const bad=[...R.querySelectorAll('*')].filter(el=>{if(getComputedStyle(el).position==='fixed')return false;const r=el.getBoundingClientRect();return r.width>0&&r.right>box.right+1}).slice(0,6).map(el=>el.tagName.toLowerCase()+' '+(el.getAttribute('data-testid')||'')+' right='+Math.round(el.getBoundingClientRect().right));if(R.scrollWidth>R.clientWidth||bad.length)throw new Error('root '+box.width+'px scroll '+R.scrollWidth+'>'+R.clientWidth+' :: '+bad.join(' | '));return 1;",
+          "value": ""
+        }
+      ]
+    },
+    {
+      "name": "sheet-schedule w360 130%",
+      "commands": [
+        {
+          "command": "open",
+          "target": "/tests/harness/knowledge.html?show=phoneapp&tab=schedule&sheet=schedule&ptext=130&width=360",
+          "value": ""
+        },
+        {
+          "command": "setWindowSize",
+          "target": "500x844",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=schedule-submit]",
+          "value": "15000"
+        },
+        {
+          "command": "executeScript",
+          "target": "const R=document.getElementById('root');const box=R.getBoundingClientRect();const bad=[...R.querySelectorAll('*')].filter(el=>{if(getComputedStyle(el).position==='fixed')return false;const r=el.getBoundingClientRect();return r.width>0&&r.right>box.right+1}).slice(0,6).map(el=>el.tagName.toLowerCase()+' '+(el.getAttribute('data-testid')||'')+' right='+Math.round(el.getBoundingClientRect().right));if(R.scrollWidth>R.clientWidth||bad.length)throw new Error('root '+box.width+'px scroll '+R.scrollWidth+'>'+R.clientWidth+' :: '+bad.join(' | '));return 1;",
+          "value": ""
+        }
+      ]
+    },
+    {
+      "name": "team w360 130%",
+      "commands": [
+        {
+          "command": "open",
+          "target": "/tests/harness/knowledge.html?show=phoneapp&tab=team&ptext=130&width=360",
+          "value": ""
+        },
+        {
+          "command": "setWindowSize",
+          "target": "500x844",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=team-member]",
+          "value": "15000"
+        },
+        {
+          "command": "executeScript",
+          "target": "const R=document.getElementById('root');const box=R.getBoundingClientRect();const bad=[...R.querySelectorAll('*')].filter(el=>{if(getComputedStyle(el).position==='fixed')return false;const r=el.getBoundingClientRect();return r.width>0&&r.right>box.right+1}).slice(0,6).map(el=>el.tagName.toLowerCase()+' '+(el.getAttribute('data-testid')||'')+' right='+Math.round(el.getBoundingClientRect().right));if(R.scrollWidth>R.clientWidth||bad.length)throw new Error('root '+box.width+'px scroll '+R.scrollWidth+'>'+R.clientWidth+' :: '+bad.join(' | '));return 1;",
+          "value": ""
+        }
+      ]
+    },
+    {
+      "name": "settings w360 130%",
+      "commands": [
+        {
+          "command": "open",
+          "target": "/tests/harness/knowledge.html?show=phoneapp&tab=settings&ptext=130&width=360",
+          "value": ""
+        },
+        {
+          "command": "setWindowSize",
+          "target": "500x844",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=settings-tab-about]",
+          "value": "15000"
+        },
+        {
+          "command": "executeScript",
+          "target": "const R=document.getElementById('root');const box=R.getBoundingClientRect();const bad=[...R.querySelectorAll('*')].filter(el=>{if(getComputedStyle(el).position==='fixed')return false;const r=el.getBoundingClientRect();return r.width>0&&r.right>box.right+1}).slice(0,6).map(el=>el.tagName.toLowerCase()+' '+(el.getAttribute('data-testid')||'')+' right='+Math.round(el.getBoundingClientRect().right));if(R.scrollWidth>R.clientWidth||bad.length)throw new Error('root '+box.width+'px scroll '+R.scrollWidth+'>'+R.clientWidth+' :: '+bad.join(' | '));return 1;",
+          "value": ""
+        }
+      ]
+    },
+    {
+      "name": "browser w360 130%",
+      "commands": [
+        {
+          "command": "open",
+          "target": "/tests/harness/knowledge.html?show=phoneapp&tab=browser&ptext=130&width=360",
+          "value": ""
+        },
+        {
+          "command": "setWindowSize",
+          "target": "500x844",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=mb-page-size]",
+          "value": "15000"
+        },
+        {
+          "command": "executeScript",
+          "target": "const R=document.getElementById('root');const box=R.getBoundingClientRect();const bad=[...R.querySelectorAll('*')].filter(el=>{if(getComputedStyle(el).position==='fixed')return false;const r=el.getBoundingClientRect();return r.width>0&&r.right>box.right+1}).slice(0,6).map(el=>el.tagName.toLowerCase()+' '+(el.getAttribute('data-testid')||'')+' right='+Math.round(el.getBoundingClientRect().right));if(R.scrollWidth>R.clientWidth||bad.length)throw new Error('root '+box.width+'px scroll '+R.scrollWidth+'>'+R.clientWidth+' :: '+bad.join(' | '));return 1;",
+          "value": ""
+        }
+      ]
+    },
+    {
       "name": "memory w360 150%",
       "commands": [
         {
@@ -18,13 +468,8 @@
         },
         {
           "command": "waitForElementPresent",
-          "target": "css=[data-testid=phone-tab-apps]",
+          "target": "css=[data-testid=knowledge-filter-research]",
           "value": "15000"
-        },
-        {
-          "command": "pause",
-          "target": "2000",
-          "value": ""
         },
         {
           "command": "executeScript",
@@ -48,13 +493,8 @@
         },
         {
           "command": "waitForElementPresent",
-          "target": "css=[data-testid=phone-tab-apps]",
+          "target": "css=[data-testid=chat-list]",
           "value": "15000"
-        },
-        {
-          "command": "pause",
-          "target": "2000",
-          "value": ""
         },
         {
           "command": "executeScript",
@@ -78,13 +518,8 @@
         },
         {
           "command": "waitForElementPresent",
-          "target": "css=[data-testid=phone-tab-apps]",
+          "target": "css=[data-testid=sessions-tab-active][aria-selected=true]",
           "value": "15000"
-        },
-        {
-          "command": "pause",
-          "target": "2000",
-          "value": ""
         },
         {
           "command": "executeScript",
@@ -108,13 +543,8 @@
         },
         {
           "command": "waitForElementPresent",
-          "target": "css=[data-testid=phone-tab-apps]",
+          "target": "css=[data-testid=history-recent]",
           "value": "15000"
-        },
-        {
-          "command": "pause",
-          "target": "2000",
-          "value": ""
         },
         {
           "command": "executeScript",
@@ -138,13 +568,8 @@
         },
         {
           "command": "waitForElementPresent",
-          "target": "css=[data-testid=phone-tab-apps]",
+          "target": "css=[data-testid=schedule-item]",
           "value": "15000"
-        },
-        {
-          "command": "pause",
-          "target": "2000",
-          "value": ""
         },
         {
           "command": "executeScript",
@@ -168,13 +593,8 @@
         },
         {
           "command": "waitForElementPresent",
-          "target": "css=[data-testid=phone-tab-apps]",
+          "target": "css=[data-testid=schedule-submit]",
           "value": "15000"
-        },
-        {
-          "command": "pause",
-          "target": "2000",
-          "value": ""
         },
         {
           "command": "executeScript",
@@ -198,13 +618,8 @@
         },
         {
           "command": "waitForElementPresent",
-          "target": "css=[data-testid=phone-tab-apps]",
+          "target": "css=[data-testid=team-member]",
           "value": "15000"
-        },
-        {
-          "command": "pause",
-          "target": "2000",
-          "value": ""
         },
         {
           "command": "executeScript",
@@ -228,13 +643,33 @@
         },
         {
           "command": "waitForElementPresent",
-          "target": "css=[data-testid=phone-tab-apps]",
+          "target": "css=[data-testid=settings-tab-about]",
           "value": "15000"
         },
         {
-          "command": "pause",
-          "target": "2000",
+          "command": "executeScript",
+          "target": "const R=document.getElementById('root');const box=R.getBoundingClientRect();const bad=[...R.querySelectorAll('*')].filter(el=>{if(getComputedStyle(el).position==='fixed')return false;const r=el.getBoundingClientRect();return r.width>0&&r.right>box.right+1}).slice(0,6).map(el=>el.tagName.toLowerCase()+' '+(el.getAttribute('data-testid')||'')+' right='+Math.round(el.getBoundingClientRect().right));if(R.scrollWidth>R.clientWidth||bad.length)throw new Error('root '+box.width+'px scroll '+R.scrollWidth+'>'+R.clientWidth+' :: '+bad.join(' | '));return 1;",
           "value": ""
+        }
+      ]
+    },
+    {
+      "name": "browser w360 150%",
+      "commands": [
+        {
+          "command": "open",
+          "target": "/tests/harness/knowledge.html?show=phoneapp&tab=browser&ptext=150&width=360",
+          "value": ""
+        },
+        {
+          "command": "setWindowSize",
+          "target": "500x844",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=mb-page-size]",
+          "value": "15000"
         },
         {
           "command": "executeScript",

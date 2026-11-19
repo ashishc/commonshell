@@ -44,15 +44,15 @@ mkdir -p "$logs"
 vite=""
 trap 'kill $vite 2>/dev/null || true; cs_cleanup' EXIT
 
-# Harness pages that fail for reasons outside this suite (see tests/README.md).
-known_failing="tests/commonshell/phone-font-overflow.side tests/commonshell/phone-browser-typing.side tests/commonshell/team-panel.side"
+# Harness pages that fail for reasons outside this suite (see tests/README.md): none now.
+known_failing=""
 
 # ---- Build once.
 echo "building..."
 b0="$(now)"
 (cd apps/desktop && npm run pwa:build) > "$logs/build-pwa.log" 2>&1 || { tail -30 "$logs/build-pwa.log"; exit 1; }
 (cd apps/desktop && npx vite build) > "$logs/build-ui.log" 2>&1 || { tail -30 "$logs/build-ui.log"; exit 1; }
-cargo build -q -p cs-cli -p cs-session --example bridge > "$logs/build-cargo.log" 2>&1 || { tail -30 "$logs/build-cargo.log"; exit 1; }
+cargo build -q -p cs-cli -p cs-session --bin cs --example bridge > "$logs/build-cargo.log" 2>&1 || { tail -30 "$logs/build-cargo.log"; exit 1; }
 [ -n "$android" ] && { cargo test -q -p cs-core --test appium --no-run >> "$logs/build-cargo.log" 2>&1 || exit 1; }
 cs_vite
 echo "built in $(python3 -I -c "print(f'{$(now) - $b0:.0f}')") s; harness pages on $VITE_URL"
@@ -62,7 +62,11 @@ export CS_PREBUILT=1 CS_ROOT="$root" VITE_URL
 list="$logs/suites"
 : > "$list"
 add() { case "$1" in *"$only"*) echo "$1|$2" >> "$list" ;; esac; }
-# The longest first, so the pool stays full.
+# The longest first, so the pool stays full (the opt-in ones are the longest).
+[ -n "$ios" ] && add appium-ios "sh scripts/test-appium-ios.sh"
+[ -n "$agents" ] && add mode-switch "sh scripts/test-mode-switch-ui.sh"
+[ -n "$android" ] && add appium-android "sh scripts/test-appium-android.sh"
+[ -n "$network" ] && { add team "sh scripts/test-team-ui.sh"; add pwa-pairing "sh scripts/test-pwa.sh"; }
 add microbrowser "sh scripts/test-microbrowser-ui.sh"
 add update-button "sh scripts/test-update-ui.sh"
 add agents "sh scripts/test-agents-ui.sh"
@@ -75,19 +79,16 @@ add pwa-update "sh scripts/test-pwa-update.sh"
 add settings "sh scripts/test-settings-ui.sh"
 add worktree "sh scripts/test-worktree-ui.sh"
 add history "sh scripts/test-history-ui.sh"
+add team-panel "sh scripts/test-team-panel-ui.sh"
 for f in tests/commonshell/*.side apps/desktop/tests/phone-dark-mode.side apps/desktop/tests/phone-pairing.side \
   apps/desktop/tests/projects-fast.side; do
   case "$f" in
     # Run by a script above, or need what this suite doesn't start (see tests/README.md).
-    */pwa-update.side|*/pwa.side|*/iframe-field-check.side|*/site-download.side|*/long-chat.side) continue ;;
+    */pwa-update.side|*/pwa.side|*/iframe-field-check.side|*/team-panel.side|*/site-download.side|*/long-chat.side) continue ;;
   esac
   case " $known_failing " in *" $f "*) continue ;; esac
   add "$(basename "$f" .side)" "side $f"
 done
-[ -n "$agents" ] && add mode-switch "sh scripts/test-mode-switch-ui.sh"
-[ -n "$network" ] && { add team "sh scripts/test-team-ui.sh"; add pwa-pairing "sh scripts/test-pwa.sh"; }
-[ -n "$android" ] && add appium-android "sh scripts/test-appium-android.sh"
-[ -n "$ios" ] && add appium-ios "sh scripts/test-appium-ios.sh"
 
 # One suite, in the background: its own data folder, its log, then "status seconds".
 run_one() {

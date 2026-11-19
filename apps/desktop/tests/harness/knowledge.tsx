@@ -113,7 +113,10 @@ if (params.get("show") === "projects") {
     setTimeout(() => (document.querySelector('[data-testid="schedule-new"]') as HTMLButtonElement | null)?.click(), 1800);
   }
   const width = Number(params.get("width") ?? 390);
-  document.getElementById("root")!.style.cssText = `width:${width}px;max-width:none;padding:0;margin:0;height:100vh`;
+  // Headless Chrome won't go under 500px wide, so the phone is a `width` column. The
+  // transform makes that column the box for fixed elements (sheets, overlays), as the
+  // phone's screen is, instead of the wider window.
+  document.getElementById("root")!.style.cssText = `width:${width}px;max-width:none;padding:0;margin:0;height:100vh;transform:translateZ(0)`;
   root.render(
     <PhoneApp
       macs={[{ id: "m1", name: "Sam's MacBook" }]}
