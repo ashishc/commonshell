@@ -82,6 +82,8 @@ export function TitleBar(props: {
   microbrowserOpen: boolean;
   /** A test is running in the browser: its button is highlighted. */
   browserBusy?: boolean;
+  /** The shared browser is open (driven by hand, by Claude, or from the phone). */
+  browserOpen?: boolean;
   onMicrobrowser: () => void;
   filesOpen: boolean;
   onFiles: () => void;
@@ -153,6 +155,8 @@ export function TitleBar(props: {
           hint="watch web tests"
           pressed={props.microbrowserOpen}
           busy={props.browserBusy}
+          led={props.browserBusy ? "pulse" : props.browserOpen ? "on" : undefined}
+          ledLabel={props.browserBusy ? "a test is running in the microbrowser" : "the microbrowser is open"}
           onClick={props.onMicrobrowser}
           showLabel
           icon={<Globe size={15} strokeWidth={1.8} />}
@@ -549,8 +553,11 @@ function ToolbarButton(props: {
   hint?: string;
   icon: React.ReactNode;
   pressed?: boolean;
-  /** Activity is happening behind this button: it is highlighted and pulses. */
+  /** Activity is happening behind this button: it is highlighted. */
   busy?: boolean;
+  /** An in-use light on the icon: pulsing while something runs, steady while open. */
+  led?: "pulse" | "on";
+  ledLabel?: string;
   showLabel?: boolean;
   /** Sessions running, shown as a count on the button. */
   badge?: number;
@@ -564,7 +571,7 @@ function ToolbarButton(props: {
       data-testid={props.testid}
       aria-label={props.label}
       aria-pressed={props.pressed}
-      title={props.hint ? `${props.label} (${props.hint})` : props.label}
+      title={[props.hint ? `${props.label} (${props.hint})` : props.label, props.led && props.ledLabel].filter(Boolean).join(": ")}
       onClick={props.onClick}
       className={`flex h-7 shrink-0 items-center gap-1.5 rounded-md text-[length:calc(12.5px*var(--pf-text,1))] transition-colors ${
         props.showLabel ? "px-2" : "w-7 justify-center"
@@ -572,8 +579,17 @@ function ToolbarButton(props: {
         props.busy ? "bg-accent-soft text-accent" : props.pressed ? "bg-raised text-fg" : "text-dim hover:bg-raised hover:text-fg"
       }`}
     >
-      {props.icon}
-      {props.busy && <span data-testid={`${props.testid}-busy`} className="size-1.5 shrink-0 rounded-full bg-accent pf-pulse" />}
+      <span className="relative grid place-items-center">
+        {props.icon}
+        {props.led && (
+          <span
+            data-testid={`${props.testid}-led`}
+            data-led={props.led}
+            className={`absolute -top-0.5 -right-0.5 size-2 rounded-full bg-ok shadow-[0_0_6px_var(--ok)] ring-2 ring-surface ${props.led === "pulse" ? "pf-pulse" : ""}`}
+          />
+        )}
+      </span>
+      {props.busy && <span data-testid={`${props.testid}-busy`} className="sr-only">running</span>}
       {props.showLabel && <span className="hidden font-medium min-[860px]:inline">{props.label}</span>}
       {!!props.badge && (
         <span

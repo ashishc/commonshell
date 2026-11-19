@@ -698,8 +698,16 @@ pub type Slot = Mutex<Option<Browser>>;
 /// tab_new {url?}; tab_switch {id}; tab_close {id} (the last one closes the
 /// browser). The state lists `tabs`: [{id, title, url, active}].
 /// `move` answers `{"open": true}` without a frame, to stay quick.
+/// `status` answers `{"open", "busy"}` at once, without a frame or waiting:
+/// busy while another action holds the browser (for the in-use light).
 pub async fn dispatch(slot: &Slot, cfg: &TestConfig, args: &Value) -> Result<Value> {
     let action = args["action"].as_str().unwrap_or("state");
+    if action == "status" {
+        return Ok(match slot.try_lock() {
+            Ok(guard) => json!({"open": guard.is_some(), "busy": false}),
+            Err(_) => json!({"open": true, "busy": true}),
+        });
+    }
     let mut guard = slot.lock().await;
     match action {
         "open" => {
@@ -847,6 +855,17 @@ fn slug(name: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn status_answers_at_once_without_a_browser() {
+        let slot: Slot = Mutex::new(None);
+        let cfg = TestConfig::default();
+        let status = json!({"action": "status"});
+        assert_eq!(dispatch(&slot, &cfg, &status).await.unwrap(), json!({"open": false, "busy": false}));
+        // Held by another action (a page loading): in use, and still no waiting.
+        let _held = slot.lock().await;
+        assert_eq!(dispatch(&slot, &cfg, &status).await.unwrap(), json!({"open": true, "busy": true}));
+    }
 
     /// A sign-in form inside a frame from another origin, the way Apple's is: a tap on
     /// its field must offer the keyboard, and typed text must reach that field. Drives a
