@@ -54,6 +54,15 @@ export function SessionRow(props: {
       </div>
       <div className="min-w-0 flex-1">
         <div className="flex items-baseline gap-3">
+          {e.engine && (
+            <span
+              data-testid="history-engine"
+              className="shrink-0 self-center rounded bg-accent-soft px-1 text-[length:calc(10px*var(--pf-text,1))] font-semibold tracking-wide text-accent uppercase"
+              aria-label={`Runs ${e.engine}`}
+            >
+              {e.engine}
+            </span>
+          )}
           <span className="min-w-0 truncate text-[length:calc(13px*var(--pf-text,1))] font-medium text-fg">{e.title}</span>
           <span className="ml-auto shrink-0 text-[length:calc(11px*var(--pf-text,1))] text-subtle tabular-nums">
             {e.open ? "Open" : timeAgo(e.last_active)}

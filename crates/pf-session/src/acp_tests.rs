@@ -395,6 +395,13 @@ fn another_agent_runs_in_a_chat_tab() {
         m2.lock().get(&id).unwrap().info.engine_session.as_deref(),
         Some("s-1")
     );
+    // Closed, it stays in the history (it has a conversation to resume),
+    // marked with its agent, though Claude Code has no transcript of it.
+    m2.close(&id).unwrap();
+    let row = m2.history().into_iter().find(|e| e.id == id).expect("listed after closing");
+    assert!(!row.open);
+    assert_eq!(row.engine.as_deref(), Some("fake"));
+    assert!(row.last_active.is_some());
     m2.shutdown();
 }
 

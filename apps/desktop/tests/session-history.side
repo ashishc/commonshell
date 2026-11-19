@@ -1,0 +1,89 @@
+{
+  "id": "session-history",
+  "version": "2.0",
+  "name": "session-history",
+  "url": "http://127.0.0.1:4875",
+  "tests": [
+    {
+      "id": "history-1",
+      "name": "history: a closed Kiro tab shows Kiro's conversation",
+      "commands": [
+        {
+          "command": "setWindowSize",
+          "target": "1100x800",
+          "value": ""
+        },
+        {
+          "command": "open",
+          "target": "/",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=sessions-button]",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "const p=document.querySelector('[data-testid=microbrowser-toggle]'); if(p && p.getAttribute('aria-pressed')==='true') p.click(); return true",
+          "value": "panel"
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=sessions-button]",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=history-recent]",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "xpath=(//*[@data-testid='history-recent'][contains(., 'Kiro dropdown fix')])[2]",
+          "value": "10000"
+        },
+        {
+          "command": "executeScript",
+          "target": "return [...document.querySelectorAll('[data-testid=history-recent]')].filter(r => r.textContent.includes('Kiro dropdown fix')).map(r => r.querySelector('[data-testid=history-engine]')?.innerText).join('|')",
+          "value": "badge"
+        },
+        {
+          "command": "assert",
+          "target": "badge",
+          "value": "KIRO|KIRO"
+        },
+        {
+          "command": "executeScript",
+          "target": "return [...document.querySelectorAll('[data-testid=history-recent]')].filter(r => r.textContent.includes('Kiro dropdown fix')).every(r => r.textContent.includes('Fix the dropdown, it is cut in half'))",
+          "value": "preview"
+        },
+        {
+          "command": "assert",
+          "target": "preview",
+          "value": "true"
+        },
+        {
+          "command": "executeScript",
+          "target": "return [...document.querySelectorAll('[data-testid=history-recent]')].filter(r => r.textContent.includes('Kiro dropdown fix')).every(r => r.textContent.includes('Nov 10') && !r.textContent.includes('just now'))",
+          "value": "when"
+        },
+        {
+          "command": "assert",
+          "target": "when",
+          "value": "true"
+        },
+        {
+          "command": "executeScript",
+          "target": "return document.body.textContent.includes('Kiro never started')",
+          "value": "never"
+        },
+        {
+          "command": "assert",
+          "target": "never",
+          "value": "false"
+        }
+      ]
+    }
+  ]
+}

@@ -55,3 +55,14 @@ Setup: `scripts/test-mode-switch-ui.sh` state (mode terminal, a trusted folder).
     card). Send the same message. Claude answers PONG.
 19. Settings → Mode: Terminal → Save. Each tab shows its terminal again, with no Restart
     button after a few seconds.
+
+## F. Closed agent sessions stay in Sessions history (stand-in agent)
+
+Setup: `scripts/test-agents-ui.sh` state (mode chat, a "Fake agent" engine, a new folder).
+
+20. Open a "Fake agent" tab, click "Yes, I trust this folder", type "make a file", press
+    Enter and click Allow. The turn ends.
+21. Close the tab with its ×. No tab is left.
+22. Click Sessions in the title bar. The closed session is listed under Recent with a
+    FAKE badge before its title, and a time ("just now"), not "Open".
+23. Click that row. It opens again as a tab with the FAKE badge and its earlier chat.
