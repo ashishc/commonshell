@@ -598,6 +598,7 @@ impl<'a> Runner<'a> {
     /// Android's `checked` attribute or an iOS switch's value.
     async fn is_checked(wd: &Session, native: bool, el: &Element) -> Result<bool> {
         if native {
+            let el = &Self::toggle_of(wd, el).await;
             for attr in ["checked", "value"] {
                 if let Ok(Some(v)) = wd.attribute(el, attr).await
                     && matches!(v.as_str(), "true" | "false" | "1" | "0")
@@ -605,8 +606,27 @@ impl<'a> Runner<'a> {
                     return Ok(v == "true" || v == "1");
                 }
             }
+            return wd.is_selected(el).await;
         }
         wd.is_selected(el).await
+    }
+
+    /// The switch itself for a native element. On iOS a settings row is a cell
+    /// with the same id as a row-wide switch, which wraps the small switch that
+    /// actually flips (tapping the row's middle does nothing), so go down to the
+    /// innermost switch. Elsewhere `el` is used as it is.
+    async fn toggle_of(wd: &Session, el: &Element) -> Element {
+        if !wd.ios {
+            return el.clone();
+        }
+        // A "class name" search matches the element itself, so ask for a switch
+        // inside a switch (from the row), then any switch below (from the outer one).
+        for chain in ["**/XCUIElementTypeSwitch/XCUIElementTypeSwitch", "**/XCUIElementTypeSwitch"] {
+            if let Ok(inner) = wd.find_in(el, "-ios class chain", chain).await {
+                return inner;
+            }
+        }
+        el.clone()
     }
 
     /// A field's value: the `value` property in a page, the text (Android)
@@ -650,6 +670,15 @@ impl<'a> Runner<'a> {
             let d = distance(value, Some(span), span / 2)?;
             // Centered on the middle of the screen.
             let (x, y) = (w / 2 - fx * d / 2, h / 2 - fy * d / 2);
+            if wd.ios && !self.native() {
+                // In iOS Safari a W3C touch action takes ~30 s; XCUITest's own drag
+                // takes ~3. With a device-width viewport, CSS px are screen points
+                // (give or take Safari's top bar, which doesn't matter mid-screen).
+                let drag = json!({"duration": 0.3, "fromX": x, "fromY": y, "toX": x + fx * d, "toY": y + fy * d});
+                if wd.execute("mobile: dragFromToForDuration", vec![drag]).await.is_ok() {
+                    return Ok(());
+                }
+            }
             return wd.drag(json!("viewport"), x, y, fx * d, fy * d).await;
         }
         let span = if value.trim().ends_with('%') {
@@ -743,6 +772,7 @@ impl<'a> Runner<'a> {
                 let want = name == "check";
                 self.with_element(cmd, &target, |el| async move {
                     if Self::is_checked(wd, native, &el).await? != want {
+                        let el = if native { Self::toggle_of(wd, &el).await } else { el };
                         wd.click(&el).await?;
                     }
                     Ok(())
