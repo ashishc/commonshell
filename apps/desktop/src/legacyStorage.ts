@@ -1,4 +1,4 @@
-// rename:keep-file (tools/rename-to-commonshell.py leaves this file alone)
+// The old pathfinder names live here on purpose: they are what older installs wrote.
 //
 // Web storage under the names from before Commonshell was renamed. Saved
 // settings, drafts, tabs and the phone web app's device key and paired Macs

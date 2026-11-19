@@ -1,4 +1,4 @@
-//! rename:keep-file (tools/rename-to-commonshell.py leaves this file alone)
+//! The old pathfinder names live here on purpose: they are what older installs wrote.
 //!
 //! The names Commonshell had before it was renamed, for compatibility: data
 //! written by older versions, and older Macs, phones and teammates on the

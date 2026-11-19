@@ -14,7 +14,7 @@ set -eu
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 export PATH="$HOME/.cargo/bin:$PATH"
 if [ -z "${TAURI_SIGNING_PRIVATE_KEY:-}" ]; then
-  for key in "$HOME/.tauri/commonshell-updater.key" "$HOME/.tauri/commonshell-updater.key"; do
+  for key in "$HOME/.tauri/commonshell-updater.key" "$HOME/.tauri/pathfinder-updater.key"; do
     if [ -f "$key" ]; then
       # The key itself, not its path: Tauri reads this variable as the key's text.
       TAURI_SIGNING_PRIVATE_KEY=$(cat "$key")

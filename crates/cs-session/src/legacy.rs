@@ -1,4 +1,4 @@
-//! rename:keep-file (tools/rename-to-commonshell.py leaves this file alone)
+//! The old pathfinder names live here on purpose: they are what older installs wrote.
 //!
 //! The names from before the rename that sessions still meet, as in
 //! `cs_core::legacy` (this crate doesn't depend on cs-core; a test checks

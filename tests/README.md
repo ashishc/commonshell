@@ -92,3 +92,12 @@ Don't write a whole `.side` file in one go.
   before they measure. `phone-font-overflow` waits for each screen's last-loaded element
   instead; its harness column (`knowledge.html?show=phoneapp&width=`) is also the box for
   fixed sheets, so a sheet is measured at the phone's width, not the wider window's.
+
+## Publishing the test library
+
+The repository is MIT-licensed (`LICENSE`). Before publishing it or any part of it, run
+`scripts/check-public.sh`: it fails on a real home folder (fixtures use `/Users/me` or
+`/Users/sam`), an old product name, or a private key or token in a tracked file.
+`tests/experiments/` holds one-off explorations against live sites (Commonshell's own
+phone app, its analytics dashboard, developer.apple.com); they hold no secrets, but they
+are not tests and are left out of the suite.
