@@ -14,6 +14,8 @@ pub mod files;
 pub mod grade;
 pub mod kiro;
 pub mod legacy;
+pub mod made;
+pub mod history_search;
 pub mod observe;
 pub mod power;
 pub mod sandbox;
@@ -430,6 +432,8 @@ pub struct Manager {
     grades: Arc<Mutex<grade::Store>>,
     /// Folders chat-mode agents may start in (see `trust`).
     folders: Arc<Mutex<trust::Folders>>,
+    /// Files the person made or uploaded in each session's Files panel.
+    made: Arc<Mutex<made::Made>>,
 }
 
 impl Manager {
@@ -482,6 +486,7 @@ impl Manager {
                 st
             })),
             folders: Arc::new(Mutex::new(trust::Folders::open(&state_dir))),
+            made: Arc::new(Mutex::new(made::Made::open(&state_dir))),
         })
         .inspect(Manager::spawn_title_watcher)
         .inspect(Manager::spawn_terminal_watcher)
@@ -779,6 +784,49 @@ impl Manager {
         rows
     }
 
+    /// Search closed sessions for `query`: their titles, and what was said in
+    /// their conversations (Claude Code transcripts, Kiro's saved chats).
+    /// Newest first, at most `limit`, each with a snippet of its first match
+    /// (see [`history_search`]). Read only.
+    pub fn history_search(&self, query: &str, limit: usize) -> history_search::Found {
+        let recent = self.lock().recent.clone();
+        let claude = chat::projects_dir()
+            .map(|d| history_search::claude_transcripts(&d))
+            .unwrap_or_default();
+        let kiro = std::env::home_dir()
+            .filter(|_| recent.iter().any(|r| r.engine.as_deref() == Some("kiro")))
+            .map(|h| history_search::kiro_conversations(&h.join(".kiro/sessions")))
+            .unwrap_or_default();
+        let mut cands: Vec<history_search::Candidate> = recent
+            .into_iter()
+            .filter_map(|r| {
+                let file = match (r.engine.as_deref(), r.engine_session.as_deref()) {
+                    (None, _) => Some((claude.get(&r.id)?.clone(), history_search::Format::Claude)),
+                    (Some("kiro"), Some(sid)) => kiro
+                        .get(sid)
+                        .map(|p| (p.clone(), history_search::Format::Kiro)),
+                    // Listed in history, but its conversation isn't readable here.
+                    (Some(_), Some(_)) => None,
+                    (Some(_), None) => return None,
+                };
+                let last_active = file
+                    .as_ref()
+                    .and_then(|(p, _)| history_search::modified(p))
+                    .or(Some(r.closed_at));
+                Some(history_search::Candidate {
+                    id: r.id,
+                    title: r.title,
+                    cwd: r.cwd,
+                    engine: r.engine,
+                    last_active,
+                    file,
+                })
+            })
+            .collect();
+        cands.sort_by_key(|c| std::cmp::Reverse(c.last_active));
+        history_search::search(&cands, query, limit)
+    }
+
     /// Bring a closed session back as a tab and resume its conversation.
     /// An already open session is returned as is.
     pub fn reopen(&self, id: &str) -> Result<SessionInfo> {
@@ -910,7 +958,7 @@ impl Manager {
     /// take the title Claude Code writes into the transcript; restored chat
     /// tabs with a conversation get one generated.
     fn spawn_title_watcher(&self) {
-        let (weak, sink, state_file, power, has_phone, grades, folders) = (
+        let (weak, sink, state_file, power, has_phone, grades, folders, made) = (
             Arc::downgrade(&self.inner),
             self.sink.clone(),
             self.state_file.clone(),
@@ -918,6 +966,7 @@ impl Manager {
             self.has_phone.clone(),
             self.grades.clone(),
             self.folders.clone(),
+            self.made.clone(),
         );
         thread::spawn(move || {
             loop {
@@ -931,6 +980,7 @@ impl Manager {
                     has_phone: has_phone.clone(),
                     grades: grades.clone(),
                     folders: folders.clone(),
+                    made: made.clone(),
                 };
                 let pending: Vec<(String, Mode)> = {
                     let inner = me.lock();
@@ -1558,11 +1608,78 @@ impl Manager {
         Ok(log.unwrap_or_else(|| chat::load_history(id)))
     }
 
-    /// The files this session read, edited or wrote, newest first, with
-    /// their git state (see [`files`]).
+    /// The files this session read, edited, wrote or referred to, and the
+    /// ones the person made or uploaded in its Files panel, newest first,
+    /// with their git state (see [`files`]). Never the rest of the folder.
     pub fn files(&self, id: &str) -> Result<Vec<files::TouchedFile>> {
         let cwd = self.lock().get(id)?.info.cwd.clone();
-        Ok(files::touched(&self.chat_log(id)?, Path::new(&cwd)))
+        let made = self.made_files(id);
+        Ok(files::touched(&self.chat_log(id)?, Path::new(&cwd), &made))
+    }
+
+    /// [`Manager::files`] without git state: what the Files panel searches.
+    pub fn files_plain(&self, id: &str) -> Result<Vec<files::TouchedFile>> {
+        let cwd = self.lock().get(id)?.info.cwd.clone();
+        let made = self.made_files(id);
+        Ok(files::touched_with(&self.chat_log(id)?, Path::new(&cwd), &made))
+    }
+
+    fn made(&self) -> MutexGuard<'_, made::Made> {
+        self.made.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    fn made_files(&self, id: &str) -> Vec<String> {
+        self.made().of(id)
+    }
+
+    /// The person made, uploaded or saved `paths` (absolute) in the session's
+    /// Files panel: they are the session's files from now on. A folder counts
+    /// by the files in it.
+    pub fn note_made(&self, id: &str, paths: &[String]) {
+        let mut files = Vec::new();
+        for p in paths {
+            let path = Path::new(p);
+            if path.is_dir() {
+                let walk = ignore::WalkBuilder::new(path).hidden(false).build();
+                files.extend(
+                    walk.flatten()
+                        .filter(|e| e.file_type().is_some_and(|t| t.is_file()))
+                        .take(200)
+                        .map(|e| e.path().display().to_string()),
+                );
+            } else {
+                files.push(p.clone());
+            }
+        }
+        self.made().add(id, &files);
+    }
+
+    /// The person renamed `from` to `to` (absolute): the session's files
+    /// under it are listed at their new place.
+    pub fn note_renamed(&self, id: &str, from: &str, to: &str) {
+        let mut moved: Vec<String> = self
+            .files_plain(id)
+            .unwrap_or_default()
+            .into_iter()
+            .filter_map(|f| {
+                if f.path == from {
+                    Some(to.to_string())
+                } else {
+                    f.path
+                        .strip_prefix(&format!("{from}/"))
+                        .map(|rest| format!("{to}/{rest}"))
+                }
+            })
+            .collect();
+        if moved.is_empty() && Path::new(to).is_file() {
+            moved.push(to.to_string());
+        }
+        self.made().renamed(id, from, to, &moved);
+    }
+
+    /// The person deleted `paths` (absolute): files they made there go.
+    pub fn note_deleted(&self, id: &str, paths: &[String]) {
+        self.made().deleted(id, paths);
     }
 
     /// One file this session touched: content and git diff. Others are refused.
@@ -3104,6 +3221,49 @@ esac
             let t = pty_text(&m, &s.id);
             t.contains("GOT") && t.contains("from my phone")
         });
+    }
+
+    #[test]
+    fn the_files_panel_lists_only_what_the_session_touched_or_the_person_made() {
+        let dir = tempfile::tempdir().unwrap();
+        let work = dir.path().join("work");
+        fs::create_dir_all(work.join("src")).unwrap();
+        fs::write(work.join("src/other.rs"), "fn other() {} // needle").unwrap();
+        let (m, _) = manager(dir.path());
+        let s = m
+            .create_shell(Some(work.to_string_lossy().into()))
+            .unwrap();
+        let call = |name: &str, args: serde_json::Value| {
+            let mut args = args;
+            args["id"] = json!(s.id);
+            api::dispatch(&m, name, &args).unwrap()
+        };
+        // A shell has no conversation: nothing, never the folder.
+        assert_eq!(call("files", json!({}))["files"], json!([]));
+        assert_eq!(call("file_search", json!({"query": "needle", "contents": true}))["hits"], json!([]));
+        // What the person makes or uploads here is the session's.
+        let made = call("file_create", json!({"path": "notes/todo.md"}))["path"].as_str().unwrap().to_string();
+        call("file_upload", json!({"path": "up.txt", "data": "bmVlZGxlIGhlcmU=", "on_conflict": "ask"}));
+        let files = call("files", json!({}));
+        let names: Vec<&str> = files["files"].as_array().unwrap().iter().map(|f| f["display"].as_str().unwrap()).collect();
+        assert_eq!(names, ["up.txt", "notes/todo.md"]);
+        let found = call("file_search", json!({"query": "needle", "contents": true}));
+        let hits: Vec<&str> = found["hits"].as_array().unwrap().iter().map(|h| h["display"].as_str().unwrap()).collect();
+        assert_eq!(hits, ["up.txt"], "only the session's files are searched");
+        // Renamed, it stays listed at its new name; deleted, it goes.
+        call("file_rename", json!({"from": made, "to": work.join("notes/done.md").to_string_lossy()}));
+        let files = call("files", json!({}));
+        let names: Vec<&str> = files["files"].as_array().unwrap().iter().map(|f| f["display"].as_str().unwrap()).collect();
+        assert_eq!(names, ["notes/done.md", "up.txt"]);
+        let done = files["files"][0]["path"].clone();
+        call("file_delete", json!({"paths": [done], "permanent": true}));
+        let files = call("files", json!({}));
+        assert_eq!(files["files"].as_array().unwrap().len(), 1);
+        // Kept for the session across a restart.
+        let (again, _) = manager(dir.path());
+        let files = api::dispatch(&again, "files", &json!({"id": s.id})).unwrap();
+        assert_eq!(files["files"][0]["display"], "up.txt");
+        m.close(&s.id).unwrap();
     }
 
     #[test]

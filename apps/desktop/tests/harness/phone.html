@@ -48,7 +48,12 @@
         f("public/logo.png", null, "r"),
         f("server/old.ts", " D", "e", false),
         f("package.json", null, "r"),
+        { ...f("README.md", null, ""), referred: true },
       ];
+      // Files made or uploaded in the Files panel count as the session's (Manager::note_made).
+      const made = [];
+      // ?nofiles=1: a session that touched nothing yet.
+      if (q.has("nofiles")) files.length = 0;
       const views = {
         "/Users/me/app/server/session.ts": {
           path: "/Users/me/app/server/session.ts", display: "server/session.ts", language: "ts",
@@ -194,6 +199,10 @@
             case "resume":
               fake.resumeCalls++;
               return {};
+            // Reopening a closed session (from History or its deep search): recorded in fake.reopened.
+            case "reopen":
+              (fake.reopened ??= []).push(args.args.id);
+              return { session: structuredClone(session) };
             case "visible":
             case "connect":
             case "ensure":
@@ -230,8 +239,19 @@
               return { entries: [session, ...fake.created].map((s) => ({ id: s.id, title: s.title, cwd: s.cwd, open: true, status: s.status, last_active: null, preview: null, shell: s.shell })) };
             case "microbrowser_replay":
               return { events: [] };
-            case "files":
-              return { files: structuredClone(files) };
+            case "files": {
+              const listed = [...made.filter((p) => fsFiles.has(p)).map((p) => ({ ...f(p.slice(ROOT.length + 1), "??", "w") })), ...files.filter((x) => !made.includes(x.path)).map((x) => ({ ...x, exists: fsFiles.has(x.path) }))];
+              return { files: structuredClone(listed) };
+            }
+            case "history_search": {
+              const q2 = String(args.args.query).toLowerCase();
+              fake.historySearchCalls = (fake.historySearchCalls ?? 0) + 1;
+              const past = [{ id: "h1", title: "Login refactor", cwd: "/Users/me/app", text: "The cookie needs Secure with SameSite=None on Safari." }];
+              const hits = past
+                .filter((h) => h.text.toLowerCase().includes(q2))
+                .map((h) => ({ id: h.id, title: h.title, cwd: h.cwd, engine: null, last_active: Math.floor(Date.now() / 1000) - 7200, source: "reply", snippet: h.text, start: h.text.toLowerCase().indexOf(q2), len: q2.length }));
+              return { hits, scanned: past.length, truncated: false, ms: 1 };
+            }
             case "file_view": {
               if (views[args.args.path] && !fsFiles.has(args.args.path)) return structuredClone(views[args.args.path]);
               return viewOf(args.args.path);
@@ -262,8 +282,10 @@
               const { query, contents } = args.args;
               const q = query.toLowerCase();
               const hits = [];
+              // Only the session's own files (cs_session::workspace::search_in), never the folder.
+              const mine = new Set([...files.map((x) => x.path), ...made]);
               for (const [p, t] of [...fsFiles].sort()) {
-                if (p.includes("/node_modules/")) continue;
+                if (!mine.has(p)) continue;
                 const display = p.slice(ROOT.length + 1);
                 if (!contents) {
                   if (display.toLowerCase().includes(q)) hits.push({ path: p, display, line: null, text: null, start: 0, len: 0, column: 0 });
@@ -295,7 +317,10 @@
               if (exists(abs)) throw abs.slice(ROOT.length + 1) + " already exists";
               addDirs(abs);
               if (args.args.dir) fsDirs.add(abs);
-              else fsFiles.set(abs, "");
+              else {
+                fsFiles.set(abs, "");
+                made.unshift(abs);
+              }
               return { path: abs };
             }
             case "file_rename": {
@@ -319,6 +344,9 @@
               };
               move(fsFiles);
               move(fsDirs);
+              // A renamed file stays the session's at its new name.
+              for (const [i, p] of made.entries()) if (p === from || p.startsWith(from + "/")) made[i] = to + p.slice(from.length);
+              for (const x of files) if (x.path === from || x.path.startsWith(from + "/")) made.unshift(to + x.path.slice(from.length));
               return { path: to };
             }
             case "file_delete": {
@@ -345,6 +373,7 @@
               }
               addDirs(abs);
               fsFiles.set(abs, atob(args.args.data));
+              made.unshift(abs);
               return { path: abs, conflict: false };
             }
             case "chat_log": {

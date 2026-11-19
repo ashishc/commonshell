@@ -190,14 +190,40 @@ export interface HistoryEntry {
 }
 
 /** A file the session read, edited or wrote (cs_session::files). */
+/** A closed session whose conversation (or title) says what was searched for. */
+export interface HistoryHit {
+  id: string;
+  title: string;
+  cwd: string;
+  engine: string | null;
+  /** Unix seconds. */
+  last_active: number | null;
+  /** Where it matched: the title, a prompt, or the agent's reply. */
+  source: "title" | "prompt" | "reply";
+  /** The text around the match, on one line. */
+  snippet: string;
+  /** The match in `snippet` (UTF-16 units, as JavaScript counts). */
+  start: number;
+  len: number;
+}
+
+export interface HistorySearchResult {
+  hits: HistoryHit[];
+  scanned: number;
+  truncated: boolean;
+  ms: number;
+}
+
 export interface TouchedFile {
   path: string;
   /** Relative to the session folder when inside it, else with `~`. */
   display: string;
   read: boolean;
   edited: boolean;
-  /** Written whole: created or replaced. */
+  /** Written whole: created or replaced (by the agent, or made or uploaded in Files). */
   written: boolean;
+  /** Named in a prompt or a tool call, and a file in the session folder. */
+  referred?: boolean;
   exists: boolean;
   /** Git's two-letter status (" M", "A ", "??", …) when it has changes. */
   git: string | null;
@@ -327,7 +353,7 @@ export const sessions = {
   /** A long conversation comes from its end (`truncated`: there's more before it) unless `full`. */
   chatLog: (id: string, full = false) =>
     call<{ items: ChatItem[]; trimmed?: number; truncated?: boolean }>("chat_log", { id, ...(full ? { full } : {}) }),
-  /** Files the session read, edited or wrote, newest first. */
+  /** Files the session read, edited, wrote or referred to, and the ones made or uploaded in Files, newest first. */
   files: (id: string) => call<{ files: TouchedFile[] }>("files", { id }).then((r) => r.files),
   /** One of those files: content and git diff (other files are refused). */
   fileView: (id: string, path: string) => call<FileView>("file_view", { id, path }),
@@ -354,6 +380,8 @@ export const sessions = {
     call<{ done: Uploaded[] }>("file_import", { id, dir, sources, on_conflict: onConflict }).then((r) => r.done),
   /** Open tabs first, then closed sessions with a conversation, newest first. */
   history: () => call<{ entries: HistoryEntry[] }>("history").then((r) => r.entries),
+  /** Searches inside closed sessions' conversations (not only titles), newest first. */
+  historySearch: (query: string, limit = 30) => call<HistorySearchResult>("history_search", { query, limit }),
   /** Brings a closed session back as a tab, resuming its conversation. */
   reopen: (id: string) => call<{ session: SessionInfo }>("reopen", { id }).then((r) => r.session),
   /** Answers a permission request shown in chat mode. */

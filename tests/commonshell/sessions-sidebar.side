@@ -1,0 +1,622 @@
+{
+  "version": "2.0",
+  "name": "Sessions sidebar: active, past and deep search",
+  "url": "http://127.0.0.1:1420",
+  "tests": [
+    {
+      "name": "SB-1..5: shows, hides with ⌘B and the buttons, resizes within limits, remembers",
+      "commands": [
+        {
+          "command": "open",
+          "target": "/tests/harness/knowledge.html?show=sidebar",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "localStorage.clear();",
+          "value": ""
+        },
+        {
+          "command": "open",
+          "target": "/tests/harness/knowledge.html?show=sidebar",
+          "value": ""
+        },
+        {
+          "command": "setWindowSize",
+          "target": "1280x800",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=sessions-sidebar]",
+          "value": "10000"
+        },
+        {
+          "command": "executeScript",
+          "target": "const w=document.querySelector('[data-testid=sessions-sidebar]').getBoundingClientRect().width; if(Math.round(w)!==260) throw new Error('w '+w); const t=document.querySelector('[data-testid=sidebar-toggle]'); if(t.getAttribute('aria-pressed')!=='true') throw new Error('pressed '+t.outerHTML.slice(0,200));",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "const e=new KeyboardEvent('keydown',{key:'b',metaKey:true,bubbles:true}); document.body.dispatchEvent(e);",
+          "value": ""
+        },
+        {
+          "command": "waitForElementNotPresent",
+          "target": "css=[data-testid=sessions-sidebar]",
+          "value": "2000"
+        },
+        {
+          "command": "executeScript",
+          "target": "if(localStorage.getItem('cs.sidebar.open')!=='0') throw new Error('open '+localStorage.getItem('cs.sidebar.open'));",
+          "value": ""
+        },
+        {
+          "command": "pause",
+          "target": "200",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "document.body.dispatchEvent(new KeyboardEvent('keydown',{key:'b',metaKey:true,bubbles:true}));",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=sessions-sidebar]",
+          "value": "2000"
+        },
+        {
+          "command": "executeScript",
+          "target": "if(localStorage.getItem('cs.sidebar.open')!=='1') throw new Error('open');",
+          "value": ""
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=sidebar-toggle]",
+          "value": ""
+        },
+        {
+          "command": "waitForElementNotPresent",
+          "target": "css=[data-testid=sessions-sidebar]",
+          "value": "2000"
+        },
+        {
+          "command": "pause",
+          "target": "200",
+          "value": ""
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=sidebar-toggle]",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=sessions-sidebar]",
+          "value": "2000"
+        },
+        {
+          "command": "pause",
+          "target": "200",
+          "value": ""
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=sidebar-hide]",
+          "value": ""
+        },
+        {
+          "command": "waitForElementNotPresent",
+          "target": "css=[data-testid=sessions-sidebar]",
+          "value": "2000"
+        },
+        {
+          "command": "pause",
+          "target": "200",
+          "value": ""
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=sidebar-toggle]",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=sessions-sidebar]",
+          "value": "2000"
+        },
+        {
+          "command": "executeScript",
+          "target": "const h=document.querySelector('[data-testid=sidebar-resize]'); const r=h.getBoundingClientRect(); const x=r.x+r.width/2, y=r.y+200; h.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,clientX:x,clientY:y})); window.dispatchEvent(new PointerEvent('pointermove',{clientX:x+80,clientY:y})); window.dispatchEvent(new PointerEvent('pointerup',{clientX:x+80,clientY:y}));",
+          "value": ""
+        },
+        {
+          "command": "pause",
+          "target": "200",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "const w=Math.round(document.querySelector('[data-testid=sessions-sidebar]').getBoundingClientRect().width); if(w!==340||localStorage.getItem('cs.sidebar.width')!=='340') throw new Error('w '+w+' ls '+localStorage.getItem('cs.sidebar.width'));",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "const h=document.querySelector('[data-testid=sidebar-resize]'); const r=h.getBoundingClientRect(); const x=r.x, y=r.y+200; h.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,clientX:x,clientY:y})); window.dispatchEvent(new PointerEvent('pointermove',{clientX:x+900,clientY:y})); window.dispatchEvent(new PointerEvent('pointerup',{clientX:x+900,clientY:y}));",
+          "value": ""
+        },
+        {
+          "command": "pause",
+          "target": "200",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "const w=Math.round(document.querySelector('[data-testid=sessions-sidebar]').getBoundingClientRect().width); if(w!==440) throw new Error('max '+w);",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "const h=document.querySelector('[data-testid=sidebar-resize]'); const r=h.getBoundingClientRect(); const x=r.x, y=r.y+200; h.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,clientX:x,clientY:y})); window.dispatchEvent(new PointerEvent('pointermove',{clientX:x-900,clientY:y})); window.dispatchEvent(new PointerEvent('pointerup',{clientX:x-900,clientY:y}));",
+          "value": ""
+        },
+        {
+          "command": "pause",
+          "target": "200",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "const w=Math.round(document.querySelector('[data-testid=sessions-sidebar]').getBoundingClientRect().width); if(w!==200) throw new Error('min '+w);",
+          "value": ""
+        },
+        {
+          "command": "doubleClick",
+          "target": "css=[data-testid=sidebar-resize]",
+          "value": ""
+        },
+        {
+          "command": "pause",
+          "target": "200",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "const w=Math.round(document.querySelector('[data-testid=sessions-sidebar]').getBoundingClientRect().width); if(w!==260||localStorage.getItem('cs.sidebar.width')!=='260') throw new Error('reset '+w);",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "localStorage.setItem('cs.sidebar.width','320'); localStorage.setItem('cs.sidebar.open','0');",
+          "value": ""
+        },
+        {
+          "command": "open",
+          "target": "/tests/harness/knowledge.html?show=sidebar",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=sidebar-toggle]",
+          "value": "10000"
+        },
+        {
+          "command": "assertElementNotPresent",
+          "target": "css=[data-testid=sessions-sidebar]",
+          "value": ""
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=sidebar-toggle]",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=sessions-sidebar]",
+          "value": "2000"
+        },
+        {
+          "command": "executeScript",
+          "target": "const w=Math.round(document.querySelector('[data-testid=sessions-sidebar]').getBoundingClientRect().width); if(w!==320) throw new Error('kept '+w);",
+          "value": ""
+        }
+      ]
+    },
+    {
+      "name": "SB-6..11: active rows with LED, badges, select, rename, close; past rows reopen",
+      "commands": [
+        {
+          "command": "open",
+          "target": "/tests/harness/knowledge.html?show=sidebar",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "localStorage.clear();",
+          "value": ""
+        },
+        {
+          "command": "open",
+          "target": "/tests/harness/knowledge.html?show=sidebar",
+          "value": ""
+        },
+        {
+          "command": "setWindowSize",
+          "target": "1280x800",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=sidebar-session-3]",
+          "value": "10000"
+        },
+        {
+          "command": "executeScript",
+          "target": "const sb=document.querySelector('[data-testid=sessions-sidebar]'); const t=sb.textContent; if(!/Active\\s*·\\s*4/.test(t)) throw new Error('active count: '+t.slice(0,80)); const leds=[0,1,2,3].map(i=>document.querySelector(`[data-testid=sidebar-led-${i}]`).dataset.led).join(','); if(leds!=='busy,done,waiting,ready') throw new Error('leds '+leds); const titles=[0,1,2,3].map(i=>document.querySelector(`[data-testid=sidebar-title-${i}]`).textContent).join(','); if(titles!=='Orders API,Docs site,Fix login,zsh') throw new Error(titles); if(!/kiro/i.test(document.querySelector('[data-testid=sidebar-engine-1]').textContent)) throw new Error('kiro'); if(!document.querySelector('[data-testid=sidebar-branch-2]').textContent.includes('cs/fix-login')) throw new Error('branch'); if(!document.querySelector('[data-testid=sidebar-session-3] [aria-label=Shell]')) throw new Error('shell icon'); if(!document.querySelector('[data-testid=sidebar-session-0]').textContent.includes('~/code/orders')) throw new Error('folder '+document.querySelector('[data-testid=sidebar-session-0]').textContent);",
+          "value": ""
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=sidebar-session-1]",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "if(window.__sidebar.at(-1)!=='select:b') throw new Error(String(window.__sidebar)); if(document.querySelector('[data-testid=sidebar-session-1]').getAttribute('aria-current')!=='true') throw new Error('current'); if(!document.querySelector('[data-testid=harness-main]').textContent.includes('Docs site')) throw new Error('main');",
+          "value": ""
+        },
+        {
+          "command": "doubleClick",
+          "target": "css=[data-testid=sidebar-title-0]",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=sidebar-session-0] input",
+          "value": "2000"
+        },
+        {
+          "command": "executeScript",
+          "target": "const i=document.querySelector('[data-testid=sidebar-session-0] input'); const set=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set; set.call(i,'Orders v2'); i.dispatchEvent(new Event('input',{bubbles:true}));",
+          "value": ""
+        },
+        {
+          "command": "sendKeys",
+          "target": "css=[data-testid=sidebar-session-0] input",
+          "value": "${KEY_ENTER}"
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "xpath=//*[@data-testid='sidebar-title-0'][.='Orders v2']",
+          "value": "2000"
+        },
+        {
+          "command": "executeScript",
+          "target": "if(!window.__sidebar.includes('rename:a:Orders v2')) throw new Error(String(window.__sidebar));",
+          "value": ""
+        },
+        {
+          "command": "doubleClick",
+          "target": "css=[data-testid=sidebar-title-0]",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=sidebar-session-0] input",
+          "value": "2000"
+        },
+        {
+          "command": "sendKeys",
+          "target": "css=[data-testid=sidebar-session-0] input",
+          "value": "xyz${KEY_ESCAPE}"
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "xpath=//*[@data-testid='sidebar-title-0'][.='Orders v2']",
+          "value": "2000"
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=sidebar-close-3]",
+          "value": ""
+        },
+        {
+          "command": "waitForElementNotPresent",
+          "target": "css=[data-testid=sidebar-session-3]",
+          "value": "2000"
+        },
+        {
+          "command": "executeScript",
+          "target": "if(window.__sidebar.at(-1)!=='close:d') throw new Error(String(window.__sidebar)); if(!/Active\\s*·\\s*3/.test(document.querySelector('[data-testid=sessions-sidebar]').textContent)) throw new Error('count3');",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=sidebar-past-row]",
+          "value": "5000"
+        },
+        {
+          "command": "executeScript",
+          "target": "const rows=[...document.querySelectorAll('[data-testid=sidebar-past-row]')]; const ids=rows.map(r=>r.dataset.id).join(','); if(ids!=='h1,h2,h3') throw new Error(ids); if(!/Past\\s*·\\s*3/.test(document.querySelector('[data-testid=sessions-sidebar]').textContent)) throw new Error('past count'); if(!/kiro/i.test(rows[2].textContent)) throw new Error('kiro badge'); if(!rows[1].textContent.includes('The checkout test fails')) throw new Error('preview '+rows[1].textContent);",
+          "value": ""
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=sidebar-past-row][data-id=h2]",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "if(window.__sidebar.at(-1)!=='reopen:h2') throw new Error(String(window.__sidebar));",
+          "value": ""
+        }
+      ]
+    },
+    {
+      "name": "SB-12..16, SB-20: deep search inside past chats, debounced, results reopen",
+      "commands": [
+        {
+          "command": "open",
+          "target": "/tests/harness/knowledge.html?show=sidebar",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "localStorage.clear();",
+          "value": ""
+        },
+        {
+          "command": "open",
+          "target": "/tests/harness/knowledge.html?show=sidebar",
+          "value": ""
+        },
+        {
+          "command": "setWindowSize",
+          "target": "1280x800",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=sidebar-past-row]",
+          "value": "10000"
+        },
+        {
+          "command": "type",
+          "target": "css=[data-testid=sidebar-search]",
+          "value": "payment"
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=history-hit]",
+          "value": "3000"
+        },
+        {
+          "command": "executeScript",
+          "target": "const hits=[...document.querySelectorAll('[data-testid=history-hit]')]; const ids=hits.map(h=>h.dataset.id).join(','); if(ids!=='h2,h3') throw new Error(ids); const m=hits.map(h=>h.querySelector('mark')?.textContent).join(','); if(m!=='Payment,payment') throw new Error('marks '+m); if(!hits.every(h=>h.querySelector('[data-testid=history-hit-date]')?.textContent.trim())) throw new Error('date'); if(document.querySelector('[data-testid=sidebar-past-row]')) throw new Error('past list still shown'); const s=document.querySelector('[data-testid=history-summary]').textContent; if(!s.includes('2 sessions mention')) throw new Error('summary '+s);",
+          "value": ""
+        },
+        {
+          "command": "type",
+          "target": "css=[data-testid=sidebar-search]",
+          "value": "safari"
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=history-hit][data-id=h1]",
+          "value": "3000"
+        },
+        {
+          "command": "executeScript",
+          "target": "const h=document.querySelector('[data-testid=history-hit][data-id=h1]'); if(!/Agent/.test(h.textContent)) throw new Error('source '+h.textContent);",
+          "value": ""
+        },
+        {
+          "command": "type",
+          "target": "css=[data-testid=sidebar-search]",
+          "value": "zzz-nothing"
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "xpath=//*[@data-testid='history-summary'][contains(., 'No past session mentions “zzz-nothing”.')]",
+          "value": "3000"
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=sidebar-search-clear]",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=sidebar-past-row]",
+          "value": "3000"
+        },
+        {
+          "command": "executeScript",
+          "target": "globalThis.__historySearchCalls.length=0;",
+          "value": ""
+        },
+        {
+          "command": "sendKeys",
+          "target": "css=[data-testid=sidebar-search]",
+          "value": "checkout"
+        },
+        {
+          "command": "pause",
+          "target": "600",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "const c=globalThis.__historySearchCalls; if(c.length!==1||c[0]!=='checkout') throw new Error('calls '+JSON.stringify(c));",
+          "value": ""
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=history-hit][data-id=h2]",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "if(window.__sidebar.at(-1)!=='reopen:h2') throw new Error(String(window.__sidebar));",
+          "value": ""
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=sidebar-search-clear]",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=sidebar-past-row]",
+          "value": "3000"
+        },
+        {
+          "command": "assertElementPresent",
+          "target": "css=[data-testid=sessions-button]",
+          "value": ""
+        }
+      ]
+    },
+    {
+      "name": "SB-18: the phone's History searches inside past chats too",
+      "commands": [
+        {
+          "command": "open",
+          "target": "/tests/harness/phone.html",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "localStorage.clear();",
+          "value": ""
+        },
+        {
+          "command": "open",
+          "target": "/tests/harness/phone.html",
+          "value": ""
+        },
+        {
+          "command": "setWindowSize",
+          "target": "390x844",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=chat-reply]",
+          "value": "10000"
+        },
+        {
+          "command": "click",
+          "target": "css=[aria-label='Choose a session']",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=sessions-tab-history]",
+          "value": "3000"
+        },
+        {
+          "command": "assertElementNotPresent",
+          "target": "css=[data-testid=phone-history-search]",
+          "value": ""
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=sessions-tab-history]",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=phone-history-search]",
+          "value": "3000"
+        },
+        {
+          "command": "type",
+          "target": "css=[data-testid=phone-history-search]",
+          "value": "secure"
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=history-hit][data-id=h1]",
+          "value": "3000"
+        },
+        {
+          "command": "executeScript",
+          "target": "const h=document.querySelector('[data-testid=history-hit][data-id=h1]'); if(h.querySelector('mark')?.textContent!=='Secure') throw new Error('mark'); if(!h.querySelector('[data-testid=history-hit-date]').textContent.trim()) throw new Error('date');",
+          "value": ""
+        },
+        {
+          "command": "pause",
+          "target": "300",
+          "value": ""
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=history-hit][data-id=h1]",
+          "value": ""
+        },
+        {
+          "command": "pause",
+          "target": "500",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "if(String(fake.reopened)!=='h1') throw new Error('reopened '+fake.reopened);",
+          "value": ""
+        },
+        {
+          "command": "click",
+          "target": "css=[aria-label='Choose a session']",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=sessions-tab-history]",
+          "value": "3000"
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=sessions-tab-history]",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=phone-history-search]",
+          "value": "3000"
+        },
+        {
+          "command": "type",
+          "target": "css=[data-testid=phone-history-search]",
+          "value": "secure"
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=history-hit]",
+          "value": "3000"
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=phone-history-search-clear]",
+          "value": ""
+        },
+        {
+          "command": "pause",
+          "target": "400",
+          "value": ""
+        },
+        {
+          "command": "assertElementNotPresent",
+          "target": "css=[data-testid=history-hit]",
+          "value": ""
+        },
+        {
+          "command": "assertElementNotPresent",
+          "target": "css=[data-testid=history-results]",
+          "value": ""
+        }
+      ]
+    }
+  ]
+}

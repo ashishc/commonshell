@@ -5,7 +5,7 @@
   "url": "http://127.0.0.1:1420",
   "tests": [
     {
-      "name": "files: browse the folder, edit and save a file",
+      "name": "files: the session's files as a tree, edit and save one",
       "commands": [
         {
           "command": "open",
@@ -44,17 +44,17 @@
         },
         {
           "command": "executeScript",
-          "target": "const rows=[...document.querySelectorAll('[data-testid=tree-row]')].map(r=>r.dataset.name).join(','); if(rows!=='docs,node_modules,public,server,package.json,README.md') throw new Error('tree: '+rows);",
+          "target": "const rows=[...document.querySelectorAll('[data-testid=tree-row]')].map(r=>r.dataset.name).join(','); if(rows!=='docs,cookies.md,public,logo.png,server,old.ts,session.ts,package.json,README.md') throw new Error('tree: '+rows);",
           "value": ""
         },
         {
-          "command": "executeScript",
-          "target": "if(!document.querySelector(\"[data-testid=tree-row][data-name='node_modules']\").className.includes('opacity-55')) throw new Error('ignored folder not dimmed');",
+          "command": "assertElementNotPresent",
+          "target": "css=[data-testid=tree-row][data-name='node_modules']",
           "value": ""
         },
         {
-          "command": "click",
-          "target": "css=[data-testid=tree-row][data-name='server']",
+          "command": "assertElementNotPresent",
+          "target": "css=[data-testid^=files-mode]",
           "value": ""
         },
         {
@@ -560,7 +560,7 @@
         {
           "command": "assertText",
           "target": "css=[data-testid=search-results] p",
-          "value": "1 file \u00b7 files git ignores aren't searched"
+          "value": "1 file · only this session's files are searched"
         },
         {
           "command": "click",

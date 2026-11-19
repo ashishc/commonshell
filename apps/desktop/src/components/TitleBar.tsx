@@ -2,6 +2,7 @@ import {
   Wrench,
   ChevronDown,
   GitBranch,
+  PanelLeft,
   Clock,
   FileCode2,
   History,
@@ -88,6 +89,9 @@ export function TitleBar(props: {
   onMicrobrowser: () => void;
   filesOpen: boolean;
   onFiles: () => void;
+  /** The left sessions sidebar (⌘B): shown, and its toggle. */
+  sidebarOpen?: boolean;
+  onSidebar?: () => void;
 }): React.JSX.Element {
   const [editing, setEditing] = useState<string | null>(null);
   const [scheduling, setScheduling] = useState(false);
@@ -132,6 +136,16 @@ export function TitleBar(props: {
           </span>
         </div>
 
+        {props.onSidebar && (
+          <ToolbarButton
+            testid="sidebar-toggle"
+            label={props.sidebarOpen ? "Hide the sidebar" : "Show the sidebar"}
+            hint="⌘B"
+            pressed={props.sidebarOpen}
+            onClick={props.onSidebar}
+            icon={<PanelLeft size={15} strokeWidth={1.8} />}
+          />
+        )}
         <ToolbarButton
           testid="sessions-button"
           label="Sessions"
@@ -647,7 +661,7 @@ function ToolbarButton(props: {
   );
 }
 
-function RenameInput({ initial, onDone }: { initial: string; onDone: (title: string) => void }): React.JSX.Element {
+export function RenameInput({ initial, onDone }: { initial: string; onDone: (title: string) => void }): React.JSX.Element {
   const [value, setValue] = useState(initial);
   const done = useRef(false);
   const finish = (title: string) => {

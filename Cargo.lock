@@ -1509,6 +1509,7 @@ dependencies = [
  "cs-memory",
  "cs-remote",
  "ignore",
+ "memchr",
  "portable-pty",
  "regex",
  "serde",

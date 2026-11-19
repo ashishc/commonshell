@@ -180,6 +180,7 @@ fn menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
         item("session:new", "New Session", "CmdOrCtrl+T")?,
         item("session:shell", "New Shell", "CmdOrCtrl+Alt+T")?,
         item("session:list", "Sessions…", "CmdOrCtrl+O")?,
+        item("session:sidebar", "Show or Hide Sidebar", "CmdOrCtrl+B")?,
         item("session:close", "Close Session", "CmdOrCtrl+W")?,
         item("session:next", "Next Session", "CmdOrCtrl+Shift+]")?,
         item("session:prev", "Previous Session", "CmdOrCtrl+Shift+[")?,

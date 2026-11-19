@@ -270,6 +270,11 @@ fn claude_config_dir() -> Option<PathBuf> {
     std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".claude"))
 }
 
+/// Where Claude Code keeps its transcripts, one folder per project.
+pub fn projects_dir() -> Option<PathBuf> {
+    Some(claude_config_dir()?.join("projects"))
+}
+
 /// Find `<config>/projects/<cwd-slug>/<session>.jsonl`. The slug scheme is
 /// Claude Code's business, so search every project folder for the file name.
 pub fn transcript_path(session_id: &str) -> Option<PathBuf> {
