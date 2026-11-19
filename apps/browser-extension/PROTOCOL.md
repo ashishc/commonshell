@@ -143,7 +143,12 @@ socket. Before trusting a connection the runner must:
 
 1. Accept the WebSocket upgrade only on the exact path `/ext/<uuid>` it
    generated, and only while it is waiting for that run.
-2. Check the `Origin` header is `chrome-extension://<extension id>`. Browsers
+2. Check the `Origin` header is `chrome-extension://<extension id>`. The ID is
+   fixed by the public `key` in `manifest.json`: `fgififcapjiaemdealhicdjabofplffh`
+   for an unpacked install from any folder (a Web Store copy would get the
+   store's ID; accept that one too once it exists). The matching private key
+   is in the maintainer's Keychain, never in the repo; it is needed only to
+   pack a .crx. Browsers
    set it and pages can't forge it; this keeps other web pages (which can
    reach loopback) and other extensions out.
 3. Check the `Host` header is `127.0.0.1:<port>` or `[::1]:<port>` (stops DNS

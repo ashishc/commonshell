@@ -15,6 +15,9 @@ import net from "node:net";
 import os from "node:os";
 import path from "node:path";
 
+// Fixed by the `key` in manifest.json (see PROTOCOL.md).
+export const EXTENSION_ID = "fgififcapjiaemdealhicdjabofplffh";
+
 export const CHROME = process.env.CS_CHROME ?? "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
 
 export async function launchChrome({ extensionDir, headless = true }) {
@@ -61,6 +64,8 @@ export async function launchChrome({ extensionDir, headless = true }) {
       pipeCdp("Extensions.loadUnpacked", { path: extensionDir }),
       sleep(15_000).then(() => { throw new Error("Extensions.loadUnpacked timed out\n" + stderr); }),
     ]));
+    // The manifest's `key` pins the ID, so the runner can know it in advance.
+    if (extId !== EXTENSION_ID) throw new Error(`extension loaded as ${extId}, expected ${EXTENSION_ID}`);
     // DevToolsActivePort holds the port chosen for --remote-debugging-port=0.
     const portFile = path.join(profile, "DevToolsActivePort");
     const deadline = Date.now() + 10_000;
