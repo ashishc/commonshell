@@ -1,5 +1,5 @@
 {
-  "name": "pathfinder-desktop",
+  "name": "commonshell-desktop",
   "private": true,
   "version": "0.1.0",
   "license": "MIT",
@@ -10,7 +10,7 @@
     "typecheck": "tsc --noEmit",
     "tauri": "tauri",
     "pwa:dev": "vite --config vite.pwa.config.ts",
-    "pwa:build": "sh ../../scripts/build-pf-web.sh && tsc -p tsconfig.pwa.json && vite build --config vite.pwa.config.ts && node scripts/prerender-shell.mjs"
+    "pwa:build": "sh ../../scripts/build-cs-web.sh && tsc -p tsconfig.pwa.json && vite build --config vite.pwa.config.ts && node scripts/prerender-shell.mjs"
   },
   "dependencies": {
     "@codemirror/commands": "6.11.1",

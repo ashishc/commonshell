@@ -1,4 +1,4 @@
-"""Benchmark a local Ollama model on the task types Pathfinder will route.
+"""Benchmark a local Ollama model on the task types Commonshell will route.
 
 Writes one JSON result per task to results.json for manual grading.
 Stdlib only.

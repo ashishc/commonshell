@@ -1367,6 +1367,218 @@ dependencies = [
 ]
 
 [[package]]
+name = "cs-cli"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "axum",
+ "chrono",
+ "clap",
+ "cs-core",
+ "cs-library",
+ "cs-memory",
+ "cs-session",
+ "cs-sync",
+ "cs-team",
+ "rand 0.10.3",
+ "rpassword",
+ "serde_json",
+ "tempfile",
+ "tokio",
+]
+
+[[package]]
+name = "cs-core"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "automerge",
+ "base64 0.23.1",
+ "candle-core",
+ "candle-nn",
+ "candle-transformers",
+ "chrono",
+ "half",
+ "keyring",
+ "rand 0.10.3",
+ "reqwest",
+ "rusqlite",
+ "safetensors",
+ "serde",
+ "serde_json",
+ "sha2 0.11.1",
+ "sqlite-vec",
+ "tempfile",
+ "tokenizers",
+ "tokio",
+ "toml 1.2.1+spec-1.1.0",
+]
+
+[[package]]
+name = "cs-desktop"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "chrono",
+ "cs-cli",
+ "cs-core",
+ "cs-library",
+ "cs-memory",
+ "cs-remote",
+ "cs-session",
+ "cs-sync",
+ "cs-team",
+ "iroh",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "tauri",
+ "tauri-build",
+ "tauri-plugin-autostart",
+ "tauri-plugin-barcode-scanner",
+ "tauri-plugin-notification",
+ "tauri-plugin-opener",
+ "tauri-plugin-process",
+ "tauri-plugin-updater",
+ "tauri-plugin-window-state",
+ "tempfile",
+ "tokio",
+ "uuid",
+]
+
+[[package]]
+name = "cs-library"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "base64 0.23.1",
+ "chrono",
+ "cs-core",
+ "cs-memory",
+ "flate2",
+ "ignore",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "sha2 0.11.1",
+ "tempfile",
+ "uuid",
+]
+
+[[package]]
+name = "cs-memory"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "chrono",
+ "cs-core",
+ "reqwest",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "sha2 0.11.1",
+ "tempfile",
+ "uuid",
+]
+
+[[package]]
+name = "cs-remote"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "base64 0.23.1",
+ "cs-core",
+ "cs-session",
+ "cs-sync",
+ "iroh",
+ "reqwest",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "web-push-native",
+]
+
+[[package]]
+name = "cs-session"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "base64 0.23.1",
+ "chrono",
+ "cs-core",
+ "cs-memory",
+ "cs-remote",
+ "ignore",
+ "portable-pty",
+ "regex",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "trash",
+ "uuid",
+ "vt100",
+]
+
+[[package]]
+name = "cs-sync"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "base64 0.23.1",
+ "chrono",
+ "cs-core",
+ "iroh",
+ "qrcode",
+ "rand 0.10.3",
+ "serde",
+ "serde_json",
+ "tokio",
+]
+
+[[package]]
+name = "cs-team"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "base64 0.23.1",
+ "chacha20poly1305",
+ "chrono",
+ "cs-core",
+ "cs-library",
+ "cs-memory",
+ "cs-sync",
+ "iroh",
+ "qrcode",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "uuid",
+]
+
+[[package]]
+name = "cs-web"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "base64 0.23.1",
+ "cs-core",
+ "cs-remote",
+ "cs-session",
+ "cs-sync",
+ "iroh",
+ "js-sys",
+ "n0-future",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "wasm-bindgen",
+ "wasm-bindgen-futures",
+]
+
+[[package]]
 name = "cssparser"
 version = "0.37.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5260,218 +5472,6 @@ name = "percent-encoding"
 version = "2.3.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "9b4f627cb1b25917193a259e49bdad08f671f8d9708acfd5fe0a8c1455d87220"
-
-[[package]]
-name = "pf-cli"
-version = "0.1.0"
-dependencies = [
- "anyhow",
- "axum",
- "chrono",
- "clap",
- "pf-core",
- "pf-library",
- "pf-memory",
- "pf-session",
- "pf-sync",
- "pf-team",
- "rand 0.10.3",
- "rpassword",
- "serde_json",
- "tempfile",
- "tokio",
-]
-
-[[package]]
-name = "pf-core"
-version = "0.1.0"
-dependencies = [
- "anyhow",
- "automerge",
- "base64 0.23.1",
- "candle-core",
- "candle-nn",
- "candle-transformers",
- "chrono",
- "half",
- "keyring",
- "rand 0.10.3",
- "reqwest",
- "rusqlite",
- "safetensors",
- "serde",
- "serde_json",
- "sha2 0.11.1",
- "sqlite-vec",
- "tempfile",
- "tokenizers",
- "tokio",
- "toml 1.2.1+spec-1.1.0",
-]
-
-[[package]]
-name = "pf-desktop"
-version = "0.1.0"
-dependencies = [
- "anyhow",
- "chrono",
- "iroh",
- "pf-cli",
- "pf-core",
- "pf-library",
- "pf-memory",
- "pf-remote",
- "pf-session",
- "pf-sync",
- "pf-team",
- "reqwest",
- "serde",
- "serde_json",
- "tauri",
- "tauri-build",
- "tauri-plugin-autostart",
- "tauri-plugin-barcode-scanner",
- "tauri-plugin-notification",
- "tauri-plugin-opener",
- "tauri-plugin-process",
- "tauri-plugin-updater",
- "tauri-plugin-window-state",
- "tempfile",
- "tokio",
- "uuid",
-]
-
-[[package]]
-name = "pf-library"
-version = "0.1.0"
-dependencies = [
- "anyhow",
- "base64 0.23.1",
- "chrono",
- "flate2",
- "ignore",
- "pf-core",
- "pf-memory",
- "rusqlite",
- "serde",
- "serde_json",
- "sha2 0.11.1",
- "tempfile",
- "uuid",
-]
-
-[[package]]
-name = "pf-memory"
-version = "0.1.0"
-dependencies = [
- "anyhow",
- "chrono",
- "pf-core",
- "reqwest",
- "rusqlite",
- "serde",
- "serde_json",
- "sha2 0.11.1",
- "tempfile",
- "uuid",
-]
-
-[[package]]
-name = "pf-remote"
-version = "0.1.0"
-dependencies = [
- "anyhow",
- "base64 0.23.1",
- "iroh",
- "pf-core",
- "pf-session",
- "pf-sync",
- "reqwest",
- "serde_json",
- "tempfile",
- "tokio",
- "web-push-native",
-]
-
-[[package]]
-name = "pf-session"
-version = "0.1.0"
-dependencies = [
- "anyhow",
- "base64 0.23.1",
- "chrono",
- "ignore",
- "pf-core",
- "pf-memory",
- "pf-remote",
- "portable-pty",
- "regex",
- "serde",
- "serde_json",
- "tempfile",
- "tokio",
- "trash",
- "uuid",
- "vt100",
-]
-
-[[package]]
-name = "pf-sync"
-version = "0.1.0"
-dependencies = [
- "anyhow",
- "base64 0.23.1",
- "chrono",
- "iroh",
- "pf-core",
- "qrcode",
- "rand 0.10.3",
- "serde",
- "serde_json",
- "tokio",
-]
-
-[[package]]
-name = "pf-team"
-version = "0.1.0"
-dependencies = [
- "anyhow",
- "base64 0.23.1",
- "chacha20poly1305",
- "chrono",
- "iroh",
- "pf-core",
- "pf-library",
- "pf-memory",
- "pf-sync",
- "qrcode",
- "serde",
- "serde_json",
- "tempfile",
- "tokio",
- "uuid",
-]
-
-[[package]]
-name = "pf-web"
-version = "0.1.0"
-dependencies = [
- "anyhow",
- "base64 0.23.1",
- "iroh",
- "js-sys",
- "n0-future",
- "pf-core",
- "pf-remote",
- "pf-session",
- "pf-sync",
- "serde",
- "serde_json",
- "tempfile",
- "tokio",
- "wasm-bindgen",
- "wasm-bindgen-futures",
-]
 
 [[package]]
 name = "pharos"

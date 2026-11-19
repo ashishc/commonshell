@@ -28,9 +28,9 @@ export type Led = SessionStatus | "done";
 
 export const STATUS_DOT: Record<Led, string> = {
   stopped: "bg-subtle/60",
-  starting: "bg-accent/60 pf-pulse",
+  starting: "bg-accent/60 cs-pulse",
   ready: "bg-ok/50",
-  busy: "bg-accent pf-working",
+  busy: "bg-accent cs-working",
   waiting: "bg-accent ring-[3px] ring-accent/30",
   done: "bg-ok ring-[3px] ring-ok/35",
   exited: "bg-danger",
@@ -103,7 +103,7 @@ export function TitleBar(props: {
       >
         <div data-tauri-drag-region className="flex items-center gap-2 pr-2 pl-1.5">
           <Logo size={20} />
-          <span data-tauri-drag-region className="hidden whitespace-nowrap text-[length:calc(13px*var(--pf-text,1))] font-semibold tracking-tight min-[960px]:inline">
+          <span data-tauri-drag-region className="hidden whitespace-nowrap text-[length:calc(13px*var(--cs-text,1))] font-semibold tracking-tight min-[960px]:inline">
             Commonshell
           </span>
         </div>
@@ -180,7 +180,7 @@ export function TitleBar(props: {
         <UpdateButton />
       </header>
       <div className="flex min-w-0 items-center gap-2 border-b border-line bg-canvas px-2">
-          <div data-tauri-drag-region role="tablist" className="flex min-w-0 shrink items-center gap-1 overflow-x-auto overflow-y-hidden py-1 pf-no-scrollbar">
+          <div data-tauri-drag-region role="tablist" className="flex min-w-0 shrink items-center gap-1 overflow-x-auto overflow-y-hidden py-1 cs-no-scrollbar">
             {props.sessions.map((s, i) => {
               const active = props.view === "session" && s.id === props.activeId;
               const led: Led = s.status === "ready" && props.done.has(s.id) ? "done" : s.status;
@@ -194,7 +194,7 @@ export function TitleBar(props: {
                   onClick={() => props.onSelect(s.id)}
                   onDoubleClick={() => setEditing(s.id)}
                   onAuxClick={(e) => e.button === 1 && props.onClose(s.id)}
-                  className={`group relative flex h-7 max-w-52 min-w-24 shrink-0 cursor-default items-center gap-2 rounded-md pr-1 pl-2.5 text-[length:calc(12.5px*var(--pf-text,1))] transition-colors ${
+                  className={`group relative flex h-7 max-w-52 min-w-24 shrink-0 cursor-default items-center gap-2 rounded-md pr-1 pl-2.5 text-[length:calc(12.5px*var(--cs-text,1))] transition-colors ${
                     active
                       ? "bg-surface text-fg shadow-card ring-1 ring-line"
                       : "text-dim hover:bg-raised hover:text-fg"
@@ -225,7 +225,7 @@ export function TitleBar(props: {
                   {s.engine && (
                     <span
                       data-testid={`session-engine-${i}`}
-                      className="shrink-0 rounded bg-accent-soft px-1 text-[length:calc(10px*var(--pf-text,1))] font-semibold tracking-wide text-accent uppercase"
+                      className="shrink-0 rounded bg-accent-soft px-1 text-[length:calc(10px*var(--cs-text,1))] font-semibold tracking-wide text-accent uppercase"
                       aria-label={`Runs ${s.engine}`}
                     >
                       {s.engine}
@@ -267,7 +267,7 @@ export function TitleBar(props: {
             aria-label="New session"
             title="New session (⌘T)"
             onClick={() => props.onNew()}
-            className="flex h-7 items-center gap-1.5 rounded-l-md pr-2 pl-2 text-[length:calc(12.5px*var(--pf-text,1))] font-medium text-fg hover:bg-raised"
+            className="flex h-7 items-center gap-1.5 rounded-l-md pr-2 pl-2 text-[length:calc(12.5px*var(--cs-text,1))] font-medium text-fg hover:bg-raised"
           >
             <Plus size={15} strokeWidth={2} />
             New
@@ -342,8 +342,8 @@ function AgentMenu(props: {
           >
             <Sparkles size={14} strokeWidth={2} className="mt-0.5 shrink-0 text-accent" />
             <span className="min-w-0">
-              <span className="block text-[length:calc(13px*var(--pf-text,1))] font-medium text-fg">Commonshell agent</span>
-              <span className="block text-[length:calc(11.5px*var(--pf-text,1))] leading-snug text-dim">Claude that remembers this project</span>
+              <span className="block text-[length:calc(13px*var(--cs-text,1))] font-medium text-fg">Commonshell agent</span>
+              <span className="block text-[length:calc(11.5px*var(--cs-text,1))] leading-snug text-dim">Claude that remembers this project</span>
             </span>
           </button>
           <button
@@ -354,13 +354,13 @@ function AgentMenu(props: {
               setOpen(false);
               props.onShell();
             }}
-            className="flex w-full items-center justify-between gap-2 rounded-md px-2 py-2 text-left text-[length:calc(13px*var(--pf-text,1))] text-fg hover:bg-raised"
+            className="flex w-full items-center justify-between gap-2 rounded-md px-2 py-2 text-left text-[length:calc(13px*var(--cs-text,1))] text-fg hover:bg-raised"
           >
             <span className="flex items-center gap-2.5">
               <SquareTerminal size={14} strokeWidth={1.8} className="shrink-0 text-dim" />
               New shell
             </span>
-            <kbd className="text-[length:calc(11px*var(--pf-text,1))] text-subtle">⌥⌘T</kbd>
+            <kbd className="text-[length:calc(11px*var(--cs-text,1))] text-subtle">⌥⌘T</kbd>
           </button>
           <button
             type="button"
@@ -374,8 +374,8 @@ function AgentMenu(props: {
           >
             <GitBranch size={14} strokeWidth={1.8} className="mt-0.5 shrink-0 text-dim" />
             <span className="min-w-0">
-              <span className="block text-[length:calc(13px*var(--pf-text,1))] font-medium text-fg">New session in its own worktree</span>
-              <span className="block text-[length:calc(11.5px*var(--pf-text,1))] leading-snug text-dim">
+              <span className="block text-[length:calc(13px*var(--cs-text,1))] font-medium text-fg">New session in its own worktree</span>
+              <span className="block text-[length:calc(11.5px*var(--cs-text,1))] leading-snug text-dim">
                 Its own branch and folder, so agents on one repo don't collide
               </span>
             </span>
@@ -388,16 +388,16 @@ function AgentMenu(props: {
               setOpen(false);
               props.onSchedule();
             }}
-            className="flex w-full items-center gap-2.5 rounded-md px-2 py-2 text-left text-[length:calc(13px*var(--pf-text,1))] text-fg hover:bg-raised"
+            className="flex w-full items-center gap-2.5 rounded-md px-2 py-2 text-left text-[length:calc(13px*var(--cs-text,1))] text-fg hover:bg-raised"
           >
             <Clock size={14} strokeWidth={1.8} className="shrink-0 text-dim" />
             Scheduled session…
           </button>
           <div className="my-1 h-px bg-line" />
-          <p className="px-2 pt-1 pb-1.5 text-[length:calc(11px*var(--pf-text,1))] font-semibold tracking-[0.08em] text-subtle uppercase">
+          <p className="px-2 pt-1 pb-1.5 text-[length:calc(11px*var(--cs-text,1))] font-semibold tracking-[0.08em] text-subtle uppercase">
             Other agents
           </p>
-          {engines === null && <p className="px-2 py-1.5 text-[length:calc(12.5px*var(--pf-text,1))] text-dim">Looking…</p>}
+          {engines === null && <p className="px-2 py-1.5 text-[length:calc(12.5px*var(--cs-text,1))] text-dim">Looking…</p>}
           {engines?.map((e) => (
             <button
               key={e.id}
@@ -409,10 +409,10 @@ function AgentMenu(props: {
                 setOpen(false);
                 props.onPick(e.id);
               }}
-              className="flex w-full items-center justify-between gap-2 rounded-md px-2 py-1.5 text-left text-[length:calc(13px*var(--pf-text,1))] text-fg hover:bg-raised disabled:cursor-default disabled:text-subtle disabled:hover:bg-transparent"
+              className="flex w-full items-center justify-between gap-2 rounded-md px-2 py-1.5 text-left text-[length:calc(13px*var(--cs-text,1))] text-fg hover:bg-raised disabled:cursor-default disabled:text-subtle disabled:hover:bg-transparent"
             >
               <span>{e.label}</span>
-              {!e.installed && <span className="text-[length:calc(11px*var(--pf-text,1))]">not installed</span>}
+              {!e.installed && <span className="text-[length:calc(11px*var(--cs-text,1))]">not installed</span>}
             </button>
           ))}
         </div>,
@@ -502,7 +502,7 @@ function ToolsMenu(props: { tools: Tool[]; pressed?: boolean }): React.JSX.Eleme
         aria-expanded={open}
         title="Tools: Projects, Schedule, Memory, Team"
         onClick={() => setOpen((v) => !v)}
-        className={`flex h-7 items-center gap-1.5 rounded-md px-2 text-[length:calc(12.5px*var(--pf-text,1))] transition-colors ${
+        className={`flex h-7 items-center gap-1.5 rounded-md px-2 text-[length:calc(12.5px*var(--cs-text,1))] transition-colors ${
           open || props.pressed ? "bg-raised text-fg" : "text-dim hover:bg-raised hover:text-fg"
         }`}
       >
@@ -533,8 +533,8 @@ function ToolsMenu(props: { tools: Tool[]; pressed?: boolean }): React.JSX.Eleme
             >
               <span className="mt-0.5 text-dim">{t.icon}</span>
               <span className="flex min-w-0 flex-col">
-                <span className="text-[length:calc(13px*var(--pf-text,1))] font-medium text-fg">{t.label}</span>
-                <span className="text-[length:calc(12px*var(--pf-text,1))] text-subtle">{t.hint}</span>
+                <span className="text-[length:calc(13px*var(--cs-text,1))] font-medium text-fg">{t.label}</span>
+                <span className="text-[length:calc(12px*var(--cs-text,1))] text-subtle">{t.hint}</span>
               </span>
             </button>
           ))}
@@ -571,7 +571,7 @@ function ToolbarButton(props: {
       aria-pressed={props.pressed}
       title={[props.hint ? `${props.label} (${props.hint})` : props.label, props.led && props.ledLabel].filter(Boolean).join(": ")}
       onClick={props.onClick}
-      className={`flex h-7 shrink-0 items-center gap-1.5 rounded-md text-[length:calc(12.5px*var(--pf-text,1))] transition-colors ${
+      className={`flex h-7 shrink-0 items-center gap-1.5 rounded-md text-[length:calc(12.5px*var(--cs-text,1))] transition-colors ${
         props.showLabel ? "px-2" : "w-7 justify-center"
       } ${
         props.busy ? "bg-accent-soft text-accent" : props.pressed ? "bg-raised text-fg" : "text-dim hover:bg-raised hover:text-fg"
@@ -583,7 +583,7 @@ function ToolbarButton(props: {
           <span
             data-testid={`${props.testid}-led`}
             data-led={props.led}
-            className={`absolute -top-0.5 -right-0.5 size-2 rounded-full bg-ok shadow-[0_0_6px_var(--ok)] ring-2 ring-surface ${props.led === "pulse" ? "pf-pulse" : ""}`}
+            className={`absolute -top-0.5 -right-0.5 size-2 rounded-full bg-ok shadow-[0_0_6px_var(--ok)] ring-2 ring-surface ${props.led === "pulse" ? "cs-pulse" : ""}`}
           />
         )}
       </span>
@@ -593,7 +593,7 @@ function ToolbarButton(props: {
         <span
           data-testid={`${props.testid}-count`}
           aria-label={`${props.badge} active`}
-          className={`grid min-w-4 place-items-center rounded-full bg-accent-soft px-1 text-[length:calc(10.5px*var(--pf-text,1))] leading-4 font-semibold text-accent tabular-nums ${props.working ? "pf-working" : ""}`}
+          className={`grid min-w-4 place-items-center rounded-full bg-accent-soft px-1 text-[length:calc(10.5px*var(--cs-text,1))] leading-4 font-semibold text-accent tabular-nums ${props.working ? "cs-working" : ""}`}
         >
           {props.badge}
         </span>

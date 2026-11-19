@@ -4,7 +4,7 @@ import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 
 // The phone web app (pwa.html, src/pwa): a static site, built into dist-pwa
-// with its page as index.html. Run scripts/build-pf-web.sh first.
+// with its page as index.html. Run scripts/build-cs-web.sh first.
 // Each build's stamp: compiled into the app and written to version.json, so an
 // app left open on a phone can tell a newer build was deployed (src/pwa/update.ts).
 const BUILD = new Date().toISOString();

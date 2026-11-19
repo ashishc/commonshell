@@ -76,14 +76,14 @@ fn first_line(bytes: &[u8]) -> String {
 
 /// A program on the user's login PATH (apps started from Finder lack it).
 fn on_login_path(name: &str) -> Option<PathBuf> {
-    std::env::split_paths(pf_session::spawn::login_path())
+    std::env::split_paths(cs_session::spawn::login_path())
         .map(|d| d.join(name))
         .find(|p| p.is_file())
 }
 
 fn with_login_path(program: &Path) -> Command {
     let mut cmd = Command::new(program);
-    cmd.env("PATH", pf_session::spawn::login_path());
+    cmd.env("PATH", cs_session::spawn::login_path());
     cmd
 }
 
@@ -94,11 +94,11 @@ fn home() -> PathBuf {
 }
 
 fn claude(claude_path: Option<String>) -> Value {
-    let settings = pf_session::Settings {
+    let settings = cs_session::Settings {
         claude_path,
         ..Default::default()
     };
-    let Ok(path) = pf_session::spawn::claude_bin(&settings) else {
+    let Ok(path) = cs_session::spawn::claude_bin(&settings) else {
         return json!({"found": false, "installer": CLAUDE_INSTALLER});
     };
     let mut cmd = with_login_path(&path);
@@ -112,7 +112,7 @@ fn claude(claude_path: Option<String>) -> Value {
 /// Kiro CLI: found on the login PATH, its version, and whether it's signed in
 /// (`kiro-cli whoami`). Optional: Commonshell runs it when a tab picks Kiro.
 fn kiro() -> Value {
-    let Some(path) = pf_session::engines::resolve("kiro-cli", pf_session::spawn::login_path()) else {
+    let Some(path) = cs_session::engines::resolve("kiro-cli", cs_session::spawn::login_path()) else {
         return json!({"found": false});
     };
     let mut cmd = with_login_path(&path);
@@ -156,18 +156,18 @@ fn docker() -> Value {
 }
 
 /// Whether the memory graph answers (localhost only, a short wait), or is
-/// turned off (`pf agent off memory_graph`).
+/// turned off (`cs agent off memory_graph`).
 fn memory_graph() -> Value {
-    let Ok(cfg) = pf_memory::Config::load() else {
+    let Ok(cfg) = cs_memory::Config::load() else {
         return json!({"up": false});
     };
-    if !cfg.features.on(pf_memory::Feature::MemoryGraph) {
+    if !cfg.features.on(cs_memory::Feature::MemoryGraph) {
         return json!({"up": false, "off": true});
     }
     let (tx, rx) = std::sync::mpsc::channel();
     let cfg2 = cfg.clone();
     std::thread::spawn(move || {
-        let up = pf_memory::graphiti::Graphiti::connect(&cfg2)
+        let up = cs_memory::graphiti::Graphiti::connect(&cfg2)
             .and_then(|mut g| g.status())
             .is_ok();
         let _ = tx.send(up);
@@ -176,10 +176,10 @@ fn memory_graph() -> Value {
     json!({"up": up, "url": cfg.graphiti_url})
 }
 
-/// The `pf` launcher inside the app, and whether a terminal finds it.
-fn pf() -> Value {
-    let launcher = PathBuf::from(crate::microbrowser::pf_command());
-    let linked = on_login_path("pf")
+/// The `cs` launcher inside the app, and whether a terminal finds it.
+fn cs() -> Value {
+    let launcher = PathBuf::from(crate::microbrowser::cs_command());
+    let linked = on_login_path("cs")
         .and_then(|p| p.canonicalize().ok())
         .is_some_and(|p| launcher.canonicalize().is_ok_and(|l| l == p));
     json!({"launcher": launcher, "bundled": launcher.is_absolute(), "on_path": linked})
@@ -222,7 +222,7 @@ pub async fn setup_status(claude_path: Option<String>) -> Result<Value, String> 
             "chrome": chrome(),
             "docker": docker(),
             "memory_graph": memory_graph(),
-            "pf": pf(),
+            "cs": cs(),
         })
     })
     .await
@@ -255,23 +255,23 @@ pub async fn setup_install_claude() -> Result<String, String> {
     .map_err(|e| e.to_string())?
 }
 
-/// Put `pf` on the terminal's PATH: a link in ~/.local/bin (no admin rights
+/// Put `cs` on the terminal's PATH: a link in ~/.local/bin (no admin rights
 /// needed) to the launcher inside the app. Never replaces a real file.
 #[tauri::command]
-pub async fn setup_link_pf() -> Result<Value, String> {
-    let launcher = PathBuf::from(crate::microbrowser::pf_command());
+pub async fn setup_link_cs() -> Result<Value, String> {
+    let launcher = PathBuf::from(crate::microbrowser::cs_command());
     if !launcher.is_absolute() {
-        return Err("this build has no pf launcher inside the app".into());
+        return Err("this build has no cs launcher inside the app".into());
     }
     let dir = home().join(".local/bin");
-    link_pf(&launcher, &dir).map_err(|e| format!("{e:#}"))?;
-    let on_path = std::env::split_paths(pf_session::spawn::login_path()).any(|d| d == dir);
-    Ok(json!({"link": dir.join("pf"), "dir_on_path": on_path}))
+    link_cs(&launcher, &dir).map_err(|e| format!("{e:#}"))?;
+    let on_path = std::env::split_paths(cs_session::spawn::login_path()).any(|d| d == dir);
+    Ok(json!({"link": dir.join("cs"), "dir_on_path": on_path}))
 }
 
-fn link_pf(launcher: &Path, dir: &Path) -> anyhow::Result<()> {
+fn link_cs(launcher: &Path, dir: &Path) -> anyhow::Result<()> {
     std::fs::create_dir_all(dir)?;
-    let link = dir.join("pf");
+    let link = dir.join("cs");
     match std::fs::symlink_metadata(&link) {
         Ok(m) if m.file_type().is_symlink() => std::fs::remove_file(&link)?,
         Ok(_) => anyhow::bail!(
@@ -311,22 +311,22 @@ mod tests {
         std::fs::write(&a, "").unwrap();
         std::fs::write(&b, "").unwrap();
         let bin = dir.path().join("bin");
-        link_pf(&a, &bin).unwrap();
-        link_pf(&b, &bin).unwrap();
-        assert_eq!(std::fs::read_link(bin.join("pf")).unwrap(), b);
+        link_cs(&a, &bin).unwrap();
+        link_cs(&b, &bin).unwrap();
+        assert_eq!(std::fs::read_link(bin.join("cs")).unwrap(), b);
 
-        std::fs::remove_file(bin.join("pf")).unwrap();
-        std::fs::write(bin.join("pf"), "mine").unwrap();
-        assert!(link_pf(&a, &bin).is_err());
-        assert_eq!(std::fs::read_to_string(bin.join("pf")).unwrap(), "mine");
+        std::fs::remove_file(bin.join("cs")).unwrap();
+        std::fs::write(bin.join("cs"), "mine").unwrap();
+        assert!(link_cs(&a, &bin).is_err());
+        assert_eq!(std::fs::read_to_string(bin.join("cs")).unwrap(), "mine");
     }
 
-    /// What this Mac has: `cargo test -p pf-desktop setup -- --ignored --nocapture`.
+    /// What this Mac has: `cargo test -p cs-desktop setup -- --ignored --nocapture`.
     #[test]
     #[ignore]
     fn print_this_macs_status() {
         let status = json!({"macos": macos(), "claude": claude(None), "kiro": kiro(), "chrome": chrome(),
-            "docker": docker(), "memory_graph": memory_graph(), "pf": pf()});
+            "docker": docker(), "memory_graph": memory_graph(), "cs": cs()});
         println!("{}", serde_json::to_string_pretty(&status).unwrap());
     }
 }

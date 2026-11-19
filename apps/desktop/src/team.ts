@@ -1,5 +1,5 @@
 // Team settings, members and the team library (desktop only). Mirrors
-// crates/pf-library/src/api.rs; keep in sync. Calls go through the `team` IPC command.
+// crates/cs-library/src/api.rs; keep in sync. Calls go through the `team` IPC command.
 
 import { sessionsAvailable } from "./sessions";
 
@@ -9,10 +9,10 @@ export const teamAvailable = sessionsAvailable;
 export type Secret = { set: boolean };
 
 export interface TeamSettings {
-  PF_TEAM_ID: string;
-  PF_USER_ID: string;
-  PF_MEMORY_WORKER_URL: string;
-  PF_MEMORY_TOKEN: Secret;
+  CS_TEAM_ID: string;
+  CS_USER_ID: string;
+  CS_MEMORY_WORKER_URL: string;
+  CS_MEMORY_TOKEN: Secret;
   LLM_PROVIDER: string;
   LLM_MODEL: string;
   LLM_API_KEY: Secret;

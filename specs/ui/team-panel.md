@@ -22,13 +22,13 @@ Top-level component `export function TeamPanel(): React.JSX.Element | null` rend
 
 ### 1. `<Card title="Team">` — settings form
 State: `settings: TeamSettings | null` loaded with `team.get()` on mount; `form: Record<string,string>` with keys
-`PF_TEAM_ID, PF_USER_ID, PF_MEMORY_WORKER_URL, LLM_PROVIDER, LLM_MODEL, PF_MEMORY_TOKEN, LLM_API_KEY`.
+`CS_TEAM_ID, CS_USER_ID, CS_MEMORY_WORKER_URL, LLM_PROVIDER, LLM_MODEL, CS_MEMORY_TOKEN, LLM_API_KEY`.
 Plain keys start from the loaded values; the two secret keys always start as `""`.
 Rows (input `id` / `data-testid` in brackets; all inputs use `className={inputClass}`, `font-mono` added for URL/token/key):
 - "Team ID" hint "Same for everyone in the team." [`team-id`]
 - "Your ID" hint "How your learnings and uploads are signed." [`team-user`]
 - "Worker URL" hint "From your team admin." placeholder `https://….workers.dev` [`team-worker`]
-- "Member token" hint shows `"Saved. Leave blank to keep it."` when `settings.PF_MEMORY_TOKEN.set`, else `"From your team admin."`; `type="password"` placeholder `"••••••••"` when set [`team-token`]
+- "Member token" hint shows `"Saved. Leave blank to keep it."` when `settings.CS_MEMORY_TOKEN.set`, else `"From your team admin."`; `type="password"` placeholder `"••••••••"` when set [`team-token`]
 - "LLM provider" a `<select>` [`team-llm-provider`] with options anthropic, openai, groq, gemini, azure_openai
 - "LLM model" placeholder `claude-haiku-5-5` [`team-llm-model`]
 - "LLM API key" same pattern as the token (password, saved hint) [`team-llm-key`]

@@ -1,4 +1,4 @@
-# Metrics that make Pathfinder better
+# Metrics that make Commonshell better
 
 Status: the phone web app and the Mac app collect events now. The Mac app counts
 by default, and the person can switch it off in Settings → General. Settings → About

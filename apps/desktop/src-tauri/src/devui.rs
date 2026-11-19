@@ -1,4 +1,4 @@
-//! Development builds only (`cargo build -p pf-desktop`, no embedded UI):
+//! Development builds only (`cargo build -p cs-desktop`, no embedded UI):
 //! the window loads the UI from the Vite dev server (`build.devUrl`), so UI
 //! edits show up live without restarting the app and its sessions. If this
 //! checkout's Vite isn't running, the app starts it (its settings, 127.0.0.1
@@ -67,7 +67,7 @@ fn listening(url: &Url) -> bool {
 }
 
 fn log_path() -> anyhow::Result<PathBuf> {
-    Ok(pf_core::config::data_dir()?.join("dev-ui.log"))
+    Ok(cs_core::config::data_dir()?.join("dev-ui.log"))
 }
 
 /// Start this checkout's own Vite (never `npx`, which would download one).
@@ -86,7 +86,7 @@ fn start_vite() -> anyhow::Result<Child> {
         .open(log_path()?)?;
     Ok(Command::new(vite)
         .current_dir(dir)
-        .env("PATH", pf_session::spawn::login_path())
+        .env("PATH", cs_session::spawn::login_path())
         .stdin(Stdio::null())
         .stdout(out.try_clone()?)
         .stderr(out)

@@ -29,8 +29,8 @@ async function start(): Promise<void> {
   const session = hash.get("session");
   if (session) {
     try {
-      localStorage.setItem("pf.phone.active", JSON.stringify(session));
-      localStorage.setItem("pf.phone.tab", JSON.stringify("session"));
+      localStorage.setItem("cs.phone.active", JSON.stringify(session));
+      localStorage.setItem("cs.phone.tab", JSON.stringify("session"));
     } catch {
       /* storage unavailable */
     }
@@ -44,14 +44,14 @@ async function start(): Promise<void> {
   const iphone = /iPhone|iPad|iPod/.test(navigator.userAgent);
   if (code && iphone && !installed) {
     try {
-      sessionStorage.setItem("pf.phone.pairCode", `pf1.${code.replace(/^pf1\./, "")}`);
+      sessionStorage.setItem("cs.phone.pairCode", `cs1.${code.replace(/^cs1\./, "")}`);
     } catch {
       /* storage unavailable */
     }
   } else if (code) {
     track("pair_attempted");
     try {
-      await link.run("pair", { code: `pf1.${code.replace(/^pf1\./, "")}` });
+      await link.run("pair", { code: `cs1.${code.replace(/^cs1\./, "")}` });
       track("pair_succeeded");
     } catch (e) {
       track("pair_failed");

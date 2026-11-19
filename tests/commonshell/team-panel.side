@@ -27,7 +27,7 @@
         { "command": "sendKeys", "target": "css=[data-testid=library-search]", "value": "${KEY_ENTER}" },
         { "command": "waitForElementPresent", "target": "xpath=//*[@data-testid='library-hit-0' and contains(., 'runbook/oncall.md')]", "value": "60000" },
 
-        { "command": "type", "target": "css=[data-testid=library-path]", "value": "~/.pathfinder-e2e/ui-notes" },
+        { "command": "type", "target": "css=[data-testid=library-path]", "value": "~/.commonshell-e2e/ui-notes" },
         { "command": "click", "target": "css=[data-testid=library-add]", "value": "" },
         { "command": "waitForElementPresent", "target": "xpath=//*[@data-testid='library-status' and contains(., 'Added ui-notes: 1 files')]", "value": "120000" },
         { "command": "waitForElementPresent", "target": "css=[data-testid=collection-ui-notes]", "value": "10000" },

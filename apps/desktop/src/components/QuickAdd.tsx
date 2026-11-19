@@ -91,7 +91,7 @@ export function QuickAdd(props: { onAdded: () => void }): React.JSX.Element {
   return (
     <div className="w-full">
       {error && (
-        <p role="alert" data-testid="error" className="mb-2 text-[length:calc(0.875rem*var(--pf-text,1))] leading-[calc(1.25rem*var(--pf-text,1))] text-red-600 dark:text-red-400">
+        <p role="alert" data-testid="error" className="mb-2 text-[length:calc(0.875rem*var(--cs-text,1))] leading-[calc(1.25rem*var(--cs-text,1))] text-red-600 dark:text-red-400">
           {error}
         </p>
       )}
@@ -132,7 +132,7 @@ export function QuickAdd(props: { onAdded: () => void }): React.JSX.Element {
               key={j.goalId}
               data-testid="plan-status"
               data-state={j.state}
-              className="flex items-center justify-between gap-2 rounded-lg bg-zinc-100 px-3 py-2 text-[length:calc(0.875rem*var(--pf-text,1))] leading-[calc(1.25rem*var(--pf-text,1))] text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300"
+              className="flex items-center justify-between gap-2 rounded-lg bg-zinc-100 px-3 py-2 text-[length:calc(0.875rem*var(--cs-text,1))] leading-[calc(1.25rem*var(--cs-text,1))] text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300"
             >
               <span>{j.message}</span>
               {j.state === "failed" && (

@@ -1,9 +1,9 @@
 #!/bin/sh
-# pf, Commonshell's command-line tool, as installed inside Commonshell.app
-# (Contents/Resources/bin/pf): the app binary run in CLI mode. Hooks, MCP servers
-# and tests call this; link it onto your PATH to use `pf` in a terminal.
-
-# Follow symlinks to the real file, so a link elsewhere still finds the app.
+# rename:keep-file
+# `pf`, the old name of `cs` (Commonshell's command-line tool): kept for one
+# release so hooks, MCP configs and links that still run `pf` keep working.
+# Says so on stderr (stdout stays the tool's: MCP speaks JSON-RPC there), then
+# runs `cs` next to it with the same arguments.
 self=$0
 while [ -L "$self" ]; do
   link=$(readlink "$self")
@@ -13,14 +13,5 @@ while [ -L "$self" ]; do
   esac
 done
 here=$(cd "$(dirname "$self")" && pwd -P)
-
-# The app binary is named after the product (tauri.conf.json mainBinaryName);
-# pf-desktop is the Cargo name, for builds that don't rename it. On Linux (the
-# .deb and the AppImage) this file is usr/lib/Commonshell/bin/pf and the app
-# is usr/bin/Commonshell.
-for app in "$here/../../MacOS/Commonshell" "$here/../../MacOS/pf-desktop" \
-  "$here/../../../bin/Commonshell" "$here/../../../bin/pf-desktop"; do
-  [ -x "$app" ] && PF_EXE="$here/pf" exec "$app" pf "$@"
-done
-echo "pf: the Commonshell app binary is missing next to $(cd "$here/../.." && pwd -P)" >&2
-exit 127
+echo "pf is now cs: run cs instead (pf will be removed in a later release)" >&2
+exec "$here/cs" "$@"

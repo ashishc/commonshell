@@ -32,7 +32,7 @@ media.addEventListener("change", () => {
   if (pref === "system") render();
 });
 
-const CACHE_KEY = "pf.theme";
+const CACHE_KEY = "cs.theme";
 
 export function applyTheme(next: ThemePref): void {
   pref = next;
@@ -49,7 +49,7 @@ export function applyTheme(next: ThemePref): void {
   }
 }
 
-const PHONE_KEY = "pf.phone.theme";
+const PHONE_KEY = "cs.phone.theme";
 
 /** The phone's own theme choice (each phone keeps its own, not the Mac's). */
 export function phoneTheme(): ThemePref {
@@ -76,8 +76,8 @@ export const TEXT_SCALE_MAX = 150;
 export const TEXT_SCALE_STEP = 5;
 const TEXT_SCALE_DEFAULT = 100;
 
-const PHONE_TEXT_KEY = "pf.phone.textScale";
-const DESKTOP_TEXT_KEY = "pf.desktop.textScale";
+const PHONE_TEXT_KEY = "cs.phone.textScale";
+const DESKTOP_TEXT_KEY = "cs.desktop.textScale";
 /** Sizes saved before the percent control, so a choice made then still applies. */
 const NAMED_SIZES: Record<string, number> = { small: 90, medium: 100, large: 115, xlarge: 130 };
 
@@ -106,10 +106,10 @@ function saveScale(key: string, scale: number): void {
 
 /**
  * Sets the text size for the whole app. Every text size in the UI is written as
- * a multiple of `--pf-text`, so this changes the text and nothing else.
+ * a multiple of `--cs-text`, so this changes the text and nothing else.
  */
 export function applyTextScale(scale: number): void {
-  document.documentElement.style.setProperty("--pf-text", String(clampScale(scale) / 100));
+  document.documentElement.style.setProperty("--cs-text", String(clampScale(scale) / 100));
 }
 
 /** The phone's own text size, as a percent (saved on this phone). */

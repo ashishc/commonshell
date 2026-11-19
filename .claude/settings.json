@@ -1,22 +1,22 @@
 {
   "hooks": {
     "SessionStart": [
-      { "hooks": [{ "type": "command", "command": "\"$CLAUDE_PROJECT_DIR\"/memory/hooks/pf-hook.sh session-start", "timeout": 20 }] }
+      { "hooks": [{ "type": "command", "command": "\"$CLAUDE_PROJECT_DIR\"/memory/hooks/cs-hook.sh session-start", "timeout": 20 }] }
     ],
     "UserPromptSubmit": [
-      { "hooks": [{ "type": "command", "command": "\"$CLAUDE_PROJECT_DIR\"/memory/hooks/pf-hook.sh prompt", "timeout": 15 }] }
+      { "hooks": [{ "type": "command", "command": "\"$CLAUDE_PROJECT_DIR\"/memory/hooks/cs-hook.sh prompt", "timeout": 15 }] }
     ],
     "SessionEnd": [
-      { "hooks": [{ "type": "command", "command": "\"$CLAUDE_PROJECT_DIR\"/memory/hooks/pf-hook.sh session-end", "timeout": 10 }] }
+      { "hooks": [{ "type": "command", "command": "\"$CLAUDE_PROJECT_DIR\"/memory/hooks/cs-hook.sh session-end", "timeout": 10 }] }
     ]
   },
   "permissions": {
     "allow": [
-      "mcp__pathfinder__memory_record",
-      "mcp__pathfinder__memory_search",
-      "mcp__pathfinder__library_search",
-      "mcp__pathfinder__library_read",
-      "mcp__pathfinder__library_list"
+      "mcp__commonshell__memory_record",
+      "mcp__commonshell__memory_search",
+      "mcp__commonshell__library_search",
+      "mcp__commonshell__library_read",
+      "mcp__commonshell__library_list"
     ],
     "deny": [
       "mcp__graphiti__add_memory",

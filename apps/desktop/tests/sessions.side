@@ -1,7 +1,7 @@
 {
   "id": "49efee76-fa21-4ee0-9d52-63754281111b",
   "version": "2.0",
-  "name": "Pathfinder sessions",
+  "name": "Commonshell sessions",
   "url": "http://127.0.0.1:4871",
   "tests": [
     {

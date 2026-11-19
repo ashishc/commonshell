@@ -68,15 +68,15 @@ export function PhoneSettings(props: { macName: string; /** Inside Settings → 
               { value: "dark", label: "Dark" },
             ]}
           />
-          <p className="mt-3 text-[length:calc(12.5px*var(--pf-text,1))] leading-relaxed text-subtle">
+          <p className="mt-3 text-[length:calc(12.5px*var(--cs-text,1))] leading-relaxed text-subtle">
             Applies to this phone only. System follows the phone's own setting.
           </p>
         </div>
         <div className="flex flex-col gap-3 px-4 py-3.5">
           <div className="flex items-center justify-between gap-4">
             <div className="flex min-w-0 flex-col gap-0.5">
-              <span className="text-[length:calc(15px*var(--pf-text,1))] font-medium">Text size</span>
-              <span className="text-[length:calc(12.5px*var(--pf-text,1))] leading-snug text-subtle">Changes the text only. The layout stays the same.</span>
+              <span className="text-[length:calc(15px*var(--cs-text,1))] font-medium">Text size</span>
+              <span className="text-[length:calc(12.5px*var(--cs-text,1))] leading-snug text-subtle">Changes the text only. The layout stays the same.</span>
             </div>
             <div role="group" aria-label="Text size" className="flex shrink-0 items-center gap-1 rounded-xl bg-raised p-1">
               <Stepper
@@ -89,7 +89,7 @@ export function PhoneSettings(props: { macName: string; /** Inside Settings → 
                 }}
                 icon={<Minus size={16} strokeWidth={2.2} />}
               />
-              <span data-testid="settings-text-scale" className="w-14 text-center text-[length:calc(15px*var(--pf-text,1))] font-semibold tabular-nums">
+              <span data-testid="settings-text-scale" className="w-14 text-center text-[length:calc(15px*var(--cs-text,1))] font-semibold tabular-nums">
                 {textScale}%
               </span>
               <Stepper
@@ -104,7 +104,7 @@ export function PhoneSettings(props: { macName: string; /** Inside Settings → 
               />
             </div>
           </div>
-          <p data-testid="settings-text-preview" className="rounded-xl bg-canvas px-3.5 py-3 text-[length:calc(14px*var(--pf-text,1))] leading-relaxed text-fg">
+          <p data-testid="settings-text-preview" className="rounded-xl bg-canvas px-3.5 py-3 text-[length:calc(14px*var(--cs-text,1))] leading-relaxed text-fg">
             Keep the agent on track: this is how sessions, schedules and memory will read on this phone.
           </p>
         </div>
@@ -112,7 +112,7 @@ export function PhoneSettings(props: { macName: string; /** Inside Settings → 
 
       <Section label="Scheduled sessions">
         {draft === null ? (
-          <p className="px-4 py-4 text-[length:calc(13px*var(--pf-text,1))] text-subtle">{error ?? "Reading the settings from your Mac…"}</p>
+          <p className="px-4 py-4 text-[length:calc(13px*var(--cs-text,1))] text-subtle">{error ?? "Reading the settings from your Mac…"}</p>
         ) : (
           <>
             <ToggleRow title="Run scheduled sessions" detail="Off pauses every start. Running sessions still close when idle.">
@@ -121,8 +121,8 @@ export function PhoneSettings(props: { macName: string; /** Inside Settings → 
 
             <div className="flex flex-col gap-3 px-4 py-3.5">
               <div className="flex flex-col gap-0.5">
-                <span className="text-[length:calc(15px*var(--pf-text,1))] font-medium">Close after idle</span>
-                <span className="text-[length:calc(12.5px*var(--pf-text,1))] leading-snug text-subtle">New schedules start with this time.</span>
+                <span className="text-[length:calc(15px*var(--cs-text,1))] font-medium">Close after idle</span>
+                <span className="text-[length:calc(12.5px*var(--cs-text,1))] leading-snug text-subtle">New schedules start with this time.</span>
               </div>
               <Segmented
                 label="Default idle minutes"
@@ -133,21 +133,21 @@ export function PhoneSettings(props: { macName: string; /** Inside Settings → 
             </div>
 
             <div className="flex flex-col gap-2 px-4 py-3.5">
-              <span className="text-[length:calc(15px*var(--pf-text,1))] font-medium">Default folder</span>
-              <span className="text-[length:calc(12.5px*var(--pf-text,1))] leading-snug text-subtle">New schedules run here unless you choose another.</span>
+              <span className="text-[length:calc(15px*var(--cs-text,1))] font-medium">Default folder</span>
+              <span className="text-[length:calc(12.5px*var(--cs-text,1))] leading-snug text-subtle">New schedules run here unless you choose another.</span>
               <input
                 data-testid="settings-default-folder"
                 value={draft.default_folder}
                 onChange={(e) => setDraft({ ...draft, default_folder: e.target.value })}
                 placeholder="~/code/app"
-                className={`${phoneInput} mt-1 font-mono text-[length:calc(13.5px*var(--pf-text,1))]`}
+                className={`${phoneInput} mt-1 font-mono text-[length:calc(13.5px*var(--cs-text,1))]`}
               />
             </div>
 
             <div className="flex items-center justify-between gap-4 px-4 py-3.5">
               <div className="flex flex-col gap-0.5">
-                <span className="text-[length:calc(15px*var(--pf-text,1))] font-medium">Sessions at once</span>
-                <span className="text-[length:calc(12.5px*var(--pf-text,1))] leading-snug text-subtle">Others wait their turn.</span>
+                <span className="text-[length:calc(15px*var(--cs-text,1))] font-medium">Sessions at once</span>
+                <span className="text-[length:calc(12.5px*var(--cs-text,1))] leading-snug text-subtle">Others wait their turn.</span>
               </div>
               <div className="flex items-center gap-1 rounded-xl bg-raised p-1">
                 <Stepper
@@ -156,7 +156,7 @@ export function PhoneSettings(props: { macName: string; /** Inside Settings → 
                   onClick={() => setDraft({ ...draft, max_running: Math.max(1, draft.max_running - 1) })}
                   icon={<Minus size={16} strokeWidth={2.2} />}
                 />
-                <span data-testid="settings-max-running" className="w-8 text-center text-[length:calc(15px*var(--pf-text,1))] font-semibold tabular-nums">
+                <span data-testid="settings-max-running" className="w-8 text-center text-[length:calc(15px*var(--cs-text,1))] font-semibold tabular-nums">
                   {draft.max_running}
                 </span>
                 <Stepper
@@ -177,25 +177,25 @@ export function PhoneSettings(props: { macName: string; /** Inside Settings → 
                 />
               </ToggleRow>
               {windowOn && (
-                <div className="flex items-center gap-2 px-0 text-[length:calc(14px*var(--pf-text,1))]">
+                <div className="flex items-center gap-2 px-0 text-[length:calc(14px*var(--cs-text,1))]">
                   <HourPicker label="From" value={draft.window_from ?? 9} onChange={(h) => setDraft({ ...draft, window_from: h })} />
                   <span className="text-subtle">to</span>
                   <HourPicker label="To" value={draft.window_to ?? 18} onChange={(h) => setDraft({ ...draft, window_to: h })} />
-                  {(draft.window_from ?? 0) > (draft.window_to ?? 0) && <span className="text-[length:calc(12px*var(--pf-text,1))] text-subtle">overnight</span>}
+                  {(draft.window_from ?? 0) > (draft.window_to ?? 0) && <span className="text-[length:calc(12px*var(--cs-text,1))] text-subtle">overnight</span>}
                 </div>
               )}
             </div>
 
             {(dirty || error) && (
               <div className="flex flex-col gap-3 px-4 py-3.5">
-                {error && <p className="text-[length:calc(13px*var(--pf-text,1))] text-danger">{error}</p>}
+                {error && <p className="text-[length:calc(13px*var(--cs-text,1))] text-danger">{error}</p>}
                 {dirty && (
                   <button
                     type="button"
                     data-testid="settings-save"
                     disabled={saving}
                     onClick={() => void save()}
-                    className="flex w-full items-center justify-center rounded-2xl bg-ink py-3.5 text-[length:calc(15px*var(--pf-text,1))] font-semibold text-ink-fg active:opacity-90 disabled:opacity-40"
+                    className="flex w-full items-center justify-center rounded-2xl bg-ink py-3.5 text-[length:calc(15px*var(--cs-text,1))] font-semibold text-ink-fg active:opacity-90 disabled:opacity-40"
                   >
                     {saving ? "Saving…" : "Save changes"}
                   </button>
@@ -235,7 +235,7 @@ function HourPicker(props: { label: string; value: number; onChange: (hour: numb
       aria-label={props.label}
       value={props.value}
       onChange={(e) => props.onChange(Number(e.target.value))}
-      className="rounded-xl border border-line bg-canvas px-3 py-2.5 text-[length:calc(14px*var(--pf-text,1))] tabular-nums outline-none focus:border-accent"
+      className="rounded-xl border border-line bg-canvas px-3 py-2.5 text-[length:calc(14px*var(--cs-text,1))] tabular-nums outline-none focus:border-accent"
     >
       {HOURS.map((h) => (
         <option key={h} value={h}>

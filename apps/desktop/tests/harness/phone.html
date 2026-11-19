@@ -18,8 +18,8 @@
       // Settings for a page load come from the query: ?trimmed=300 makes the Mac
       // send a trimmed log (as it does for long sessions); ?hang=1 makes every
       // call after start hang (the Mac unreachable on a cold start); ?unpaired=1
-      // starts on the pair screen: the code "pf1.used" is refused as already
-      // used, any other pf1 code pairs.
+      // starts on the pair screen: the code "cs1.used" is refused as already
+      // used, any other cs1 code pairs.
       const q = new URLSearchParams(location.search);
       const trimmed = Number(q.get("trimmed") || 0);
       let unpaired = q.has("unpaired");
@@ -37,7 +37,7 @@
         { kind: "text", text: "I changed it in server/session.ts and the test passes now." },
         { kind: "notice", text: "Docs: (https://docs.example.com/cookies_(safari)) for details, and https://en.wikipedia.org/wiki/Foo_." },
       ];
-      // What the session touched (pf_session::files), newest first.
+      // What the session touched (cs_session::files), newest first.
       const f = (display, git, did, exists = true) => ({
         path: "/Users/me/app/" + display, display, git, exists,
         read: did.includes("r"), edited: did.includes("e"), written: did.includes("w"),
@@ -185,7 +185,7 @@
               if (unpaired) return { paired: false, mac: null, macs: [], connected: false };
               return { paired: true, mac: { id: "m1", name: "Studio" }, macs: [{ id: "m1", name: "Studio" }], connected: true };
             case "pair":
-              if (args.args?.code === "pf1.used") throw "That code was already used or has expired. On your Mac, click New code under the QR code (or Pair a phone) and scan the new one.";
+              if (args.args?.code === "cs1.used") throw "That code was already used or has expired. On your Mac, click New code under the QR code (or Pair a phone) and scan the new one.";
               unpaired = false;
               fake.pairedWith = args.args?.code;
               return {};

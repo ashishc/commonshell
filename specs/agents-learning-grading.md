@@ -5,25 +5,25 @@ that date; every agent named here changes monthly, so re-check the cited docs.
 
 | Part | Where | State |
 |---|---|---|
-| ACP driver, agent registry, agent menu, tab badge | `pf-session/src/{acp,engines}.rs`, `TitleBar.tsx` | Built; tests: `acp_tests.rs`, `tests/agents.side` |
+| ACP driver, agent registry, agent menu, tab badge | `cs-session/src/{acp,engines}.rs`, `TitleBar.tsx` | Built; tests: `acp_tests.rs`, `tests/agents.side` |
 | Terminal mode for other agents (their own UI) | `Manager::start_engine` | Built |
 | Recall, MCP, provenance and observed lessons for every agent | `observe.rs`, `AgentSetup::{mcp,recall}`, `Episode::agent` | Built |
-| Grader (rules, G0–G5, learned trust, shadow log, stats) | `pf-session/src/grade.rs`, Settings → Permissions | Built; shadow is the default |
-| Claude terminal tabs: `PermissionRequest` hook | `pf memory hook permission` | Built |
+| Grader (rules, G0–G5, learned trust, shadow log, stats) | `cs-session/src/grade.rs`, Settings → Permissions | Built; shadow is the default |
+| Claude terminal tabs: `PermissionRequest` hook | `cs memory hook permission` | Built |
 | Codex, Gemini, Kiro terminal hooks | — | Not built: it means writing to their config files, which this design protects |
-| Autonomous mode in a macOS sandbox (ACP tabs) | `pf-session/src/sandbox.rs` | Built |
-| Plan cache (§5.1) | `pf-core` `plan_templates`, `planner::instantiate` | Built |
+| Autonomous mode in a macOS sandbox (ACP tabs) | `cs-session/src/sandbox.rs` | Built |
+| Plan cache (§5.1) | `cs-core` `plan_templates`, `planner::instantiate` | Built |
 | Learnings with the next task (§5.3) | MCP `get_next_task` → `learnings` | Built |
-| Skill export (§5.4) | `pf patterns export-skill` | Built |
+| Skill export (§5.4) | `cs patterns export-skill` | Built |
 | Per-task pre-approval (§5.2), routing suggestions (§5.5), Undo on automatic approvals, losing trust on bad outcomes, review of learnings from untrusted folders | — | Not built yet |
 
 ## What this answers
 
-1. **Other agents.** How a Pathfinder tab can run Kiro, OpenCode, Codex, Gemini
+1. **Other agents.** How a Commonshell tab can run Kiro, OpenCode, Codex, Gemini
    CLI and others, not only Claude Code.
 2. **Learning across agents.** How recall, `memory_record`, team sharing and the
    library work the same whichever agent a tab runs.
-3. **Grading to skip permission prompts.** How Pathfinder grades each action an
+3. **Grading to skip permission prompts.** How Commonshell grades each action an
    agent asks to take, and approves the safe ones itself, based on fixed rules
    plus what it has learned about this user and project.
 4. **Fast-tracking.** How a task that resembles work done before gets done
@@ -32,7 +32,7 @@ that date; every agent named here changes monthly, so re-check the cited docs.
 
 The short version: drive every agent other than Claude through the **Agent Client
 Protocol (ACP)**, which already gives one shape for sessions, tool calls and
-permission requests. Give every agent Pathfinder's MCP server, so memory works
+permission requests. Give every agent Commonshell's MCP server, so memory works
 the same everywhere. Put one **grader** in front of every permission request.
 Keep a **plan cache** of work that succeeded. None of this needs an extra LLM
 in the default setup.
@@ -45,7 +45,7 @@ in the default setup.
 
 | Agent | Programmatic control | Permission model | Hooks | Instructions file | Skills |
 |---|---|---|---|---|---|
-| **Claude Code** | Native: PTY, or `-p` with stream-json and the `can_use_tool` control protocol (what Pathfinder uses today). ACP through an adapter built on the Agent SDK. | Modes: default (Manual), `acceptEdits`, `plan`, `auto` (a classifier reviews calls), `dontAsk`, `bypassPermissions`. Deny rules always win. | Full: `PreToolUse` (allow/deny/ask/defer), `PermissionRequest` (allow with `updatedInput`/`updatedPermissions`, or deny), `SessionStart`, `Stop`, `SessionEnd`, `PermissionDenied` | `CLAUDE.md` | `SKILL.md` |
+| **Claude Code** | Native: PTY, or `-p` with stream-json and the `can_use_tool` control protocol (what Commonshell uses today). ACP through an adapter built on the Agent SDK. | Modes: default (Manual), `acceptEdits`, `plan`, `auto` (a classifier reviews calls), `dontAsk`, `bypassPermissions`. Deny rules always win. | Full: `PreToolUse` (allow/deny/ask/defer), `PermissionRequest` (allow with `updatedInput`/`updatedPermissions`, or deny), `SessionStart`, `Stop`, `SessionEnd`, `PermissionDenied` | `CLAUDE.md` | `SKILL.md` |
 | **Codex CLI** | ACP through an adapter. | Approval policy `untrusted` / `on-request` / `never`, plus an OS-enforced sandbox that is on by default. | Stable since about v0.124: `PreToolUse`, `PermissionRequest`, `PostToolUse`, `SessionStart`, `Stop`, … in `hooks.json` or `config.toml` | `AGENTS.md` | `.agents/skills/` |
 | **Gemini CLI** | Native ACP (`--acp`). | `default` / `auto_edit` / `yolo`; sandbox opt-in (Docker or Seatbelt). | `BeforeTool`, `SessionStart`, `BeforeModel`/`AfterModel`; reported to fail open | `GEMINI.md`, `AGENTS.md` | `.gemini/skills/` |
 | **OpenCode** | Native ACP (`opencode acp`, JSON-RPC on stdio, several sessions per process), plus an HTTP/OpenAPI server (`opencode serve`). | `permission` config: per tool `allow` / `ask` / `deny`, last matching rule wins. | Plugins: `permission.ask` (only for calls already at "ask"), `tool.execute.before` (deny backstop) | `AGENTS.md`, falls back to `CLAUDE.md` | `.opencode/skills/` |
@@ -92,7 +92,7 @@ Shared standards that make one design possible:
 - **Policy at the tool-call level is effective and doesn't need changes inside
   the agent.** Progent (2025) enforces per-call policies written as JSON
   Schema, and reports 0% attack success on agent security benchmarks while
-  keeping the agents useful. Pathfinder sits in exactly that position, between
+  keeping the agents useful. Commonshell sits in exactly that position, between
   the agent and its tools.
 - **Hooks are guardrails, not a security boundary.** Some fail open: Gemini
   reportedly proceeds if a hook crashes, and malformed output counts as allow.
@@ -102,7 +102,7 @@ Shared standards that make one design possible:
   and the global hooks settings, and the compromise carried into later
   sessions. Anthropic fixed it in v2.1.50. OWASP's 2026 note makes the same
   point. Learned trust and learnings must never become instructions without a
-  check, and agents must never be able to edit Pathfinder's own config.
+  check, and agents must never be able to edit Commonshell's own config.
 - **Reusing past plans cuts cost and time.** Agentic Plan Caching (NeurIPS
   2025) pulls plan templates out of finished runs, matches new tasks to them
   by keywords, and adapts them with a small model. It reports 46.6% lower cost
@@ -117,12 +117,12 @@ Shared standards that make one design possible:
 
 ### 2.1 One driver interface, two implementations
 
-`pf-session` today spawns `claude`: in a PTY for terminal mode, or `-p` with
+`cs-session` today spawns `claude`: in a PTY for terminal mode, or `-p` with
 stream-json for chat mode. Generalise it to an `AgentDriver` with two
 implementations.
 
 ```text
-pf-session
+cs-session
   AgentKind        claude | codex | gemini | opencode | kiro | custom(command)
   AgentDriver      start / prompt / cancel / resume / answer_permission
     ├─ ClaudeDriver   today's code: PTY, or stream-json + can_use_tool
@@ -134,7 +134,7 @@ pf-session
     resume.
   - **Other agents:** `AcpDriver` launches the agent's ACP command, calls
     `initialize` (offering `fs` and `terminal`, see 2.3), and opens a session
-    with `session/new {cwd, mcpServers: [pathfinder]}`.
+    with `session/new {cwd, mcpServers: [commonshell]}`.
   - **Mapping to the UI:** `session/update` notifications map onto the
     existing chat items (message chunks to replies, `tool_call` and
     `tool_call_update` to tool cards with diffs, plans to the plan view).
@@ -142,7 +142,7 @@ pf-session
     then to the same permission card the Claude chat uses if it still needs
     the user.
 - **Terminal mode** runs the agent's own TUI in the PTY, exactly as for
-  Claude. Its permission prompts are its own. Pathfinder grades them through
+  Claude. Its permission prompts are its own. Commonshell grades them through
   the agent's hooks where it has them (Claude `PermissionRequest`, Codex
   `PermissionRequest`, Gemini `BeforeTool`, Kiro hooks); otherwise terminal
   mode simply has no grading for that agent.
@@ -156,7 +156,7 @@ pf-session
 
 ### 2.2 The agent registry
 
-A small table built into Pathfinder, overridable in Settings → Agents.
+A small table built into Commonshell, overridable in Settings → Agents.
 
 ```toml
 [agent.opencode]
@@ -168,7 +168,7 @@ skills = ".opencode/skills"
 [agent.kiro]
 acp = ["kiro-cli", "acp", "--agent-engine=v3"]
 pty = ["kiro-cli", "chat"]
-instructions = ".kiro/steering/pathfinder.md"
+instructions = ".kiro/steering/commonshell.md"
 
 [agent.codex]
 acp = ["npx", "@zed-industries/codex-acp"]   # adapter; pinned version
@@ -180,10 +180,10 @@ skills = ".agents/skills"
 `custom` agents are any ACP command the user adds. Versions of adapters are
 pinned and checked in Settings → Setup, like the Claude CLI is today.
 
-### 2.3 Files and commands go through Pathfinder when the agent allows it
+### 2.3 Files and commands go through Commonshell when the agent allows it
 
 When an ACP agent accepts the client's `fs/*` and `terminal/*` capabilities,
-it reads, writes and runs commands *through Pathfinder*. That gives three
+it reads, writes and runs commands *through Commonshell*. That gives three
 things for free:
 
 - **One place to grade.** Every write and every command passes the grader,
@@ -192,16 +192,16 @@ things for free:
   every agent as it does for Claude.
 - **One sandbox to put around unattended runs** (see 4.5).
 
-An agent that ignores these capabilities still works; Pathfinder then only sees
+An agent that ignores these capabilities still works; Commonshell then only sees
 what the agent reports and asks about.
 
 ### 2.4 Instructions and skills each agent will read
 
-Pathfinder writes its session note (memory rules, tools available) where each
+Commonshell writes its session note (memory rules, tools available) where each
 agent looks:
 
-- **`AGENTS.md`:** a delimited `<!-- pathfinder -->` block, only when the user
-  allows Pathfinder to touch project files. The default is not to touch them.
+- **`AGENTS.md`:** a delimited `<!-- commonshell -->` block, only when the user
+  allows Commonshell to touch project files. The default is not to touch them.
 - **Per agent, where possible:** ACP `session/new` `systemPrompt`, Claude's
   `--append-system-prompt` (today), and Kiro steering.
 
@@ -214,7 +214,7 @@ High-confidence patterns can be exported as **Agent Skills** (§5.4) into
 
 | Piece | Claude (today) | Any ACP agent |
 |---|---|---|
-| Tools (`memory_record`, `memory_search`, library, goals) | `pf mcp` registered in Claude's MCP config | `pf mcp` passed in `session/new.mcpServers`, so the tools are present for every agent with no setup |
+| Tools (`memory_record`, `memory_search`, library, goals) | `cs mcp` registered in Claude's MCP config | `cs mcp` passed in `session/new.mcpServers`, so the tools are present for every agent with no setup |
 | Recall at start | `SessionStart` hook prints the digest | The driver puts the digest in `systemPrompt` (when supported) or as a leading text block in the first `session/prompt` |
 | Recall for the task | `UserPromptSubmit` hook | The driver adds the task digest to the first prompt the same way |
 | Write-back | Claude calls `memory_record`; the optional LLM summary only with a key | Same tool call. Plus the observed-outcome learner below, which needs no LLM. |
@@ -236,7 +236,7 @@ deterministically, with no model involved:
   candidate `decision`.
 
 Candidates aren't stored as learnings directly. At the end of the turn the
-driver shows them to the agent ("Pathfinder noticed: … Record any that are
+driver shows them to the agent ("Commonshell noticed: … Record any that are
 worth keeping with memory_record, in your own words"), and they appear in the
 UI for the user to keep or dismiss. That keeps the agent, already the strongest
 model in the loop, as the author, and the observation as evidence.
@@ -255,8 +255,8 @@ Recall shows learnings as **quoted data with their source**, never as
 instructions. ("A learning from Kiro, 3 days ago: …".) Following the MemoryTrap
 lessons:
 
-- **Memory and config stay out of agents' reach.** Pathfinder's memory lives
-  in its own ledger, and Pathfinder's own config files (hooks, settings,
+- **Memory and config stay out of agents' reach.** Commonshell's memory lives
+  in its own ledger, and Commonshell's own config files (hooks, settings,
   memory) are on the grader's *protected paths*. No agent may write to them
   without the user.
 - **Learnings from a session in an untrusted folder** (a fresh clone not yet
@@ -286,7 +286,7 @@ grade(request) -> Decision { verdict: Allow | Ask | Deny, grade: G0..G5, reason,
    - **Sources:** ACP `toolCall` (`kind`, `locations`, `rawInput`), Claude
      `can_use_tool` (`tool_name`, `input`), or a hook's `tool_input`.
 2. **Hard rules** (user, project and team policy, deny wins):
-   - **Always deny:** writes to protected paths (Pathfinder config, agent
+   - **Always deny:** writes to protected paths (Commonshell config, agent
      hook and settings files, `~/.ssh`, keychains, `.git/` internals), secret
      exfiltration patterns, `curl … | sh`.
    - **Always ask:** anything the user marked "always ask".
@@ -324,7 +324,7 @@ grade(request) -> Decision { verdict: Allow | Ask | Deny, grade: G0..G5, reason,
 
 ### 4.2 Learned trust: earning and losing it
 
-Per project, per signature, Pathfinder keeps a record:
+Per project, per signature, Commonshell keeps a record:
 
 ```text
 TrustRecord { signature, grade, approvals, denials, last_approved_at,
@@ -346,7 +346,7 @@ TrustRecord { signature, grade, approvals, denials, last_approved_at,
 ### 4.3 What the user sees
 
 - **A quiet line for each automatic approval,** in place of the prompt:
-  "Allowed `cargo test -p pf-team` (G2, approved 4× before) · Undo · Always
+  "Allowed `cargo test -p cs-team` (G2, approved 4× before) · Undo · Always
   ask". Undo reverts the change where possible (git) and revokes the trust.
 - **Prompts that still reach the user show the grade and reason:** "G4:
   pushes to origin".
@@ -376,16 +376,16 @@ second-opinion model.
 
 | Agent and mode | Hook point | How the verdict is applied |
 |---|---|---|
-| Claude, chat | `can_use_tool` control request (already handled in `pf-session/src/chat.rs`) | Answer allow (optionally with `updatedInput`) or deny; ask goes to the card |
-| Claude, terminal | `PermissionRequest` hook → `pf hook permission` | Allow or deny in `hookSpecificOutput.decision`. Deny and ask rules still apply, as the docs state |
-| Any ACP agent, chat | `session/request_permission` | Pick the option whose `kind` is `allow_once` or `reject_once`. Never `allow_always`: the agent would then stop asking, and Pathfinder would lose its say |
-| ACP agent using Pathfinder's `fs`/`terminal` | Every `fs/write_text_file` and `terminal/create` | Grade before doing it; on deny, return an error the agent sees |
+| Claude, chat | `can_use_tool` control request (already handled in `cs-session/src/chat.rs`) | Answer allow (optionally with `updatedInput`) or deny; ask goes to the card |
+| Claude, terminal | `PermissionRequest` hook → `cs hook permission` | Allow or deny in `hookSpecificOutput.decision`. Deny and ask rules still apply, as the docs state |
+| Any ACP agent, chat | `session/request_permission` | Pick the option whose `kind` is `allow_once` or `reject_once`. Never `allow_always`: the agent would then stop asking, and Commonshell would lose its say |
+| ACP agent using Commonshell's `fs`/`terminal` | Every `fs/write_text_file` and `terminal/create` | Grade before doing it; on deny, return an error the agent sees |
 | Codex, terminal | `PermissionRequest` / `PreToolUse` hooks | As Claude |
 | Gemini, terminal | `BeforeTool` hook | Deny or allow. Gemini reportedly fails open, so its terminal mode is limited to Careful mode |
 | Kiro, terminal | `.kiro/hooks` | Deny only; approvals stay with Kiro |
 
 **Autonomous mode requires a sandbox.** It's offered only when the agent's
-commands run in a sandbox: Codex's own sandbox, or Pathfinder running ACP
+commands run in a sandbox: Codex's own sandbox, or Commonshell running ACP
 `terminal/*` commands in a macOS sandbox profile (a Seatbelt profile allowing
 writes only inside the project and its build caches). It is never offered with
 `bypassPermissions` or `--yolo`.
@@ -402,7 +402,7 @@ Four things then happen, each measurable on its own.
 - **What's stored:** when a goal finishes well (tasks passed, not overridden),
   its plan becomes a template. The steps are kept with project specifics
   turned into slots: crate names, paths, versions. This extends today's
-  learned patterns (`pf-core/src/learn`), which already score plans by
+  learned patterns (`cs-core/src/learn`), which already score plans by
   outcome.
 - **Matching:** a new goal is matched by local search (keywords plus MiniLM,
   the same as memory search), within the project first, then the team.
@@ -436,12 +436,12 @@ The aim is fewer exploratory tool calls before real work starts.
 
 ### 5.4 Turn proven patterns into skills any agent can use
 
-When a pattern's confidence passes a bar, Pathfinder offers to export it as an
+When a pattern's confidence passes a bar, Commonshell offers to export it as an
 Agent Skill (`SKILL.md` in `.agents/skills/<name>/`). It must have worked at
 least 5 times with no failures in its last 10 uses. The user reviews and
 edits the skill first; this is the human-editable step patterns already have.
 From then on any agent that reads skills (Claude, Codex, OpenCode, Gemini,
-Cursor, …) can use the procedure without Pathfinder in the loop.
+Cursor, …) can use the procedure without Commonshell in the loop.
 
 ### 5.5 Send the task to the right agent and model
 
@@ -473,12 +473,12 @@ That's the project rule: savings never at the cost of quality.
 
 ## 6. Security principles (all parts)
 
-- **The agent proposes, Pathfinder decides.** Every grant goes through the
+- **The agent proposes, Commonshell decides.** Every grant goes through the
   grader. Nothing an agent writes (files, memory, skills) can change its own
   permissions.
 - **Fail closed.** Grader errors, timeouts, unparsable commands and unknown
   tools all mean "ask", never "allow".
-- **Protected paths:** Pathfinder's config, ledger, team keys and every
+- **Protected paths:** Commonshell's config, ledger, team keys and every
   agent's own hook and settings files can't be written by an agent without the
   user.
 - **Learnings are data.** They are always quoted with their source; those from
@@ -495,7 +495,7 @@ Each phase ships on its own, with its tests.
 
 | Phase | What | Done when |
 |---|---|---|
-| 1 | `AgentDriver` refactor; `AcpDriver` for chat mode; agent registry and detection; `pf mcp` in `session/new` | An ACP stand-in agent (a test binary, like the stand-in Mac for the PWA) runs in a chat tab: streaming, tool cards, a permission card, resume. Then OpenCode and Kiro by hand. |
+| 1 | `AgentDriver` refactor; `AcpDriver` for chat mode; agent registry and detection; `cs mcp` in `session/new` | An ACP stand-in agent (a test binary, like the stand-in Mac for the PWA) runs in a chat tab: streaming, tool cards, a permission card, resume. Then OpenCode and Kiro by hand. |
 | 2 | Terminal mode for other agents (PTY); hooks for Codex, Gemini and Kiro where they exist | Each agent's TUI runs in a tab; tab badges; restart keeps the tab |
 | 3 | Learning across agents: recall injection, agent and source fields on episodes, observed-outcome candidates | E2E: a Kiro or OpenCode session gets recall and records a learning that a Claude session later recalls |
 | 4 | Grader in shadow mode (normalise, rules, static grade, log) in every hook point | Grader verdicts logged next to user answers; classifier unit tests over a corpus of real commands |
@@ -508,12 +508,12 @@ Each phase ships on its own, with its tests.
 ## 8. Open questions
 
 1. **Adapter shipping.** Claude and Codex reach ACP only through adapters
-   (npm). Pathfinder must ship as one binary, so does it bundle Node, or
+   (npm). Commonshell must ship as one binary, so does it bundle Node, or
    require it? Claude keeps its native path either way; the question is
    Codex's.
 2. **Choosing an agent.** Per tab only, or also a project default ("this repo
    uses Kiro")?
-3. **Writing `AGENTS.md`.** Should Pathfinder ever write to project files
+3. **Writing `AGENTS.md`.** Should Commonshell ever write to project files
    (§2.4)? The default proposed is no, using session-level system prompts
    instead.
 4. **Autonomous mode on macOS.** Is a Seatbelt profile enough, or should it

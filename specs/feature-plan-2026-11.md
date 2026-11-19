@@ -28,8 +28,8 @@ profile in [brand.md](../brand.md).
 |---|---|---|---|
 | 0.1 | **Signed and notarized installer.** `scripts/release-mac.sh` builds the universal app, signs it with the Developer ID, notarizes and staples the app and the disk image, and uploads to `dl.commonshell.com`. | An unsigned download needs "Open Anyway" in System Settings; most people stop there. | `spctl` reports "Notarized Developer ID" for the app and the DMG, a fresh download opens with no warning, and the site's "Allow it once" step is gone. Waiting on: the user's Apple sign-in and the Program License Agreement. |
 | 0.2 | **commonshell.com live.** CNAME `@` and `www` to `commonshell.pages.dev`, then publish the brand-updated site. | The site is the proof and the download page. | commonshell.com and www load over HTTPS with the new copy. Waiting on: the DNS records (the user's Cloudflare account). |
-| 0.3 | **No "pathfinder" where users look.** Serve the phone app at `app.commonshell.com` (a custom domain on the existing Pages project) and point `DEFAULT_PHONE_WEB` and the pairing QR at it. Describe the data folder on the site without naming it. | Brand consistency, and trust at pairing time. | A text search of the site, the phone app and the desktop UI finds no "pathfinder" a user can see. Keep for now: bundle ID `dev.pathfinder.app`, `~/.pathfinder`, the `pf` command, the `pathfinder` MCP server name. Renaming those needs a migration, so it's a later item. |
-| 0.4 | **One app at login.** The login item started two copies after a reboot; the second took over `live.sock` and quit, so the Microbrowser couldn't open. Add a single-instance guard (Tauri's single-instance plugin, or a lock file under the data folder) and have the second copy hand off to the first. | After every reboot, browser tests and the shared browser silently break. | Launching the app twice leaves one process with a working `live.sock`; `pf test --shared-browser` opens the browser after a reboot. Test: start two copies in a throwaway `PATHFINDER_HOME`. |
+| 0.3 | **No "commonshell" where users look.** Serve the phone app at `app.commonshell.com` (a custom domain on the existing Pages project) and point `DEFAULT_PHONE_WEB` and the pairing QR at it. Describe the data folder on the site without naming it. | Brand consistency, and trust at pairing time. | A text search of the site, the phone app and the desktop UI finds no "commonshell" a user can see. Keep for now: bundle ID `dev.commonshell.app`, `~/.commonshell`, the `cs` command, the `commonshell` MCP server name. Renaming those needs a migration, so it's a later item. |
+| 0.4 | **One app at login.** The login item started two copies after a reboot; the second took over `live.sock` and quit, so the Microbrowser couldn't open. Add a single-instance guard (Tauri's single-instance plugin, or a lock file under the data folder) and have the second copy hand off to the first. | After every reboot, browser tests and the shared browser silently break. | Launching the app twice leaves one process with a working `live.sock`; `cs test --shared-browser` opens the browser after a reboot. Test: start two copies in a throwaway `COMMONSHELL_HOME`. |
 
 ## Phase 1 — Win Conductor users (now through early 2027)
 
@@ -42,16 +42,16 @@ session there, and shows the branch on the tab.
 **Design.**
 - `SessionInfo` gains `worktree: Option<Worktree>` with `repo`, `path`, `branch` and `base`; it's
   persisted in `sessions.json` so tabs come back after a restart.
-- Worktrees live under `~/.pathfinder/worktrees/<repo-name>/<session-id>`, outside the repo, so they never
+- Worktrees live under `~/.commonshell/worktrees/<repo-name>/<session-id>`, outside the repo, so they never
   show up in the user's `git status`.
 - **Closing a session** keeps the worktree by default. Removing it deletes uncommitted work, so Commonshell
   only removes a clean worktree on its own, and asks once when there are uncommitted changes.
 - The Files panel shows the session's changes against `base`. "Merge into <base>" and "Open a PR" come
   after 1.1 ships; until then the branch is there for the user's own git workflow.
-- Grading already recognises `git worktree` commands (`crates/pf-session/src/grade.rs`); worktree paths
+- Grading already recognises `git worktree` commands (`crates/cs-session/src/grade.rs`); worktree paths
   must count as inside the project for the sandbox and permission grading.
 
-**Files.** `crates/pf-session/src/lib.rs` (create, close, persist), a new `crates/pf-session/src/worktree.rs`,
+**Files.** `crates/cs-session/src/lib.rs` (create, close, persist), a new `crates/cs-session/src/worktree.rs`,
 `apps/desktop/src/components/TitleBar.tsx` (the + menu), `SessionsPanel.tsx` (branch on each row),
 `FilesPanel.tsx` (diff against base), and the phone's new-session sheet.
 
@@ -96,8 +96,8 @@ Claude Code and its built-in auto memory, once in a Commonshell agent session. I
 repeated failures (the same failing command run again across sessions), repeated web lookups, turns to a
 passing test, and tokens.
 
-**Design.** Builds on what exists: the token report in `crates/pf-memory/src/tokens.rs`, the research-reuse
-end-to-end test pattern (throwaway `PATHFINDER_HOME`, real `claude -p`), and `specs/metrics.md`. Each run
+**Design.** Builds on what exists: the token report in `crates/cs-memory/src/tokens.rs`, the research-reuse
+end-to-end test pattern (throwaway `COMMONSHELL_HOME`, real `claude -p`), and `specs/metrics.md`. Each run
 uses its own data folder and its own copy of the project. Results go to a research note on the site,
 including results that show no gain.
 
@@ -110,7 +110,7 @@ launch push, not after.
 ### 2.2 Show the proof in the product
 
 **What.** Every recalled learning shows why it's trusted: its trust level (L0–L3 from
-`crates/pf-memory/src/trust.rs`), how many times it was used, and how many of those were followed by a
+`crates/cs-memory/src/trust.rs`), how many times it was used, and how many of those were followed by a
 passing test or build. In chat it's a small badge on the recall notice; in the Memory tab it's a column
 and a filter ("proven only").
 
@@ -127,7 +127,7 @@ agent sessions, both memories would be loaded, which wastes context and can disa
   unproven learning (L1), so Commonshell's grading decides what's kept.
 - No double loading: Commonshell agent sessions turn auto memory off for that session only, through the
   settings file Commonshell already writes for agent sessions (`claude_settings` in
-  `crates/pf-memory/src/stack.rs`). The user's own settings are untouched.
+  `crates/cs-memory/src/stack.rs`). The user's own settings are untouched.
 
 **Done when** a project with an existing MEMORY.md imports its notes as L1 learnings, an agent session
 starts with auto memory off and Commonshell recall on, and a plain Claude tab still uses auto memory.
@@ -139,7 +139,7 @@ starts with auto memory off and Commonshell recall on, and a plain Claude tab st
 ### 3.1 Free core, paid team learning (hypothesis)
 
 The research shows competitors at a free tier plus roughly $10–50 a month, with conflicting figures.
-Commonshell's strongest paid candidate is team learning (peer-to-peer team memory, `crates/pf-team`).
+Commonshell's strongest paid candidate is team learning (peer-to-peer team memory, `crates/cs-team`).
 
 **Before any code:**
 - Interview 5–10 Conductor users: what they'd pay for, and what would make them switch.
@@ -153,7 +153,7 @@ the evidence.
 
 | # | Change | Status |
 |---|---|---|
-| 4.1 | Detect fields inside cross-origin frames (Apple-style sign-in) so "Tap to type" appears on its own. | Built and tested on real Chrome (`crates/pf-core/src/webtest/browse.rs`); runs after the next Mac app restart. |
+| 4.1 | Detect fields inside cross-origin frames (Apple-style sign-in) so "Tap to type" appears on its own. | Built and tested on real Chrome (`crates/cs-core/src/webtest/browse.rs`); runs after the next Mac app restart. |
 | 4.2 | A labelled **Keyboard** button under the Microbrowser page. | Deployed; tested in real Android Chrome. |
 | 4.3 | Reload the phone app when a new version is out, on return from the background (compare the page's script hash on `visibilitychange`). Android resumes the old page from recents. | To do. Test in the Android emulator: deploy, resume, check the new version loads. Small. |
 | 4.4 | Lead with what Remote Control can't do: start new sessions and schedules from the phone. | Copy on the site and in the phone app's empty states. Small. |
@@ -161,15 +161,15 @@ the evidence.
 ## Added: Projects (2026-11-15)
 
 A **Projects** section on the desktop (title bar) and the phone (tab bar) to track each project's tasks.
-It's built on the existing goals and tasks (`crates/pf-core/src/store.rs`), the same ones agents use through
+It's built on the existing goals and tasks (`crates/cs-core/src/store.rs`), the same ones agents use through
 `create_goal`, `get_next_task` and `complete_task`, so their progress shows up too.
 
 - Projects list with progress; open a project to see its tasks grouped by status; add tasks, tick them off,
   change status, plan the tasks with the agent, mark the project done, archive or reopen it.
 - New core calls: `add_task`, `set_goal_status`, and `goals` with `include_archived`
-  (`crates/pf-core/src/api.rs`). Phones reach them through the `projects` command (`crates/pf-remote`),
+  (`crates/cs-core/src/api.rs`). Phones reach them through the `projects` command (`crates/cs-remote`),
   limited to `PHONE_PROJECTS` in the desktop.
-- Tested: core API tests, the real API through `pf serve` on a throwaway data folder, and
+- Tested: core API tests, the real API through `cs serve` on a throwaway data folder, and
   `tests/commonshell/projects.side` (desktop, and phone at 360px with 150% text).
 - Live only after the Mac app restarts (backend) and a phone deploy.
 
@@ -180,10 +180,10 @@ It's built on the existing goals and tasks (`crates/pf-core/src/store.rs`), the 
   socket and quits; started with `--background` it just quits. Tested with two real app processes on one
   throwaway data folder: the second quits and the first's live socket keeps answering.
 - **1.1 One git worktree per session — built and tested (desktop).** New menu → "New session in its own
-  worktree". Worktrees live in `~/.commonshell/worktrees/<repo>/<id>` (not under `~/.pathfinder`, which the
+  worktree". Worktrees live in `~/.commonshell/worktrees/<repo>/<id>` (not under `~/.commonshell`, which the
   sandbox protects), on branch `cs/<id>` from the repo's current branch. Closing removes a clean worktree and
   keeps the branch; one with uncommitted or untracked work is kept. Reopening brings a removed worktree back
-  at the same folder so the conversation resumes. Tested: `crates/pf-session/src/worktree.rs` tests and a
+  at the same folder so the conversation resumes. Tested: `crates/cs-session/src/worktree.rs` tests and a
   manager test on real git repos, and `scripts/test-worktree-ui.sh` (the real UI through the test bridge).
   Still to do: the phone's new-session sheet, the Files panel diff against the base, and 1.2.
 - Both need the Mac app restarted to go live.

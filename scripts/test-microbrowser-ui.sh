@@ -10,17 +10,17 @@
 #     goes into the page (a small site from tests/fixtures/mb-site).
 #  4. The commands hide and resize; the page sizes (down to a phone's); the
 #     window resizes from its edges.
-# PF: the pf binary (default target/debug/pf).
+# CS: the cs binary (default target/debug/cs).
 set -eu
 root="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$root"
-PF="${PF:-$root/target/debug/pf}"
+CS="${CS:-$root/target/debug/cs}"
 (cd apps/desktop && npx vite build >/dev/null)
-cargo build -q -p pf-session --example bridge
+cargo build -q -p cs-session --example bridge
 state="$(mktemp -d)"
 # The bridge takes the live socket in its home: a short one of its own (socket
 # paths are limited), so it never takes the running app's.
-home="$HOME/.pf-mb-test-$$"
+home="$HOME/.cs-mb-test-$$"
 mkdir -p "$home"
 echo '{"settings": {"mode": "chat"}}' > "$state/sessions.json"
 bridge="" ticker="" site="" orphan=""
@@ -35,8 +35,8 @@ trap stop EXIT
 
 # 1. A chromedriver from this home whose parent is gone, with a browser that
 #    browser.json still points to: what a killed app leaves behind.
-driver="$(find "$HOME/.pathfinder/drivers" -type f -name chromedriver -perm -u+x 2>/dev/null | sort | tail -1)"
-[ -n "$driver" ] || { echo "no chromedriver in ~/.pathfinder/drivers (run a web test once)" >&2; exit 1; }
+driver="$(find "$HOME/.commonshell/drivers" -type f -name chromedriver -perm -u+x 2>/dev/null | sort | tail -1)"
+[ -n "$driver" ] || { echo "no chromedriver in ~/.commonshell/drivers (run a web test once)" >&2; exit 1; }
 mkdir -p "$home/drivers/stale"
 cp "$driver" "$home/drivers/stale/chromedriver"
 port="$(python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])')"
@@ -57,7 +57,7 @@ if [ -n "$chrome" ]; then
 fi
 [ "$(ps -o ppid= -p "$orphan" | tr -d ' ')" = 1 ] || { echo "the stale driver isn't orphaned" >&2; exit 1; }
 
-(PATHFINDER_HOME="$home" exec target/debug/examples/bridge apps/desktop/dist "$state" 4871) > "$state/bridge.log" 2>&1 &
+(COMMONSHELL_HOME="$home" exec target/debug/examples/bridge apps/desktop/dist "$state" 4871) > "$state/bridge.log" 2>&1 &
 bridge=$!
 for _ in $(seq 1 60); do grep -q "bridge on" "$state/bridge.log" 2>/dev/null && break; sleep 0.25; done
 if kill -0 "$orphan" 2>/dev/null; then echo "FAIL: the stale chromedriver is still running" >&2; exit 1; fi
@@ -71,20 +71,20 @@ echo "stale browser: closed when the bridge started"
 site=$!
 
 # 2. Starts once the floating window is open and placed.
-(sleep 25; PATHFINDER_HOME="$home" exec "$PF" test --side apps/desktop/tests/microbrowser-ticker.side --test "ticker: a short run to watch" --no-visual --no-reflect) > "$state/ticker.log" 2>&1 &
+(sleep 25; COMMONSHELL_HOME="$home" exec "$CS" test --side apps/desktop/tests/microbrowser-ticker.side --test "ticker: a short run to watch" --no-visual --no-reflect) > "$state/ticker.log" 2>&1 &
 ticker=$!
-"$PF" test --side apps/desktop/tests/microbrowser.side --test "microbrowser: floats picture in picture with the test's commands" --shared-browser --no-visual --no-reflect
+"$CS" test --side apps/desktop/tests/microbrowser.side --test "microbrowser: floats picture in picture with the test's commands" --shared-browser --no-visual --no-reflect
 wait $ticker
 ticker=""
 
 # 3.
-"$PF" test --side apps/desktop/tests/microbrowser.side --test "microbrowser: tabs, links that open tabs, and typing in the page" --shared-browser --no-visual --no-reflect
+"$CS" test --side apps/desktop/tests/microbrowser.side --test "microbrowser: tabs, links that open tabs, and typing in the page" --shared-browser --no-visual --no-reflect
 
 # 4. Hide and resize the commands; page sizes; resize the window from its edges;
 #    a test that fails leaves hidden commands hidden (it starts once they're hidden).
-(sleep 45; PATHFINDER_HOME="$home" exec "$PF" test --side apps/desktop/tests/microbrowser-ticker.side --test "ticker: a run that fails" --no-visual --no-reflect) > "$state/failer.log" 2>&1 &
+(sleep 45; COMMONSHELL_HOME="$home" exec "$CS" test --side apps/desktop/tests/microbrowser-ticker.side --test "ticker: a run that fails" --no-visual --no-reflect) > "$state/failer.log" 2>&1 &
 ticker=$!
-"$PF" test --side apps/desktop/tests/microbrowser.side --test "microbrowser: hide and resize the commands, page sizes, resize from edges" --shared-browser --no-visual --no-reflect
+"$CS" test --side apps/desktop/tests/microbrowser.side --test "microbrowser: hide and resize the commands, page sizes, resize from edges" --shared-browser --no-visual --no-reflect
 wait $ticker || true
 ticker=""
 echo "microbrowser UI: all passed"

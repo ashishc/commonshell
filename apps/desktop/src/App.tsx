@@ -41,7 +41,7 @@ function warmUp(): void {
 }
 
 export default function App(): React.JSX.Element {
-  // Under `pf serve` (a browser) there is no agent to run; show the task screens.
+  // Under `cs serve` (a browser) there is no agent to run; show the task screens.
   // On a phone, sessions run on the paired Mac.
   if (!sessionsAvailable)
     return (
@@ -64,7 +64,7 @@ type View = "session" | "settings" | "tasks" | "projects";
 
 const isPhone = /Android|iPhone|iPad/i.test(navigator.userAgent);
 
-const ACTIVE_KEY = "pf.activeSession";
+const ACTIVE_KEY = "cs.activeSession";
 
 function readActive(): string | null {
   try {
@@ -101,7 +101,7 @@ function SessionsShell(): React.JSX.Element {
   const [files, setFiles] = useState(false);
   /** Its width (dragged by its left edge, remembered), or the whole window. */
   const [filesWidth, setFilesWidth] = useState(() => {
-    const saved = Number(localStorage.getItem("pf.files.width"));
+    const saved = Number(localStorage.getItem("cs.files.width"));
     return saved >= FILES_MIN ? saved : 760;
   });
   const [filesMax, setFilesMax] = useState(false);
@@ -371,7 +371,7 @@ function SessionsShell(): React.JSX.Element {
       {error && (
         <div
           role="alert"
-          className="flex items-center justify-between gap-3 border-b border-line bg-danger-soft px-4 py-2 text-[length:calc(12.5px*var(--pf-text,1))] text-danger"
+          className="flex items-center justify-between gap-3 border-b border-line bg-danger-soft px-4 py-2 text-[length:calc(12.5px*var(--cs-text,1))] text-danger"
         >
           <span>{error}</span>
           <button type="button" onClick={() => setError(null)} aria-label="Dismiss" className="rounded p-0.5 hover:bg-danger-soft">
@@ -380,8 +380,8 @@ function SessionsShell(): React.JSX.Element {
         </div>
       )}
       {switching && (
-        <div className="flex items-center gap-2 border-b border-line bg-accent-soft px-4 py-2 text-[length:calc(12.5px*var(--pf-text,1))] text-fg">
-          <span className="size-1.5 rounded-full bg-accent pf-pulse" /> Restarting open sessions in the new mode…
+        <div className="flex items-center gap-2 border-b border-line bg-accent-soft px-4 py-2 text-[length:calc(12.5px*var(--cs-text,1))] text-fg">
+          <span className="size-1.5 rounded-full bg-accent cs-pulse" /> Restarting open sessions in the new mode…
         </div>
       )}
 
@@ -409,7 +409,7 @@ function SessionsShell(): React.JSX.Element {
         )}
 
         {view === "settings" && settings && (
-          <div className="pf-no-scrollbar absolute inset-0 overflow-y-auto bg-canvas">
+          <div className="cs-no-scrollbar absolute inset-0 overflow-y-auto bg-canvas">
             <Suspense fallback={null}>
               <SettingsPanel
                 key={settingsOpen.n}
@@ -424,7 +424,7 @@ function SessionsShell(): React.JSX.Element {
         )}
 
         {view === "projects" && (
-          <div className="pf-no-scrollbar absolute inset-0 overflow-y-auto bg-canvas">
+          <div className="cs-no-scrollbar absolute inset-0 overflow-y-auto bg-canvas">
             <Suspense fallback={null}>
               <ProjectsPanel />
             </Suspense>
@@ -455,9 +455,9 @@ function SessionsShell(): React.JSX.Element {
               />
             </Suspense>
           ) : (
-            <div className="flex h-full flex-col items-center justify-center gap-3 px-8 text-center text-[length:calc(13px*var(--pf-text,1))] text-subtle">
+            <div className="flex h-full flex-col items-center justify-center gap-3 px-8 text-center text-[length:calc(13px*var(--cs-text,1))] text-subtle">
               Open a session to see and edit the files in its folder.
-              <button type="button" onClick={() => setFiles(false)} className="text-[length:calc(12.5px*var(--pf-text,1))] font-medium text-dim hover:text-fg">
+              <button type="button" onClick={() => setFiles(false)} className="text-[length:calc(12.5px*var(--cs-text,1))] font-medium text-dim hover:text-fg">
                 Close
               </button>
             </div>
@@ -487,7 +487,7 @@ function WidthHandle(props: { width: number; onWidth: (w: number) => void }): Re
   const save = (w: number) => {
     props.onWidth(w);
     try {
-      localStorage.setItem("pf.files.width", String(w));
+      localStorage.setItem("cs.files.width", String(w));
     } catch {
       /* not kept */
     }
@@ -530,20 +530,20 @@ function Welcome(props: { onNew: () => void; onFolder: (cwd: string) => void; on
   const recent = (entries ?? []).filter((e) => !e.open).slice(0, 5);
   const [folder, setFolder] = useState("");
   return (
-    <div className="pf-no-scrollbar h-full overflow-y-auto">
+    <div className="cs-no-scrollbar h-full overflow-y-auto">
       <div className="mx-auto flex max-w-xl flex-col gap-8 px-6 pt-[14vh] pb-12">
         <div className="flex flex-col items-start gap-4">
           <Logo size={40} />
           <div>
-            <h1 className="text-[length:calc(22px*var(--pf-text,1))] font-semibold tracking-tight text-balance">Start a Claude session</h1>
-            <p className="mt-1 text-[length:calc(13.5px*var(--pf-text,1))] text-dim">Each tab runs Claude Code in a folder. Switch tabs any time with ⌘1–9.</p>
+            <h1 className="text-[length:calc(22px*var(--cs-text,1))] font-semibold tracking-tight text-balance">Start a Claude session</h1>
+            <p className="mt-1 text-[length:calc(13.5px*var(--cs-text,1))] text-dim">Each tab runs Claude Code in a folder. Switch tabs any time with ⌘1–9.</p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
               data-testid="start-first"
               onClick={props.onNew}
-              className="flex items-center gap-1.5 rounded-lg bg-ink px-3.5 py-2 text-[length:calc(13px*var(--pf-text,1))] font-medium text-ink-fg hover:opacity-90"
+              className="flex items-center gap-1.5 rounded-lg bg-ink px-3.5 py-2 text-[length:calc(13px*var(--cs-text,1))] font-medium text-ink-fg hover:opacity-90"
             >
               <Plus size={15} strokeWidth={2} /> New session <kbd className="ml-1 border-transparent bg-white/15 text-ink-fg">⌘T</kbd>
             </button>
@@ -560,7 +560,7 @@ function Welcome(props: { onNew: () => void; onFolder: (cwd: string) => void; on
                 value={folder}
                 onChange={(e) => setFolder(e.target.value)}
                 placeholder="or a folder: ~/code/app"
-                className="w-52 bg-transparent py-2 pr-2.5 font-mono text-[length:calc(12px*var(--pf-text,1))] outline-none placeholder:text-subtle"
+                className="w-52 bg-transparent py-2 pr-2.5 font-mono text-[length:calc(12px*var(--cs-text,1))] outline-none placeholder:text-subtle"
               />
             </form>
           </div>
@@ -570,7 +570,7 @@ function Welcome(props: { onNew: () => void; onFolder: (cwd: string) => void; on
 
         {recent.length > 0 && (
           <section>
-            <h2 className="mb-1 px-3 text-[length:calc(11px*var(--pf-text,1))] font-semibold tracking-[0.08em] text-subtle uppercase">Recent sessions</h2>
+            <h2 className="mb-1 px-3 text-[length:calc(11px*var(--cs-text,1))] font-semibold tracking-[0.08em] text-subtle uppercase">Recent sessions</h2>
             <div className="-mx-0">
               {recent.map((e) => (
                 <SessionRow key={e.id} entry={e} onOpen={() => props.onReopen(e.id)} />

@@ -1,4 +1,4 @@
-// What the agents have learned (pf_memory::knowledge), for Settings → Knowledge.
+// What the agents have learned (cs_memory::knowledge), for Settings → Knowledge.
 
 export type Kind = "worked" | "failed" | "decision" | "environment" | "note";
 
@@ -84,7 +84,7 @@ export interface Procedure {
   created_at: string;
 }
 
-/** One day's, or one tab's, token use (`pf_memory::tokens`). */
+/** One day's, or one tab's, token use (`cs_memory::tokens`). */
 export interface Tally {
   requests: number;
   subagent_requests: number;
@@ -103,7 +103,7 @@ export interface Tally {
   retried: number;
   summaries: number;
   summary_tokens: number;
-  /** Seconds the agents were active (see `pf_memory::tokens`). */
+  /** Seconds the agents were active (see `cs_memory::tokens`). */
   active_secs: number;
   /** Tokens saved: lookups answered from memory plus caches kept warm across a break. */
   saved_est_tokens: number;

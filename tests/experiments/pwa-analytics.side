@@ -10,7 +10,7 @@
         { "command": "setWindowSize", "target": "390x844", "value": "" },
         { "command": "open", "target": "/", "value": "" },
         { "command": "pause", "target": "4000", "value": "" },
-        { "command": "assertTitle", "target": "Pathfinder", "value": "" }
+        { "command": "assertTitle", "target": "Commonshell", "value": "" }
       ]
     }
   ]

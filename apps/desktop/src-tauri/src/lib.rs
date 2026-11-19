@@ -1,16 +1,16 @@
-//! Tauri shell: one IPC command that forwards to `pf_core::api::dispatch`
-//! (and `pf_sync::api::dispatch` for sync, `pf_team::api::dispatch` for
-//! teams on desktop), the same API `pf serve` exposes
+//! Tauri shell: one IPC command that forwards to `cs_core::api::dispatch`
+//! (and `cs_sync::api::dispatch` for sync, `cs_team::api::dispatch` for
+//! teams on desktop), the same API `cs serve` exposes
 //! over HTTP. On desktop, a second command drives agent sessions
-//! (`pf_session`), whose output arrives as `session` events.
+//! (`cs_session`), whose output arrives as `session` events.
 
 use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
-use pf_core::config::{self, Config};
-use pf_core::llm::Router;
-use pf_core::store::Store;
-use pf_sync::{Node, SharedStore};
+use cs_core::config::{self, Config};
+use cs_core::llm::Router;
+use cs_core::store::Store;
+use cs_sync::{Node, SharedStore};
 use serde_json::Value;
 use tauri::Manager;
 use tokio::sync::Mutex;
@@ -44,7 +44,7 @@ struct AppState {
     sync: Arc<OnceLock<Arc<Node>>>,
     /// Teams share learnings over the same endpoint.
     #[cfg(desktop)]
-    teams: Option<Arc<pf_team::Teams>>,
+    teams: Option<Arc<cs_team::Teams>>,
 }
 
 #[tauri::command]
@@ -54,7 +54,7 @@ async fn api(
     args: Value,
 ) -> Result<Value, String> {
     #[cfg(desktop)]
-    if let Some(r) = pf_team::api::dispatch(
+    if let Some(r) = cs_team::api::dispatch(
         state.teams.as_deref(),
         state.sync.get().map(|n| n.endpoint()),
         &name,
@@ -65,10 +65,10 @@ async fn api(
         return r.map_err(|e| format!("{e:#}"));
     }
     let result =
-        match pf_sync::api::dispatch(state.sync.get().map(|n| n.as_ref()), &name, &args).await {
+        match cs_sync::api::dispatch(state.sync.get().map(|n| n.as_ref()), &name, &args).await {
             Some(r) => r,
             None => {
-                pf_core::api::dispatch(&mut *state.store.lock().await, &state.router, &name, &args)
+                cs_core::api::dispatch(&mut *state.store.lock().await, &state.router, &name, &args)
                     .await
             }
         };
@@ -107,7 +107,7 @@ const PHONE_PROJECTS: &[&str] =
 /// The phone's `projects` calls, answered from the desktop's own goals and tasks
 /// through the same API as the desktop's Projects screen.
 #[cfg(desktop)]
-fn projects_remote(app: tauri::AppHandle) -> pf_remote::Projects {
+fn projects_remote(app: tauri::AppHandle) -> cs_remote::Projects {
     Arc::new(move |name: &str, args: &Value| {
         let (app, name, args) = (app.clone(), name.to_string(), args.clone());
         Box::pin(async move {
@@ -116,13 +116,13 @@ fn projects_remote(app: tauri::AppHandle) -> pf_remote::Projects {
             }
             let state = app.state::<AppState>();
             let mut store = state.store.lock().await;
-            pf_core::api::dispatch(&mut store, &state.router, &name, &args).await
+            cs_core::api::dispatch(&mut store, &state.router, &name, &args).await
         })
     })
 }
 
 #[cfg(desktop)]
-fn team_remote(teams: Option<Arc<pf_team::Teams>>, endpoint: iroh::Endpoint) -> pf_remote::Team {
+fn team_remote(teams: Option<Arc<cs_team::Teams>>, endpoint: iroh::Endpoint) -> cs_remote::Team {
     Arc::new(move |command: &str, payload: &Value| {
         let (command, teams, endpoint) = (command.to_string(), teams.clone(), endpoint.clone());
         let name = payload["name"].as_str().unwrap_or_default().to_string();
@@ -132,9 +132,9 @@ fn team_remote(teams: Option<Arc<pf_team::Teams>>, endpoint: iroh::Endpoint) -> 
                 anyhow::bail!("`{name}` is not available from a phone");
             }
             if command == "team" {
-                return tauri::async_runtime::spawn_blocking(move || pf_library::api::dispatch(&name, &args)).await?;
+                return tauri::async_runtime::spawn_blocking(move || cs_library::api::dispatch(&name, &args)).await?;
             }
-            pf_team::api::dispatch(teams.as_deref(), Some(&endpoint), &name, &args)
+            cs_team::api::dispatch(teams.as_deref(), Some(&endpoint), &name, &args)
                 .await
                 .ok_or_else(|| anyhow::anyhow!("`{name}` is not available from a phone"))?
         })
@@ -146,11 +146,11 @@ fn init(app: &tauri::App) -> anyhow::Result<AppState> {
     if cfg!(mobile) {
         config::set_data_dir(app.path().app_data_dir()?)?;
     }
-    let store = Store::open(&config::data_dir()?.join("pathfinder.db"))?;
+    let store = Store::open(&config::data_dir()?.join("commonshell.db"))?;
     let router = Router::from_config(&Config::load()?.llm)?;
     #[cfg(desktop)]
-    let teams = match pf_memory::Config::load()
-        .and_then(|m| pf_team::Teams::open(&config::data_dir()?, m.ledger_path()))
+    let teams = match cs_memory::Config::load()
+        .and_then(|m| cs_team::Teams::open(&config::data_dir()?, m.ledger_path()))
     {
         Ok(t) => Some(Arc::new(t)),
         Err(e) => {
@@ -211,7 +211,7 @@ pub fn run() {
                     }
                     Ok(None) => {
                         let background = std::env::args().any(|a| a == sessions::BACKGROUND_ARG);
-                        if !background && let Ok(sock) = pf_core::webtest::live_socket_path() {
+                        if !background && let Ok(sock) = cs_core::webtest::live_socket_path() {
                             instance::hand_off(&sock);
                         }
                         std::process::exit(0);
@@ -232,9 +232,9 @@ pub fn run() {
             #[cfg(desktop)]
             sessions::background(app)?;
             #[cfg(desktop)]
-            let feed = pf_remote::LiveFeed::new();
+            let feed = cs_remote::LiveFeed::new();
             #[cfg(desktop)]
-            let remote_browsers = pf_remote::RemoteBrowsers::new();
+            let remote_browsers = cs_remote::RemoteBrowsers::new();
             #[cfg(desktop)]
             {
                 app.manage(feed.clone());
@@ -263,7 +263,7 @@ pub fn run() {
                     let (dir, cfg) = (config::data_dir()?, Config::load()?.sync);
                     // Web push to paired phone web apps (their notifications while closed).
                     #[cfg(desktop)]
-                    let push = pf_remote::Push::open(&dir.join("push"))
+                    let push = cs_remote::Push::open(&dir.join("push"))
                         .map_err(|e| eprintln!("web push is off: {e:#}"))
                         .ok();
                     #[cfg(desktop)]
@@ -277,7 +277,7 @@ pub fn run() {
                     #[cfg(desktop)]
                     let node = Node::start_with(store, &dir, &cfg, move |router, trust| {
                         let endpoint = router.endpoint().clone();
-                        let mut server = pf_remote::SessionServer::new(manager, events.clone(), trust.clone())
+                        let mut server = cs_remote::SessionServer::new(manager, events.clone(), trust.clone())
                             .with_endpoint(endpoint)
                             .with_microbrowser(feed, history)
                             .with_memory(std::sync::Arc::new(memory::remote))
@@ -289,9 +289,9 @@ pub fn run() {
                             push.spawn(trust, events.subscribe());
                             server = server.with_push(push);
                         }
-                        let router = router.accept(pf_remote::ALPN_SESSION, server);
+                        let router = router.accept(cs_remote::ALPN_SESSION, server);
                         match team_handler {
-                            Some(h) => router.accept(pf_team::ALPN, h),
+                            Some(h) => router.accept(cs_team::ALPN, h),
                             None => router,
                         }
                     })
@@ -311,7 +311,7 @@ pub fn run() {
                             // Team library files nobody here has cached come from
                             // teammates (library calls run on blocking threads).
                             let (t, n) = (t.clone(), node.clone());
-                            pf_library::Library::set_fetcher(move |sha| {
+                            cs_library::Library::set_fetcher(move |sha| {
                                 tauri::async_runtime::block_on(t.fetch_blob(n.endpoint(), sha))
                             });
                         }
@@ -375,7 +375,7 @@ fn handlers() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static {
         schedule::schedule_cancel,
         setup::setup_status,
         setup::setup_install_claude,
-        setup::setup_link_pf,
+        setup::setup_link_cs,
         telemetry::telemetry_status,
         telemetry::telemetry_set,
         telemetry::telemetry_panel,

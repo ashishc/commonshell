@@ -4,7 +4,7 @@
   "url": "http://127.0.0.1:1420",
   "tests": [
     {
-      "name": "fresh Mac: install Claude Code, link pf, open links",
+      "name": "fresh Mac: install Claude Code, link cs, open links",
       "commands": [
         {
           "command": "open",
@@ -43,7 +43,7 @@
         },
         {
           "command": "verifyText",
-          "target": "css=[data-testid=setup-pf-status]",
+          "target": "css=[data-testid=setup-cs-status]",
           "value": "Not linked"
         },
         {
@@ -58,7 +58,7 @@
         },
         {
           "command": "verifyElementNotPresent",
-          "target": "css=[data-testid=setup-pf-link]:not([disabled])",
+          "target": "css=[data-testid=setup-cs-link]:not([disabled])",
           "value": ""
         },
         {
@@ -78,18 +78,18 @@
         },
         {
           "command": "click",
-          "target": "css=[data-testid=setup-pf-link]",
+          "target": "css=[data-testid=setup-cs-link]",
           "value": ""
         },
         {
           "command": "waitForText",
-          "target": "css=[data-testid=setup-pf-status]",
+          "target": "css=[data-testid=setup-cs-status]",
           "value": "On your PATH"
         },
         {
           "command": "assertText",
           "target": "css=[data-testid=setup-message]",
-          "value": "Linked /Users/me/.local/bin/pf. Add ~/.local/bin to your PATH to use it in a terminal."
+          "value": "Linked /Users/me/.local/bin/cs. Add ~/.local/bin to your PATH to use it in a terminal."
         },
         {
           "command": "click",

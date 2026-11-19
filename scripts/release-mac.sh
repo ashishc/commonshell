@@ -19,9 +19,9 @@ UPLOAD=no
 [ "${1:-}" = "--upload" ] && UPLOAD=yes
 export PATH="$HOME/.cargo/bin:$PATH"
 # The auto-update package is signed with the updater key (its public half is in tauri.conf.json).
-# (The key made before the rename is still called pathfinder-updater.key.)
+# (The key made before the rename is still called commonshell-updater.key.)
 if [ -z "${TAURI_SIGNING_PRIVATE_KEY:-}" ]; then
-  for key in "$HOME/.tauri/commonshell-updater.key" "$HOME/.tauri/pathfinder-updater.key"; do
+  for key in "$HOME/.tauri/commonshell-updater.key" "$HOME/.tauri/commonshell-updater.key"; do
     if [ -f "$key" ]; then
       # The key itself, not its path: Tauri reads this variable as the key's text.
       TAURI_SIGNING_PRIVATE_KEY=$(cat "$key")
@@ -66,7 +66,7 @@ notarize() {
 (cd "$ROOT/apps/desktop" && npx tauri build --target universal-apple-darwin --bundles app)
 
 # 2. Sign with the hardened runtime and a secure timestamp, as notarization requires:
-# the helper programs inside the bundle first (such as Resources/bin/pf), then the app.
+# the helper programs inside the bundle first (such as Resources/bin/cs), then the app.
 MAIN=$(/usr/libexec/PlistBuddy -c "Print :CFBundleExecutable" "$APP/Contents/Info.plist")
 find "$APP/Contents" -type f -perm -u+x ! -path "*/MacOS/$MAIN" | while read -r f; do
   if file -b "$f" | grep -q "Mach-O"; then

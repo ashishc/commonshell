@@ -56,7 +56,7 @@ export function Menu(props: { at: { x: number; y: number }; items: MenuItem[]; p
             item.onSelect();
           }}
           className={`flex w-full items-center gap-2.5 rounded-lg px-2.5 text-left hover:bg-raised active:bg-raised ${
-            props.phone ? "py-3 text-[length:calc(15px*var(--pf-text,1))]" : "py-1.5 text-[length:calc(13px*var(--pf-text,1))]"
+            props.phone ? "py-3 text-[length:calc(15px*var(--cs-text,1))]" : "py-1.5 text-[length:calc(13px*var(--cs-text,1))]"
           } ${item.danger ? "text-danger" : "text-fg"}`}
         >
           {item.icon && <item.icon size={props.phone ? 17 : 14} strokeWidth={1.8} className={item.danger ? "" : "text-dim"} />}
@@ -93,8 +93,8 @@ export function Dialog(props: {
       onPointerDown={(e) => e.target === e.currentTarget && props.onCancel()}
     >
       <div role="dialog" aria-label={props.title} data-testid="file-dialog" className="w-full max-w-[400px] rounded-2xl border border-line bg-surface p-5 shadow-pop">
-        <h2 className={`font-semibold text-fg ${props.phone ? "text-[length:calc(17px*var(--pf-text,1))]" : "text-[length:calc(14.5px*var(--pf-text,1))]"}`}>{props.title}</h2>
-        {props.children && <div className={`mt-2 leading-relaxed text-dim ${props.phone ? "text-[length:calc(15px*var(--pf-text,1))]" : "text-[length:calc(13px*var(--pf-text,1))]"}`}>{props.children}</div>}
+        <h2 className={`font-semibold text-fg ${props.phone ? "text-[length:calc(17px*var(--cs-text,1))]" : "text-[length:calc(14.5px*var(--cs-text,1))]"}`}>{props.title}</h2>
+        {props.children && <div className={`mt-2 leading-relaxed text-dim ${props.phone ? "text-[length:calc(15px*var(--cs-text,1))]" : "text-[length:calc(13px*var(--cs-text,1))]"}`}>{props.children}</div>}
         <div className={`mt-5 flex justify-end gap-2 ${props.phone ? "flex-col-reverse" : "flex-wrap"}`}>
           {props.actions.map((a) => (
             <button
@@ -102,7 +102,7 @@ export function Dialog(props: {
               type="button"
               data-testid={a.testid}
               onClick={a.onClick}
-              className={`rounded-lg font-medium ${props.phone ? "py-3 text-[length:calc(15.5px*var(--pf-text,1))]" : "px-3.5 py-1.5 text-[length:calc(13px*var(--pf-text,1))]"} ${
+              className={`rounded-lg font-medium ${props.phone ? "py-3 text-[length:calc(15.5px*var(--cs-text,1))]" : "px-3.5 py-1.5 text-[length:calc(13px*var(--cs-text,1))]"} ${
                 a.kind === "primary"
                   ? "bg-ink text-ink-fg hover:opacity-90"
                   : a.kind === "danger"
@@ -171,7 +171,7 @@ export function NamePrompt(props: {
         }}
         onKeyDown={(e) => e.key === "Enter" && submit()}
         className={`w-full rounded-lg border border-line-strong bg-surface px-3 font-mono text-fg outline-none focus:border-accent ${
-          props.phone ? "py-2.5 text-[length:calc(15px*var(--pf-text,1))]" : "py-1.5 text-[length:calc(13px*var(--pf-text,1))]"
+          props.phone ? "py-2.5 text-[length:calc(15px*var(--cs-text,1))]" : "py-1.5 text-[length:calc(13px*var(--cs-text,1))]"
         }`}
       />
       {problem && <p className="mt-2 text-danger">{problem}</p>}

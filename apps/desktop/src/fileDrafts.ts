@@ -12,7 +12,7 @@ export interface Draft {
   at: number;
 }
 
-const PREFIX = "pf.fileDraft:";
+const PREFIX = "cs.fileDraft:";
 /** Larger drafts stay in memory only (local storage holds a few MB in all). */
 const MAX_STORED = 1024 * 1024;
 

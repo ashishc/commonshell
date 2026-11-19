@@ -1,5 +1,5 @@
 // Teams: learnings shared with teammates peer to peer (desktop only).
-// Mirrors crates/pf-team/src/api.rs; keep in sync. Calls go through the `api` IPC command.
+// Mirrors crates/cs-team/src/api.rs; keep in sync. Calls go through the `api` IPC command.
 
 export type Role = "admin" | "member";
 

@@ -234,7 +234,8 @@ def rewrite_files(root: Path, check: bool, changes: list, lockfiles: set):
             n = sum(a != b for a, b in zip(text.splitlines(), new.splitlines()))
             changes.append(f"edit {path} ({n} lines)")
             if not check:
-                p.write_text(new, encoding="utf-8", newline="")
+                with open(p, "w", encoding="utf-8", newline="") as f:
+                    f.write(new)
 
 
 def ensure_alias(root: Path, check: bool, changes: list):
@@ -267,7 +268,7 @@ def regenerate_locks(root: Path, check: bool, changes: list, lockfiles: set):
         where = (root / path).parent
         if Path(path).name == "Cargo.lock":
             # Resolves the renamed workspace crates without upgrading anything.
-            subprocess.run(["cargo", "metadata", "--format-version", "1", "--offline"],
+            subprocess.run(["cargo", "metadata", "--format-version", "1"],
                            cwd=where, check=True, stdout=subprocess.DEVNULL)
         elif Path(path).name == "package-lock.json":
             npm = shutil.which("npm") or sys.exit("npm is needed to regenerate " + path)

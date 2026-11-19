@@ -1,8 +1,8 @@
-//! The microbrowser: watch web integration tests run, live. `pf test` (run by
+//! The microbrowser: watch web integration tests run, live. `cs test` (run by
 //! Claude in a session, or by hand) streams each step and a screenshot per
 //! step to this app over a Unix socket in the data directory; the window shows
 //! them as a small phone-sized browser, docked or popped out on top, and a
-//! paired phone gets them too (`pf_remote::LiveFeed`).
+//! paired phone gets them too (`cs_remote::LiveFeed`).
 
 use std::io::{BufRead, BufReader, Write};
 use std::os::unix::fs::PermissionsExt;
@@ -12,8 +12,8 @@ use std::sync::Arc;
 use std::thread;
 
 use anyhow::Result;
-use pf_remote::LiveFeed;
-use pf_session::Manager;
+use cs_remote::LiveFeed;
+use cs_session::Manager;
 use serde_json::Value;
 use tauri::{AppHandle, Emitter, WebviewUrl, WebviewWindowBuilder};
 
@@ -29,9 +29,9 @@ pub fn start(app: &tauri::App, feed: Arc<LiveFeed>) -> Result<()> {
     let slot = tauri::Manager::state::<Browser>(app.handle()).inner().clone();
     tauri::async_runtime::spawn(async move {
         let _held = slot.lock().await;
-        pf_core::webtest::browse::reap_stale().await;
+        cs_core::webtest::browse::reap_stale().await;
     });
-    let path = pf_core::webtest::live_socket_path()?;
+    let path = cs_core::webtest::live_socket_path()?;
     let _ = std::fs::remove_file(&path); // a stale socket from a previous run
     let listener = UnixListener::bind(&path)?;
     std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600))?;
@@ -62,7 +62,7 @@ pub fn start(app: &tauri::App, feed: Arc<LiveFeed>) -> Result<()> {
                             }
                             continue;
                         }
-                        // `pf mcp`'s `remote_browser`: an action in a browser paired over the link.
+                        // `cs mcp`'s `remote_browser`: an action in a browser paired over the link.
                         if event["type"] == "remote_browser" {
                             let answer = remote_browser(&handle, &event);
                             if let Some(w) = reply.as_mut() {
@@ -75,7 +75,7 @@ pub fn start(app: &tauri::App, feed: Arc<LiveFeed>) -> Result<()> {
                             crate::sessions::show_main(&handle);
                             continue;
                         }
-                        // `pf test --shared-browser` with no browser open yet.
+                        // `cs test --shared-browser` with no browser open yet.
                         if event["type"] == "open_browser" {
                             open_for_test(&handle, event["url"].as_str().unwrap_or_default());
                             continue;
@@ -97,9 +97,9 @@ pub fn start(app: &tauri::App, feed: Arc<LiveFeed>) -> Result<()> {
 }
 
 /// Run `{"browser", "action", "args"}` in a browser paired over the link
-/// (`pf_remote::RemoteBrowsers`); `list` lists them. Answers `{"ok", "value"|"error"}`.
+/// (`cs_remote::RemoteBrowsers`); `list` lists them. Answers `{"ok", "value"|"error"}`.
 fn remote_browser(app: &AppHandle, event: &Value) -> Value {
-    let Some(browsers) = tauri::Manager::try_state::<Arc<pf_remote::RemoteBrowsers>>(app) else {
+    let Some(browsers) = tauri::Manager::try_state::<Arc<cs_remote::RemoteBrowsers>>(app) else {
         return serde_json::json!({"ok": false, "error": "remote browsers aren't ready yet"});
     };
     let browsers = browsers.inner().clone();
@@ -109,7 +109,7 @@ fn remote_browser(app: &AppHandle, event: &Value) -> Value {
     }
     let browser = event["browser"].as_str();
     let args = event.get("args").cloned().unwrap_or_else(|| serde_json::json!({}));
-    let limit = pf_remote::RemoteBrowsers::CALL_TIMEOUT;
+    let limit = cs_remote::RemoteBrowsers::CALL_TIMEOUT;
     match tauri::async_runtime::block_on(browsers.call(browser, action, args, limit)) {
         Ok(value) => serde_json::json!({"ok": true, "value": value}),
         Err(e) => serde_json::json!({"ok": false, "error": format!("{e:#}")}),
@@ -133,28 +133,28 @@ fn open_for_test(app: &AppHandle, url: &str) {
     });
 }
 
-/// The `pf` CLI that runs tests, hooks and MCP servers: inside the app
-/// bundle (Contents/Resources/bin/pf, which runs this binary in CLI mode; on
-/// Linux the .deb's and AppImage's usr/lib/Commonshell/bin/pf), or next
+/// The `cs` CLI that runs tests, hooks and MCP servers: inside the app
+/// bundle (Contents/Resources/bin/cs, which runs this binary in CLI mode; on
+/// Linux the .deb's and AppImage's usr/lib/Commonshell/bin/cs), or next
 /// to this binary in a development build, otherwise the one on PATH.
-pub fn pf_command() -> String {
+pub fn cs_command() -> String {
     std::env::current_exe()
         .ok()
         .and_then(|exe| exe.parent().map(Path::to_path_buf))
         .and_then(|dir| {
-            [dir.join("../Resources/bin/pf"), dir.join("../lib/Commonshell/bin/pf"), dir.join("pf")]
+            [dir.join("../Resources/bin/cs"), dir.join("../lib/Commonshell/bin/cs"), dir.join("cs")]
                 .into_iter()
                 .find(|p| p.is_file())
         })
         .and_then(|p| p.canonicalize().ok())
-        .unwrap_or_else(|| PathBuf::from("pf"))
+        .unwrap_or_else(|| PathBuf::from("cs"))
         .to_string_lossy()
         .into_owned()
 }
 
 /// For a paired phone: past test runs from this app's store, and the
 /// hands-on browser.
-pub fn history(app: AppHandle) -> pf_remote::History {
+pub fn history(app: AppHandle) -> cs_remote::History {
     Arc::new(move |name, args| {
         let app = app.clone();
         Box::pin(async move {
@@ -162,21 +162,21 @@ pub fn history(app: AppHandle) -> pf_remote::History {
                 return browse(&app, &args).await;
             }
             let state = tauri::Manager::state::<crate::AppState>(&app);
-            pf_core::api::dispatch(&mut *state.store.lock().await, &state.router, &name, &args)
+            cs_core::api::dispatch(&mut *state.store.lock().await, &state.router, &name, &args)
                 .await
         })
     })
 }
 
 /// The browser the user drives by hand, from here or a phone.
-pub type Browser = Arc<pf_core::webtest::browse::Slot>;
+pub type Browser = Arc<cs_core::webtest::browse::Slot>;
 
 /// One action in the shared browser. Every view of it (both windows, the
 /// phone) refreshes on its own, so what one does shows on the others.
 async fn browse(app: &AppHandle, args: &Value) -> Result<Value> {
-    let cfg = pf_core::config::Config::load()?.test;
+    let cfg = cs_core::config::Config::load()?.test;
     let slot = tauri::Manager::state::<Browser>(app).inner().clone();
-    pf_core::webtest::browse::dispatch(&slot, &cfg, args).await
+    cs_core::webtest::browse::dispatch(&slot, &cfg, args).await
 }
 
 /// Quit Chrome when Commonshell quits.
@@ -197,16 +197,16 @@ pub async fn microbrowser_browse(app: AppHandle, args: Value) -> Result<Value, S
 }
 
 /// Tell Claude, in every session, how to write tests the user can watch
-/// (unless web tests are turned off with `pf agent off web_tests`) and how to
+/// (unless web tests are turned off with `cs agent off web_tests`) and how to
 /// notify the user when they ask to be told.
 pub fn brief_claude(manager: &Manager) {
-    let web_tests = pf_memory::Config::load()
-        .map(|c| c.features.on(pf_memory::Feature::WebTests))
+    let web_tests = cs_memory::Config::load()
+        .map(|c| c.features.on(cs_memory::Feature::WebTests))
         .unwrap_or(true);
-    let pf = pf_command();
+    let cs = cs_command();
     let notify = format!(
         "Notifications: only when the user asks to be told about something (\"tell me when it's done\"), run \
-`{pf} notify \"<one or two sentences>\"` at that moment; it reaches their Mac and paired phone. Never use it \
+`{cs} notify \"<one or two sentences>\"` at that moment; it reaches their Mac and paired phone. Never use it \
 otherwise: questions and permission prompts notify them by themselves."
     );
     if !web_tests {
@@ -216,8 +216,8 @@ otherwise: questions and permission prompts notify them by themselves."
         "Commonshell microbrowser: the user watches web integration tests run live in Commonshell, in a desktop browser. \
 When asked to write, run or fix integration tests for a web app, write Selenium IDE .side files (JSON, \"version\": \"2.0\", \
 with \"url\" and \"tests\": [{{\"name\", \"commands\": [{{\"command\", \"target\", \"value\"}}]}}]) under tests/commonshell/ \
-in the project, then run `{pf} test --side <file> --shared-browser --no-visual --no-reflect` (add --test <name> to run one test); \
-`{pf} runs` lists past runs. \
+in the project, then run `{cs} test --side <file> --shared-browser --no-visual --no-reflect` (add --test <name> to run one test); \
+`{cs} runs` lists past runs. \
 Always add --shared-browser: your .side file then runs in the browser shown in Commonshell (opened for you on the \
 test's site if it isn't open), so the user watches every step and can take over; if they are already on a page there, it \
 runs from that page. What the user did by hand in that browser is recorded as a .side file at {recording}; read it when \
@@ -229,9 +229,9 @@ waitFor(ElementPresent|ElementNotPresent|ElementVisible|ElementNotVisible|Text).
 linkText=. Asserts take the element in target and the expected text in value, except assertTitle/verifyTitle, whose \
 expected title goes in target. Read the page first (curl it) so selectors are real, not guessed. When a run fails, read \
 the failing step's error, fix the test or the app, and run it again.\n\n{notify}",
-        recording = pf_core::webtest::browse::recording_path()
+        recording = cs_core::webtest::browse::recording_path()
             .map(|p| p.display().to_string())
-            .unwrap_or_else(|_| "~/.pathfinder/browser-recording.side".into()),
+            .unwrap_or_else(|_| "~/.commonshell/browser-recording.side".into()),
     )));
 }
 

@@ -1,11 +1,11 @@
 //! Agent sessions for the desktop window: one IPC command forwarding to
-//! `pf_session::api::dispatch` (like `api`), with process output pushed as
+//! `cs_session::api::dispatch` (like `api`), with process output pushed as
 //! `session` events.
 
 use std::sync::Arc;
 
-use pf_core::config;
-use pf_session::{Manager, SessionEvent, Sink};
+use cs_core::config;
+use cs_session::{Manager, SessionEvent, Sink};
 use serde_json::Value;
 use tauri::menu::{AboutMetadata, Menu, MenuItem, PredefinedMenuItem, Submenu};
 use tauri::{AppHandle, Emitter, Wry};
@@ -13,7 +13,7 @@ use tokio::sync::broadcast;
 
 use crate::notify::Notifier;
 
-/// Every session event, for the window and for paired phones (`pf_remote`).
+/// Every session event, for the window and for paired phones (`cs_remote`).
 pub type Events = broadcast::Sender<SessionEvent>;
 
 pub fn init(app: &tauri::App) -> Result<(Manager, Events), Box<dyn std::error::Error>> {
@@ -94,7 +94,7 @@ pub fn show_main(app: &AppHandle) {
 
 /// Every few seconds: is a phone paired? Keep-awake and the login item only
 /// apply while one is, so a Mac without a phone behaves like any other.
-pub fn watch_phones(app: AppHandle, manager: Manager, node: Arc<pf_sync::Node>) {
+pub fn watch_phones(app: AppHandle, manager: Manager, node: Arc<cs_sync::Node>) {
     tauri::async_runtime::spawn(async move {
         loop {
             let paired = node.paired().await.map(|p| !p.is_empty()).unwrap_or(false);
@@ -120,21 +120,21 @@ fn sync_login_item(app: &AppHandle, manager: &Manager, has_phone: bool) {
 
 /// Paint the window in the saved theme before the page loads, so a dark
 /// preference never flashes light at launch (the page then takes over).
-fn apply_saved_theme(app: &tauri::App, theme: pf_session::Theme) {
+fn apply_saved_theme(app: &tauri::App, theme: cs_session::Theme) {
     use tauri::window::Color;
     let Some(window) = tauri::Manager::get_webview_window(app, "main") else {
         return;
     };
     let (native, canvas) = match theme {
-        pf_session::Theme::Light => (
+        cs_session::Theme::Light => (
             Some(tauri::Theme::Light),
             Some(Color(0xf4, 0xf5, 0xf4, 0xff)),
         ),
-        pf_session::Theme::Dark => (
+        cs_session::Theme::Dark => (
             Some(tauri::Theme::Dark),
             Some(Color(0x0d, 0x10, 0x0f, 0xff)),
         ),
-        pf_session::Theme::System => (None, None),
+        cs_session::Theme::System => (None, None),
     };
     let _ = window.set_theme(native);
     if canvas.is_some() {
@@ -230,7 +230,7 @@ pub async fn session(
         crate::memory::ensure_stack();
     }
     // Starting and stopping processes blocks briefly; keep it off the IPC thread.
-    tauri::async_runtime::spawn_blocking(move || pf_session::api::dispatch(&m, &name, &args))
+    tauri::async_runtime::spawn_blocking(move || cs_session::api::dispatch(&m, &name, &args))
         .await
         .map_err(|e| e.to_string())?
         .map_err(|e| format!("{e:#}"))

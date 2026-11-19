@@ -10,7 +10,7 @@ R2_REGION = "auto"
 # Lifetime of every presigned URL.
 URL_TTL_SECONDS = "300"
 
-# Members added from Pathfinder (Settings → Team) or `pf team add-member`.
+# Members added from Commonshell (Settings → Team) or `cs team add-member`.
 # Create it with `npx wrangler kv namespace create MEMBERS_KV` and paste the id.
 [[kv_namespaces]]
 binding = "MEMBERS_KV"

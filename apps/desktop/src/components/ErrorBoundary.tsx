@@ -28,11 +28,11 @@ export class ErrorBoundary extends Component<
     if (!error) return this.props.children;
     return (
       <div role="alert" data-testid="error-boundary" className="flex h-full flex-col gap-3 bg-canvas p-6 text-fg">
-        <h2 className="text-[length:calc(15px*var(--pf-text,1))] font-semibold">{this.props.label} stopped</h2>
-        <p className="text-[length:calc(13px*var(--pf-text,1))] text-dim">
+        <h2 className="text-[length:calc(15px*var(--cs-text,1))] font-semibold">{this.props.label} stopped</h2>
+        <p className="text-[length:calc(13px*var(--cs-text,1))] text-dim">
           Something failed while showing this part. Copy the message below into a bug report.
         </p>
-        <pre className="max-h-64 overflow-auto rounded-md bg-raised p-3 font-mono text-[length:calc(12px*var(--pf-text,1))] whitespace-pre-wrap text-danger">
+        <pre className="max-h-64 overflow-auto rounded-md bg-raised p-3 font-mono text-[length:calc(12px*var(--cs-text,1))] whitespace-pre-wrap text-danger">
           {error.message}
           {error.stack ? `\n${error.stack.split("\n").slice(1, 6).join("\n")}` : ""}
         </pre>
@@ -40,7 +40,7 @@ export class ErrorBoundary extends Component<
           <button
             type="button"
             onClick={() => (this.props.onReload ? this.props.onReload() : this.setState({ error: null }))}
-            className="rounded-md border border-line bg-raised px-3 py-1.5 text-[length:calc(13px*var(--pf-text,1))] text-fg hover:bg-line"
+            className="rounded-md border border-line bg-raised px-3 py-1.5 text-[length:calc(13px*var(--cs-text,1))] text-fg hover:bg-line"
           >
             Try again
           </button>

@@ -11,7 +11,7 @@
         { "command": "open", "target": "/", "value": "" },
         { "command": "waitForElementPresent", "target": "css=[data-testid=install-prompt]", "value": "15000" },
         { "command": "pause", "target": "6000", "value": "" },
-        { "command": "assertTitle", "target": "Pathfinder", "value": "" }
+        { "command": "assertTitle", "target": "Commonshell", "value": "" }
       ]
     }
   ]

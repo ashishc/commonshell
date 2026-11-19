@@ -15,7 +15,7 @@ const TABS: { id: Tab; label: string }[] = [
   { id: "devices", label: "Devices" },
 ];
 
-/** The task screens (Today, Patterns, Tests, Devices); also the whole UI under `pf serve`. */
+/** The task screens (Today, Patterns, Tests, Devices); also the whole UI under `cs serve`. */
 export function TasksApp(): React.JSX.Element {
   const [tab, setTab] = useState<Tab>("today");
   const [refreshKey, setRefreshKey] = useState(0);
@@ -44,18 +44,18 @@ export function TasksApp(): React.JSX.Element {
   return (
     <div className="flex h-full flex-col bg-zinc-50 text-zinc-900 dark:bg-zinc-950 dark:text-zinc-100">
       <header className="flex items-center justify-between px-4 pt-[max(env(safe-area-inset-top),1rem)] pb-3">
-        <h1 className="text-[length:calc(1.25rem*var(--pf-text,1))] leading-[calc(1.75rem*var(--pf-text,1))] font-semibold">Commonshell</h1>
+        <h1 className="text-[length:calc(1.25rem*var(--cs-text,1))] leading-[calc(1.75rem*var(--cs-text,1))] font-semibold">Commonshell</h1>
         {!online && (
           <span
             data-testid="offline"
-            className="rounded-full bg-amber-100 px-2 py-0.5 text-[length:calc(0.875rem*var(--pf-text,1))] leading-[calc(1.25rem*var(--pf-text,1))] text-amber-800 dark:bg-amber-900 dark:text-amber-200"
+            className="rounded-full bg-amber-100 px-2 py-0.5 text-[length:calc(0.875rem*var(--cs-text,1))] leading-[calc(1.25rem*var(--cs-text,1))] text-amber-800 dark:bg-amber-900 dark:text-amber-200"
           >
             Offline
           </span>
         )}
       </header>
 
-      <main className="pf-no-scrollbar flex-1 overflow-y-auto px-4 pb-28">
+      <main className="cs-no-scrollbar flex-1 overflow-y-auto px-4 pb-28">
         <div className="mx-auto flex w-full max-w-xl flex-col gap-4">
           {tab === "today" && (
             <>
@@ -87,7 +87,7 @@ export function TasksApp(): React.JSX.Element {
           >
             {t.label}
             {t.id === "patterns" && pending > 0 && (
-              <span data-testid="pending-badge" className="ml-1 rounded-full bg-red-600 px-1.5 text-[length:calc(0.75rem*var(--pf-text,1))] leading-[calc(1rem*var(--pf-text,1))] text-white">
+              <span data-testid="pending-badge" className="ml-1 rounded-full bg-red-600 px-1.5 text-[length:calc(0.75rem*var(--cs-text,1))] leading-[calc(1rem*var(--cs-text,1))] text-white">
                 {pending}
               </span>
             )}

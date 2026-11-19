@@ -1,25 +1,25 @@
 //! Commonshell agent sessions (the ▶ button): Claude with learning memory.
 //! Each agent tab gets Commonshell's MCP server and the recall / write-back
-//! hooks, all pointing at the `pf` binary next to this app. Which of these
-//! do anything is picked at run time with `pf agent` (`pf_memory::features`).
+//! hooks, all pointing at the `cs` binary next to this app. Which of these
+//! do anything is picked at run time with `cs agent` (`cs_memory::features`).
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use pf_memory::sync::Phase;
-use pf_memory::{Config, Feature, features, hooks, stack};
-use pf_session::{AgentSetup, Manager};
+use cs_memory::sync::Phase;
+use cs_memory::{Config, Feature, features, hooks, stack};
+use cs_session::{AgentSetup, Manager};
 
-fn pf_bin() -> PathBuf {
-    let pf = PathBuf::from(crate::microbrowser::pf_command());
-    if pf.is_absolute() {
-        return pf;
+fn cs_bin() -> PathBuf {
+    let cs = PathBuf::from(crate::microbrowser::cs_command());
+    if cs.is_absolute() {
+        return cs;
     }
     // Hooks run from Claude's environment: give them a full path.
-    std::env::split_paths(pf_session::spawn::login_path())
-        .map(|d| d.join("pf"))
+    std::env::split_paths(cs_session::spawn::login_path())
+        .map(|d| d.join("cs"))
         .find(|p| p.is_file())
-        .unwrap_or(pf)
+        .unwrap_or(cs)
 }
 
 /// Write the agent session config and register it with the session manager.
@@ -35,28 +35,28 @@ pub fn brief_agent(manager: &Manager) {
         Ok(c) => c,
         Err(e) => return eprintln!("learning memory is off: {e:#}"),
     };
-    let pf = pf_bin();
-    let launch = match stack::agent_launch(&cfg, &pf) {
+    let cs = cs_bin();
+    let launch = match stack::agent_launch(&cfg, &cs) {
         Ok(l) => l,
         Err(e) => return eprintln!("learning memory is off: {e:#}"),
     };
     // Other coding agents (ACP) get the same MCP server with each session.
-    let mcp = vec![pf_session::acp::McpServer {
-        name: "pathfinder".into(),
-        command: pf.display().to_string(),
+    let mcp = vec![cs_session::acp::McpServer {
+        name: "commonshell".into(),
+        command: cs.display().to_string(),
         args: vec!["mcp".into()],
     }];
     // Other coding agents have no recall hooks: their first message gets the
     // digest for the task from here.
     let recall_cfg = cfg.clone();
-    let recall: pf_session::RecallFn = Arc::new(move |cwd: &str, task: &str| {
+    let recall: cs_session::RecallFn = Arc::new(move |cwd: &str, task: &str| {
         let cfg = Config::load().unwrap_or_else(|_| recall_cfg.clone());
         if !cfg.features.on(Feature::PromptRecall) {
             return None;
         }
-        let ledger = pf_memory::Ledger::open(&cfg.ledger_path()).ok()?;
-        let project = pf_memory::project_name(Path::new(cwd));
-        pf_memory::recall::digest(&cfg, &ledger, &project, task, "task", &[])
+        let ledger = cs_memory::Ledger::open(&cfg.ledger_path()).ok()?;
+        let project = cs_memory::project_name(Path::new(cwd));
+        cs_memory::recall::digest(&cfg, &ledger, &project, task, "task", &[])
             .ok()
             .map(|d| d.text)
             .filter(|t| !t.trim().is_empty())
@@ -72,7 +72,7 @@ pub fn brief_agent(manager: &Manager) {
             // The settings now, not at app start (write-back may be off since).
             let cfg = Config::load().unwrap_or_else(|_| cfg.clone());
             if hooks::queue_end(&cfg, id, None, Path::new(cwd)).is_ok() {
-                hooks::spawn_worker(&cfg, &pf, Phase::End);
+                hooks::spawn_worker(&cfg, &cs, Phase::End);
             }
         })),
     }));
@@ -100,16 +100,16 @@ pub fn ensure_stack() {
 }
 
 /// Team settings, members and the team library, for the Team screen
-/// (`pf_library::api`). Network calls are time-bounded; this runs off the IPC thread.
+/// (`cs_library::api`). Network calls are time-bounded; this runs off the IPC thread.
 #[tauri::command]
 pub async fn team(name: String, args: serde_json::Value) -> Result<serde_json::Value, String> {
-    tauri::async_runtime::spawn_blocking(move || pf_library::api::dispatch(&name, &args))
+    tauri::async_runtime::spawn_blocking(move || cs_library::api::dispatch(&name, &args))
         .await
         .map_err(|e| e.to_string())?
         .map_err(|e| format!("{e:#}"))
 }
 
-/// What the agents have learned, for Settings → Knowledge (`pf_memory::knowledge`).
+/// What the agents have learned, for Settings → Knowledge (`cs_memory::knowledge`).
 /// Upkeep runs first, so topics and duplicates are current.
 #[tauri::command]
 pub async fn knowledge() -> Result<serde_json::Value, String> {
@@ -121,11 +121,11 @@ pub async fn knowledge() -> Result<serde_json::Value, String> {
 
 pub fn knowledge_now() -> anyhow::Result<serde_json::Value> {
     let cfg = Config::load()?;
-    let ledger = pf_memory::Ledger::open(&cfg.ledger_path())?;
-    if let Err(e) = pf_memory::maintain::run(&ledger) {
+    let ledger = cs_memory::Ledger::open(&cfg.ledger_path())?;
+    if let Err(e) = cs_memory::maintain::run(&ledger) {
         hooks::log(&cfg, &format!("knowledge: upkeep: {e:#}"));
     }
-    pf_memory::knowledge::summary(&ledger)
+    cs_memory::knowledge::summary(&ledger)
 }
 
 /// How long a token report is reused: reading every transcript takes seconds.
@@ -133,7 +133,7 @@ const USAGE_TTL: std::time::Duration = std::time::Duration::from_secs(60);
 
 static USAGE_LAST: std::sync::Mutex<Option<(std::time::Instant, serde_json::Value)>> = std::sync::Mutex::new(None);
 
-/// Token use for Settings → Knowledge → Token use (`pf_memory::tokens`): what the
+/// Token use for Settings → Knowledge → Token use (`cs_memory::tokens`): what the
 /// agent sessions cost in context, cache hits, and the lookups Commonshell saved.
 #[tauri::command]
 pub async fn usage() -> Result<serde_json::Value, String> {
@@ -150,18 +150,18 @@ fn usage_now() -> anyhow::Result<serde_json::Value> {
         return Ok(v);
     }
     let cfg = Config::load()?;
-    let projects = pf_memory::tokens::projects_dir().ok_or_else(|| anyhow::anyhow!("no home folder"))?;
-    let report = pf_memory::tokens::report_where(&projects, &[&cfg.home.join("usage.jsonl")], |_| true);
-    let mut v = pf_memory::tokens::to_json(&report, 15);
+    let projects = cs_memory::tokens::projects_dir().ok_or_else(|| anyhow::anyhow!("no home folder"))?;
+    let report = cs_memory::tokens::report_where(&projects, &[&cfg.home.join("usage.jsonl")], |_| true);
+    let mut v = cs_memory::tokens::to_json(&report, 15);
     // Lookups answered from research (no search ran), read from the learning log.
     // Hook refusals in transcripts are not the whole story: an answer is often given
     // before any lookup is tried, so nothing is refused.
-    let reuse = pf_memory::Ledger::open(&cfg.ledger_path())
-        .and_then(|l| pf_memory::research::stats(&l))
+    let reuse = cs_memory::Ledger::open(&cfg.ledger_path())
+        .and_then(|l| cs_memory::research::stats(&l))
         .unwrap_or_default();
     let answered = reuse.answers + reuse.skips;
     v["total"]["answered"] = serde_json::json!(answered);
-    v["total"]["saved_est_tokens"] = serde_json::json!(answered * pf_memory::tokens::LOOKUP_TOKENS);
+    v["total"]["saved_est_tokens"] = serde_json::json!(answered * cs_memory::tokens::LOOKUP_TOKENS);
     add_cache_savings(&mut v, &projects);
     if let Ok(mut last) = USAGE_LAST.lock() {
         *last = Some((std::time::Instant::now(), v.clone()));
@@ -176,14 +176,14 @@ fn usage_now() -> anyhow::Result<serde_json::Value> {
 fn add_cache_savings(v: &mut serde_json::Value, projects: &Path) {
     let short = stack::short_cache_by_default();
     v["total"]["short_cache_default"] = serde_json::json!(short);
-    let ids = pf_core::config::data_dir().map(|d| pf_session::claude_tab_ids(&d)).unwrap_or_default();
+    let ids = cs_core::config::data_dir().map(|d| cs_session::claude_tab_ids(&d)).unwrap_or_default();
     let (by_day, total) = if short && !ids.is_empty() {
-        pf_memory::tokens::cache_savings(projects, &ids)
+        cs_memory::tokens::cache_savings(projects, &ids)
     } else {
         Default::default()
     };
     let today = by_day
-        .get(&pf_memory::tokens::local_day(chrono::Utc::now()))
+        .get(&cs_memory::tokens::local_day(chrono::Utc::now()))
         .copied()
         .unwrap_or_default();
     for (key, c) in [("today", today), ("total", total)] {
@@ -201,10 +201,10 @@ fn add_cache_savings(v: &mut serde_json::Value, projects: &Path) {
 fn settings_now() -> anyhow::Result<serde_json::Value> {
     let cfg = Config::load()?;
     let mut out = serde_json::Map::new();
-    for (name, key, values) in pf_memory::config::SETTINGS {
+    for (name, key, values) in cs_memory::config::SETTINGS {
         let value = match *name {
             "research_reuse" => cfg.research_reuse.as_str().to_string(),
-            _ => pf_memory::llm::summary_model(),
+            _ => cs_memory::llm::summary_model(),
         };
         out.insert(
             (*name).into(),
@@ -234,11 +234,11 @@ pub async fn memory_set(name: String, value: String) -> Result<serde_json::Value
 
 fn memory_save(name: &str, value: &str) -> anyhow::Result<serde_json::Value> {
     let cfg = Config::load()?;
-    pf_memory::config::save_setting(&cfg.env_file, name, value)?;
+    cs_memory::config::save_setting(&cfg.env_file, name, value)?;
     settings_now()
 }
 
-/// The learning-memory calls from a phone (`pf_remote`): the same answers as
+/// The learning-memory calls from a phone (`cs_remote`): the same answers as
 /// the desktop's own screens, read from the same store.
 pub fn remote(name: &str, args: &serde_json::Value) -> anyhow::Result<serde_json::Value> {
     match name {
@@ -254,7 +254,7 @@ pub fn remote(name: &str, args: &serde_json::Value) -> anyhow::Result<serde_json
 }
 
 /// How often the saved features are checked for changes made elsewhere
-/// (`pf agent` in a terminal).
+/// (`cs agent` in a terminal).
 const FEATURES_EVERY: std::time::Duration = std::time::Duration::from_secs(3);
 
 /// Keep new sessions in step with the features, however they were changed:
@@ -266,8 +266,8 @@ pub fn spawn_upkeep() {
         loop {
             std::thread::sleep(std::time::Duration::from_secs(60 * 60));
             if let Ok(cfg) = Config::load()
-                && let Ok(ledger) = pf_memory::Ledger::open(&cfg.ledger_path())
-                && let Err(e) = pf_memory::maintain::run(&ledger)
+                && let Ok(ledger) = cs_memory::Ledger::open(&cfg.ledger_path())
+                && let Err(e) = cs_memory::maintain::run(&ledger)
             {
                 hooks::log(&cfg, &format!("upkeep: {e:#}"));
             }

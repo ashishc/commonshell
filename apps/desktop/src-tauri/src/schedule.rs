@@ -16,7 +16,7 @@ use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result, bail};
 use chrono::{Datelike, Local, NaiveTime, Timelike, Weekday};
-use pf_session::{Manager, Status};
+use cs_session::{Manager, Status};
 use serde::{Deserialize, Serialize};
 
 /// How often the scheduler looks at the schedules and the sessions.
@@ -129,7 +129,7 @@ static STORE: Mutex<Store> = Mutex::new(Store {
 });
 
 fn path() -> Result<PathBuf> {
-    Ok(pf_core::config::data_dir()?.join("schedules.json"))
+    Ok(cs_core::config::data_dir()?.join("schedules.json"))
 }
 
 fn lock() -> MutexGuard<'static, Store> {
@@ -475,7 +475,7 @@ pub fn spawn(manager: Manager) {
 /// The scheduler's calls from a phone: the same answers as the desktop dialog.
 /// `name` is the command (`schedule_list`, `schedule_add`, …) and `args` what
 /// the dialog would pass it.
-pub fn remote(manager: Manager) -> pf_remote::Scheduling {
+pub fn remote(manager: Manager) -> cs_remote::Scheduling {
     std::sync::Arc::new(move |name: &str, args: &serde_json::Value| {
         let (name, args, manager) = (name.to_string(), args.clone(), manager.clone());
         Box::pin(async move {
@@ -647,14 +647,14 @@ mod tests {
     /// Runs one real schedule end to end: a Claude session starts in a scratch
     /// folder, answers its prompt, and closes once it has been idle for the
     /// chosen minute. It starts a real agent, so it runs only on request:
-    /// `cargo test -p pf-desktop one_schedule -- --ignored --nocapture`.
+    /// `cargo test -p cs-desktop one_schedule -- --ignored --nocapture`.
     #[test]
     #[ignore = "starts a real Claude session"]
     fn one_schedule_runs_then_closes_when_idle() {
         let home = tempfile::tempdir().unwrap();
         let folder = tempfile::tempdir().unwrap();
-        // SAFETY: only this test sets PATHFINDER_HOME, before anything reads it.
-        unsafe { std::env::set_var("PATHFINDER_HOME", home.path()) };
+        // SAFETY: only this test sets COMMONSHELL_HOME, before anything reads it.
+        unsafe { std::env::set_var("COMMONSHELL_HOME", home.path()) };
         let manager = Manager::open(home.path().to_path_buf(), std::sync::Arc::new(|_| {})).unwrap();
         let cwd = folder.path().display().to_string();
         let prompt = "Reply with exactly the word OK and nothing else.";
@@ -686,7 +686,7 @@ mod tests {
         assert!(done.note.as_deref().unwrap_or_default().contains("idle"), "{done:?}");
         assert!(manager.list().iter().all(|x| x.id != sid), "the session is still open");
         // The prompt went in and Claude answered before the session closed.
-        let log = pf_session::chat::load_history(&sid);
+        let log = cs_session::chat::load_history(&sid);
         let said: Vec<String> = log.iter().map(|item| format!("{item:?}")).collect();
         assert!(said.iter().any(|t| t.contains("Reply with exactly the word OK")), "the prompt was not sent: {said:?}");
         assert!(said.iter().any(|t| t.contains("OK")), "no answer: {said:?}");

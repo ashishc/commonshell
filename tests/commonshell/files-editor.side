@@ -779,7 +779,7 @@
         },
         {
           "command": "executeScript",
-          "target": "const list=document.querySelector('[data-testid=files-panel]').parentElement; const w1=list.getBoundingClientRect().width; if(Math.round(w1-window.__w0)!==120) throw new Error('divider: '+window.__w0+' -> '+w1); if(localStorage.getItem('pf.files.treeWidth')!==String(Math.round(w1))) throw new Error('width not kept: '+localStorage.getItem('pf.files.treeWidth'));",
+          "target": "const list=document.querySelector('[data-testid=files-panel]').parentElement; const w1=list.getBoundingClientRect().width; if(Math.round(w1-window.__w0)!==120) throw new Error('divider: '+window.__w0+' -> '+w1); if(localStorage.getItem('cs.files.treeWidth')!==String(Math.round(w1))) throw new Error('width not kept: '+localStorage.getItem('cs.files.treeWidth'));",
           "value": ""
         }
       ]

@@ -22,8 +22,8 @@ export function TestResults(): React.JSX.Element {
 
   const renderRun = (run: TestRun) => {
     const statusBadge = run.status === 'pass' 
-      ? <span data-testid="run-status" className="bg-green-600 text-white px-2 py-1 rounded text-[length:calc(0.875rem*var(--pf-text,1))] leading-[calc(1.25rem*var(--pf-text,1))]">PASS</span>
-      : <span data-testid="run-status" className="bg-red-600 text-white px-2 py-1 rounded text-[length:calc(0.875rem*var(--pf-text,1))] leading-[calc(1.25rem*var(--pf-text,1))]">FAIL</span>;
+      ? <span data-testid="run-status" className="bg-green-600 text-white px-2 py-1 rounded text-[length:calc(0.875rem*var(--cs-text,1))] leading-[calc(1.25rem*var(--cs-text,1))]">PASS</span>
+      : <span data-testid="run-status" className="bg-red-600 text-white px-2 py-1 rounded text-[length:calc(0.875rem*var(--cs-text,1))] leading-[calc(1.25rem*var(--cs-text,1))]">FAIL</span>;
 
     const dateStr = new Date(run.created_at).toLocaleString();
 
@@ -34,21 +34,21 @@ export function TestResults(): React.JSX.Element {
         <div className="mb-1 flex items-center gap-2">
           {statusBadge}
           <h3 className="min-w-0 flex-1 truncate font-medium">{run.name}</h3>
-          <span className="shrink-0 text-[length:calc(0.875rem*var(--pf-text,1))] leading-[calc(1.25rem*var(--pf-text,1))] text-zinc-500 dark:text-zinc-400">{dateStr}</span>
+          <span className="shrink-0 text-[length:calc(0.875rem*var(--cs-text,1))] leading-[calc(1.25rem*var(--cs-text,1))] text-zinc-500 dark:text-zinc-400">{dateStr}</span>
         </div>
-        <p className="text-zinc-500 dark:text-zinc-400 text-[length:calc(0.875rem*var(--pf-text,1))] leading-[calc(1.25rem*var(--pf-text,1))] truncate">{run.url}</p>
+        <p className="text-zinc-500 dark:text-zinc-400 text-[length:calc(0.875rem*var(--cs-text,1))] leading-[calc(1.25rem*var(--cs-text,1))] truncate">{run.url}</p>
         {firstFailingStep && (
-          <p data-testid="run-error" className="text-red-600 dark:text-red-400 text-[length:calc(0.875rem*var(--pf-text,1))] leading-[calc(1.25rem*var(--pf-text,1))] line-clamp-3 mt-2">
+          <p data-testid="run-error" className="text-red-600 dark:text-red-400 text-[length:calc(0.875rem*var(--cs-text,1))] leading-[calc(1.25rem*var(--cs-text,1))] line-clamp-3 mt-2">
             {firstFailingStep.command} {firstFailingStep.target}: {firstFailingStep.error}
           </p>
         )}
         {(run.outcome.console_errors.length > 0 || run.outcome.network_failures.length > 0) && (
-          <p className="text-zinc-500 dark:text-zinc-400 text-[length:calc(0.875rem*var(--pf-text,1))] leading-[calc(1.25rem*var(--pf-text,1))] mt-2">
+          <p className="text-zinc-500 dark:text-zinc-400 text-[length:calc(0.875rem*var(--cs-text,1))] leading-[calc(1.25rem*var(--cs-text,1))] mt-2">
             {problemSummary(run.outcome.console_errors.length, run.outcome.network_failures.length)}
           </p>
         )}
         {run.visual && (
-          <p className="text-zinc-500 dark:text-zinc-400 text-[length:calc(0.875rem*var(--pf-text,1))] leading-[calc(1.25rem*var(--pf-text,1))] mt-2">
+          <p className="text-zinc-500 dark:text-zinc-400 text-[length:calc(0.875rem*var(--cs-text,1))] leading-[calc(1.25rem*var(--cs-text,1))] mt-2">
             Visual check: {run.visual.verdict}
             {run.visual.issues.length > 0 && ` — ${run.visual.issues.join('; ')}`}
           </p>
@@ -71,7 +71,7 @@ export function TestResults(): React.JSX.Element {
       )}
       {runs.length === 0 ? (
         <p data-testid="runs-empty" className="text-zinc-500 dark:text-zinc-400 text-center mt-8">
-          No test runs yet. Run pf test on your computer to see results here.
+          No test runs yet. Run cs test on your computer to see results here.
         </p>
       ) : (
         <div className="space-y-4">

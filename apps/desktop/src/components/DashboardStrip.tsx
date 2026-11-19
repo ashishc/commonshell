@@ -95,27 +95,27 @@ export function DashboardStrip(): React.JSX.Element | null {
         title="Caches kept warm across a break are measured from Claude's own usage records, in input tokens' worth (a cache read costs a tenth of an input token, a rebuild 1.25). Each web lookup answered from memory counts as one search that didn't run, at about 1,500 tokens."
         className="flex flex-col gap-1 rounded-xl border border-line bg-surface px-3.5 py-3"
       >
-        <span className="flex items-center gap-1.5 text-[length:calc(12px*var(--pf-text,1))] font-medium text-dim">
+        <span className="flex items-center gap-1.5 text-[length:calc(12px*var(--cs-text,1))] font-medium text-dim">
           <Coins size={15} /> Tokens saved today
         </span>
-        <span data-testid="dashboard-saved-value" className="text-[length:calc(24px*var(--pf-text,1))] leading-tight font-semibold tracking-tight tabular-nums">
+        <span data-testid="dashboard-saved-value" className="text-[length:calc(24px*var(--cs-text,1))] leading-tight font-semibold tracking-tight tabular-nums">
           {tokens(saved)}
         </span>
-        <span className="text-[length:calc(11.5px*var(--pf-text,1))] leading-snug text-subtle">
+        <span className="text-[length:calc(11.5px*var(--cs-text,1))] leading-snug text-subtle">
           {savedDetail(today)} · {tokens(data.total.saved_est_tokens)} all time
         </span>
       </div>
       <div data-testid="dashboard-active" className="flex flex-col gap-1 rounded-xl border border-line bg-surface px-3.5 py-3">
-        <span className="flex items-center gap-1.5 text-[length:calc(12px*var(--pf-text,1))] font-medium text-dim">
+        <span className="flex items-center gap-1.5 text-[length:calc(12px*var(--cs-text,1))] font-medium text-dim">
           <Clock size={15} /> Active today
         </span>
-        <span data-testid="dashboard-active-value" className="text-[length:calc(24px*var(--pf-text,1))] leading-tight font-semibold tracking-tight tabular-nums">
+        <span data-testid="dashboard-active-value" className="text-[length:calc(24px*var(--cs-text,1))] leading-tight font-semibold tracking-tight tabular-nums">
           {clock(active)}
         </span>
-        <span className="flex items-center gap-1.5 text-[length:calc(11.5px*var(--pf-text,1))] leading-snug text-subtle">
+        <span className="flex items-center gap-1.5 text-[length:calc(11.5px*var(--cs-text,1))] leading-snug text-subtle">
           {working > 0 ? (
             <>
-              <span className="size-1.5 rounded-full bg-accent pf-pulse" aria-hidden="true" />
+              <span className="size-1.5 rounded-full bg-accent cs-pulse" aria-hidden="true" />
               <span data-testid="dashboard-working">
                 {working === 1 ? "1 session working now" : `${working} sessions working now`}
               </span>

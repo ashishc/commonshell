@@ -35,11 +35,11 @@ function progress(tasks: Task[]): { done: number; total: number; blocked: number
 // The last list read, kept so the screen opens with it at once while a fresh one
 // is fetched (on the phone that's a round trip to the Mac). Keyed by the phone's
 // picked Mac, so another Mac's projects never show.
-const CACHE = "pf.projects.last";
+const CACHE = "cs.projects.last";
 
 function cacheKey(): string {
   try {
-    return `${CACHE}:${localStorage.getItem("pf.pwa.mac") ?? "local"}`;
+    return `${CACHE}:${localStorage.getItem("cs.pwa.mac") ?? "local"}`;
   } catch {
     return CACHE;
   }
@@ -105,7 +105,7 @@ export function ProjectsPanel(props: { phone?: boolean }): React.JSX.Element {
   return (
     <div data-testid="projects" className={`mx-auto flex w-full max-w-3xl flex-col gap-5 ${pad}`}>
       {error && (
-        <p data-testid="projects-error" className="rounded-xl bg-danger-soft px-4 py-3 text-[length:calc(13px*var(--pf-text,1))] text-danger">
+        <p data-testid="projects-error" className="rounded-xl bg-danger-soft px-4 py-3 text-[length:calc(13px*var(--cs-text,1))] text-danger">
           {error}
         </p>
       )}
@@ -155,8 +155,8 @@ function ProjectList(props: {
     <>
       <header className="flex items-start justify-between gap-3 pt-2">
         <div className="flex min-w-0 flex-col gap-1">
-          <h1 className="text-[length:calc(22px*var(--pf-text,1))] leading-tight font-semibold tracking-tight">Projects</h1>
-          <p className="text-[length:calc(13px*var(--pf-text,1))] leading-relaxed text-subtle">
+          <h1 className="text-[length:calc(22px*var(--cs-text,1))] leading-tight font-semibold tracking-tight">Projects</h1>
+          <p className="text-[length:calc(13px*var(--cs-text,1))] leading-relaxed text-subtle">
             Track each project's tasks. Agents can pick them up and mark them done too.
           </p>
         </div>
@@ -164,7 +164,7 @@ function ProjectList(props: {
           type="button"
           data-testid="project-new"
           onClick={() => setAdding((v) => !v)}
-          className="flex shrink-0 items-center gap-1.5 rounded-xl bg-ink px-3.5 py-2 text-[length:calc(13.5px*var(--pf-text,1))] font-medium text-ink-fg active:opacity-90"
+          className="flex shrink-0 items-center gap-1.5 rounded-xl bg-ink px-3.5 py-2 text-[length:calc(13.5px*var(--cs-text,1))] font-medium text-ink-fg active:opacity-90"
         >
           <Plus size={16} strokeWidth={2.2} />
           New project
@@ -180,7 +180,7 @@ function ProjectList(props: {
             onChange={(e) => setTitle(e.target.value)}
             onKeyDown={(e) => e.key === "Enter" && void create()}
             placeholder="Project name, e.g. Launch the website"
-            className="w-full rounded-lg border border-line bg-canvas px-3 py-2.5 text-[length:calc(14px*var(--pf-text,1))] outline-none focus:border-accent"
+            className="w-full rounded-lg border border-line bg-canvas px-3 py-2.5 text-[length:calc(14px*var(--cs-text,1))] outline-none focus:border-accent"
           />
           <textarea
             data-testid="project-description-input"
@@ -188,13 +188,13 @@ function ProjectList(props: {
             onChange={(e) => setDescription(e.target.value)}
             rows={2}
             placeholder="What done looks like (optional)"
-            className="w-full resize-none rounded-lg border border-line bg-canvas px-3 py-2.5 text-[length:calc(14px*var(--pf-text,1))] outline-none focus:border-accent"
+            className="w-full resize-none rounded-lg border border-line bg-canvas px-3 py-2.5 text-[length:calc(14px*var(--cs-text,1))] outline-none focus:border-accent"
           />
           <div className="flex justify-end gap-2">
             <button
               type="button"
               onClick={() => setAdding(false)}
-              className="rounded-lg px-3 py-2 text-[length:calc(13.5px*var(--pf-text,1))] font-medium text-dim hover:bg-raised"
+              className="rounded-lg px-3 py-2 text-[length:calc(13.5px*var(--cs-text,1))] font-medium text-dim hover:bg-raised"
             >
               Cancel
             </button>
@@ -203,7 +203,7 @@ function ProjectList(props: {
               data-testid="project-create"
               disabled={!title.trim()}
               onClick={() => void create()}
-              className="rounded-lg bg-ink px-3.5 py-2 text-[length:calc(13.5px*var(--pf-text,1))] font-medium text-ink-fg disabled:opacity-40"
+              className="rounded-lg bg-ink px-3.5 py-2 text-[length:calc(13.5px*var(--cs-text,1))] font-medium text-ink-fg disabled:opacity-40"
             >
               Create project
             </button>
@@ -211,15 +211,15 @@ function ProjectList(props: {
         </div>
       )}
 
-      {props.projects === null && <p className="text-[length:calc(13px*var(--pf-text,1))] text-subtle">Loading projects…</p>}
+      {props.projects === null && <p className="text-[length:calc(13px*var(--cs-text,1))] text-subtle">Loading projects…</p>}
 
       {props.projects?.length === 0 && !adding && (
         <div className="flex flex-col items-center gap-2 rounded-xl border border-line bg-surface px-6 py-10 text-center">
           <span className="grid size-11 place-items-center rounded-full bg-accent-soft text-accent">
             <ListChecks size={20} />
           </span>
-          <p className="text-[length:calc(15px*var(--pf-text,1))] font-medium">No projects yet</p>
-          <p className="max-w-sm text-[length:calc(13px*var(--pf-text,1))] leading-relaxed text-subtle">
+          <p className="text-[length:calc(15px*var(--cs-text,1))] font-medium">No projects yet</p>
+          <p className="max-w-sm text-[length:calc(13px*var(--cs-text,1))] leading-relaxed text-subtle">
             Start one for anything with more than a few steps, then add its tasks or have the agent plan them.
           </p>
         </div>
@@ -239,17 +239,17 @@ function ProjectList(props: {
                   className="flex w-full flex-col gap-2.5 rounded-xl border border-line bg-surface px-4 py-3.5 text-left hover:border-line-strong active:opacity-90"
                 >
                   <span className="flex items-start justify-between gap-3">
-                    <span className="min-w-0 text-[length:calc(15px*var(--pf-text,1))] leading-snug font-medium [overflow-wrap:anywhere]">
+                    <span className="min-w-0 text-[length:calc(15px*var(--cs-text,1))] leading-snug font-medium [overflow-wrap:anywhere]">
                       {goal.title}
                     </span>
-                    <span className="shrink-0 rounded-full bg-raised px-2 py-0.5 text-[length:calc(11.5px*var(--pf-text,1))] font-medium text-dim">
+                    <span className="shrink-0 rounded-full bg-raised px-2 py-0.5 text-[length:calc(11.5px*var(--cs-text,1))] font-medium text-dim">
                       {PROJECT_LABEL[goal.status]}
                     </span>
                   </span>
                   <span className="h-1.5 w-full overflow-hidden rounded-full bg-raised" aria-hidden="true">
                     <span className="block h-full rounded-full bg-accent" style={{ width: `${pct}%` }} />
                   </span>
-                  <span className="text-[length:calc(12.5px*var(--pf-text,1))] text-subtle">
+                  <span className="text-[length:calc(12.5px*var(--cs-text,1))] text-subtle">
                     {p.total === 0 ? "No tasks yet" : `${p.done} of ${p.total} done`}
                     {p.blocked > 0 && ` · ${p.blocked} blocked`}
                   </span>
@@ -260,7 +260,7 @@ function ProjectList(props: {
         </ul>
       )}
 
-      <label className="flex items-center gap-2 self-start text-[length:calc(13px*var(--pf-text,1))] text-dim">
+      <label className="flex items-center gap-2 self-start text-[length:calc(13px*var(--cs-text,1))] text-dim">
         <input
           type="checkbox"
           data-testid="projects-show-finished"
@@ -305,7 +305,7 @@ function ProjectDetail(props: {
         type="button"
         data-testid="project-back"
         onClick={props.onBack}
-        className="flex items-center gap-1.5 self-start rounded-lg py-1 pr-2 text-[length:calc(13.5px*var(--pf-text,1))] font-medium text-dim hover:text-fg"
+        className="flex items-center gap-1.5 self-start rounded-lg py-1 pr-2 text-[length:calc(13.5px*var(--cs-text,1))] font-medium text-dim hover:text-fg"
       >
         <ArrowLeft size={16} strokeWidth={2} />
         All projects
@@ -314,17 +314,17 @@ function ProjectDetail(props: {
       <header className="flex flex-col gap-2">
         <h1
           data-testid="project-title"
-          className="text-[length:calc(22px*var(--pf-text,1))] leading-tight font-semibold tracking-tight [overflow-wrap:anywhere]"
+          className="text-[length:calc(22px*var(--cs-text,1))] leading-tight font-semibold tracking-tight [overflow-wrap:anywhere]"
         >
           {goal.title}
         </h1>
         {goal.description && (
-          <p className="text-[length:calc(13.5px*var(--pf-text,1))] leading-relaxed text-dim [overflow-wrap:anywhere]">{goal.description}</p>
+          <p className="text-[length:calc(13.5px*var(--cs-text,1))] leading-relaxed text-dim [overflow-wrap:anywhere]">{goal.description}</p>
         )}
         <span className="h-1.5 w-full overflow-hidden rounded-full bg-raised" aria-hidden="true">
           <span className="block h-full rounded-full bg-accent" style={{ width: `${pct}%` }} />
         </span>
-        <span data-testid="project-progress" className="text-[length:calc(12.5px*var(--pf-text,1))] text-subtle">
+        <span data-testid="project-progress" className="text-[length:calc(12.5px*var(--cs-text,1))] text-subtle">
           {p.total === 0 ? "No tasks yet" : `${p.done} of ${p.total} done`}
           {p.blocked > 0 && ` · ${p.blocked} blocked`}
         </span>
@@ -337,7 +337,7 @@ function ProjectDetail(props: {
             data-testid="project-plan"
             disabled={planning}
             onClick={() => void plan()}
-            className="flex items-center gap-1.5 rounded-lg border border-line bg-surface px-3 py-2 text-[length:calc(13px*var(--pf-text,1))] font-medium hover:bg-raised disabled:opacity-50"
+            className="flex items-center gap-1.5 rounded-lg border border-line bg-surface px-3 py-2 text-[length:calc(13px*var(--cs-text,1))] font-medium hover:bg-raised disabled:opacity-50"
           >
             <Sparkles size={15} strokeWidth={2} className="text-accent" />
             {planning ? "Planning…" : "Plan the tasks with the agent"}
@@ -348,7 +348,7 @@ function ProjectDetail(props: {
             type="button"
             data-testid="project-reopen"
             onClick={() => void props.act(() => api.setProjectStatus(goal.id, "open"))}
-            className="rounded-lg border border-line bg-surface px-3 py-2 text-[length:calc(13px*var(--pf-text,1))] font-medium hover:bg-raised"
+            className="rounded-lg border border-line bg-surface px-3 py-2 text-[length:calc(13px*var(--cs-text,1))] font-medium hover:bg-raised"
           >
             Reopen
           </button>
@@ -358,7 +358,7 @@ function ProjectDetail(props: {
               type="button"
               data-testid="project-done"
               onClick={() => void props.act(() => api.setProjectStatus(goal.id, "done")).then((ok) => ok && props.onBack())}
-              className="rounded-lg border border-line bg-surface px-3 py-2 text-[length:calc(13px*var(--pf-text,1))] font-medium hover:bg-raised"
+              className="rounded-lg border border-line bg-surface px-3 py-2 text-[length:calc(13px*var(--cs-text,1))] font-medium hover:bg-raised"
             >
               Mark project done
             </button>
@@ -366,7 +366,7 @@ function ProjectDetail(props: {
               type="button"
               data-testid="project-archive"
               onClick={() => void props.act(() => api.setProjectStatus(goal.id, "archived")).then((ok) => ok && props.onBack())}
-              className="rounded-lg px-3 py-2 text-[length:calc(13px*var(--pf-text,1))] font-medium text-dim hover:bg-raised"
+              className="rounded-lg px-3 py-2 text-[length:calc(13px*var(--cs-text,1))] font-medium text-dim hover:bg-raised"
             >
               Archive
             </button>
@@ -381,14 +381,14 @@ function ProjectDetail(props: {
           onChange={(e) => setNewTask(e.target.value)}
           onKeyDown={(e) => e.key === "Enter" && void addTask()}
           placeholder="Add a task"
-          className="min-w-0 flex-1 rounded-lg border border-line bg-surface px-3 py-2.5 text-[length:calc(14px*var(--pf-text,1))] outline-none focus:border-accent"
+          className="min-w-0 flex-1 rounded-lg border border-line bg-surface px-3 py-2.5 text-[length:calc(14px*var(--cs-text,1))] outline-none focus:border-accent"
         />
         <button
           type="button"
           data-testid="task-add"
           disabled={!newTask.trim()}
           onClick={() => void addTask()}
-          className="shrink-0 rounded-lg bg-ink px-3.5 py-2 text-[length:calc(13.5px*var(--pf-text,1))] font-medium text-ink-fg disabled:opacity-40"
+          className="shrink-0 rounded-lg bg-ink px-3.5 py-2 text-[length:calc(13.5px*var(--cs-text,1))] font-medium text-ink-fg disabled:opacity-40"
         >
           Add
         </button>
@@ -399,7 +399,7 @@ function ProjectDetail(props: {
         if (group.length === 0) return null;
         return (
           <section key={status} data-testid={`task-group-${status}`} className="flex flex-col gap-2">
-            <h2 className="px-1 text-[length:calc(11px*var(--pf-text,1))] font-semibold tracking-[0.08em] text-subtle uppercase">
+            <h2 className="px-1 text-[length:calc(11px*var(--cs-text,1))] font-semibold tracking-[0.08em] text-subtle uppercase">
               {STATUS_LABEL[status]} · {group.length}
             </h2>
             <ul className="divide-y divide-line overflow-hidden rounded-xl border border-line bg-surface">
@@ -444,18 +444,18 @@ function TaskRow(props: { task: Task; subtasks?: Task[]; act: (change: () => Pro
           >
             <ChevronRight size={14} strokeWidth={2} className={`mt-[3px] shrink-0 text-subtle transition-transform ${open ? "rotate-90" : ""}`} />
             <span
-              className={`text-[length:calc(14px*var(--pf-text,1))] leading-snug [overflow-wrap:anywhere] ${done ? "text-subtle line-through" : "text-fg"}`}
+              className={`text-[length:calc(14px*var(--cs-text,1))] leading-snug [overflow-wrap:anywhere] ${done ? "text-subtle line-through" : "text-fg"}`}
             >
               {t.title}
             </span>
           </button>
           {!open && t.description && (
-            <span data-testid="task-context-preview" className="line-clamp-2 pl-[18px] text-[length:calc(12.5px*var(--pf-text,1))] text-dim [overflow-wrap:anywhere]">
+            <span data-testid="task-context-preview" className="line-clamp-2 pl-[18px] text-[length:calc(12.5px*var(--cs-text,1))] text-dim [overflow-wrap:anywhere]">
               {t.description}
             </span>
           )}
           {t.criteria.length > 0 && (
-            <span className="pl-[18px] text-[length:calc(12px*var(--pf-text,1))] text-subtle">
+            <span className="pl-[18px] text-[length:calc(12px*var(--cs-text,1))] text-subtle">
               {t.criteria.length === 1 ? "1 check" : `${t.criteria.length} checks`}: {t.criteria.map((c) => c.text).join("; ")}
             </span>
           )}
@@ -467,7 +467,7 @@ function TaskRow(props: { task: Task; subtasks?: Task[]; act: (change: () => Pro
             aria-label={`Status of ${t.title}`}
             value={t.status}
             onChange={(e) => void props.act(() => api.setStatus(t.id, e.target.value as Exclude<TaskStatus, "done">))}
-            className="shrink-0 rounded-lg border border-line bg-canvas px-2 py-1.5 text-[length:calc(12.5px*var(--pf-text,1))] outline-none focus:border-accent"
+            className="shrink-0 rounded-lg border border-line bg-canvas px-2 py-1.5 text-[length:calc(12.5px*var(--cs-text,1))] outline-none focus:border-accent"
           >
             {(["todo", "in_progress", "blocked", "cancelled"] as const).map((s) => (
               <option key={s} value={s}>
@@ -524,11 +524,11 @@ function TaskContext(props: { task: Task; act: (change: () => Promise<unknown>) 
       /* clipboard unavailable */
     }
   };
-  const small = "text-[length:calc(12.5px*var(--pf-text,1))]";
+  const small = "text-[length:calc(12.5px*var(--cs-text,1))]";
   return (
     <div data-testid="task-context" className="mt-1 flex flex-col gap-3 pl-[18px]">
       <div className="flex flex-col gap-1.5">
-        <span className="text-[length:calc(11px*var(--pf-text,1))] font-semibold tracking-wide text-subtle uppercase">Context</span>
+        <span className="text-[length:calc(11px*var(--cs-text,1))] font-semibold tracking-wide text-subtle uppercase">Context</span>
         {editing ? (
           <>
             <textarea
@@ -574,7 +574,7 @@ function TaskContext(props: { task: Task; act: (change: () => Promise<unknown>) 
       </div>
       {attempts && attempts.length > 0 && (
         <div className="flex flex-col gap-1.5">
-          <span className="text-[length:calc(11px*var(--pf-text,1))] font-semibold tracking-wide text-subtle uppercase">History</span>
+          <span className="text-[length:calc(11px*var(--cs-text,1))] font-semibold tracking-wide text-subtle uppercase">History</span>
           <ul data-testid="task-history" className="flex flex-col gap-1.5">
             {attempts.map((a, i) => (
               <li key={i} className={`flex gap-2 ${small}`}>

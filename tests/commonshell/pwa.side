@@ -121,7 +121,7 @@
         },
         {
           "command": "executeScript",
-          "target": "if(!localStorage.getItem('pf.pwa.key') || JSON.parse(localStorage.getItem('pf.pwa.macs')).length!==1) throw new Error('not kept'); if(!navigator.serviceWorker.controller) throw new Error('no service worker');",
+          "target": "if(!localStorage.getItem('cs.pwa.key') || JSON.parse(localStorage.getItem('cs.pwa.macs')).length!==1) throw new Error('not kept'); if(!navigator.serviceWorker.controller) throw new Error('no service worker');",
           "value": ""
         },
         {

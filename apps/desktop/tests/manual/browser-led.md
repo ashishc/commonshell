@@ -1,7 +1,7 @@
 # Browser in-use light: manual test cases
 
 Run against the test bridge (HOME a short temp folder, so it has its own live socket and
-shared browser). Live run events go to the bridge's `live.sock`, as `pf test` sends them.
+shared browser). Live run events go to the bridge's `live.sock`, as `cs test` sends them.
 
 1. Open the app. The Browser button in the title bar has no light (nothing uses the
    microbrowser).

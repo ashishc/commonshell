@@ -8,7 +8,7 @@ import "./index.css";
 // Until the saved setting loads, use the last theme seen (no flash on start).
 let cached: string | null = null;
 try {
-  cached = localStorage.getItem("pf.theme");
+  cached = localStorage.getItem("cs.theme");
 } catch {
   // private storage unavailable
 }

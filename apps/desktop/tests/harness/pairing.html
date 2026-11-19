@@ -20,7 +20,7 @@
             case "sync_invite": {
               invites++;
               document.body.dataset.invites = String(invites);
-              const code = `pf1.code-${invites}`;
+              const code = `cs1.code-${invites}`;
               return { code, link: `https://app.commonshell.com/#pair=${code}`, svg: `<svg data-code="${code}" viewBox="0 0 10 10"><rect width="10" height="10"/></svg>` };
             }
             default:

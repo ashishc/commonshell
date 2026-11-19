@@ -1,5 +1,5 @@
 // Agent features: what Commonshell agent sessions do, picked at run time
-// (desktop only). Mirrors pf_memory::features and the agent_* commands in
+// (desktop only). Mirrors cs_memory::features and the agent_* commands in
 // apps/desktop/src-tauri/src/memory.rs; keep in sync.
 
 import { sessionsAvailable } from "./sessions";
@@ -8,7 +8,7 @@ export const agentAvailable = sessionsAvailable;
 
 export interface AgentFeature {
   name: string;
-  /** The .env key, e.g. PF_AGENT_RECALL. */
+  /** The .env key, e.g. CS_AGENT_RECALL. */
   key: string;
   description: string;
   on: boolean;
