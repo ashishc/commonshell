@@ -25,8 +25,21 @@ export async function checkForUpdate(): Promise<boolean> {
   }
 }
 
+/** A screen's code (a lazy chunk) is gone: a new build replaced it while this
+ * one was open. Reload into the new build instead of showing the error, once
+ * per page load so a missing file can't loop. */
+const CHUNK = "pf.pwa.chunk-reload";
+function reloadForMissingChunk(event: Event): void {
+  if (!RUNNING) return;
+  if (sessionStorage.getItem(CHUNK) === RUNNING) return; // already tried: let the error show
+  event.preventDefault();
+  sessionStorage.setItem(CHUNK, RUNNING);
+  location.reload();
+}
+
 /** Check now, and whenever the app comes back to the screen. */
 export function watchForUpdates(): void {
+  window.addEventListener("vite:preloadError", reloadForMissingChunk);
   void checkForUpdate();
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "visible") void checkForUpdate();

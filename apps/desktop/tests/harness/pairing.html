@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Phone pairing harness</title>
+    <script>
+      // Test-only: Settings → Phone on a Mac with no phone paired. Each
+      // sync_invite returns a new code (code-1, code-2, …); the number of
+      // codes made is in document.body.dataset.invites.
+      let invites = 0;
+      const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+      window.__TAURI_INTERNALS__ = {
+        invoke: async (cmd, args) => {
+          if (cmd !== "api") throw "harness: unsupported command " + cmd;
+          await wait(100);
+          switch (args.name) {
+            case "sync_status":
+              return { id: "mac", name: "Studio", devices: [] };
+            case "sync_invite": {
+              invites++;
+              document.body.dataset.invites = String(invites);
+              const code = `pf1.code-${invites}`;
+              return { code, link: `https://app.commonshell.com/#pair=${code}`, svg: `<svg data-code="${code}" viewBox="0 0 10 10"><rect width="10" height="10"/></svg>` };
+            }
+            default:
+              throw "harness: unsupported call " + args.name;
+          }
+        },
+        transformCallback: () => 0,
+      };
+    </script>
+  </head>
+  <body class="bg-canvas text-fg">
+    <div id="root" class="mx-auto max-w-2xl px-6 py-8"></div>
+    <script type="module" src="./pairing.tsx"></script>
+  </body>
+</html>

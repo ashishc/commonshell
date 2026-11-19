@@ -161,6 +161,12 @@ fn devices_and_revocation_replicate() {
     assert!(!b.replica.is_trusted("bbb").unwrap());
     assert!(b.replica.add_device("bbb", "Phone", Utc::now()).is_err());
     assert_eq!(b.replica.devices().unwrap().len(), 2);
+
+    // Pairing again with a fresh code readmits it, on every device.
+    a.replica.readmit_device("bbb").unwrap();
+    a.replica.add_device("bbb", "Phone", Utc::now()).unwrap();
+    sync(&mut a, &mut b);
+    assert!(b.replica.is_trusted("bbb").unwrap());
 }
 
 #[test]

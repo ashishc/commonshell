@@ -153,8 +153,8 @@ struct Inner {
     replica_path: PathBuf,
     id: String,
     name: String,
-    /// Open invites: token and when it expires.
-    invites: std::sync::Mutex<Vec<(String, Instant)>>,
+    /// Open invites: token, when it expires, and the device that used it.
+    invites: std::sync::Mutex<Vec<(String, Instant, Option<String>)>>,
 }
 
 impl std::fmt::Debug for Inner {
@@ -188,19 +188,34 @@ impl Inner {
         Ok(())
     }
 
-    /// Tokens are single use.
-    fn take_token(&self, token: &str) -> bool {
+    /// A token pairs one device. That device may use it again until it
+    /// expires (a phone retrying after a lost reply, or reopening the link);
+    /// any other device is refused.
+    fn take_token(&self, token: &str, peer: &str) -> bool {
         let mut invites = self.invites.lock().unwrap();
-        invites.retain(|(_, expires)| *expires > Instant::now());
+        invites.retain(|(_, expires, _)| *expires > Instant::now());
         match invites
-            .iter()
-            .position(|(t, _)| constant_time_eq(t.as_bytes(), token.as_bytes()))
+            .iter_mut()
+            .find(|(t, _, _)| constant_time_eq(t.as_bytes(), token.as_bytes()))
         {
-            Some(i) => {
-                invites.remove(i);
+            Some((_, _, used_by @ None)) => {
+                *used_by = Some(peer.to_string());
                 true
             }
+            Some((_, _, Some(by))) => by == peer,
             None => false,
+        }
+    }
+
+    /// Pairing failed after `take_token`: the code is still unused.
+    fn give_back_token(&self, token: &str, peer: &str) {
+        let mut invites = self.invites.lock().unwrap();
+        if let Some((_, _, used_by)) = invites
+            .iter_mut()
+            .find(|(t, _, _)| constant_time_eq(t.as_bytes(), token.as_bytes()))
+            && used_by.as_deref() == Some(peer)
+        {
+            *used_by = None;
         }
     }
 
@@ -214,6 +229,9 @@ impl Inner {
     ) -> Result<()> {
         let (mut replica, _lock) = open_for_write(&self.replica_path).await?;
         replica.add_device(&self.id, &self.name, Utc::now())?;
+        // A removed phone pairing again keeps its identity; the fresh code
+        // is the person letting it back in.
+        replica.readmit_device(&peer.id.to_string())?;
         replica.add_device(&peer.id.to_string(), peer_name, Utc::now())?;
         replica.save()?;
         store.save_sync_peer(&peer.id.to_string(), &serde_json::to_string(peer)?)
@@ -389,7 +407,7 @@ impl Node {
             .invites
             .lock()
             .unwrap()
-            .push((token.clone(), Instant::now() + INVITE_TTL));
+            .push((token.clone(), Instant::now() + INVITE_TTL, None));
         Ok(Invite {
             addr: self.endpoint().addr(),
             token,
@@ -598,7 +616,8 @@ impl ProtocolHandler for PairHandler {
 async fn accept_pair(inner: &Inner, conn: &Connection) -> Result<()> {
     let (mut send, mut recv) = conn.accept_bi().await?;
     let req: PairRequest = serde_json::from_slice(&read_frame(&mut recv).await?)?;
-    let reply = if inner.take_token(&req.token) {
+    let peer_id = conn.remote_id().to_string();
+    let reply = if inner.take_token(&req.token, &peer_id) {
         let mut store = inner.store.lock().await;
         let peer = EndpointAddr::from(conn.remote_id());
         let added = match req.session_only {
@@ -616,11 +635,14 @@ async fn accept_pair(inner: &Inner, conn: &Connection) -> Result<()> {
                 name: inner.name.clone(),
                 error: None,
             },
-            Err(e) => PairReply {
-                ok: false,
-                name: inner.name.clone(),
-                error: Some(format!("{e:#}")),
-            },
+            Err(e) => {
+                inner.give_back_token(&req.token, &peer_id);
+                PairReply {
+                    ok: false,
+                    name: inner.name.clone(),
+                    error: Some(format!("{e:#}")),
+                }
+            }
         }
     } else {
         PairReply {

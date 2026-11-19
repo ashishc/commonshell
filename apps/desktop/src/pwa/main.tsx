@@ -38,7 +38,17 @@ async function start(): Promise<void> {
   // A pairing link (the Mac's code, opened from the phone's camera).
   const code = hash.get("pair");
   if (session || code) history.replaceState(null, "", location.pathname);
-  if (code) {
+  // iPhone keeps a home-screen app's storage apart from Safari's, so pairing
+  // Safari here would use up the code the home-screen app needs. Keep the code
+  // for the pair screen, which offers to copy it or pair in Safari.
+  const iphone = /iPhone|iPad|iPod/.test(navigator.userAgent);
+  if (code && iphone && !installed) {
+    try {
+      sessionStorage.setItem("pf.phone.pairCode", `pf1.${code.replace(/^pf1\./, "")}`);
+    } catch {
+      /* storage unavailable */
+    }
+  } else if (code) {
     track("pair_attempted");
     try {
       await link.run("pair", { code: `pf1.${code.replace(/^pf1\./, "")}` });

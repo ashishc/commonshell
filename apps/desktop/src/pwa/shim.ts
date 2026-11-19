@@ -1,11 +1,10 @@
 // The web app runs the phone UI unchanged: it talks to "Tauri", and this
 // stands in for it. `session` commands go to the link (link.ts), events come
 // back through Tauri's event listeners, and the few plugins the phone uses
-// (notifications, the QR scanner, opening links) map to the browser's own.
+// (notifications, opening links) map to the browser's own.
 
 import { Link, showNotification } from "./link";
 import { subscribePush } from "./push";
-import { scanQr } from "./scan";
 
 /** The project calls the Mac answers for this phone (see `PHONE_PROJECTS` in the desktop). */
 const PROJECT_CALLS = new Set(["goals", "add_goal", "add_task", "set_status", "update_task", "task_history", "complete_task", "plan_goal", "set_goal_status"]);
@@ -93,18 +92,6 @@ async function invoke(cmd: string, args: Record<string, unknown> = {}): Promise<
       return "Notification" in window && Notification.permission === "granted";
     case "plugin:notification|notify":
       await showNotification(String(args.title ?? "Commonshell"), String(args.body ?? ""));
-      return null;
-    case "plugin:barcode-scanner|check_permissions":
-    case "plugin:barcode-scanner|request_permissions":
-      // The browser asks when the camera opens.
-      return { camera: "granted" };
-    case "plugin:barcode-scanner|scan":
-      try {
-        return { content: await scanQr(), format: "QR_CODE", bounds: null };
-      } catch (e) {
-        throw text(e);
-      }
-    case "plugin:barcode-scanner|cancel":
       return null;
     case "plugin:opener|open_url":
       window.open(String(args.url), "_blank", "noopener,noreferrer");

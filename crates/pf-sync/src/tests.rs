@@ -73,7 +73,9 @@ async fn pair_sync_and_revoke() {
     assert_eq!(titles(&phone).await, ["Plan trip", "Ship v1"]);
     assert_eq!(titles(&laptop).await, ["Plan trip", "Ship v1"]);
 
-    // A token works once.
+    // The phone that used the code can use it again (a retry after a lost
+    // reply, or the link opened twice); no other device can.
+    phone.node.join(&invite).await.unwrap();
     let err = tablet.node.join(&invite).await.unwrap_err();
     assert!(
         format!("{err:#}").contains("already used or has expired"),
@@ -125,6 +127,12 @@ async fn pair_sync_and_revoke() {
     assert!(phone.node.sync_with(laptop.node.id()).await.is_err());
     assert!(!titles(&laptop).await.contains(&"Sneaky".to_string()));
     assert!(tablet.node.sync_with(phone.node.id()).await.is_err());
+
+    // A fresh code from the laptop lets the removed phone back in.
+    let again = laptop.node.invite().await.unwrap();
+    phone.node.join(&again).await.unwrap();
+    phone.node.sync_with(laptop.node.id()).await.unwrap();
+    assert!(titles(&laptop).await.contains(&"Sneaky".to_string()));
 
     // A device can't revoke itself.
     assert!(laptop.node.revoke(laptop.node.id()).await.is_err());
