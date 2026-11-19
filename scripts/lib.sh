@@ -138,5 +138,17 @@ HTTPServer(("127.0.0.1", int(sys.argv[2])), H).serve_forever()
   rm -f "$1/.ready"
 }
 
+# The Vite dev server for tests/harness/*.html: $VITE_URL if set (scripts/test-all.sh
+# starts one for every suite), else one of our own on a free port (pid $vite).
+vite=""
+cs_vite() {
+  if [ -n "${VITE_URL:-}" ]; then return 0; fi
+  v_port="$(cs_port VITE_PORT)"
+  (cd apps/desktop && exec npx vite --port "$v_port" --strictPort --host 127.0.0.1) > "$COMMONSHELL_HOME/vite.log" 2>&1 &
+  vite=$!
+  VITE_URL="http://127.0.0.1:$v_port"
+  cs_wait_url "$VITE_URL/tests/harness/phone.html" 60
+}
+
 # Remove our own data folder at exit (call from the script's trap).
 cs_cleanup() { [ -n "${cs_own_home:-}" ] && rm -rf "$cs_own_home"; return 0; }
