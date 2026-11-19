@@ -8,7 +8,8 @@
 # - Every suite gets its own data folder (COMMONSHELL_HOME) and free ports, so suites
 #   run side by side (-j N at a time, default 6) and never touch the person's own
 #   Commonshell, its live socket or its microbrowser. Everything listens on 127.0.0.1.
-# - By default: the bridge suites (scripts/test-*-ui.sh and friends) and the harness
+# - By default: the bridge suites (scripts/test-*-ui.sh and friends), --target external
+#   in a throwaway Chrome (scripts/test-external.sh) and the harness
 #   .side files, all headless. Opt in to the rest:
 #     --with-agents   real Claude Code and Kiro (uses a little quota): mode switch
 #     --with-network  suites that need the internet or open a peer-to-peer endpoint on
@@ -75,6 +76,8 @@ add pwa-update "sh scripts/test-pwa-update.sh"
 add settings "sh scripts/test-settings-ui.sh"
 add worktree "sh scripts/test-worktree-ui.sh"
 add history "sh scripts/test-history-ui.sh"
+# A throwaway headless Chrome with the extension; never the person's Chrome.
+add external "sh scripts/test-external.sh"
 for f in tests/commonshell/*.side apps/desktop/tests/phone-dark-mode.side apps/desktop/tests/phone-pairing.side \
   apps/desktop/tests/projects-fast.side; do
   case "$f" in

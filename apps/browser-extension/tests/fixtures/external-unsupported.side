@@ -1,0 +1,43 @@
+{
+  "id": "48530d2b-f8a3-4d7c-9222-909b63e6e17f",
+  "version": "2.0",
+  "name": "External unsupported",
+  "url": "http://127.0.0.1:8765",
+  "tests": [
+    {
+      "id": "6c8417d0-13c1-48e8-a6be-262c5e98509e",
+      "name": "External unsupported",
+      "commands": [
+        {
+          "id": "74b009fa-3fec-4472-86cb-d9f9f265ce06",
+          "comment": "",
+          "command": "open",
+          "target": "/form.html",
+          "targets": [],
+          "value": ""
+        },
+        {
+          "id": "874646ec-415d-4b15-9ff3-10a64f91b61b",
+          "comment": "",
+          "command": "swipeUp",
+          "target": "",
+          "targets": [],
+          "value": ""
+        },
+        {
+          "id": "a47a0e5d-0568-4702-af5f-f539fcbd1de7",
+          "comment": "",
+          "command": "assertText",
+          "target": "id=h",
+          "targets": [],
+          "value": "Not saved"
+        }
+      ]
+    }
+  ],
+  "suites": [],
+  "urls": [
+    "http://127.0.0.1:8765"
+  ],
+  "plugins": []
+}

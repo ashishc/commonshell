@@ -1,0 +1,30 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>CS external form</title>
+<style>body{font:16px sans-serif;padding:20px} #tip{display:none} #tip{position:absolute;margin-left:8px} #hover:hover + #tip{display:inline} .box{margin:8px 0}</style>
+</head>
+<body>
+<h1 id="h">Not saved</h1>
+<form id="f" onsubmit="event.preventDefault(); saveForm()">
+  <div class="box"><label>Name <input id="user" name="user"></label></div>
+  <div class="box"><label><input id="agree" type="checkbox" name="agree"> I agree</label></div>
+  <div class="box"><label>Size <select id="size" name="size"><option value="s">Small</option><option value="m">Medium</option><option value="l">Large</option></select></label></div>
+  <div class="box"><input id="locked" value="fixed" readonly></div>
+  <button id="save" type="submit">Save</button>
+</form>
+<p><a href="#more" id="more-link" onclick="document.getElementById('more').textContent='More shown'">Show more</a> <span id="more"></span></p>
+<p><span id="hover">Hover me</span><span id="tip">Tip shown</span></p>
+<p><span id="dbl" ondblclick="this.textContent='Double clicked'">Double click me</span></p>
+<p><input id="enter" placeholder="press enter" onkeydown="if(event.key==='Enter'){document.getElementById('entered').textContent='Entered '+this.value}"><span id="entered"></span></p>
+<ul><li>a</li><li>b</li><li>c</li></ul>
+<div id="late"></div>
+<script>
+function saveForm() {
+  const u = document.getElementById('user').value;
+  const ok = document.getElementById('agree').checked;
+  const size = document.getElementById('size').value;
+  document.getElementById('h').textContent = ok ? 'Saved ' + u + ' ' + size : 'Please agree';
+  document.title = 'Saved';
+}
+setTimeout(() => { document.getElementById('late').innerHTML = '<b id="loaded">Loaded later</b>'; }, 800);
+</script>
+</body></html>

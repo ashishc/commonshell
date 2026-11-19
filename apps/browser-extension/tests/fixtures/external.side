@@ -1,0 +1,363 @@
+{
+  "id": "5e4be0bf-98b6-413e-ae1e-90c03619ee8a",
+  "version": "2.0",
+  "name": "External form",
+  "url": "http://127.0.0.1:8765",
+  "tests": [
+    {
+      "id": "53ea47da-fb97-4007-a022-a9d81be5f50c",
+      "name": "External form",
+      "commands": [
+        {
+          "id": "65c58e8e-0c32-44c8-810e-1549331f7395",
+          "comment": "",
+          "command": "open",
+          "target": "/form.html",
+          "targets": [],
+          "value": ""
+        },
+        {
+          "id": "ae84accd-e3c5-40f5-a7d9-ff3c902563af",
+          "comment": "",
+          "command": "setWindowSize",
+          "target": "1000x760",
+          "targets": [],
+          "value": ""
+        },
+        {
+          "id": "27b42a53-8827-4881-847c-996b8815889d",
+          "comment": "",
+          "command": "assertTitle",
+          "target": "CS external form",
+          "targets": [],
+          "value": ""
+        },
+        {
+          "id": "5a800c5c-baf4-4d3e-b2dc-3e7adc98f520",
+          "comment": "",
+          "command": "waitForElementPresent",
+          "target": "id=loaded",
+          "targets": [],
+          "value": "5000"
+        },
+        {
+          "id": "89a8bfd3-3100-436c-88c8-3b92ab5e54e8",
+          "comment": "",
+          "command": "assertText",
+          "target": "css=#loaded",
+          "targets": [],
+          "value": "Loaded later"
+        },
+        {
+          "id": "e3e29b5d-bb03-469b-80ce-f50233db2c09",
+          "comment": "",
+          "command": "type",
+          "target": "id=user",
+          "targets": [],
+          "value": "bob"
+        },
+        {
+          "id": "462ad997-b720-4263-b2ff-155e646b9e2a",
+          "comment": "",
+          "command": "assertValue",
+          "target": "id=user",
+          "targets": [],
+          "value": "bob"
+        },
+        {
+          "id": "926e505e-af8e-44d1-be55-8168f97a6ab5",
+          "comment": "",
+          "command": "check",
+          "target": "id=agree",
+          "targets": [],
+          "value": ""
+        },
+        {
+          "id": "3acbb70d-8345-492b-b730-42ebaa855304",
+          "comment": "",
+          "command": "assertChecked",
+          "target": "id=agree",
+          "targets": [],
+          "value": ""
+        },
+        {
+          "id": "c0d661c1-809d-4ada-8f47-d19ee02df92b",
+          "comment": "",
+          "command": "uncheck",
+          "target": "id=agree",
+          "targets": [],
+          "value": ""
+        },
+        {
+          "id": "2e538235-c7cc-442b-a9a1-a34000166c74",
+          "comment": "",
+          "command": "assertNotChecked",
+          "target": "id=agree",
+          "targets": [],
+          "value": ""
+        },
+        {
+          "id": "11d03056-5959-42ce-a7b5-08aaba6cffa2",
+          "comment": "",
+          "command": "check",
+          "target": "id=agree",
+          "targets": [],
+          "value": ""
+        },
+        {
+          "id": "db224167-1109-4b92-8357-80507e054a8b",
+          "comment": "",
+          "command": "select",
+          "target": "id=size",
+          "targets": [],
+          "value": "label=Large"
+        },
+        {
+          "id": "40a1ba6f-72d6-49e9-9743-43e33259b1d3",
+          "comment": "",
+          "command": "assertSelectedValue",
+          "target": "id=size",
+          "targets": [],
+          "value": "l"
+        },
+        {
+          "id": "ad4a1fab-6035-4b3d-b3c4-cadd71866ce3",
+          "comment": "",
+          "command": "assertSelectedLabel",
+          "target": "id=size",
+          "targets": [],
+          "value": "Large"
+        },
+        {
+          "id": "d48a49cd-5b65-4a24-8b4b-38558883f4a4",
+          "comment": "",
+          "command": "assertNotEditable",
+          "target": "id=locked",
+          "targets": [],
+          "value": ""
+        },
+        {
+          "id": "3fb01798-d0b9-47f8-a906-8b7b69f5d9df",
+          "comment": "",
+          "command": "assertEditable",
+          "target": "name=user",
+          "targets": [],
+          "value": ""
+        },
+        {
+          "id": "ed3dfead-14ac-4ec3-95c5-5bab5a32a6a8",
+          "comment": "",
+          "command": "storeValue",
+          "target": "id=user",
+          "targets": [],
+          "value": "who"
+        },
+        {
+          "id": "9bf3ff97-abca-4768-bd40-3db414a1a83a",
+          "comment": "",
+          "command": "assert",
+          "target": "who",
+          "targets": [],
+          "value": "bob"
+        },
+        {
+          "id": "b7bc20c0-f89d-44b7-b34d-e43396397fa4",
+          "comment": "",
+          "command": "storeAttribute",
+          "target": "id=user@name",
+          "targets": [],
+          "value": "attr"
+        },
+        {
+          "id": "1ba22711-d1ea-43ed-8d24-997f34e003c0",
+          "comment": "",
+          "command": "assert",
+          "target": "attr",
+          "targets": [],
+          "value": "user"
+        },
+        {
+          "id": "7e398c71-0c76-41d5-826c-49614ad58b46",
+          "comment": "",
+          "command": "storeXpathCount",
+          "target": "xpath=//li",
+          "targets": [],
+          "value": "n"
+        },
+        {
+          "id": "35c9490e-a56c-4df5-904f-608b8b39ad6d",
+          "comment": "",
+          "command": "verify",
+          "target": "n",
+          "targets": [],
+          "value": "3"
+        },
+        {
+          "id": "0f351dc4-d943-41c9-af1b-145de8946d8d",
+          "comment": "",
+          "command": "click",
+          "target": "xpath=//button[@id='save']",
+          "targets": [],
+          "value": ""
+        },
+        {
+          "id": "5e236e73-c6eb-4f66-b694-2ff73d4517c2",
+          "comment": "",
+          "command": "waitForText",
+          "target": "id=h",
+          "targets": [],
+          "value": "Saved bob l"
+        },
+        {
+          "id": "81921295-282a-4119-8570-04096f9df1ed",
+          "comment": "",
+          "command": "click",
+          "target": "linkText=Show more",
+          "targets": [],
+          "value": ""
+        },
+        {
+          "id": "27a97cdd-d2a2-4e8c-8bde-9f10015633f7",
+          "comment": "",
+          "command": "assertText",
+          "target": "id=more",
+          "targets": [],
+          "value": "More shown"
+        },
+        {
+          "id": "4ee93c21-4eae-4369-8d52-632b94a74b85",
+          "comment": "",
+          "command": "mouseOver",
+          "target": "id=hover",
+          "targets": [],
+          "value": ""
+        },
+        {
+          "id": "358d99a7-548a-4824-bd6f-533ae307c12b",
+          "comment": "",
+          "command": "waitForElementVisible",
+          "target": "id=tip",
+          "targets": [],
+          "value": "3000"
+        },
+        {
+          "id": "35e8ad88-104e-4241-ac9a-10d6a4c201dd",
+          "comment": "",
+          "command": "doubleClick",
+          "target": "id=dbl",
+          "targets": [],
+          "value": ""
+        },
+        {
+          "id": "fff4e6ec-8678-4019-b32f-75aad3413871",
+          "comment": "",
+          "command": "assertText",
+          "target": "id=dbl",
+          "targets": [],
+          "value": "Double clicked"
+        },
+        {
+          "id": "ef8781d8-2794-4a6b-ae12-06c8ba9cb6f1",
+          "comment": "",
+          "command": "sendKeys",
+          "target": "id=enter",
+          "targets": [],
+          "value": "hi${KEY_ENTER}"
+        },
+        {
+          "id": "c275ba90-b973-4b6d-a130-5d6073a6f105",
+          "comment": "",
+          "command": "assertText",
+          "target": "id=entered",
+          "targets": [],
+          "value": "Entered hi"
+        },
+        {
+          "id": "13bab78a-6f74-40e8-ab0d-d2dc7df44590",
+          "comment": "",
+          "command": "executeScript",
+          "target": "return document.querySelectorAll('li').length",
+          "targets": [],
+          "value": "count"
+        },
+        {
+          "id": "5ebb29bf-2604-46b8-8150-77b398915cce",
+          "comment": "",
+          "command": "assert",
+          "target": "count",
+          "targets": [],
+          "value": "3"
+        },
+        {
+          "id": "f4417e2c-8cf6-4964-86dd-7ca72fa7ef1e",
+          "comment": "",
+          "command": "executeAsyncScript",
+          "target": "const done = arguments[arguments.length - 1]; setTimeout(() => done(window.innerWidth), 50);",
+          "targets": [],
+          "value": "width"
+        },
+        {
+          "id": "6f4274ca-f8ee-4d5a-9356-deb4f566b313",
+          "comment": "",
+          "command": "assert",
+          "target": "width",
+          "targets": [],
+          "value": "1000"
+        },
+        {
+          "id": "d299b14c-f739-4280-be23-cee63a579266",
+          "comment": "",
+          "command": "storeTitle",
+          "target": "",
+          "targets": [],
+          "value": "t"
+        },
+        {
+          "id": "968c5bec-1705-425c-b94e-87d08fed6482",
+          "comment": "",
+          "command": "assert",
+          "target": "t",
+          "targets": [],
+          "value": "Saved"
+        },
+        {
+          "id": "fa9d85e7-762f-450e-886c-20ef432354c0",
+          "comment": "",
+          "command": "storeText",
+          "target": "id=h",
+          "targets": [],
+          "value": "saved"
+        },
+        {
+          "id": "3a419641-d708-4fa1-a59e-67b247fe37f9",
+          "comment": "",
+          "command": "echo",
+          "target": "heading: ${saved}",
+          "targets": [],
+          "value": ""
+        },
+        {
+          "id": "a4fa53ed-f1ad-42b5-ae79-c7bdcacd60aa",
+          "comment": "",
+          "command": "assertElementNotPresent",
+          "target": "id=nothing",
+          "targets": [],
+          "value": ""
+        },
+        {
+          "id": "4902a433-a45e-4195-be03-2867cb8cab6a",
+          "comment": "",
+          "command": "assertTitle",
+          "target": "Saved",
+          "targets": [],
+          "value": ""
+        }
+      ]
+    }
+  ],
+  "suites": [],
+  "urls": [
+    "http://127.0.0.1:8765"
+  ],
+  "plugins": []
+}
