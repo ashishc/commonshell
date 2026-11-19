@@ -371,6 +371,67 @@ webdriver_url = "http://127.0.0.1:4723"
 capabilities = { platformName = "iOS", "appium:automationName" = "XCUITest", "appium:app" = "/path/My.app" }
 ```
 
+Commonshell runs `.side` files with its own executor (`crates/pf-core/src/webtest/runner.rs`),
+not Selenium IDE's runner. Each step reports its own error, `verify*` failures
+don't stop the run, and lookups and assertions retry until `test.timeout_secs`.
+
+### Mobile tests (Appium)
+
+`--appium` runs a `.side` file on an Android or iOS phone, emulator or simulator
+through an [Appium](https://appium.io) server. `--app` tests a native app;
+without it the test runs in the phone's browser (mobile web).
+
+```sh
+npm install -g appium && appium driver install uiautomator2   # or xcuitest
+appium --address 127.0.0.1                                    # listens on :4723
+pf test --side shop.side --appium http://127.0.0.1:4723 --platform android --app build/shop.apk
+pf test --side shop.side --appium http://127.0.0.1:4723 --platform ios --device "iPhone 17" --app build/Shop.app
+pf test --side shop.side --appium http://127.0.0.1:4723 --platform android   # Chrome on the phone
+```
+
+`--app` is a path or URL to an `.apk`, `.app`, `.ipa` or `.zip`, or the id of an
+installed app (`com.android.settings`, `com.apple.Preferences`). `--browser`
+picks the mobile browser (Chrome on Android, Safari on iOS by default). iOS
+simulators need `--device`. Anything in `test.capabilities` (for example
+`"appium:udid"` or `"appium:platformVersion"`) is added to the session's
+capabilities. Mobile Chrome on Android also needs a matching chromedriver:
+start Appium with `--allow-insecure uiautomator2:chromedriver_autodownload`.
+
+Locators in a native app:
+
+| Locator | Finds by |
+|---|---|
+| `accessibility id=Login`, `accessibilityId=Login`, or plain `Login` | accessibility id (Android content-desc, iOS name) |
+| `id=com.shop:id/user` | Android resource-id, iOS name |
+| `name=Done`, `class=android.widget.Button` | name, class |
+| `xpath=//*[@text='OK']` or `//...` | XPath over the app's UI tree |
+| `-android uiautomator=new UiSelector().text("OK")` (or `uiautomator=`) | UiAutomator (Android) |
+| `-ios predicate string=label == 'OK'` (or `predicate=`) | NSPredicate (iOS) |
+| `-ios class chain=**/XCUIElementTypeCell[1]` (or `classChain=`) | class chain (iOS) |
+
+In mobile web, locators work as on the desktop (`id=` and plain words are CSS ids).
+
+Commands for phones (they work on the desktop and mobile web too): `tap` (same as
+`click`), `swipeUp`/`swipeDown`/`swipeLeft`/`swipeRight` and `scrollDown`/`scrollUp`
+(target: the element to start on, or empty for the middle of the screen; value:
+distance in pixels or `N%` of the screen), `back`, and `hideKeyboard` (Appium
+only). `executeScript` runs Appium's extension commands with JSON arguments,
+e.g. `mobile: swipeGesture {"direction": "up", "percent": 0.5}`.
+
+What runs where:
+
+| | Native app | Mobile web |
+|---|---|---|
+| `open` | follows a deep link (`myapp://cart`); empty does nothing | opens the URL |
+| `click`, `tap`, `type`, `sendKeys`, `check`, `uncheck`, swipes, scrolls, `back`, `hideKeyboard` | yes | yes |
+| `assert*`/`verify*`/`store*`/`waitFor*` on elements, text, values, checked, editable | yes | yes |
+| `executeScript` | only `mobile: ...` commands | yes |
+| `select`, `submit`, `mouseOver`, `setWindowSize`, `runScript`, `executeAsyncScript`, titles, selected values/labels | no (the step fails with a clear error) | yes |
+| console errors, failed requests, final URL and title | not collected | collected |
+
+The tests in `crates/pf-core/tests/appium.rs` run against a real emulator:
+`PF_APPIUM_URL=http://127.0.0.1:4723 cargo test -p pf-core --test appium -- --ignored --test-threads=1`.
+
 ## Sync
 
 Devices sync directly with each other over [iroh](https://iroh.computer) (QUIC,
