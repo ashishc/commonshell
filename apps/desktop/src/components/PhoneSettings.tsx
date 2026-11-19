@@ -10,7 +10,7 @@ import { ScreenHeader, Section, Segmented, Switch, ToggleRow, phoneInput } from 
 const IDLE = [5, 15, 30, 60];
 const HOURS = Array.from({ length: 24 }, (_, h) => h);
 
-export function PhoneSettings(props: { macName: string }): React.JSX.Element {
+export function PhoneSettings(props: { macName: string; /** Inside Settings → General: no screen title or margins of its own. */ embedded?: boolean }): React.JSX.Element {
   const [theme, setTheme] = useState<ThemePref>(() => phoneTheme());
   const [textScale, setTextScale] = useState(() => phoneTextScale());
   const [saved, setSaved] = useState<ScheduleSettings | null>(null);
@@ -48,8 +48,8 @@ export function PhoneSettings(props: { macName: string }): React.JSX.Element {
   const windowOn = draft?.window_from !== null && draft?.window_to !== null;
 
   return (
-    <div data-testid="phone-settings" className="mx-auto flex w-full max-w-xl flex-col gap-6 px-4 pb-10">
-      <ScreenHeader title="Settings" subtitle="How this phone looks, and how scheduled sessions run on your Mac." />
+    <div data-testid="phone-settings" className={props.embedded ? "flex flex-col gap-6" : "mx-auto flex w-full max-w-xl flex-col gap-6 px-4 pb-10"}>
+      {!props.embedded && <ScreenHeader title="Settings" subtitle="How this phone looks, and how scheduled sessions run on your Mac." />}
 
       <Section label="Appearance">
         <div className="px-4 py-3.5">

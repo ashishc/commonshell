@@ -1,23 +1,21 @@
 import {
-  Brain,
   Wrench,
   ChevronDown,
   GitBranch,
   Clock,
   FileCode2,
   History,
-  ListChecks,
   Globe,
   Smartphone,
   Plus,
   Settings,
   Sparkles,
   SquareTerminal,
-  Users,
   X,
 } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { APPS, type AppId } from "../apps";
 import { macWindow, prettyPath } from "../format";
 import { sessions, type EngineInfo, type SessionInfo, type SessionStatus } from "../sessions";
 import { Logo } from "./Logo";
@@ -126,36 +124,18 @@ export function TitleBar(props: {
 
         <ToolsMenu
           pressed={props.view === "projects"}
-          tools={[
-            {
-              testid: "projects-toggle",
-              label: "Projects",
-              hint: "Track each project's tasks",
-              icon: <ListChecks size={15} strokeWidth={1.8} />,
-              onClick: () => props.onView("projects"),
-            },
-            {
-              testid: "schedule-toggle",
-              label: "Schedule",
-              hint: "Run a session later or repeatedly",
-              icon: <Clock size={15} strokeWidth={1.8} />,
-              onClick: () => setScheduling(true),
-            },
-            {
-              testid: "memory-toggle",
-              label: "Memory",
-              hint: "What your agents learned",
-              icon: <Brain size={15} strokeWidth={1.8} />,
-              onClick: props.onMemory,
-            },
-            {
-              testid: "team-toggle",
-              label: "Team",
-              hint: "Share learnings with your team",
-              icon: <Users size={15} strokeWidth={1.8} />,
-              onClick: props.onTeam,
-            },
-          ]}
+          tools={APPS.filter((a) => a.tools).map((a) => {
+            const open: Record<AppId, () => void> = {
+              projects: () => props.onView("projects"),
+              schedule: () => setScheduling(true),
+              memory: props.onMemory,
+              team: props.onTeam,
+              files: props.onFiles,
+              usage: props.onUsage ?? props.onMemory,
+              settings: () => props.onView("settings"),
+            };
+            return { testid: `${a.id}-toggle`, label: a.label, hint: a.hint, icon: <a.icon size={15} strokeWidth={1.8} />, onClick: open[a.id] };
+          })}
         />
         <div className="mx-1.5 h-5 w-px bg-line" />
         <ToolbarButton

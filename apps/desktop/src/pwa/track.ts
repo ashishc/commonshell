@@ -20,7 +20,8 @@ export interface PwaEvents {
   pair_attempted: NoProps;
   pair_succeeded: NoProps;
   pair_failed: NoProps;
-  tab_viewed: { tab: "session" | "projects" | "schedule" | "memory" | "team" | "settings" };
+  /** A bottom tab, or an app opened from Apps (the old tabs keep their names). */
+  tab_viewed: { tab: "session" | "projects" | "browser" | "apps" | "schedule" | "memory" | "team" | "files" | "usage" | "settings" };
   message_sent: NoProps;
 }
 
