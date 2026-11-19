@@ -162,6 +162,141 @@
           "value": ""
         }
       ]
+    },
+    {
+      "name": "TIDY-10..14: Browser can be pinned to the toolbar, and its button then carries the light",
+      "commands": [
+        {
+          "command": "setWindowSize",
+          "target": "1100x700",
+          "value": ""
+        },
+        {
+          "command": "open",
+          "target": "/tests/harness/knowledge.html?show=titlebar",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=tools-menu]",
+          "value": "15000"
+        },
+        {
+          "command": "executeScript",
+          "target": "localStorage.removeItem('cs.toolbar.browser'); return true",
+          "value": ""
+        },
+        {
+          "command": "open",
+          "target": "/tests/harness/knowledge.html?show=titlebar",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=tools-menu]",
+          "value": "15000"
+        },
+        {
+          "command": "assertElementNotPresent",
+          "target": "css=[data-testid=toolbar-browser]",
+          "value": ""
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=tools-menu]",
+          "value": ""
+        },
+        {
+          "command": "assertElementPresent",
+          "target": "css=[data-testid=tools-pin-browser][aria-checked=false]",
+          "value": ""
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=tools-pin-browser]",
+          "value": ""
+        },
+        {
+          "command": "assertElementPresent",
+          "target": "css=[data-testid=tools-menu-list]",
+          "value": ""
+        },
+        {
+          "command": "assertElementPresent",
+          "target": "css=[data-testid=tools-pin-browser][aria-checked=true]",
+          "value": ""
+        },
+        {
+          "command": "assertElementPresent",
+          "target": "css=header [data-testid=toolbar-browser]",
+          "value": ""
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=tools-menu]",
+          "value": ""
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=toolbar-browser]",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "const o=window.__opened.join(','); if(o!=='browser') throw new Error(o); return o",
+          "value": ""
+        },
+        {
+          "command": "open",
+          "target": "/tests/harness/knowledge.html?show=titlebar&busy=1",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=toolbar-browser].bg-accent-soft",
+          "value": "15000"
+        },
+        {
+          "command": "assertElementPresent",
+          "target": "css=[data-testid=toolbar-browser-led][data-led=pulse]",
+          "value": ""
+        },
+        {
+          "command": "assertElementNotPresent",
+          "target": "css=[data-testid=tools-menu-led]",
+          "value": ""
+        },
+        {
+          "command": "assertElementNotPresent",
+          "target": "css=[data-testid=tools-menu-busy]",
+          "value": ""
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=tools-menu]",
+          "value": ""
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=tools-pin-browser]",
+          "value": ""
+        },
+        {
+          "command": "assertElementNotPresent",
+          "target": "css=[data-testid=toolbar-browser]",
+          "value": ""
+        },
+        {
+          "command": "assertElementPresent",
+          "target": "css=[data-testid=tools-menu-led][data-led=pulse]",
+          "value": ""
+        },
+        {
+          "command": "assertElementPresent",
+          "target": "css=[data-testid=tools-menu-busy]",
+          "value": ""
+        }
+      ]
     }
   ]
 }

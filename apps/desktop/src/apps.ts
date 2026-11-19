@@ -52,3 +52,22 @@ export function savePins(pins: readonly AppId[]): void {
     // Storage full or off: pins last until the window closes.
   }
 }
+
+const BROWSER_PIN_KEY = "cs.toolbar.browser";
+
+/** The microbrowser (a Mac-only tool, not an app) can be pinned to the toolbar too. Off by default. */
+export function loadBrowserPin(): boolean {
+  try {
+    return localStorage.getItem(BROWSER_PIN_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
+export function saveBrowserPin(pinned: boolean): void {
+  try {
+    localStorage.setItem(BROWSER_PIN_KEY, pinned ? "1" : "0");
+  } catch {
+    // Storage full or off: the pin lasts until the window closes.
+  }
+}

@@ -16,7 +16,7 @@ import {
 } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { APPS, loadPins, savePins, type AppId } from "../apps";
+import { APPS, loadBrowserPin, loadPins, saveBrowserPin, savePins, type AppId } from "../apps";
 import { macWindow, prettyPath } from "../format";
 import { sessions, type EngineInfo, type SessionInfo, type SessionStatus } from "../sessions";
 import { Logo } from "./Logo";
@@ -94,6 +94,13 @@ export function TitleBar(props: {
   const [scheduling, setScheduling] = useState(false);
   const activeCwd = props.sessions.find((s) => s.id === props.activeId)?.cwd ?? "";
   const [pins, setPins] = useState<AppId[]>(loadPins);
+  const [browserPinned, setBrowserPinned] = useState(loadBrowserPin);
+  const toggleBrowserPin = () =>
+    setBrowserPinned((v) => {
+      saveBrowserPin(!v);
+      return !v;
+    });
+  const browserLed: "pulse" | "on" | undefined = props.browserBusy ? "pulse" : props.browserOpen ? "on" : undefined;
   const togglePin = (id: AppId) =>
     setPins((p) => {
       const next = APPS.filter((a) => (a.id === id ? !p.includes(id) : p.includes(a.id))).map((a) => a.id);
@@ -161,8 +168,10 @@ export function TitleBar(props: {
           browser={{
             open: props.microbrowserOpen,
             busy: !!props.browserBusy,
-            led: props.browserBusy ? "pulse" : props.browserOpen ? "on" : undefined,
+            led: browserLed,
             onClick: props.onMicrobrowser,
+            pinned: browserPinned,
+            onPin: toggleBrowserPin,
           }}
           onPhone={props.onPhone}
         />
@@ -179,6 +188,20 @@ export function TitleBar(props: {
             icon={a.id === "files" ? <FileCode2 size={15} strokeWidth={1.8} /> : <a.icon size={15} strokeWidth={1.8} />}
           />
         ))}
+        {browserPinned && (
+          <ToolbarButton
+            testid="toolbar-browser"
+            label="Browser"
+            hint="watch web tests"
+            pressed={props.microbrowserOpen}
+            busy={props.browserBusy}
+            led={browserLed}
+            ledLabel={props.browserBusy ? "a test is running in the microbrowser" : "the microbrowser is open"}
+            onClick={props.onMicrobrowser}
+            showLabel
+            icon={<Globe size={15} strokeWidth={1.8} />}
+          />
+        )}
         {pins.includes("settings") && (
           <ToolbarButton
             testid="view-settings"
@@ -499,7 +522,15 @@ function useDropdown(
 type Tool = { id: AppId; label: string; hint: string; icon: React.ReactNode; onClick: () => void; pinned: boolean };
 
 /** Tools ▾ in the title bar: every app (see `APPS`), each one pinnable to the toolbar. */
-type BrowserTool = { open: boolean; busy: boolean; led?: "pulse" | "on"; onClick: () => void };
+type BrowserTool = {
+  open: boolean;
+  busy: boolean;
+  led?: "pulse" | "on";
+  onClick: () => void;
+  /** Pinned to the toolbar: its own button shows the light, so Tools doesn't. */
+  pinned: boolean;
+  onPin: () => void;
+};
 
 /** Tools ▾ in the title bar: every app (see `APPS`), each one pinnable to the toolbar, then the Mac-only tools (the browser, phone access). */
 function ToolsMenu(props: {
@@ -513,6 +544,8 @@ function ToolsMenu(props: {
   const ref = useRef<HTMLDivElement>(null);
   // Right-aligned under the button.
   const { menuRef, style } = useDropdown(open, () => setOpen(false), ref, "right", 256);
+  // The browser's state shows on Tools while it lives in here; pinned, its own button shows it.
+  const onTools = props.browser.pinned ? { busy: false, open: false, led: undefined } : props.browser;
   return (
     <div ref={ref} className="relative shrink-0">
       <button
@@ -524,9 +557,9 @@ function ToolsMenu(props: {
         title="Tools: every app (pin one to keep it on the toolbar)"
         onClick={() => setOpen((v) => !v)}
         className={`relative flex h-7 items-center gap-1.5 rounded-md px-2 text-[length:calc(12.5px*var(--cs-text,1))] transition-colors ${
-          props.browser.busy
+          onTools.busy
             ? "bg-accent-soft text-accent"
-            : open || props.pressed || props.browser.open
+            : open || props.pressed || onTools.open
               ? "bg-raised text-fg"
               : "text-dim hover:bg-raised hover:text-fg"
         }`}
@@ -534,17 +567,17 @@ function ToolsMenu(props: {
         {/* A wrench, not a grid: the grid is kept for the app marketplace. */}
         <Wrench size={15} strokeWidth={1.8} />
         {/* The browser moved in here, so its in-use light shows on Tools. */}
-        {props.browser.led && (
+        {onTools.led && (
           <span
             data-testid="tools-menu-led"
-            data-led={props.browser.led}
-            title={props.browser.busy ? "a test is running in the microbrowser" : "the microbrowser is open"}
-            className={`absolute -top-0.5 left-5 size-2 rounded-full bg-ok shadow-[0_0_6px_var(--ok)] ring-2 ring-surface ${props.browser.led === "pulse" ? "cs-pulse" : ""}`}
+            data-led={onTools.led}
+            title={onTools.busy ? "a test is running in the microbrowser" : "the microbrowser is open"}
+            className={`absolute -top-0.5 left-5 size-2 rounded-full bg-ok shadow-[0_0_6px_var(--ok)] ring-2 ring-surface ${onTools.led === "pulse" ? "cs-pulse" : ""}`}
           />
         )}
         <span className="font-medium">Tools</span>
         <ChevronDown size={13} strokeWidth={2} className={`transition-transform ${open ? "rotate-180" : ""}`} />
-        {props.browser.busy && <span data-testid="tools-menu-busy" className="sr-only">a test is running in the browser</span>}
+        {onTools.busy && <span data-testid="tools-menu-busy" className="sr-only">a test is running in the browser</span>}
       </button>
       {open && createPortal(
         <div
@@ -576,20 +609,7 @@ function ToolsMenu(props: {
                 </span>
               </button>
               {/* Pinning keeps the menu open, so several can be pinned in a row. */}
-              <button
-                type="button"
-                role="menuitemcheckbox"
-                aria-checked={t.pinned}
-                aria-label={t.pinned ? `Unpin ${t.label} from the toolbar` : `Pin ${t.label} to the toolbar`}
-                title={t.pinned ? "Unpin from toolbar" : "Pin to toolbar"}
-                data-testid={`tools-pin-${t.id}`}
-                onClick={() => props.onPin(t.id)}
-                className={`m-1 grid size-7 shrink-0 place-items-center rounded-md transition-colors hover:bg-surface ${
-                  t.pinned ? "text-accent" : "text-subtle opacity-60 group-hover:opacity-100 focus-visible:opacity-100"
-                }`}
-              >
-                <Pin size={14} strokeWidth={2} className={t.pinned ? "fill-current" : ""} />
-              </button>
+              <PinButton testid={`tools-pin-${t.id}`} label={t.label} pinned={t.pinned} onPin={() => props.onPin(t.id)} />
             </div>
           ))}
           <div className="mx-1.5 my-1 h-px bg-line" />
@@ -597,6 +617,7 @@ function ToolsMenu(props: {
             This Mac
           </p>
           <MenuTool
+            pin={{ testid: "tools-pin-browser", pinned: props.browser.pinned, onPin: props.browser.onPin }}
             testid="microbrowser-toggle"
             label="Browser"
             hint={props.browser.busy ? "a test is running" : props.browser.open ? "open: watch web tests" : "watch web tests"}
@@ -634,15 +655,17 @@ function MenuTool(props: {
   pressed?: boolean;
   led?: "pulse" | "on";
   onClick: () => void;
+  /** Pinnable to the toolbar, like the apps. */
+  pin?: { testid: string; pinned: boolean; onPin: () => void };
 }): React.JSX.Element {
-  return (
+  const row = (
     <button
       type="button"
       role="menuitem"
       data-testid={props.testid}
       aria-pressed={props.pressed}
       onClick={props.onClick}
-      className="flex w-full items-start gap-2.5 rounded-md py-2 pr-2 pl-2.5 text-left hover:bg-raised"
+      className={`flex min-w-0 items-start gap-2.5 rounded-md py-2 pl-2.5 text-left ${props.pin ? "flex-1" : "w-full pr-2 hover:bg-raised"}`}
     >
       <span className="relative mt-0.5 text-dim">
         {props.icon}
@@ -658,6 +681,33 @@ function MenuTool(props: {
         <span className="text-[length:calc(13px*var(--cs-text,1))] font-medium text-fg">{props.label}</span>
         <span className="text-[length:calc(12px*var(--cs-text,1))] text-subtle">{props.hint}</span>
       </span>
+    </button>
+  );
+  if (!props.pin) return row;
+  return (
+    <div className="group flex items-start rounded-md hover:bg-raised">
+      {row}
+      <PinButton testid={props.pin.testid} label={props.label} pinned={props.pin.pinned} onPin={props.pin.onPin} />
+    </div>
+  );
+}
+
+/** The pin at the end of a Tools menu row: keeps that tool on the toolbar. */
+function PinButton(props: { testid: string; label: string; pinned: boolean; onPin: () => void }): React.JSX.Element {
+  return (
+    <button
+      type="button"
+      role="menuitemcheckbox"
+      aria-checked={props.pinned}
+      aria-label={props.pinned ? `Unpin ${props.label} from the toolbar` : `Pin ${props.label} to the toolbar`}
+      title={props.pinned ? "Unpin from toolbar" : "Pin to toolbar"}
+      data-testid={props.testid}
+      onClick={props.onPin}
+      className={`m-1 grid size-7 shrink-0 place-items-center rounded-md transition-colors hover:bg-surface ${
+        props.pinned ? "text-accent" : "text-subtle opacity-60 group-hover:opacity-100 focus-visible:opacity-100"
+      }`}
+    >
+      <Pin size={14} strokeWidth={2} className={props.pinned ? "fill-current" : ""} />
     </button>
   );
 }
