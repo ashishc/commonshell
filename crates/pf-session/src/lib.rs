@@ -260,6 +260,8 @@ pub struct HistoryEntry {
     pub preview: Option<String>,
     /// A shell tab (open ones only; closed shells aren't listed).
     pub shell: bool,
+    /// The coding agent other than Claude Code that runs it (`"kiro"`…).
+    pub engine: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -709,33 +711,55 @@ impl Manager {
             let open: Vec<SessionInfo> = inner.sessions.iter().map(|s| s.info.clone()).collect();
             (open, inner.recent.clone())
         };
-        // Transcript reads happen outside the lock.
+        // Transcript reads happen outside the lock. Claude Code's transcript
+        // is under the tab's id; another agent's conversation is its own
+        // (Kiro's is read from its store; others only say they have one).
+        let conversation = |id: &str, engine: Option<&str>, engine_session: Option<&str>| {
+            match (engine, engine_session) {
+                (None, _) => chat::first_prompt(id).map(|p| (Some(p), chat::last_active(id))),
+                (Some(_), None) => None,
+                (Some(engine), Some(sid)) => Some(
+                    kiro::conversation(sid)
+                        .filter(|_| engine == "kiro")
+                        .map_or((None, None), |c| (c.first_prompt.or(c.title), c.last_active)),
+                ),
+            }
+        };
         let mut rows: Vec<HistoryEntry> = open
             .into_iter()
-            .map(|s| HistoryEntry {
-                last_active: chat::last_active(&s.id),
-                preview: chat::first_prompt(&s.id),
-                status: Some(s.status),
-                open: true,
-                shell: s.shell,
-                id: s.id,
-                title: s.title,
-                cwd: s.cwd,
+            .map(|s| {
+                let (preview, last_active) =
+                    conversation(&s.id, s.engine.as_deref(), s.engine_session.as_deref())
+                        .unwrap_or((None, None));
+                HistoryEntry {
+                    last_active,
+                    preview,
+                    status: Some(s.status),
+                    open: true,
+                    shell: s.shell,
+                    id: s.id,
+                    title: s.title,
+                    cwd: s.cwd,
+                    engine: s.engine,
+                }
             })
             .collect();
         let mut closed: Vec<HistoryEntry> = recent
             .into_iter()
             .filter_map(|r| {
-                let preview = chat::first_prompt(&r.id)?; // nothing to resume
+                // Nothing to resume: not listed.
+                let (preview, last_active) =
+                    conversation(&r.id, r.engine.as_deref(), r.engine_session.as_deref())?;
                 Some(HistoryEntry {
-                    last_active: chat::last_active(&r.id).or(Some(r.closed_at)),
-                    preview: Some(preview),
+                    last_active: last_active.or(Some(r.closed_at)),
+                    preview,
                     status: None,
                     open: false,
                     shell: false,
                     id: r.id,
                     title: r.title,
                     cwd: r.cwd,
+                    engine: r.engine,
                 })
             })
             .collect();

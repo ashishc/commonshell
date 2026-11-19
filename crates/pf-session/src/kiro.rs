@@ -161,6 +161,73 @@ pub fn new_session(saved: &[Saved], since: chrono::DateTime<chrono::Utc>, taken:
         .map(|s| s.id.clone())
 }
 
+/// What session lists show of a conversation Kiro saved.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Conversation {
+    /// Kiro's own title for it (none while it is still "New Session").
+    pub title: Option<String>,
+    /// The first thing the person asked.
+    pub first_prompt: Option<String>,
+    /// Unix seconds of its last change.
+    pub last_active: Option<u64>,
+}
+
+/// A saved Kiro conversation, from `~/.kiro/sessions/<folder>/<id>/`.
+pub fn conversation(id: &str) -> Option<Conversation> {
+    conversation_in(&std::env::home_dir()?.join(".kiro/sessions"), id)
+}
+
+pub fn conversation_in(root: &Path, id: &str) -> Option<Conversation> {
+    if id.is_empty() || id.contains('/') || id.contains("..") {
+        return None;
+    }
+    let dir = std::fs::read_dir(root)
+        .ok()?
+        .flatten()
+        .map(|e| e.path().join(id))
+        .find(|d| d.join("session.json").is_file())?;
+    let meta: Value = serde_json::from_str(&std::fs::read_to_string(dir.join("session.json")).ok()?).ok()?;
+    let title = meta["title"]
+        .as_str()
+        .filter(|t| !t.is_empty() && *t != "New Session")
+        .map(str::to_string);
+    let last_active = meta["lastModifiedAt"]
+        .as_str()
+        .and_then(|t| t.parse::<chrono::DateTime<chrono::Utc>>().ok())
+        .map(|t| t.timestamp().max(0) as u64);
+    Some(Conversation { title, first_prompt: first_prompt(&dir.join("messages.jsonl")), last_active })
+}
+
+/// The first user message in a Kiro `messages.jsonl`, on one line. Stops reading at it.
+fn first_prompt(messages: &Path) -> Option<String> {
+    use std::io::BufRead;
+    let file = std::fs::File::open(messages).ok()?;
+    for line in std::io::BufReader::new(file).lines().map_while(Result::ok) {
+        if !line.contains("\"user\"") {
+            continue;
+        }
+        let Ok(v) = serde_json::from_str::<Value>(&line) else { continue };
+        if v["payload"]["type"] != "user" {
+            continue;
+        }
+        let text = match &v["payload"]["content"] {
+            Value::String(t) => t.clone(),
+            Value::Array(parts) => parts.iter().filter_map(|p| p["text"].as_str()).collect::<Vec<_>>().join(" "),
+            _ => continue,
+        };
+        let one_line = text.split_whitespace().collect::<Vec<_>>().join(" ");
+        if one_line.is_empty() {
+            continue;
+        }
+        let mut short: String = one_line.chars().take(160).collect();
+        if short.len() < one_line.len() {
+            short.push('…');
+        }
+        return Some(short);
+    }
+    None
+}
+
 /// In Yolo mode, Kiro's own UI never asks: every tool trusted, and the
 /// workspace too (for this launch). Flags the person passed stay as they are.
 pub fn with_yolo(args: &[String], yolo: bool) -> Vec<String> {
@@ -248,5 +315,34 @@ mod tests {
         assert_eq!(new_session(&saved, since, &["sess_other_tab".into()]).as_deref(), Some("sess_mine"));
         assert_eq!(new_session(&saved, "2026-11-18T20:00:00Z".parse().unwrap(), &[]), None);
         assert!(parse_sessions("not json").is_empty());
+    }
+
+    #[test]
+    fn saved_conversations_give_a_title_first_prompt_and_time() {
+        let root = tempfile::tempdir().unwrap();
+        let dir = root.path().join("ecbac375510ee918/sess_1");
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(
+            dir.join("session.json"),
+            r#"{"id":"sess_1","title":"Fix The Dropdown","lastModifiedAt":"2026-11-17T22:24:59.816Z"}"#,
+        )
+        .unwrap();
+        std::fs::write(
+            dir.join("messages.jsonl"),
+            concat!(
+                r#"{"payload":{"type":"agent_note","content":"<session_context>"}}"#, "\n",
+                r#"{"payload":{"type":"user","content":"Fix the\n  dropdown, it is cut"}}"#, "\n",
+                r#"{"payload":{"type":"user","content":"later"}}"#, "\n",
+            ),
+        )
+        .unwrap();
+        let c = conversation_in(root.path(), "sess_1").unwrap();
+        assert_eq!(c.title.as_deref(), Some("Fix The Dropdown"));
+        assert_eq!(c.first_prompt.as_deref(), Some("Fix the dropdown, it is cut"));
+        assert_eq!(c.last_active, Some(1794954299));
+        assert!(conversation_in(root.path(), "sess_missing").is_none());
+        assert!(conversation_in(root.path(), "../x").is_none());
+        std::fs::write(dir.join("session.json"), r#"{"title":"New Session"}"#).unwrap();
+        assert_eq!(conversation_in(root.path(), "sess_1").unwrap().title, None);
     }
 }

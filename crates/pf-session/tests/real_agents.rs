@@ -210,6 +210,15 @@ fn kiro_terminal_tab_survives_an_app_restart() {
         String::from_utf8_lossy(&base64::engine::general_purpose::STANDARD.decode(&snap.data).unwrap()).into_owned()
     };
     assert!(text.contains("ZEBRA"), "the earlier conversation is back");
+
+    // Closed, it stays in Sessions history with Kiro's first prompt.
+    m.close(&s.id).unwrap();
+    let row = m.history().into_iter().find(|e| e.id == s.id).expect("in history");
+    println!("history row: {row:?}");
+    assert_eq!(row.engine.as_deref(), Some("kiro"));
+    assert!(row.preview.as_deref().is_some_and(|p| p.contains("ZEBRA")), "Kiro's first prompt as the preview");
+    assert!(row.last_active.is_some());
+    m.shutdown();
 }
 
 /// Autonomous mode puts chat agents in Commonshell's sandbox, unless the

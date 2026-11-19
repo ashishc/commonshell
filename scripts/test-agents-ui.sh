@@ -24,7 +24,8 @@ JSON
 bridge=$!
 for _ in $(seq 1 40); do grep -q "bridge on" "$state/bridge.log" 2>/dev/null && break; sleep 0.25; done
 for t in "agents: pick another agent, trust the folder, chat, approve its edit" "agents: balanced grading lets a project edit through" \
-  "agents: refusing to trust a folder doesn't start the agent"; do
+  "agents: refusing to trust a folder doesn't start the agent" \
+  "agents: a closed agent session stays in Sessions history"; do
   "$PF" test --side apps/desktop/tests/agents.side --test "$t" --shared-browser --no-visual --no-reflect
 done
 test "$(cat "$work/hello.txt")" = "hi there"

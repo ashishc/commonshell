@@ -506,6 +506,142 @@
           "value": "true"
         }
       ]
+    },
+    {
+      "id": "agents-4",
+      "name": "agents: a closed agent session stays in Sessions history",
+      "commands": [
+        {
+          "command": "setWindowSize",
+          "target": "1100x800",
+          "value": ""
+        },
+        {
+          "command": "open",
+          "target": "/",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=agent-menu]",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "const p=document.querySelector('[data-testid=microbrowser-toggle]'); if(p && p.getAttribute('aria-pressed')==='true') p.click(); return true",
+          "value": "panel"
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=agent-menu]",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=engine-fake]",
+          "value": ""
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=engine-fake]",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=session-active] [data-testid=terminal-prompt]",
+          "value": ""
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=session-active] [data-testid=terminal-prompt-option]",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=session-active] [data-testid=chat-input][placeholder^='Ask ']",
+          "value": ""
+        },
+        {
+          "command": "type",
+          "target": "css=[data-testid=session-active] [data-testid=chat-input]",
+          "value": "make a file"
+        },
+        {
+          "command": "sendKeys",
+          "target": "css=[data-testid=session-active] [data-testid=chat-input]",
+          "value": "${KEY_ENTER}"
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=session-active] [data-testid=permission]",
+          "value": ""
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=session-active] [data-testid=permission-allow]",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=session-active] [data-testid=turn-footer]",
+          "value": ""
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=session-close-3]",
+          "value": ""
+        },
+        {
+          "command": "waitForElementNotPresent",
+          "target": "css=[data-testid=session-tab-3]",
+          "value": ""
+        },
+        {
+          "command": "assertElementNotPresent",
+          "target": "css=[data-testid=session-engine-3]",
+          "value": ""
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=sessions-button]",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=sessions-panel]",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=history-recent]",
+          "value": "10000"
+        },
+        {
+          "command": "assertText",
+          "target": "css=[data-testid=history-recent] [data-testid=history-engine]",
+          "value": "FAKE"
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=sessions-panel] [data-testid=history-recent]",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=session-engine-3]",
+          "value": "10000"
+        },
+        {
+          "command": "assertText",
+          "target": "css=[data-testid=session-engine-3]",
+          "value": "FAKE"
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=session-active] [data-testid=chat-reply]",
+          "value": "15000"
+        }
+      ]
     }
   ]
 }

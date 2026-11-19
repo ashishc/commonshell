@@ -185,6 +185,8 @@ export interface HistoryEntry {
   preview: string | null;
   /** An open shell tab. */
   shell: boolean;
+  /** The coding agent other than Claude Code that runs it ("kiro"…). */
+  engine?: string | null;
 }
 
 /** A file the session read, edited or wrote (pf_session::files). */
