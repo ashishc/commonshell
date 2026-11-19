@@ -5,6 +5,7 @@ import { teamAvailable } from "../team";
 import { telemetryPanel, telemetrySet, telemetryStatus, type TelemetryStatus } from "../telemetry";
 import { TEXT_SCALE_MAX, TEXT_SCALE_MIN, TEXT_SCALE_STEP, desktopTextScale, setDesktopTextScale } from "../theme";
 import { PermissionsPanel } from "./PermissionsPanel";
+import { PhoneSettings } from "./PhoneSettings";
 import { KnowledgePanel } from "./KnowledgePanel";
 import { DEFAULT_PHONE_WEB, PhonePairing } from "./PhonePairing";
 import { AboutPanel } from "./AboutPanel";
@@ -175,7 +176,12 @@ export function SettingsPanel(props: {
   /** Applies and saves at once, without the Save button (theme, keep awake). */
   onPatch: (patch: Partial<Settings>) => void;
   onClose: () => void;
+  /** On a paired phone: the phone's own appearance under General, no Phone
+   * tab (that pairs a phone), and the fields that name what runs on the Mac
+   * shown but changed only there (the Mac keeps them whatever is sent). */
+  phone?: { macName: string };
 }): React.JSX.Element {
+  const phone = props.phone;
   const [textScale, setTextScale] = useState(() => desktopTextScale());
   const [tab, setTab] = useState<Tab>(props.initialTab ?? "general");
   const [form, setForm] = useState<Settings>(props.settings);
@@ -208,9 +214,9 @@ export function SettingsPanel(props: {
   };
 
   return (
-    <div data-testid="settings" className="mx-auto flex w-full max-w-2xl flex-col gap-7 px-6 pb-8">
-      <div className="sticky top-0 z-10 -mx-6 flex flex-col gap-4 bg-canvas px-6 pt-8">
-        <div className="flex items-center justify-between">
+    <div data-testid="settings" className={phone ? "flex w-full flex-col gap-6 px-4 pb-8" : "mx-auto flex w-full max-w-2xl flex-col gap-7 px-6 pb-8"}>
+      <div className={phone ? "sticky -top-1 z-10 -mx-4 flex flex-col bg-canvas px-4 pt-2" : "sticky top-0 z-10 -mx-6 flex flex-col gap-4 bg-canvas px-6 pt-8"}>
+        {!phone && <div className="flex items-center justify-between">
           <h2 className="text-[length:calc(20px*var(--pf-text,1))] font-semibold tracking-tight">Settings</h2>
           <button
             type="button"
@@ -221,10 +227,10 @@ export function SettingsPanel(props: {
           >
             <X size={16} strokeWidth={1.8} />
           </button>
-        </div>
+        </div>}
 
-        <div role="tablist" aria-label="Settings sections" className="flex flex-wrap gap-1 border-b border-line">
-          {TABS.map(({ id, label, icon: Icon }) => (
+        <div role="tablist" aria-label="Settings sections" className={`flex gap-1 border-b border-line ${phone ? "overflow-x-auto pf-no-scrollbar" : "flex-wrap"}`}>
+          {TABS.filter(({ id }) => !(phone && id === "phone")).map(({ id, label, icon: Icon }) => (
             <button
               key={id}
               type="button"
@@ -233,11 +239,13 @@ export function SettingsPanel(props: {
               aria-selected={tab === id}
               aria-controls="settings-tabpanel"
               data-testid={`settings-tab-${id}`}
-              onClick={() => {
+              onClick={(e) => {
                 setTab(id);
                 if (id === "knowledge" || id === "team") telemetryPanel(id);
+                // On a phone the row scrolls: bring the picked tab, and the next, into view.
+                if (phone) e.currentTarget.scrollIntoView({ inline: "center", block: "nearest", behavior: "smooth" });
               }}
-              className={`-mb-px flex items-center gap-1.5 border-b-2 px-3 pt-1 pb-2.5 text-[length:calc(13px*var(--pf-text,1))] font-medium transition-colors ${
+              className={`-mb-px flex shrink-0 items-center gap-1.5 border-b-2 px-3 pt-1 pb-2.5 whitespace-nowrap text-[length:calc(13px*var(--pf-text,1))] font-medium transition-colors ${
                 tab === id ? "border-accent text-fg" : "border-transparent text-dim hover:text-fg"
               }`}
             >
@@ -251,6 +259,7 @@ export function SettingsPanel(props: {
       <div id="settings-tabpanel" role="tabpanel" aria-labelledby={`settings-tab-${tab}`} className="flex flex-col gap-7">
         {tab === "general" && (
           <>
+            {phone ? <PhoneSettings macName={phone.macName} embedded /> : <>
             <SetupCard claudePath={props.settings.claude_path} />
 
             <Card title="Privacy">
@@ -315,8 +324,9 @@ export function SettingsPanel(props: {
                 </div>
               </Row>
             </Card>
+            </>}
 
-            <Card title="Sessions">
+            <Card title={phone ? `Sessions on ${phone.macName}` : "Sessions"}>
               <div className="grid gap-2 p-3 sm:grid-cols-2" role="radiogroup" aria-label="Session mode">
                 {MODES.map(({ value, title, description, icon: Icon }) => {
                   const selected = form.mode === value;
@@ -422,8 +432,8 @@ export function SettingsPanel(props: {
                 ))}
               </select>
             </Row>
-            <Row label="Claude CLI" hint="Found on your PATH unless set." htmlFor="claude-path">
-              <input id="claude-path" data-testid="claude-path" placeholder="claude" className={`${inputClass} font-mono`} {...text("claude_path")} />
+            <Row label="Claude CLI" hint={phone ? "Change this on your Mac: it picks the program Commonshell runs." : "Found on your PATH unless set."} htmlFor="claude-path">
+              <input id="claude-path" data-testid="claude-path" placeholder="claude" disabled={!!phone} className={`${inputClass} font-mono disabled:opacity-60`} {...text("claude_path")} />
             </Row>
           </Card>
         )}
@@ -437,8 +447,8 @@ export function SettingsPanel(props: {
             >
               <input id="app-url" data-testid="app-url" placeholder="http://localhost:3000" className={`${inputClass} font-mono`} {...text("app_url")} />
             </Row>
-            <Row label="Start command" hint="Run in the session's folder when the app isn't up. Optional." htmlFor="app-start">
-              <input id="app-start" data-testid="app-start" placeholder="npm run dev" className={`${inputClass} font-mono`} {...text("app_start")} />
+            <Row label="Start command" hint={phone ? "Change this on your Mac: it is a command Commonshell runs there." : "Run in the session's folder when the app isn't up. Optional."} htmlFor="app-start">
+              <input id="app-start" data-testid="app-start" placeholder="npm run dev" disabled={!!phone} className={`${inputClass} font-mono disabled:opacity-60`} {...text("app_start")} />
             </Row>
           </Card>
         )}
@@ -455,8 +465,8 @@ export function SettingsPanel(props: {
 
         {tab === "knowledge" && <KnowledgePanel onTeams={() => setTab("team")} />}
 
-        {tab === "team" && <TeamPanel />}
-        {tab === "about" && <AboutPanel />}
+        {tab === "team" && <TeamPanel phone={!!phone} />}
+        {tab === "about" && <AboutPanel phone={!!phone} />}
       </div>
 
       {(dirty || error) && (

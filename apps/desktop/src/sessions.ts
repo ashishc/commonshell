@@ -313,6 +313,8 @@ export const sessions = {
   resize: (id: string, cols: number, rows: number) => call<object>("resize", { id, cols, rows }),
   /** Terminal scrollback (base64) and the byte offset it ends at. */
   ptySnapshot: (id: string) => call<{ data: string; offset: number }>("pty_snapshot", { id }),
+  /** What a terminal shows now, as text, and its size (the phone's read-only view). */
+  ptyScreen: (id: string) => call<{ text: string; cols: number; rows: number }>("pty_screen", { id }),
   send: (id: string, text: string) => call<object>("send", { id, text }),
   /** Stop what Claude is doing now. */
   interrupt: (id: string) => call<object>("interrupt", { id }),

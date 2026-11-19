@@ -213,7 +213,7 @@
         },
         {
           "command": "executeScript",
-          "target": "const R=document.getElementById('root');if(R.scrollWidth>R.clientWidth)throw new Error('sideways scroll '+R.scrollWidth+'>'+R.clientWidth);const tabs=[...document.querySelectorAll('[data-testid^=phone-tab-]')];if(tabs.length!==6)throw new Error('tabs '+tabs.length);const box=R.getBoundingClientRect();for(const t of tabs){const r=t.getBoundingClientRect();if(r.right>box.right+1||r.left<box.left-1)throw new Error(t.dataset.testid+' off screen');}return 1;",
+          "target": "const R=document.getElementById('root');if(R.scrollWidth>R.clientWidth)throw new Error('sideways scroll '+R.scrollWidth+'>'+R.clientWidth);const tabs=[...document.querySelectorAll('[data-testid^=phone-tab-]')];if(tabs.length!==4)throw new Error('tabs '+tabs.length);const box=R.getBoundingClientRect();for(const t of tabs){const r=t.getBoundingClientRect();if(r.right>box.right+1||r.left<box.left-1)throw new Error(t.dataset.testid+' off screen');}return 1;",
           "value": ""
         },
         {

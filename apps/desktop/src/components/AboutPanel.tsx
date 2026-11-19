@@ -42,7 +42,7 @@ const NEVER: string[] = [
 
 const body = "text-[length:calc(13.5px*var(--pf-text,1))] leading-relaxed";
 
-export function AboutPanel(): React.JSX.Element {
+export function AboutPanel(props: { /** On a paired phone: no Mac app updater. */ phone?: boolean }): React.JSX.Element {
   const [version, setVersion] = useState<string | null>(null);
 
   useEffect(() => {
@@ -97,7 +97,15 @@ export function AboutPanel(): React.JSX.Element {
         </div>
       </Card>
 
-      <UpdateCard version={version} />
+      {props.phone ? (
+        <Card title="Software update">
+          <p data-testid="update-phone" className={`px-4 py-3.5 ${body} text-dim`}>
+            This phone app updates itself. Update Commonshell on your Mac from its own Settings → About.
+          </p>
+        </Card>
+      ) : (
+        <UpdateCard version={version} />
+      )}
 
       <Card title="What we count">
         <div className="flex flex-col gap-4 px-4 py-4">

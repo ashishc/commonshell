@@ -47,7 +47,7 @@ lists what is counted.
 | `pair_attempted` | none | a pairing link is opened |
 | `pair_succeeded` | none | the Mac accepted the pairing |
 | `pair_failed` | none | pairing failed |
-| `tab_viewed` | `tab`: `session`, `schedule`, `memory`, `team` or `settings` | a tab is tapped |
+| `tab_viewed` | `tab`: a bottom tab (`session`, `projects`, `browser`, `apps`) or an app opened from Apps (`schedule`, `memory`, `team`, `files`, `usage`, `settings`) | a tab or app is tapped |
 | `message_sent` | none | a message reaches a session |
 
 Also sent by Analite itself: one pageview per phone-app load (`tracker.js` on the

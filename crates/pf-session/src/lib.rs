@@ -268,6 +268,16 @@ pub struct PtySnapshot {
     pub offset: u64,
 }
 
+/// What a terminal shows right now, as plain text, and its size: a phone
+/// draws it read-only without the scrollback, and without resizing the Mac's
+/// terminal to fit.
+#[derive(Serialize)]
+pub struct PtyScreen {
+    pub text: String,
+    pub cols: u16,
+    pub rows: u16,
+}
+
 #[derive(Serialize, Deserialize, Default)]
 struct SavedState {
     #[serde(default)]
@@ -1127,6 +1137,12 @@ impl Manager {
             }
             _ => bail!("session is not running in terminal mode"),
         }
+    }
+
+    pub fn pty_screen(&self, id: &str) -> Result<PtyScreen> {
+        let mut inner = self.lock();
+        let s = inner.get(id)?;
+        Ok(PtyScreen { text: s.screen.text(), cols: s.size.cols, rows: s.size.rows })
     }
 
     pub fn resize(&self, id: &str, cols: u16, rows: u16) -> Result<()> {

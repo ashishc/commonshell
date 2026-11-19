@@ -123,6 +123,76 @@
           "command": "executeScript",
           "target": "if(!localStorage.getItem('pf.pwa.key') || JSON.parse(localStorage.getItem('pf.pwa.macs')).length!==1) throw new Error('not kept'); if(!navigator.serviceWorker.controller) throw new Error('no service worker');",
           "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "await new Promise(r=>setTimeout(r,1500));const b=[...document.querySelectorAll('button')].find(b=>b.textContent.trim()==='Not now');if(b)b.click();return 1;",
+          "value": ""
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=phone-tab-apps]",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=phone-app-settings]",
+          "value": "20000"
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=phone-app-settings]",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=settings-tab-claude]",
+          "value": "30000"
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=settings-tab-claude]",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=claude-path]",
+          "value": "20000"
+        },
+        {
+          "command": "executeScript",
+          "target": "if(!document.querySelector('[data-testid=claude-path]').disabled) throw new Error('Claude CLI is editable from the phone'); return 1;",
+          "value": ""
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=phone-tab-session]",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[aria-label='New session']",
+          "value": "20000"
+        },
+        {
+          "command": "click",
+          "target": "css=[aria-label='New session']",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=phone-new-engine-claude]",
+          "value": "30000"
+        },
+        {
+          "command": "verifyElementPresent",
+          "target": "css=[data-testid=phone-new-agent]",
+          "value": ""
+        },
+        {
+          "command": "verifyElementPresent",
+          "target": "css=[data-testid=phone-new-worktree]",
+          "value": ""
         }
       ]
     }
