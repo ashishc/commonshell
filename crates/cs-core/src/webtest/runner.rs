@@ -421,8 +421,9 @@ impl<'a> Runner<'a> {
                 if self.out.steps.iter().filter(|s| !s.ok).count() == 1 {
                     self.shot(&format!("step-{index}-failed")).await;
                 }
-                // verify* failures are soft: record and continue.
-                if !cmd.command.starts_with("verify") {
+                // verify* failures are soft: record and continue. A run the
+                // browser ended (--target external: tab closed, stopped) is over.
+                if !cmd.command.starts_with("verify") || self.wd.ended().is_some() {
                     failed_hard = true;
                     break;
                 }
@@ -480,6 +481,10 @@ impl<'a> Runner<'a> {
         }
         if let Ok(Value::Array(fails)) = self.wd.execute(NETWORK_SCRIPT, vec![]).await {
             for f in fails.iter().filter_map(Value::as_str) {
+                // As above: the browser's own favicon request is noise.
+                if f.ends_with("/favicon.ico") {
+                    continue;
+                }
                 if !self.out.network_failures.iter().any(|n| n == f) {
                     self.out.network_failures.push(f.to_string());
                 }
@@ -516,6 +521,7 @@ impl<'a> Runner<'a> {
                 match self.wd.find(using, &value).await {
                     Ok(el) => return Ok(el),
                     Err(e) if is_transient(&e) => last = Some(e),
+                    Err(e) if self.wd.ended().is_some() => return Err(e),
                     Err(e) => return Err(e).with_context(|| format!("invalid locator {l:?}")),
                 }
             }
@@ -579,7 +585,7 @@ impl<'a> Runner<'a> {
         loop {
             match check().await {
                 Ok(()) => return Ok(()),
-                Err(e) if Instant::now() >= deadline => return Err(e),
+                Err(e) if Instant::now() >= deadline || self.wd.ended().is_some() => return Err(e),
                 Err(_) => tokio::time::sleep(Duration::from_millis(100)).await,
             }
         }
@@ -787,7 +793,16 @@ impl<'a> Runner<'a> {
                 })
                 .await?
             }
-            "pause" => tokio::time::sleep(Duration::from_millis(target.trim().parse().unwrap_or(1000))).await,
+            "pause" => {
+                let until = Instant::now() + Duration::from_millis(target.trim().parse().unwrap_or(1000));
+                // Wake early if the browser ends the run (--target external).
+                while Instant::now() < until && self.wd.ended().is_none() {
+                    tokio::time::sleep(until.saturating_duration_since(Instant::now()).min(Duration::from_millis(100))).await;
+                }
+                if let Some(why) = self.wd.ended() {
+                    return Err(super::external::Detached(why).into());
+                }
+            }
             "setWindowSize" => {
                 let (w, h) = target.split_once('x').context("setWindowSize target must look like 1280x800")?;
                 wd.set_window_size(w.trim().parse()?, h.trim().parse()?).await?;

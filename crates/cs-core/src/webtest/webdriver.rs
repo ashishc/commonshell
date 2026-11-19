@@ -38,6 +38,9 @@ pub fn is_transient(e: &anyhow::Error) -> bool {
 pub struct Element(pub String);
 
 pub struct Session {
+    /// Set for `--target external`: the calls go to the person's Chrome
+    /// through the extension (CDP, see `cdp.rs`) instead of WebDriver.
+    ext: Option<std::sync::Arc<super::external::ExtLink>>,
     http: reqwest::Client,
     base: String,
     pub server: String,
@@ -62,18 +65,39 @@ impl Session {
         let value = unwrap_response(resp).await?;
         let id = value["sessionId"].as_str().context("WebDriver returned no sessionId")?;
         let ios = capabilities["platformName"].as_str().is_some_and(|p| p.eq_ignore_ascii_case("ios"));
-        Ok(Self { http, base: format!("{server}/session/{id}"), id: id.to_string(), server, ios })
+        Ok(Self { ext: None, http, base: format!("{server}/session/{id}"), id: id.to_string(), server, ios })
     }
 
     /// Join a session someone else started (the Commonshell app's shared browser).
     pub fn attach(server: &str, id: &str) -> Result<Self> {
         let http = reqwest::Client::builder().timeout(Duration::from_secs(120)).build()?;
         let server = server.trim_end_matches('/').to_string();
-        Ok(Self { http, base: format!("{server}/session/{id}"), id: id.to_string(), server, ios: false })
+        Ok(Self { ext: None, http, base: format!("{server}/session/{id}"), id: id.to_string(), server, ios: false })
     }
 
-    /// A Chrome DevTools Protocol command (chromedriver only).
+    /// A tab of the person's Chrome, through the Commonshell extension.
+    pub fn external(link: std::sync::Arc<super::external::ExtLink>) -> Self {
+        Self {
+            ext: Some(link),
+            http: reqwest::Client::new(),
+            base: String::new(),
+            server: "chrome-extension".into(),
+            id: "external".into(),
+            ios: false,
+        }
+    }
+
+    /// Why the session is over before it was closed (the extension detached:
+    /// tab closed, stopped by the person, ...). Always None over WebDriver.
+    pub fn ended(&self) -> Option<String> {
+        self.ext.as_ref().and_then(|x| x.ended())
+    }
+
+    /// A Chrome DevTools Protocol command (chromedriver, or the extension).
     pub async fn cdp(&self, cmd: &str, params: Value) -> Result<Value> {
+        if let Some(x) = &self.ext {
+            return x.cdp(cmd, params).await;
+        }
         self.post("/goog/cdp/execute", json!({"cmd": cmd, "params": params})).await
     }
 
@@ -94,74 +118,126 @@ impl Session {
     }
 
     pub async fn close(&self) -> Result<()> {
+        if let Some(x) = &self.ext {
+            x.close().await;
+            return Ok(());
+        }
         self.cmd(reqwest::Method::DELETE, "", None).await.map(|_| ())
     }
 
     pub async fn goto(&self, url: &str) -> Result<()> {
+        if let Some(x) = &self.ext {
+            return x.goto(url).await;
+        }
         self.post("/url", json!({"url": url})).await.map(|_| ())
     }
 
     pub async fn current_url(&self) -> Result<String> {
+        if let Some(x) = &self.ext {
+            return x.current_url().await;
+        }
         Ok(self.get("/url").await?.as_str().unwrap_or_default().to_string())
     }
 
     pub async fn title(&self) -> Result<String> {
+        if let Some(x) = &self.ext {
+            return x.title().await;
+        }
         Ok(self.get("/title").await?.as_str().unwrap_or_default().to_string())
     }
 
     pub async fn find(&self, using: &str, value: &str) -> Result<Element> {
+        if let Some(x) = &self.ext {
+            return x.find(using, value).await;
+        }
         element_id(&self.post("/element", json!({"using": using, "value": value})).await?)
     }
 
     pub async fn find_all(&self, using: &str, value: &str) -> Result<Vec<Element>> {
+        if let Some(x) = &self.ext {
+            return x.find_all(using, value).await;
+        }
         let v = self.post("/elements", json!({"using": using, "value": value})).await?;
         v.as_array().into_iter().flatten().map(element_id).collect()
     }
 
     pub async fn find_in(&self, parent: &Element, using: &str, value: &str) -> Result<Element> {
+        if let Some(x) = &self.ext {
+            return x.find_in(parent, using, value).await;
+        }
         element_id(
             &self.post(&format!("/element/{}/element", parent.0), json!({"using": using, "value": value})).await?,
         )
     }
 
     pub async fn click(&self, el: &Element) -> Result<()> {
+        if let Some(x) = &self.ext {
+            return x.click(el).await;
+        }
         self.post(&format!("/element/{}/click", el.0), json!({})).await.map(|_| ())
     }
 
     pub async fn clear(&self, el: &Element) -> Result<()> {
+        if let Some(x) = &self.ext {
+            return x.clear(el).await;
+        }
         self.post(&format!("/element/{}/clear", el.0), json!({})).await.map(|_| ())
     }
 
     pub async fn send_keys(&self, el: &Element, text: &str) -> Result<()> {
+        if let Some(x) = &self.ext {
+            return x.send_keys(el, text).await;
+        }
         self.post(&format!("/element/{}/value", el.0), json!({"text": text})).await.map(|_| ())
     }
 
     pub async fn text(&self, el: &Element) -> Result<String> {
+        if let Some(x) = &self.ext {
+            return x.text(el).await;
+        }
         Ok(self.get(&format!("/element/{}/text", el.0)).await?.as_str().unwrap_or_default().to_string())
     }
 
     pub async fn property(&self, el: &Element, name: &str) -> Result<Value> {
+        if let Some(x) = &self.ext {
+            return x.property(el, name).await;
+        }
         self.get(&format!("/element/{}/property/{name}", el.0)).await
     }
 
     pub async fn attribute(&self, el: &Element, name: &str) -> Result<Option<String>> {
+        if let Some(x) = &self.ext {
+            return x.attribute(el, name).await;
+        }
         Ok(self.get(&format!("/element/{}/attribute/{name}", el.0)).await?.as_str().map(String::from))
     }
 
     pub async fn is_displayed(&self, el: &Element) -> Result<bool> {
+        if let Some(x) = &self.ext {
+            return x.is_displayed(el).await;
+        }
         Ok(self.get(&format!("/element/{}/displayed", el.0)).await?.as_bool().unwrap_or(false))
     }
 
     pub async fn is_enabled(&self, el: &Element) -> Result<bool> {
+        if let Some(x) = &self.ext {
+            return x.is_enabled(el).await;
+        }
         Ok(self.get(&format!("/element/{}/enabled", el.0)).await?.as_bool().unwrap_or(false))
     }
 
     pub async fn is_selected(&self, el: &Element) -> Result<bool> {
+        if let Some(x) = &self.ext {
+            return x.is_selected(el).await;
+        }
         Ok(self.get(&format!("/element/{}/selected", el.0)).await?.as_bool().unwrap_or(false))
     }
 
     /// Run a script as a function body (`return` allowed), like Selenium IDE does.
     pub async fn execute(&self, script: &str, args: Vec<Value>) -> Result<Value> {
+        if let Some(x) = &self.ext {
+            return x.execute(script, args).await;
+        }
         self.post("/execute/sync", json!({"script": script, "args": args})).await
     }
 
@@ -170,6 +246,9 @@ impl Session {
     }
 
     pub async fn screenshot(&self) -> Result<Vec<u8>> {
+        if let Some(x) = &self.ext {
+            return x.screenshot().await;
+        }
         let b64 = self.get("/screenshot").await?;
         base64::engine::general_purpose::STANDARD
             .decode(b64.as_str().context("screenshot was not a string")?)
@@ -178,41 +257,65 @@ impl Session {
 
     /// Every window (tab) of the session, in the order they opened.
     pub async fn window_handles(&self) -> Result<Vec<String>> {
+        if self.ext.is_some() {
+            return Err(super::cdp::unsupported("switching windows"));
+        }
         let v = self.get("/window/handles").await?;
         Ok(v.as_array().map(|a| a.iter().filter_map(|h| h.as_str().map(String::from)).collect()).unwrap_or_default())
     }
 
     /// The window (tab) commands go to.
     pub async fn window_handle(&self) -> Result<String> {
+        if self.ext.is_some() {
+            return Err(super::cdp::unsupported("switching windows"));
+        }
         Ok(self.get("/window").await?.as_str().unwrap_or_default().to_string())
     }
 
     pub async fn switch_to_window(&self, handle: &str) -> Result<()> {
+        if self.ext.is_some() {
+            return Err(super::cdp::unsupported("switching windows"));
+        }
         self.post("/window", json!({"handle": handle})).await.map(|_| ())
     }
 
     /// Open a blank tab (not switched to) and return its handle.
     pub async fn new_tab(&self) -> Result<String> {
+        if self.ext.is_some() {
+            return Err(super::cdp::unsupported("opening tabs"));
+        }
         let v = self.post("/window/new", json!({"type": "tab"})).await?;
         Ok(v["handle"].as_str().context("WebDriver returned no window handle")?.to_string())
     }
 
     /// Close the current window (tab).
     pub async fn close_window(&self) -> Result<()> {
+        if self.ext.is_some() {
+            return Err(super::cdp::unsupported("closing windows"));
+        }
         self.cmd(reqwest::Method::DELETE, "/window", None).await.map(|_| ())
     }
 
     pub async fn set_window_size(&self, width: u32, height: u32) -> Result<()> {
+        if let Some(x) = &self.ext {
+            return x.set_window_size(width, height).await;
+        }
         self.post("/window/rect", json!({"width": width, "height": height})).await.map(|_| ())
     }
 
     /// The focused element.
     pub async fn active(&self) -> Result<Element> {
+        if let Some(x) = &self.ext {
+            return element_id(&x.execute("return document.activeElement;", vec![]).await?);
+        }
         element_id(&self.get("/element/active").await?)
     }
 
     /// Tap (touch) or click (mouse) at a point of the viewport, in CSS pixels.
     pub async fn tap_at(&self, x: i64, y: i64, touch: bool) -> Result<()> {
+        if self.ext.is_some() {
+            return Err(super::cdp::unsupported("tapping at a point"));
+        }
         let (id, kind) = if touch { ("finger", "touch") } else { ("mouse", "mouse") };
         let actions = [
             json!({"type": "pointerMove", "duration": 0, "origin": "viewport", "x": x, "y": y}),
@@ -229,6 +332,9 @@ impl Session {
 
     /// Move the mouse to an element, optionally double-clicking it.
     pub async fn pointer(&self, el: &Element, double_click: bool) -> Result<()> {
+        if let Some(x) = &self.ext {
+            return x.pointer(el, double_click).await;
+        }
         let mut actions =
             vec![json!({"type": "pointerMove", "duration": 0, "origin": {ELEMENT_KEY: el.0}, "x": 0, "y": 0})];
         if double_click {
@@ -253,12 +359,18 @@ impl Session {
     /// Touch-drag from `(x, y)` by `(dx, dy)` pixels. `origin` is an element
     /// (`x, y` are offsets from its center) or `"viewport"`.
     pub async fn drag(&self, origin: Value, x: i64, y: i64, dx: i64, dy: i64) -> Result<()> {
+        if self.ext.is_some() {
+            return Err(super::cdp::unsupported("touch swipes and scrolls (swipe*, scroll*)"));
+        }
         self.post("/actions", drag_actions(origin, x, y, dx, dy)).await?;
         self.cmd(reqwest::Method::DELETE, "/actions", None).await.map(|_| ())
     }
 
     /// The window's size (on a phone in a native app, the screen's).
     pub async fn window_size(&self) -> Result<(i64, i64)> {
+        if let Some(x) = &self.ext {
+            return x.window_size().await;
+        }
         let r = self.get("/window/rect").await?;
         let n = |k: &str| r[k].as_f64().map(|v| v as i64).context("WebDriver returned no window size");
         Ok((n("width")?, n("height")?))
@@ -266,11 +378,17 @@ impl Session {
 
     /// The browser's back button, or Android's system back.
     pub async fn back(&self) -> Result<()> {
+        if let Some(x) = &self.ext {
+            return x.back().await;
+        }
         self.post("/back", json!({})).await.map(|_| ())
     }
 
     /// Hide the on-screen keyboard (Appium only).
     pub async fn hide_keyboard(&self) -> Result<()> {
+        if self.ext.is_some() {
+            return Err(super::cdp::unsupported("hideKeyboard"));
+        }
         if self.execute("mobile: hideKeyboard", vec![json!({})]).await.is_ok() {
             return Ok(());
         }
@@ -282,11 +400,17 @@ impl Session {
 
     /// Run an asynchronous script; it finishes by calling its last argument.
     pub async fn execute_async(&self, script: &str, args: Vec<Value>) -> Result<Value> {
+        if let Some(x) = &self.ext {
+            return x.execute_async(script, args).await;
+        }
         self.post("/execute/async", json!({"script": script, "args": args})).await
     }
 
     /// Browser console entries (chromedriver's legacy log endpoint); empty if unsupported.
     pub async fn browser_log(&self) -> Vec<Value> {
+        if self.ext.is_some() {
+            return Vec::new();
+        }
         match self.post("/se/log", json!({"type": "browser"})).await {
             Ok(Value::Array(a)) => a,
             _ => Vec::new(),

@@ -174,7 +174,8 @@ enum Command {
         /// Mobile browser for android/ios without --app (default Chrome on Android, Safari on iOS)
         #[arg(long)]
         browser: Option<String>,
-        /// The tab to test in, for --target external
+        /// --target external: the tab you must pick on the Allow page in Chrome
+        /// (its id or the start of its URL); without it, any tab you pick
         #[arg(long)]
         tab: Option<String>,
     },
