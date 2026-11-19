@@ -14,4 +14,10 @@ while [ -L "$self" ]; do
 done
 here=$(cd "$(dirname "$self")" && pwd -P)
 
-PF_EXE="$here/pf" exec "$here/../../MacOS/pf-desktop" pf "$@"
+# The app binary is named after the product (tauri.conf.json mainBinaryName);
+# pf-desktop is the Cargo name, for builds that don't rename it.
+for app in "$here/../../MacOS/Commonshell" "$here/../../MacOS/pf-desktop"; do
+  [ -x "$app" ] && PF_EXE="$here/pf" exec "$app" pf "$@"
+done
+echo "pf: the Commonshell app binary is missing from $(cd "$here/../.." && pwd -P)/MacOS" >&2
+exit 127

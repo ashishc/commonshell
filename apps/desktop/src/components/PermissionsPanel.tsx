@@ -4,7 +4,7 @@ import { timeAgo } from "../format";
 import { sessions, type GradeStats, type GradingMode, type PermissionsInfo } from "../sessions";
 import { Card, Row } from "./SettingsPanel";
 
-const MODES: { value: GradingMode; label: string; hint: string; disabled?: string }[] = [
+const MODES: { value: GradingMode; label: string; hint: string; disabled?: string; danger?: boolean }[] = [
   {
     value: "shadow",
     label: "Shadow",
@@ -20,6 +20,12 @@ const MODES: { value: GradingMode; label: string; hint: string; disabled?: strin
     value: "autonomous",
     label: "Autonomous",
     hint: "Also network installs you've approved 5 times. Other coding agents run in a macOS sandbox that only lets them write inside the project; Claude tabs stay Balanced.",
+  },
+  {
+    value: "yolo",
+    label: "YOLO",
+    danger: true,
+    hint: "Never asks. Every agent runs every command and edit without approval, including deletes, pushes and anything outside the project, with no sandbox. Claude asks you once to accept its own Bypass Permissions warning. Use it only in a project you can afford to lose.",
   },
 ];
 
@@ -87,7 +93,7 @@ export function PermissionsPanel(props: {
             <label
               key={m.value}
               className={`flex gap-3 rounded-lg border p-3 ${
-                props.mode === m.value ? "border-accent bg-accent-soft" : "border-line"
+                props.mode === m.value ? (m.danger ? "border-danger bg-danger-soft" : "border-accent bg-accent-soft") : "border-line"
               } ${m.disabled ? "opacity-50" : "hover:bg-raised"}`}
             >
               <input
@@ -101,7 +107,7 @@ export function PermissionsPanel(props: {
                 className="mt-0.5"
               />
               <span className="min-w-0">
-                <span className="block text-[length:calc(13px*var(--pf-text,1))] font-medium text-fg">{m.label}</span>
+                <span className={`block text-[length:calc(13px*var(--pf-text,1))] font-medium ${m.danger ? "text-danger" : "text-fg"}`}>{m.label}</span>
                 <span className="mt-0.5 block text-[length:calc(12px*var(--pf-text,1))] text-dim">{m.disabled ?? m.hint}</span>
               </span>
             </label>

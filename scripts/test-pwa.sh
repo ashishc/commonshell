@@ -2,7 +2,7 @@
 # End-to-end test of the phone web app: builds it, serves it on
 # 127.0.0.1:1441, starts a stand-in Mac (crates/pf-web/examples/test_mac.rs,
 # relays on: a browser can only connect through one, so this needs the
-# internet), and runs tests/pathfinder/pwa.side with the Mac's pairing code
+# internet), and runs tests/commonshell/pwa.side with the Mac's pairing code
 # (single use, so each run starts a fresh Mac). PF: the pf binary to run it.
 set -eu
 root="$(cd "$(dirname "$0")/.." && pwd)"
@@ -20,5 +20,5 @@ trap 'kill $mac $web 2>/dev/null' EXIT
 for _ in $(seq 1 40); do grep -q "^PAIR" target/test-mac.log 2>/dev/null && break; sleep 1; done
 code="$(grep "^PAIR" target/test-mac.log | cut -d' ' -f2)"
 [ -n "$code" ] || { echo "the test Mac didn't start" >&2; exit 1; }
-sed "s#__CODE__#$code#" tests/pathfinder/pwa.side > target/pwa.side
+sed "s#__CODE__#$code#" tests/commonshell/pwa.side > target/pwa.side
 "$PF" test --side target/pwa.side --shared-browser --no-visual --no-reflect

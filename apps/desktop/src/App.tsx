@@ -7,6 +7,7 @@ import { SessionRow, SessionsPanel, useHistory } from "./components/SessionsPane
 import type { Tab as SettingsTab } from "./components/SettingsPanel";
 import { TitleBar } from "./components/TitleBar";
 import { DashboardStrip } from "./components/DashboardStrip";
+import { openKnowledgeOn } from "./components/KnowledgePanel";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import { onSessionEvent, sessions, sessionsAvailable, type SessionInfo, type Settings } from "./sessions";
 import { applyTextScale, applyTheme, desktopTextScale } from "./theme";
@@ -153,6 +154,9 @@ function SessionsShell(): React.JSX.Element {
           return next;
         });
         setList((prev) => prev.map((s) => (s.id === e.id ? { ...s, status: e.status, mode: e.mode } : s)));
+      } else if (e.type === "prompt") {
+        // A menu waiting on an answer appeared or went away (e.g. "trust this folder?").
+        setList((prev) => prev.map((s) => (s.id === e.id ? { ...s, prompt: e.prompt ?? undefined } : s)));
       } else if (e.type === "title") {
         setList((prev) => prev.map((s) => (s.id === e.id ? { ...s, title: e.title, title_source: e.title_source } : s)));
       } else if (e.type === "sessions_changed") {
@@ -335,6 +339,10 @@ function SessionsShell(): React.JSX.Element {
         onRename={rename}
         onView={(v) => setView((cur) => (cur === v ? "session" : v))}
         onMemory={() => openSettings("knowledge")}
+        onUsage={() => {
+          openKnowledgeOn("usage");
+          openSettings("knowledge");
+        }}
         onTeam={() => openSettings("team")}
         onPhone={() => openSettings("phone")}
         microbrowserOpen={microbrowser && !mbMinimized}
@@ -399,7 +407,7 @@ function SessionsShell(): React.JSX.Element {
         )}
 
         {view === "settings" && settings && (
-          <div className="absolute inset-0 overflow-y-auto bg-canvas">
+          <div className="pf-no-scrollbar absolute inset-0 overflow-y-auto bg-canvas">
             <Suspense fallback={null}>
               <SettingsPanel
                 key={settingsOpen.n}
@@ -414,7 +422,7 @@ function SessionsShell(): React.JSX.Element {
         )}
 
         {view === "projects" && (
-          <div className="absolute inset-0 overflow-y-auto bg-canvas">
+          <div className="pf-no-scrollbar absolute inset-0 overflow-y-auto bg-canvas">
             <Suspense fallback={null}>
               <ProjectsPanel />
             </Suspense>
@@ -520,7 +528,7 @@ function Welcome(props: { onNew: () => void; onFolder: (cwd: string) => void; on
   const recent = (entries ?? []).filter((e) => !e.open).slice(0, 5);
   const [folder, setFolder] = useState("");
   return (
-    <div className="h-full overflow-y-auto">
+    <div className="pf-no-scrollbar h-full overflow-y-auto">
       <div className="mx-auto flex max-w-xl flex-col gap-8 px-6 pt-[14vh] pb-12">
         <div className="flex flex-col items-start gap-4">
           <Logo size={40} />

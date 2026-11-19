@@ -219,7 +219,7 @@ fn another_agent_runs_in_a_chat_tab() {
         let e = events.clone();
         Arc::new(move |ev| e.lock().unwrap().push(ev))
     };
-    let m = Manager::open(state.path().into(), sink).unwrap();
+    let m = trusting(Manager::open(state.path().into(), sink).unwrap());
     let mut settings = m.settings();
     settings.mode = Mode::Chat;
     settings.engines = vec![fake_engine()];
@@ -388,7 +388,7 @@ fn another_agent_runs_in_a_chat_tab() {
     // The engine and its session survive a restart of the app.
     m.shutdown();
     drop(m);
-    let m2 = Manager::open(state.path().into(), Arc::new(|_| {})).unwrap();
+    let m2 = trusting(Manager::open(state.path().into(), Arc::new(|_| {})).unwrap());
     let back = m2.list().into_iter().find(|s| s.id == id).unwrap();
     assert_eq!(back.engine.as_deref(), Some("fake"));
     assert_eq!(
@@ -401,7 +401,7 @@ fn another_agent_runs_in_a_chat_tab() {
 #[test]
 fn a_missing_agent_says_so_in_the_tab() {
     let state = tempfile::tempdir().unwrap();
-    let m = Manager::open(state.path().into(), Arc::new(|_| {})).unwrap();
+    let m = trusting(Manager::open(state.path().into(), Arc::new(|_| {})).unwrap());
     let mut settings = m.settings();
     settings.mode = Mode::Chat;
     settings.engines = vec![engines::Engine {
@@ -427,7 +427,7 @@ fn graded_permissions_shadow_then_balanced() {
     let state = tempfile::tempdir().unwrap();
     let work = tempfile::tempdir().unwrap();
     std::fs::create_dir(work.path().join(".git")).unwrap(); // edits here can be undone
-    let m = Manager::open(state.path().into(), Arc::new(|_| {})).unwrap();
+    let m = trusting(Manager::open(state.path().into(), Arc::new(|_| {})).unwrap());
     let mut settings = m.settings();
     settings.mode = Mode::Chat;
     settings.engines = vec![fake_engine()];
@@ -529,7 +529,7 @@ fn autonomous_mode_sandboxes_the_agent() {
     std::fs::create_dir(work.path().join(".git")).unwrap();
     // Outside the project and outside the temp folders the sandbox allows.
     let outside = tempfile::tempdir_in(std::env::current_dir().unwrap()).unwrap();
-    let m = Manager::open(state.path().into(), Arc::new(|_| {})).unwrap();
+    let m = trusting(Manager::open(state.path().into(), Arc::new(|_| {})).unwrap());
     let mut settings = m.settings();
     settings.mode = Mode::Chat;
     settings.engines = vec![fake_engine()];

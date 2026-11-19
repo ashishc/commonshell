@@ -357,7 +357,7 @@ function StepList({ steps, testid = "mb-steps" }: { steps: LiveStep[]; testid?: 
 /** The shared browser's tabs: pick one, close one, or open another. */
 function TabStrip(props: { tabs: BrowserTab[]; act: Act; onNew: () => void }): React.JSX.Element {
   return (
-    <div role="tablist" data-testid="mb-tabs" className="flex min-w-0 items-center gap-1 overflow-x-auto overflow-y-hidden [scrollbar-width:none]">
+    <div role="tablist" data-testid="mb-tabs" className="flex min-w-0 items-center gap-1 overflow-x-auto overflow-y-hidden pf-no-scrollbar">
       {props.tabs.map((t, i) => (
         <div
           key={t.id}

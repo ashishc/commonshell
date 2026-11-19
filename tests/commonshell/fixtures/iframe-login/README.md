@@ -7,11 +7,11 @@ that typed text reaches it.
 Serve the folder on two origins, then run the tests:
 
 ```
-cd tests/pathfinder/fixtures/iframe-login
+cd tests/commonshell/fixtures/iframe-login
 python3 -m http.server 4320 --bind 127.0.0.1 &   # outer pages, http://127.0.0.1:4320
 python3 -m http.server 4321 --bind 127.0.0.1 &   # the form, http://localhost:4321
 cargo test -p pf-core a_tap_in_a_cross_origin_frame -- --ignored
-target/debug/pf test --side tests/pathfinder/iframe-field-check.side --no-visual --no-reflect
+target/debug/pf test --side tests/commonshell/iframe-field-check.side --no-visual --no-reflect
 ```
 
 - `outer.html`: the form in a frame from the other origin (like Apple's).

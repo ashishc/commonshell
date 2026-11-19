@@ -1,0 +1,282 @@
+{
+  "version": "2.0",
+  "name": "mode switch",
+  "url": "http://127.0.0.1:4872",
+  "tests": [
+    {
+      "name": "mode switch: tabs keep going terminal to chat and back",
+      "commands": [
+        {
+          "command": "setWindowSize",
+          "target": "1100x800",
+          "value": ""
+        },
+        {
+          "command": "open",
+          "target": "/",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=agent-menu]",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "const p=document.querySelector('[data-testid=microbrowser-toggle]'); if(p && p.getAttribute('aria-pressed')==='true') p.click(); return true",
+          "value": "panel"
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=agent-menu]",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=engine-claude]",
+          "value": ""
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=engine-claude]",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=session-active] [data-testid=terminal]",
+          "value": "30000"
+        },
+        {
+          "command": "pause",
+          "target": "8000",
+          "value": ""
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=agent-menu]",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=engine-kiro]",
+          "value": ""
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=engine-kiro]",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=session-engine-1]",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=session-active] [data-testid=terminal]",
+          "value": "30000"
+        },
+        {
+          "command": "pause",
+          "target": "8000",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "const p=document.querySelector('[data-testid=microbrowser-toggle]'); if(p && p.getAttribute('aria-pressed')==='true') p.click(); return true",
+          "value": "panel"
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=view-settings]",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=mode-chat]",
+          "value": ""
+        },
+        {
+          "command": "click",
+          "target": "css=label:has([data-testid=mode-chat])",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=mode-chat]:checked",
+          "value": ""
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=settings-save]",
+          "value": ""
+        },
+        {
+          "command": "waitForElementNotPresent",
+          "target": "css=[data-testid=settings-save]",
+          "value": "60000"
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=session-tab-1]",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=session-active] [data-testid=chat-input]",
+          "value": "60000"
+        },
+        {
+          "command": "assertElementNotPresent",
+          "target": "css=[data-testid=session-active] [data-testid=chat-restart]",
+          "value": ""
+        },
+        {
+          "command": "assertElementNotPresent",
+          "target": "css=[data-testid=session-active] [data-testid=terminal-prompt]",
+          "value": ""
+        },
+        {
+          "command": "type",
+          "target": "css=[data-testid=session-active] [data-testid=chat-input]",
+          "value": "Reply with just the word PONG."
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=session-active] [data-testid=chat-send]:not([disabled])",
+          "value": "120000"
+        },
+        {
+          "command": "sendKeys",
+          "target": "css=[data-testid=session-active] [data-testid=chat-input]",
+          "value": "${KEY_ENTER}"
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "xpath=//*[@data-testid='session-active']//*[@data-testid='chat-reply'][contains(., 'PONG')]",
+          "value": "180000"
+        },
+        {
+          "command": "assertElementNotPresent",
+          "target": "css=[data-testid=session-active] [data-testid=chat-restart]",
+          "value": ""
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=session-tab-0]",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=session-active] [data-testid=chat-input]",
+          "value": "60000"
+        },
+        {
+          "command": "assertElementNotPresent",
+          "target": "css=[data-testid=session-active] [data-testid=chat-restart]",
+          "value": ""
+        },
+        {
+          "command": "assertElementNotPresent",
+          "target": "css=[data-testid=session-active] [data-testid=terminal-prompt]",
+          "value": ""
+        },
+        {
+          "command": "type",
+          "target": "css=[data-testid=session-active] [data-testid=chat-input]",
+          "value": "Reply with just the word PONG."
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=session-active] [data-testid=chat-send]:not([disabled])",
+          "value": "120000"
+        },
+        {
+          "command": "sendKeys",
+          "target": "css=[data-testid=session-active] [data-testid=chat-input]",
+          "value": "${KEY_ENTER}"
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "xpath=//*[@data-testid='session-active']//*[@data-testid='chat-reply'][contains(., 'PONG')]",
+          "value": "180000"
+        },
+        {
+          "command": "assertElementNotPresent",
+          "target": "css=[data-testid=session-active] [data-testid=chat-restart]",
+          "value": ""
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=view-settings]",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=mode-terminal]",
+          "value": ""
+        },
+        {
+          "command": "click",
+          "target": "css=label:has([data-testid=mode-terminal])",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=mode-terminal]:checked",
+          "value": ""
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=settings-save]",
+          "value": ""
+        },
+        {
+          "command": "waitForElementNotPresent",
+          "target": "css=[data-testid=settings-save]",
+          "value": "60000"
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=session-tab-0]",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=session-active] [data-testid=terminal]",
+          "value": "30000"
+        },
+        {
+          "command": "pause",
+          "target": "6000",
+          "value": ""
+        },
+        {
+          "command": "assertElementNotPresent",
+          "target": "css=[data-testid=session-active] [data-testid=terminal-restart]",
+          "value": ""
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=session-tab-1]",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=session-active] [data-testid=terminal]",
+          "value": "30000"
+        },
+        {
+          "command": "pause",
+          "target": "6000",
+          "value": ""
+        },
+        {
+          "command": "assertElementNotPresent",
+          "target": "css=[data-testid=session-active] [data-testid=terminal-restart]",
+          "value": ""
+        }
+      ]
+    }
+  ]
+}

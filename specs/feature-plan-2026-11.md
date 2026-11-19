@@ -170,7 +170,7 @@ It's built on the existing goals and tasks (`crates/pf-core/src/store.rs`), the 
   (`crates/pf-core/src/api.rs`). Phones reach them through the `projects` command (`crates/pf-remote`),
   limited to `PHONE_PROJECTS` in the desktop.
 - Tested: core API tests, the real API through `pf serve` on a throwaway data folder, and
-  `tests/pathfinder/projects.side` (desktop, and phone at 360px with 150% text).
+  `tests/commonshell/projects.side` (desktop, and phone at 360px with 150% text).
 - Live only after the Mac app restarts (backend) and a phone deploy.
 
 ## Status (2026-11-16)

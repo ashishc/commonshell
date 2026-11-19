@@ -104,7 +104,17 @@ fn file_of(name: &str, input: &serde_json::Value) -> Option<(String, &'static st
         "Edit" | "MultiEdit" => Some((path("file_path")?, "edited")),
         "Write" => Some((path("file_path")?, "written")),
         "NotebookEdit" => Some((path("notebook_path")?, "edited")),
-        _ => None,
+        // Other agents over ACP: named by title, with the tool's kind alongside.
+        _ => {
+            let file = path("path")
+                .or_else(|| path("file_path"))
+                .or_else(|| input["_locations"][0]["path"].as_str().map(String::from))?;
+            match input["_kind"].as_str()? {
+                "read" => Some((file, "read")),
+                "edit" | "delete" | "move" => Some((file, "edited")),
+                _ => None,
+            }
+        }
     }
 }
 
@@ -599,6 +609,19 @@ mod tests {
         assert_eq!(names, ["src/a.rs", "notes.md", "src/b.rs"]);
         assert!(files[0].read && files[0].edited && !files[0].written);
         assert!(files[1].written && files[1].path == "/work/app/notes.md");
+    }
+
+    #[test]
+    fn other_agents_calls_count_by_kind() {
+        let cwd = Path::new("/work/app");
+        let log = log(vec![
+            ("Write File", json!({"_kind": "edit", "path": "/work/app/hello.txt", "text": "hi"})),
+            ("Read a.rs", json!({"_kind": "read", "_locations": [{"path": "/work/app/a.rs"}]})),
+            ("ls -la", json!({"_kind": "execute", "command": "ls -la", "cwd": "/work/app"})),
+        ]);
+        let files = touched_in(&log, cwd);
+        let names: Vec<_> = files.iter().map(|f| (f.display.as_str(), f.read, f.edited)).collect();
+        assert_eq!(names, [("a.rs", true, false), ("hello.txt", false, true)]);
     }
 
     #[test]

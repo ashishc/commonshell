@@ -48,7 +48,7 @@ impl Graphiti {
             "params": {
                 "protocolVersion": PROTOCOL,
                 "capabilities": {},
-                "clientInfo": {"name": "pathfinder-memory", "version": env!("CARGO_PKG_VERSION")}
+                "clientInfo": {"name": "commonshell-memory", "version": env!("CARGO_PKG_VERSION")}
             }
         }))?;
         if init.get("error").is_some() {
@@ -133,7 +133,7 @@ impl Graphiti {
                 "episode_body": e.graph_body(),
                 "group_id": e.space.as_str(),
                 "source": "text",
-                "source_description": format!("pathfinder {} learning ({})", e.space, e.kind.as_str()),
+                "source_description": format!("commonshell {} learning ({})", e.space, e.kind.as_str()),
                 "reference_time": e.created_at,
             }),
         )?;
