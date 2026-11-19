@@ -62,7 +62,7 @@ Rules every script follows (shared code in `scripts/lib.sh`):
 | `headless` | A fresh headless Chrome (the default). `--headed` shows it; `--mobile` emulates a phone. |
 | `microbrowser` | The Commonshell app's microbrowser, where the person can watch. Same as the old `--shared-browser`. Automated runs use `headless`: the microbrowser is the person's. |
 | `android`, `ios` | A phone or simulator through Appium (`--appium <url>`, default `http://127.0.0.1:4723`), with `--device` and `--app`. Same as the old `--appium <url> --platform android\|ios`. |
-| `external` | The person's own browser, through the Commonshell browser extension. Not available yet: it gives a clear error. |
+| `external` | A tab of the person's own Chrome, through the Commonshell Browser Link extension (`apps/browser-extension`, protocol in its `PROTOCOL.md`). `cs test` opens the extension's Allow page in Chrome and waits (120 s, `COMMONSHELL_EXTERNAL_TIMEOUT_SECS` or `test.external_timeout_secs`); `--tab <id or URL prefix>` says which tab to pick. Desktop web commands only: swipes, `hideKeyboard` and window switching fail clearly. Automated by `apps/browser-extension/tests/cs-test-e2e.mjs` (a throwaway Chrome; manual cases in `manual-cs-test.md`). |
 
 ## Writing a test: manual cases first
 

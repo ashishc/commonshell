@@ -63,6 +63,11 @@ pub const SHIPPED: &[(&str, u32, &str, &str)] = &[
     ("cs-appium-testing", 2, "SKILL.md", "7638669e6388118729200cf68a899b0e8929a49f78d7cdf83d9a9d4d4eebb461"),
     ("cs-appium-testing", 2, "references/phone-commands.md", "13d53743d5093d3ddfc4449fd984064b289fb95b29e61de5b644d8825f7d4851"),
     ("cs-appium-testing", 2, "references/setup.md", "18976e5139f0ccc1a8e9c02dc7f336cdeab3feb589dc7305149d74deb79e64f8"),
+    ("cs-web-testing", 3, "SKILL.md", "4440ead3a889bc435083f626517965bcefe6d5c13e345d0477902f17e3f7c213"),
+    ("cs-web-testing", 3, "references/web-recipes.md", "debe71632a660c4b872ffc3f5cc63e404e9af1db0938d0b3bb10713abdb528f4"),
+    ("cs-selenium-testing", 3, "SKILL.md", "33b4e88310c12268de012e36c35997f211c7e8db766e2efe5d788f506d4cbef1"),
+    ("cs-selenium-testing", 3, "references/commands.md", "df2b87a64f88f11b0c90b5415f3c716d2ed8329af2a732ad92ce4d90134bc96a"),
+    ("cs-selenium-testing", 3, "references/locators.md", "008a8f2b556515b62787dd9bc76bd2edc0e446980a98a67045638fb3860fb114"),
 ];
 
 /// The value `metadata.managed-by` holds in Commonshell's skills.
