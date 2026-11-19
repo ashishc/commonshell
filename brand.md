@@ -80,5 +80,6 @@ keeping everything on your Mac. Commonshell is made by the maker of OpenAloud.
   live until they are deployed.
 - The site's icon and colours (white arrow, neutral grey with a blue accent) don't match
   the app's mark (C>_ in saffron and gold on graphite).
-- The phone app is served at pathfinder-app-g3z.pages.dev, the pairing QR opens that
-  address, and the site names the ~/.pathfinder folder.
+- The pairing QR opens app.commonshell.com (2026-11-18). Phones paired before then still
+  use pathfinder-app-g3z.pages.dev, which serves the same app. The site names the
+  ~/.pathfinder folder.

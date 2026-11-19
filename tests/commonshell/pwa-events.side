@@ -2,7 +2,7 @@
   "id": "pwa-events",
   "version": "2.0",
   "name": "pwa-events",
-  "url": "https://pathfinder-app-g3z.pages.dev/",
+  "url": "https://app.commonshell.com/",
   "tests": [
     {
       "name": "phone app opens and shows the install popup",
