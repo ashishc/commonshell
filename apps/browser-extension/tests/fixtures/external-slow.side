@@ -1,0 +1,51 @@
+{
+  "id": "fa3b6330-7b84-43c6-8342-ed5ddcd8e16f",
+  "version": "2.0",
+  "name": "External slow",
+  "url": "http://127.0.0.1:8765",
+  "tests": [
+    {
+      "id": "31a851b1-01d8-4d30-9ce5-4be44fa54bf3",
+      "name": "External slow",
+      "commands": [
+        {
+          "id": "443ecec6-6caf-488e-8196-318e039ee62f",
+          "comment": "",
+          "command": "open",
+          "target": "/form.html",
+          "targets": [],
+          "value": ""
+        },
+        {
+          "id": "9de9ad30-1dc0-4e1a-add1-a070869619e5",
+          "comment": "",
+          "command": "pause",
+          "target": "8000",
+          "targets": [],
+          "value": ""
+        },
+        {
+          "id": "a3c39861-cf3e-4274-b98d-480f4781f8f6",
+          "comment": "",
+          "command": "assertText",
+          "target": "id=h",
+          "targets": [],
+          "value": "Not saved"
+        },
+        {
+          "id": "205f21ca-745e-4629-9eb3-02553e519d7d",
+          "comment": "",
+          "command": "click",
+          "target": "id=save",
+          "targets": [],
+          "value": ""
+        }
+      ]
+    }
+  ],
+  "suites": [],
+  "urls": [
+    "http://127.0.0.1:8765"
+  ],
+  "plugins": []
+}

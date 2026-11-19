@@ -722,7 +722,8 @@ fn tools() -> Vec<Value> {
             "Test a web page (headless Chrome by default) or a phone app. Give url + verify to have a Selenium IDE \
              test written and run (saved to tests/commonshell/ when it passes), or side_path to run an existing .side \
              file. target picks where it runs: microbrowser (the browser in Commonshell, the user watches), headless, \
-             external (the user's own browser; not available yet) or android/ios (through Appium; native apps need \
+             external (a tab of the user's own Chrome through the Commonshell extension; the user must click Allow \
+             in Chrome, so tell them first) or android/ios (through Appium; native apps need \
              side_path). Captures screenshots, console errors and failed requests; with a Claude key, also checks the \
              screenshots. Results feed the learning loop; with task_id the task is completed as pass/fail.",
             json!({
@@ -733,11 +734,11 @@ fn tools() -> Vec<Value> {
                 "task_id": id("Task"),
                 "visual": {"type": "boolean", "default": true},
                 "mobile": {"type": "boolean", "default": false, "description": "Test the mobile web: phone-sized screen, touch, mobile user agent"},
-                "target": {"type": "string", "enum": cs_core::webtest::TargetKind::names(), "default": "headless", "description": "Where to run: microbrowser (the browser the user has open in Commonshell, so they watch and can take over), headless, external (the user's own browser through the Commonshell extension; not available yet), android or ios (Appium)"},
+                "target": {"type": "string", "enum": cs_core::webtest::TargetKind::names(), "default": "headless", "description": "Where to run: microbrowser (the browser the user has open in Commonshell, so they watch and can take over), headless, external (a tab of the user's own Chrome through the Commonshell extension, after they click Allow there), android or ios (Appium)"},
                 "appium_url": {"type": "string", "description": "target android/ios: the Appium server (default http://127.0.0.1:4723)"},
                 "device": {"type": "string", "description": "target android/ios: device or simulator name (iOS simulators need one)"},
                 "app": {"type": "string", "description": "target android/ios: native app (.apk/.app/.ipa path or URL, or an installed app's id); without it, the phone's browser"},
-                "tab": {"type": "string", "description": "target external: the tab to test in"},
+                "tab": {"type": "string", "description": "target external: the tab the user must pick on the Allow page (its id or the start of its URL); the run fails if they pick another"},
                 "shared_browser": {"type": "boolean", "default": false, "description": "Same as target microbrowser"},
             }),
             &[],

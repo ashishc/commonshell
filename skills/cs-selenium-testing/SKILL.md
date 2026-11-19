@@ -3,7 +3,7 @@ name: cs-selenium-testing
 description: Use when writing, reading or fixing Selenium IDE .side files for Commonshell's runner (cs test --side), when choosing a command or locator for a step, or when running .side tests in a WebDriver browser (headless or headed Chrome, mobile emulation, Safari, Firefox or a Selenium Grid).
 metadata:
   managed-by: commonshell
-  version: "2"
+  version: "3"
 ---
 
 # Selenium IDE .side files in Commonshell
@@ -60,8 +60,9 @@ cs test --side ... --target microbrowser   # the Commonshell microbrowser (see c
 cs test --side ... --target android|ios    # a phone through Appium (see cs-appium-testing)
 ```
 
-`--target` is `microbrowser`, `headless` (the default), `external` (the person's own
-browser through the Commonshell browser extension; not available yet), `android` or `ios`.
+`--target` is `microbrowser`, `headless` (the default), `external` (a tab of the person's
+own Chrome through the Commonshell browser extension, after they click Allow there), `android`
+or `ios`.
 `--headed` and `--mobile` go with `headless`. The older `--shared-browser` (=
 `--target microbrowser`) and `--appium <url> --platform android|ios` still work.
 

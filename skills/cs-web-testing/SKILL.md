@@ -3,7 +3,7 @@ name: cs-web-testing
 description: Use when testing a web app or web page with Commonshell, either in the Commonshell microbrowser (the shared browser the person watches and can take over) or in headless Chrome, including mobile-web emulation, local fixtures, picking real selectors, and turning the person's own clicks (the browser recording) into a test.
 metadata:
   managed-by: commonshell
-  version: "2"
+  version: "3"
 ---
 
 # Web testing with Commonshell
@@ -20,9 +20,13 @@ The file format and every command are in `cs-selenium-testing`.
 | Headed Chrome | add `--headed` | Debugging a run in a visible window. |
 | Mobile web (emulated) | add `--mobile` | Phone-sized 390×844 screen, touch, mobile user agent. |
 
-`--headed` and `--mobile` go with `--target headless` only. `--target external` (the
-person's own browser, through the Commonshell browser extension) isn't available yet and
-says so. Run one test with `--test "<name>"`; `cs runs` lists past runs and `cs runs <id>`
+`--headed` and `--mobile` go with `--target headless` only. `--target external` runs in a
+tab of the person's own Chrome through the Commonshell Browser Link extension: Commonshell
+opens an Allow page in their Chrome and waits up to 120 s, so tell them before you run it.
+Each run asks again; if they close the tab or press Stop, the run fails with that reason and
+doesn't reconnect. Desktop web commands only (no swipes or `hideKeyboard`). If it times out,
+the extension isn't installed or is off: chrome://extensions, Developer mode, "Load unpacked",
+`apps/browser-extension`. Run one test with `--test "<name>"`; `cs runs` lists past runs and `cs runs <id>`
 shows one in detail.
 
 **Microbrowser.** The .side file runs in the browser shown in Commonshell

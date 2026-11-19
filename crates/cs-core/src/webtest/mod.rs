@@ -4,7 +4,9 @@
 
 pub mod appium;
 pub mod browse;
+pub mod cdp;
 pub mod driver;
+pub mod external;
 #[cfg(test)]
 mod fake_webdriver;
 pub mod movie;
@@ -24,7 +26,7 @@ use serde_json::{Value, json};
 
 pub use runner::{RunOutcome, StepResult};
 pub use store::TestRun;
-pub use target::{DEFAULT_APPIUM_URL, EXTERNAL_NOT_AVAILABLE, Target, TargetChoice, TargetKind};
+pub use target::{DEFAULT_APPIUM_URL, Target, TargetChoice, TargetKind};
 
 use crate::config::{self, TestConfig};
 use crate::learn::{self, EpisodeKind, EpisodeOutcome, LearnReport, MatchContext, NewEpisode, Pattern};
@@ -225,7 +227,15 @@ pub async fn run(store: &mut Store, router: &Router, cfg: &TestConfig, req: &Tes
 
 async fn run_tests(store: &mut Store, router: &Router, cfg: &TestConfig, req: &TestRequest) -> Result<Vec<TestReport>> {
     let phone = match &req.target {
-        Target::External { .. } => bail!(EXTERNAL_NOT_AVAILABLE),
+        Target::External { tab } => {
+            // A tab of the person's own Chrome, after they click Allow there.
+            let opts = external::ExternalOptions::from_config(cfg);
+            let link = external::connect(&external_run_name(req)?, tab.as_deref(), &opts).await?;
+            let session = Session::external(link);
+            let result = run_in_session(store, router, cfg, req, &session, Mode::Web).await;
+            session.close().await.ok();
+            return result;
+        }
         Target::Appium(a) => Some(a),
         Target::Microbrowser | Target::Headless => None,
     };
@@ -273,6 +283,21 @@ async fn run_tests(store: &mut Store, router: &Router, cfg: &TestConfig, req: &T
     result
 }
 
+/// The name the person sees on the extension's Allow page.
+fn external_run_name(req: &TestRequest) -> Result<String> {
+    Ok(match &req.side {
+        Some((_, Some(name))) => name.clone(),
+        Some((path, None)) => {
+            let p = SideProject::load(path)?;
+            match p.tests.as_slice() {
+                [one] => one.name.clone(),
+                _ => p.name,
+            }
+        }
+        None => req.verify.clone(),
+    })
+}
+
 /// Ask the Commonshell app (over the live socket) to open its browser on the
 /// site under test, and wait for it.
 async fn open_shared(req: &TestRequest) -> Result<browse::Shared> {
@@ -311,7 +336,7 @@ async fn run_in_session(
         if tests.is_empty() {
             bail!("no test named {:?} in {}", only.as_deref().unwrap_or(""), path.display());
         }
-        for test in tests {
+        for test in tests.iter().copied() {
             let run_id = new_id();
             let shots = config::data_dir()?.join("screenshots").join(&run_id);
             let outcome =
@@ -343,6 +368,14 @@ async fn run_in_session(
                 )
                 .await?,
             );
+            // The extension ended the run (tab closed, stopped): the other tests can't run.
+            if wd.ended().is_some() {
+                let left = tests.len() - reports.len();
+                if left > 0 {
+                    eprintln!("Chrome ended the test run, so {left} more test(s) from {} didn't run", path.display());
+                }
+                break;
+            }
         }
         return Ok(reports);
     }

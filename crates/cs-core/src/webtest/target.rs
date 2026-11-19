@@ -9,10 +9,6 @@ use super::appium::{AppiumTarget, Platform};
 /// The Appium server used by `--target android|ios` without `--appium`.
 pub const DEFAULT_APPIUM_URL: &str = "http://127.0.0.1:4723";
 
-/// Why `--target external` fails today.
-pub const EXTERNAL_NOT_AVAILABLE: &str = "--target external is not available yet: it needs the Commonshell browser \
-extension, which isn't released. Use --target microbrowser (the browser in the Commonshell app) or --target headless for now.";
-
 /// The name given to `--target`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TargetKind {
@@ -61,8 +57,9 @@ pub enum Target {
     /// The browser open in the Commonshell app (see `browse`), so the user
     /// watches it there and can take over.
     Microbrowser,
-    /// A tab of the user's own browser, through the Commonshell browser
-    /// extension. Not available yet; `tab` will pick the tab.
+    /// A tab of the user's own Chrome, through the Commonshell browser
+    /// extension (see `external`). `tab`, if set, is the tab the person must
+    /// pick on the Allow page: its id or the start of its URL.
     External { tab: Option<String> },
     /// A phone through an Appium server (native app or mobile web).
     Appium(AppiumTarget),
@@ -232,7 +229,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn external_says_it_needs_the_extension() {
+    async fn external_waits_for_the_extension_then_says_how_to_install_it() {
         let mut store = crate::store::Store::open_in_memory().unwrap();
         let router = crate::llm::Router::from_config(&Default::default()).unwrap();
         let req = super::super::TestRequest {
@@ -249,9 +246,15 @@ mod tests {
             live: None,
             target: Target::External { tab: None },
         };
-        let err = super::super::run(&mut store, &router, &Default::default(), &req).await.unwrap_err().to_string();
-        assert_eq!(err, EXTERNAL_NOT_AVAILABLE);
-        assert!(err.contains("not available yet") && err.contains("browser extension"));
+        // An opener that opens nothing, so nobody clicks Allow.
+        let cfg = crate::config::TestConfig {
+            external_timeout_secs: Some(1),
+            external_opener: Some(vec!["true".into()]),
+            ..Default::default()
+        };
+        let err = super::super::run(&mut store, &router, &cfg, &req).await.unwrap_err().to_string();
+        assert!(err.starts_with("Chrome didn't connect within 1 s"), "{err}");
+        assert!(err.contains("Load unpacked") && err.contains("apps/browser-extension"), "{err}");
     }
 
     #[test]
