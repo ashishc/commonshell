@@ -219,10 +219,11 @@ in the project, run with `{cs} test --side <file> --no-visual --no-reflect` (--t
 past runs). How to work: first write the manual test cases (numbered steps with the expected result) in a .md file next to \
 the .side file, then run each step on its own against the target and check it, and only then add the checked steps to the \
 .side file. Never write a whole .side file in one go. \
-Where it runs: --shared-browser runs it in the Commonshell microbrowser, the browser the user watches live and can take over \
+Where it runs: --target microbrowser|headless|android|ios (external, the user's own browser, isn't available yet). \
+--target microbrowser runs it in the Commonshell microbrowser, the browser the user watches live and can take over \
 (opened on the test's site if it isn't open; if they are already on a page there, it runs from that page); use it for web \
-tests unless told otherwise. Without it, a fresh headless browser (--headed shows it, --mobile is a phone-sized screen). \
-Phones go through Appium: `--appium http://127.0.0.1:4723 --platform android|ios`, with --app <.apk/.app/.ipa path or \
+tests unless told otherwise. --target headless (the default) is a fresh headless browser (--headed shows it, --mobile is a \
+phone-sized screen). --target android|ios goes through Appium (http://127.0.0.1:4723 unless --appium <url>), with --app <.apk/.app/.ipa path or \
 URL, or an installed app id such as com.android.settings or com.apple.Preferences> for a native app, or without --app for \
 the phone's browser (Chrome or Safari; --browser picks). iOS simulators need --device \"<simulator name>\". Check the \
 server with `curl <url>/status`; boot an Android emulator with `emulator -avd <name>` and an iOS simulator with \
