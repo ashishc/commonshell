@@ -1,0 +1,167 @@
+{
+ "version": "2.0",
+ "name": "projects-fast",
+ "url": "http://localhost:1420",
+ "tests": [
+  {
+   "name": "A",
+   "commands": [
+    {
+     "command": "setWindowSize",
+     "target": "390x844",
+     "value": ""
+    },
+    {
+     "command": "open",
+     "target": "/tests/harness/phone.html?projectsDelay=60000",
+     "value": ""
+    },
+    {
+     "command": "executeScript",
+     "target": "localStorage.clear(); return 1",
+     "value": ""
+    },
+    {
+     "command": "open",
+     "target": "/tests/harness/phone.html?projectsDelay=3000",
+     "value": ""
+    },
+    {
+     "command": "waitForElementVisible",
+     "target": "css=[data-testid=phone-tab-projects]",
+     "value": "8000"
+    },
+    {
+     "command": "click",
+     "target": "css=[data-testid=phone-tab-projects]",
+     "value": ""
+    },
+    {
+     "command": "waitForElementPresent",
+     "target": "xpath=//p[contains(.,\"Loading projects\")]",
+     "value": "3000"
+    },
+    {
+     "command": "waitForElementVisible",
+     "target": "css=[data-testid=project-card]",
+     "value": "6000"
+    },
+    {
+     "command": "assertText",
+     "target": "css=[data-testid=project-card]",
+     "value": "Ship the phone app In progress 1 of 2 done"
+    }
+   ]
+  },
+  {
+   "name": "B",
+   "commands": [
+    {
+     "command": "open",
+     "target": "/tests/harness/phone.html?projectsDelay=3000",
+     "value": ""
+    },
+    {
+     "command": "waitForElementVisible",
+     "target": "css=[data-testid=phone-tab-projects]",
+     "value": "8000"
+    },
+    {
+     "command": "click",
+     "target": "css=[data-testid=phone-tab-projects]",
+     "value": ""
+    },
+    {
+     "command": "waitForElementVisible",
+     "target": "css=[data-testid=project-card]",
+     "value": "500"
+    },
+    {
+     "command": "assertElementNotPresent",
+     "target": "xpath=//p[contains(.,\"Loading projects\")]",
+     "value": ""
+    },
+    {
+     "command": "pause",
+     "target": "3200",
+     "value": ""
+    },
+    {
+     "command": "executeScript",
+     "target": "return String(window.fake.goalsCalls)",
+     "value": "calls"
+    },
+    {
+     "command": "assert",
+     "target": "calls",
+     "value": "1"
+    },
+    {
+     "command": "assertText",
+     "target": "css=[data-testid=project-card]",
+     "value": "Ship the phone app In progress 1 of 2 done"
+    }
+   ]
+  },
+  {
+   "name": "C",
+   "commands": [
+    {
+     "command": "executeScript",
+     "target": "localStorage.setItem('pf.pwa.mac','m2'); return 1",
+     "value": ""
+    },
+    {
+     "command": "open",
+     "target": "/tests/harness/phone.html?projectsDelay=3000",
+     "value": ""
+    },
+    {
+     "command": "waitForElementVisible",
+     "target": "css=[data-testid=phone-tab-projects]",
+     "value": "8000"
+    },
+    {
+     "command": "click",
+     "target": "css=[data-testid=phone-tab-projects]",
+     "value": ""
+    },
+    {
+     "command": "waitForElementPresent",
+     "target": "xpath=//p[contains(.,\"Loading projects\")]",
+     "value": "3000"
+    },
+    {
+     "command": "executeScript",
+     "target": "localStorage.removeItem('pf.pwa.mac'); return 1",
+     "value": ""
+    }
+   ]
+  },
+  {
+   "name": "D",
+   "commands": [
+    {
+     "command": "open",
+     "target": "/tests/harness/phone.html",
+     "value": ""
+    },
+    {
+     "command": "pause",
+     "target": "3000",
+     "value": ""
+    },
+    {
+     "command": "executeScript",
+     "target": "return String(performance.getEntriesByType('resource').some(e => /ProjectsPanel/.test(e.name)))",
+     "value": "pre"
+    },
+    {
+     "command": "assert",
+     "target": "pre",
+     "value": "true"
+    }
+   ]
+  }
+ ]
+}

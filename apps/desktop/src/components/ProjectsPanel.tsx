@@ -32,8 +32,38 @@ function progress(tasks: Task[]): { done: number; total: number; blocked: number
   };
 }
 
+// The last list read, kept so the screen opens with it at once while a fresh one
+// is fetched (on the phone that's a round trip to the Mac). Keyed by the phone's
+// picked Mac, so another Mac's projects never show.
+const CACHE = "pf.projects.last";
+
+function cacheKey(): string {
+  try {
+    return `${CACHE}:${localStorage.getItem("pf.pwa.mac") ?? "local"}`;
+  } catch {
+    return CACHE;
+  }
+}
+
+function cached(): Project[] | null {
+  try {
+    const raw = localStorage.getItem(cacheKey());
+    return raw ? (JSON.parse(raw) as Project[]) : null;
+  } catch {
+    return null;
+  }
+}
+
+function keep(projects: Project[]): void {
+  try {
+    localStorage.setItem(cacheKey(), JSON.stringify(projects));
+  } catch {
+    // Storage full or blocked: the next open just waits for the Mac.
+  }
+}
+
 export function ProjectsPanel(props: { phone?: boolean }): React.JSX.Element {
-  const [projects, setProjects] = useState<Project[] | null>(null);
+  const [projects, setProjects] = useState<Project[] | null>(cached);
   const [showFinished, setShowFinished] = useState(false);
   const [openId, setOpenId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -43,6 +73,7 @@ export function ProjectsPanel(props: { phone?: boolean }): React.JSX.Element {
       api
         .goals(showFinished)
         .then((p) => {
+          if (!showFinished) keep(p);
           setProjects(p);
           setError(null);
         })

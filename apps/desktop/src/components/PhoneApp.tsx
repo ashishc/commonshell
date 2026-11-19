@@ -156,6 +156,13 @@ const PhoneTerminal = lazy(() => import("./PhoneTerminal").then((m) => ({ defaul
 const AppsHome = lazy(() => import("./PhoneApps").then((m) => ({ default: m.AppsHome })));
 const AppScreen = lazy(() => import("./PhoneApps").then((m) => ({ default: m.AppScreen })));
 
+/** Once the phone is idle after starting: fetch the Projects tab's code, so opening it doesn't wait for two downloads. */
+function warmUp(): void {
+  const later = (f: () => void) =>
+    typeof window.requestIdleCallback === "function" ? window.requestIdleCallback(f, { timeout: 3000 }) : setTimeout(f, 1500);
+  later(() => void import("./PhoneApps").then(() => import("./ProjectsPanel")).catch(() => {}));
+}
+
 /** Bottom tabs: sessions, projects, the Mac's test browser, and every other app (see `APPS`). */
 type Tab = "session" | "projects" | "browser" | "apps";
 /** What the session screen shows: the chat, the terminal, or the folder's files. */
@@ -173,6 +180,7 @@ const viewsFor = (s: SessionInfo | null | undefined): View[] =>
   s?.shell ? ["terminal", "files"] : hasTerminal(s) ? ["chat", "terminal", "files"] : ["chat", "files"];
 
 export function PhoneApp(): React.JSX.Element {
+  useEffect(warmUp, []);
   const [status, setStatus] = useState<Status | null>(() => readJson<Status>(STATUS_KEY));
   const [error, setError] = useState<string | null>(null);
   /** Why the pair screen is showing again (removed on the Mac, user asked). */
