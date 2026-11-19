@@ -165,6 +165,17 @@
             fake.opened.push(args.url);
             return null;
           }
+          // Projects (api goals) answer after ?projectsDelay= ms; fake.goalsCalls counts them.
+          if (cmd === "api" && args.name === "goals") {
+            fake.goalsCalls = (fake.goalsCalls ?? 0) + 1;
+            await wait(Number(q.get("projectsDelay") || 50));
+            const at = "2026-11-18T10:00:00Z";
+            const task = (id, title, status) => ({ id, goal_id: "g1", parent_id: null, title, description: "", status, position: 0, estimate_minutes: null, criteria: [], depends_on: [], created_at: at, updated_at: at, completed_at: null, started_at: null });
+            return { goals: [{
+              goal: { id: "g1", title: "Ship the phone app", description: "", status: "planned", repo: null, languages: [], planned_by: null, created_at: at, updated_at: at },
+              tasks: [task("t1", "Pair from the Camera app", "done"), task("t2", "Make Projects fast", "in_progress")],
+            }] };
+          }
           if (cmd !== "session") throw "harness: unsupported command " + cmd;
           const { name } = args;
           if (hang && name !== "phone_status" && name !== "link") await new Promise(() => {});
