@@ -1,6 +1,7 @@
 //! Commonshell core: task model, local store, LLM routing and planning.
 
 pub mod api;
+pub mod bundled_skills;
 pub mod config;
 pub mod context;
 pub mod embed;
