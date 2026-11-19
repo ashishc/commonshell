@@ -272,6 +272,7 @@ impl McpServer {
                     mobile: opt_bool(args, "mobile")?.unwrap_or(false),
                     shared: opt_bool(args, "shared_browser")?.unwrap_or(false),
                     live: pf_core::webtest::connect_live(),
+                    appium: None,
                 };
                 let reports =
                     pf_core::webtest::run(store, &self.router, &config.test, &req).await?;

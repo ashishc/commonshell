@@ -2,8 +2,11 @@
 //! capture screenshots/console errors/failed requests, optionally have Claude
 //! judge the screenshots, and feed the result into the learning loop.
 
+pub mod appium;
 pub mod browse;
 pub mod driver;
+#[cfg(test)]
+mod fake_webdriver;
 pub mod movie;
 pub mod runner;
 pub mod side;
@@ -26,7 +29,7 @@ use crate::learn::{self, EpisodeKind, EpisodeOutcome, LearnReport, MatchContext,
 use crate::llm::{BackendKind, JsonRequest, Purpose, Router};
 use crate::model::{Outcome, new_id};
 use crate::store::Store;
-use runner::{Runner, SUPPORTED, describe_step};
+use runner::{Mode, Runner, SUPPORTED, describe_step};
 use side::{SideCommand, SideProject};
 use webdriver::Session;
 
@@ -98,6 +101,8 @@ pub struct TestRequest {
     /// Run in the browser open in the Commonshell app (see `browse`), so the
     /// user watches it there and can take over, instead of a new one.
     pub shared: bool,
+    /// Run on a phone through this Appium server (native app or mobile web).
+    pub appium: Option<appium::AppiumTarget>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -238,11 +243,28 @@ async fn run_tests(store: &mut Store, router: &Router, cfg: &TestConfig, req: &T
                 anyhow::anyhow!("the shared browser was closed; open it again in Commonshell (Microbrowser → Browse)")
             })?;
         }
-        return run_in_session(store, router, cfg, req, &session).await;
+        return run_in_session(store, router, cfg, req, &session, Mode::Web).await;
+    }
+    if let Some(target) = &req.appium {
+        // A phone through Appium: no driver to start, only capabilities.
+        let caps = target.capabilities(cfg.capabilities.as_ref())?;
+        let mode = if appium::is_native(&caps) { Mode::Native } else { Mode::Web };
+        if mode == Mode::Native && req.side.is_none() {
+            bail!("testing a native app needs a .side file (--side); tests are only written for web pages");
+        }
+        let session = Session::new(&target.server, caps)
+            .await
+            .with_context(|| format!("starting an Appium session at {}", target.server))?;
+        let result = run_in_session(store, router, cfg, req, &session, mode).await;
+        session.close().await.ok();
+        return result;
     }
     let driver = driver::start(cfg).await?;
-    let session = Session::new(&driver.url, driver::capabilities(cfg, &driver.browser, req.headed, req.mobile)).await?;
-    let result = run_in_session(store, router, cfg, req, &session).await;
+    let caps = driver::capabilities(cfg, &driver.browser, req.headed, req.mobile);
+    // `test.capabilities` may describe an Appium app session too.
+    let mode = if appium::is_native(&caps) { Mode::Native } else { Mode::Web };
+    let session = Session::new(&driver.url, caps).await?;
+    let result = run_in_session(store, router, cfg, req, &session, mode).await;
     session.close().await.ok();
     result
 }
@@ -273,6 +295,7 @@ async fn run_in_session(
     cfg: &TestConfig,
     req: &TestRequest,
     wd: &Session,
+    mode: Mode,
 ) -> Result<Vec<TestReport>> {
     let timeout = Duration::from_secs(cfg.timeout_secs);
     let mut reports = Vec::new();
@@ -288,7 +311,11 @@ async fn run_in_session(
             let run_id = new_id();
             let shots = config::data_dir()?.join("screenshots").join(&run_id);
             let outcome =
-                Runner::new(wd, &base, timeout, &shots).with_live(req.live.clone(), &run_id).run(test).await?;
+                Runner::new(wd, &base, timeout, &shots)
+                    .in_context(mode)
+                    .with_live(req.live.clone(), &run_id)
+                    .run(test)
+                    .await?;
             let verify = if req.verify.is_empty() {
                 format!("test \"{}\" from {}", test.name, path.display())
             } else {
@@ -357,7 +384,11 @@ async fn run_in_session(
     let run_id = new_id();
     let shots = config::data_dir()?.join("screenshots").join(&run_id);
     let outcome =
-        Runner::new(wd, &url, timeout, &shots).with_live(req.live.clone(), &run_id).run(&project.tests[0]).await?;
+        Runner::new(wd, &url, timeout, &shots)
+            .in_context(mode)
+            .with_live(req.live.clone(), &run_id)
+            .run(&project.tests[0])
+            .await?;
     reports.push(
         finish(
             store,

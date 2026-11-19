@@ -155,6 +155,21 @@ enum Command {
         /// so the user watches it there and can take over
         #[arg(long, conflicts_with = "headed")]
         shared_browser: bool,
+        /// Run on a phone through this Appium server, e.g. http://127.0.0.1:4723
+        #[arg(long, requires = "platform", conflicts_with_all = ["shared_browser", "mobile", "headed"])]
+        appium: Option<String>,
+        /// Phone platform for --appium: android or ios
+        #[arg(long, requires = "appium")]
+        platform: Option<String>,
+        /// Native app to test with --appium: .apk/.app/.ipa path or URL, or an installed app's id
+        #[arg(long, requires = "appium", conflicts_with = "browser")]
+        app: Option<String>,
+        /// Device or simulator name for --appium (iOS simulators need one)
+        #[arg(long, requires = "appium")]
+        device: Option<String>,
+        /// Mobile browser for --appium without --app (default Chrome on Android, Safari on iOS)
+        #[arg(long, requires = "appium")]
+        browser: Option<String>,
     },
     /// Recent web test runs, or one run in detail
     Runs {
@@ -513,7 +528,22 @@ async fn run(cli: Cli) -> Result<()> {
             no_reflect,
             mobile,
             shared_browser,
+            appium,
+            platform,
+            app,
+            device,
+            browser,
         } => {
+            let appium = match (appium, platform) {
+                (Some(server), Some(platform)) => Some(webtest::appium::AppiumTarget {
+                    server,
+                    platform: platform.parse()?,
+                    app,
+                    device,
+                    browser,
+                }),
+                _ => None,
+            };
             let mut store = open_store()?;
             let config = Config::load()?;
             let router = Router::from_config(&config.llm)?;
@@ -535,6 +565,7 @@ async fn run(cli: Cli) -> Result<()> {
                 // Shown live in the Commonshell app's microbrowser when it's open.
                 live: webtest::connect_live(),
                 shared: shared_browser,
+                appium,
             };
             if req.side.is_none() {
                 eprintln!("Reading the page and writing a test…");

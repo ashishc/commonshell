@@ -7,7 +7,7 @@ use anyhow::{Context, Result, anyhow, bail};
 use base64::Engine;
 use serde_json::{Value, json};
 
-const ELEMENT_KEY: &str = "element-6066-11e4-a52e-4f735466cecf";
+pub(crate) const ELEMENT_KEY: &str = "element-6066-11e4-a52e-4f735466cecf";
 
 /// A WebDriver error with its W3C error code, e.g. "no such element".
 #[derive(Debug)]
@@ -51,6 +51,9 @@ impl Session {
         let resp = http
             .post(format!("{server}/session"))
             .json(&json!({"capabilities": {"alwaysMatch": capabilities}}))
+            // Appium may first install its helper app (WebDriverAgent, the
+            // UiAutomator2 server) on the device, which takes minutes.
+            .timeout(Duration::from_secs(600))
             .send()
             .await
             .with_context(|| format!("cannot reach WebDriver at {server}"))?;
@@ -241,21 +244,36 @@ impl Session {
 
     /// Touch-drag horizontally from the element's center by `dx` pixels.
     pub async fn swipe(&self, el: &Element, dx: i64) -> Result<()> {
-        let steps = 8;
-        let mut actions = vec![
-            json!({"type": "pointerMove", "duration": 0, "origin": {ELEMENT_KEY: el.0}, "x": 0, "y": 0}),
-            json!({"type": "pointerDown", "button": 0}),
-        ];
-        for _ in 0..steps {
-            actions.push(json!({"type": "pointerMove", "duration": 30, "origin": "pointer", "x": dx / steps, "y": 0}));
-        }
-        actions.push(json!({"type": "pointerUp", "button": 0}));
-        self.post(
-            "/actions",
-            json!({"actions": [{"type": "pointer", "id": "finger", "parameters": {"pointerType": "touch"}, "actions": actions}]}),
-        )
-        .await?;
+        self.drag(Self::element_arg(el), 0, 0, dx, 0).await
+    }
+
+    /// Touch-drag from `(x, y)` by `(dx, dy)` pixels. `origin` is an element
+    /// (`x, y` are offsets from its center) or `"viewport"`.
+    pub async fn drag(&self, origin: Value, x: i64, y: i64, dx: i64, dy: i64) -> Result<()> {
+        self.post("/actions", drag_actions(origin, x, y, dx, dy)).await?;
         self.cmd(reqwest::Method::DELETE, "/actions", None).await.map(|_| ())
+    }
+
+    /// The window's size (on a phone in a native app, the screen's).
+    pub async fn window_size(&self) -> Result<(i64, i64)> {
+        let r = self.get("/window/rect").await?;
+        let n = |k: &str| r[k].as_f64().map(|v| v as i64).context("WebDriver returned no window size");
+        Ok((n("width")?, n("height")?))
+    }
+
+    /// The browser's back button, or Android's system back.
+    pub async fn back(&self) -> Result<()> {
+        self.post("/back", json!({})).await.map(|_| ())
+    }
+
+    /// Hide the on-screen keyboard (Appium only).
+    pub async fn hide_keyboard(&self) -> Result<()> {
+        self.execute("mobile: hideKeyboard", vec![json!({})]).await.map(|_| ())
+    }
+
+    /// Run an asynchronous script; it finishes by calling its last argument.
+    pub async fn execute_async(&self, script: &str, args: Vec<Value>) -> Result<Value> {
+        self.post("/execute/async", json!({"script": script, "args": args})).await
     }
 
     /// Browser console entries (chromedriver's legacy log endpoint); empty if unsupported.
@@ -265,6 +283,23 @@ impl Session {
             _ => Vec::new(),
         }
     }
+}
+
+/// A one-finger touch drag as W3C actions, in 8 moves.
+pub fn drag_actions(origin: Value, x: i64, y: i64, dx: i64, dy: i64) -> Value {
+    let steps = 8;
+    let mut actions = vec![
+        json!({"type": "pointerMove", "duration": 0, "origin": origin, "x": x, "y": y}),
+        json!({"type": "pointerDown", "button": 0}),
+    ];
+    for i in 0..steps {
+        // Spread any remainder so the finger ends exactly `dx, dy` away.
+        let part = |d: i64| d * (i + 1) / steps - d * i / steps;
+        actions.push(json!({"type": "pointerMove", "duration": 30, "origin": "pointer", "x": part(dx), "y": part(dy)}));
+    }
+    actions.push(json!({"type": "pointerUp", "button": 0}));
+    let finger = json!({"type": "pointer", "id": "finger", "parameters": {"pointerType": "touch"}, "actions": actions});
+    json!({"actions": [finger]})
 }
 
 fn element_id(v: &Value) -> Result<Element> {
