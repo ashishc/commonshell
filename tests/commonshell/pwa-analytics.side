@@ -2,7 +2,7 @@
   "id": "pwa-analytics",
   "version": "2.0",
   "name": "pwa-analytics",
-  "url": "https://pathfinder-app-g3z.pages.dev/",
+  "url": "https://app.commonshell.com/",
   "tests": [
     {
       "name": "phone app loads and reports a pageview",
