@@ -93,7 +93,7 @@ pub fn login_path() -> &'static OsString {
     static PATH: OnceLock<OsString> = OnceLock::new();
     PATH.get_or_init(|| {
         let mut dirs: Vec<PathBuf> = Vec::new();
-        let shell = std::env::var("SHELL").unwrap_or_else(|_| "/bin/zsh".into());
+        let shell = std::env::var("SHELL").unwrap_or_else(|_| default_shell().display().to_string());
         let limit = std::time::Duration::from_secs(3);
         // Both at once, so a slow rc file costs at most `limit`.
         let asks: Vec<_> = [&["-i", "-l"][..], &["-l"][..]]
@@ -124,7 +124,16 @@ pub fn login_shell() -> PathBuf {
     std::env::var_os("SHELL")
         .map(PathBuf::from)
         .filter(|p| p.is_file())
-        .unwrap_or_else(|| PathBuf::from("/bin/zsh"))
+        .unwrap_or_else(default_shell)
+}
+
+/// zsh (the macOS default), else bash (most Linux systems have no zsh).
+fn default_shell() -> PathBuf {
+    ["/bin/zsh", "/bin/bash"]
+        .into_iter()
+        .map(PathBuf::from)
+        .find(|p| p.is_file())
+        .unwrap_or_else(|| PathBuf::from("/bin/sh"))
 }
 
 /// The `claude` executable: the configured path, or the first one on PATH.

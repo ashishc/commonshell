@@ -127,6 +127,12 @@ fn kiro() -> Value {
 }
 
 fn chrome() -> Value {
+    if cfg!(target_os = "linux") {
+        let path = ["google-chrome", "google-chrome-stable", "chromium", "chromium-browser"]
+            .into_iter()
+            .find_map(on_login_path);
+        return json!({"found": path.is_some(), "path": path});
+    }
     let app = "Google Chrome.app/Contents/MacOS/Google Chrome";
     let path = [
         PathBuf::from("/Applications").join(app),
@@ -179,7 +185,18 @@ fn pf() -> Value {
     json!({"launcher": launcher, "bundled": launcher.is_absolute(), "on_path": linked})
 }
 
+/// The operating system row. On Linux: the distribution from os-release,
+/// with no minimum (the .deb names the libraries it needs).
 fn macos() -> Value {
+    if cfg!(target_os = "linux") {
+        let release = std::fs::read_to_string("/etc/os-release").unwrap_or_default();
+        let name = release
+            .lines()
+            .find_map(|l| l.strip_prefix("PRETTY_NAME="))
+            .map(|v| v.trim_matches('"').to_string())
+            .unwrap_or_else(|| "Linux".into());
+        return json!({"name": "Linux", "version": name, "supported": true, "minimum": 0});
+    }
     let mut cmd = Command::new("/usr/bin/sw_vers");
     cmd.arg("-productVersion");
     let version = run_for(cmd, Duration::from_secs(5))

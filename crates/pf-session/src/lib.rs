@@ -370,7 +370,7 @@ enum Proc {
         session: Option<String>,
         /// Commonshell's note, sent ahead of the first prompt of a new conversation.
         intro: Option<String>,
-        /// Runs inside the macOS sandbox (Autonomous mode, see `sandbox`).
+        /// Runs inside the sandbox (Autonomous mode, see `sandbox`).
         sandboxed: bool,
     },
 }
@@ -3563,7 +3563,7 @@ esac
         m.enable_power();
         assert!(!m.keeping_awake(), "no phone, no keep-awake");
         m.set_has_phone(true);
-        assert_eq!(m.keeping_awake(), cfg!(target_os = "macos"));
+        assert_eq!(m.keeping_awake(), crate::power::supported());
         m.set_settings(Settings {
             keep_awake: false,
             ..m.settings()

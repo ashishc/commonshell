@@ -82,7 +82,7 @@ mod tests {
             let v = json!({"tool_name": "Bash", "tool_use_id": format!("t{}", inner.len()), "permission_mode": "bypassPermissions",
                 "tool_input": {"command": inner}});
             let cmd = rewrite(&v).map(|o| o["hookSpecificOutput"]["updatedInput"]["command"].as_str().unwrap().to_string());
-            cmd.map(|c| std::process::Command::new("/bin/zsh").arg("-c").arg(c).output().unwrap())
+            cmd.map(|c| std::process::Command::new(if std::path::Path::new("/bin/zsh").exists() { "/bin/zsh" } else { "/bin/bash" }).arg("-c").arg(c).output().unwrap())
         };
         // `make` with a Makefile that prints 150 lines and fails.
         let dir = tempfile::tempdir().unwrap();

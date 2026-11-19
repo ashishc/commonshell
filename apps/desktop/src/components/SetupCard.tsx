@@ -125,15 +125,23 @@ function Setup(props: { claudePath: string | null }): React.JSX.Element {
 
   return (
     <Card title="Setup">
-      <Row label="macOS" hint={`Commonshell and Claude Code need macOS ${macos.minimum} or later.`}>
-        <div className="flex items-center gap-2">
-          <Badge
-            id="macos"
-            level={macos.supported ? "ok" : "missing"}
-            label={macos.supported ? `macOS ${macos.version}` : `macOS ${macos.version}: please update`}
-          />
-        </div>
-      </Row>
+      {macos.name === "Linux" ? (
+        <Row label="Linux" hint="Commonshell runs on Linux with WebKitGTK 4.1 (Ubuntu 22.04 or later).">
+          <div className="flex items-center gap-2">
+            <Badge id="macos" level="ok" label={macos.version} />
+          </div>
+        </Row>
+      ) : (
+        <Row label="macOS" hint={`Commonshell and Claude Code need macOS ${macos.minimum} or later.`}>
+          <div className="flex items-center gap-2">
+            <Badge
+              id="macos"
+              level={macos.supported ? "ok" : "missing"}
+              label={macos.supported ? `macOS ${macos.version}` : `macOS ${macos.version}: please update`}
+            />
+          </div>
+        </Row>
+      )}
 
       <Row
         label="Claude Code"

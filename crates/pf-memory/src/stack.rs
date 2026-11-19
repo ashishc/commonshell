@@ -376,6 +376,8 @@ pub fn write_fixed(dir: &Path, stem: &str, body: &str) -> Result<PathBuf> {
     let hash: String = Sha256::digest(body.as_bytes()).iter().take(6).map(|b| format!("{b:02x}")).collect();
     let path = dir.join(format!("{stem}-{hash}.json"));
     if std::fs::read_to_string(&path).ok().as_deref() != Some(body) {
+        // On a fresh install the folder isn't there yet.
+        std::fs::create_dir_all(dir)?;
         let tmp = dir.join(format!(".{stem}-{hash}.tmp"));
         std::fs::write(&tmp, body)?;
         std::fs::rename(&tmp, &path)?;

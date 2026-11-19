@@ -525,7 +525,7 @@ fn graded_permissions_shadow_then_balanced() {
     m.shutdown();
 }
 
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", target_os = "linux"))]
 #[test]
 fn autonomous_mode_sandboxes_the_agent() {
     if !sandbox::available() {

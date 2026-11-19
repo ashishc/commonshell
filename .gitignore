@@ -11,3 +11,4 @@ memory/worker/.wrangler/
 .env
 apps/desktop/src/pwa/pkg/
 apps/desktop/dist-pwa/
+dist-linux/

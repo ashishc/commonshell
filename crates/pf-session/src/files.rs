@@ -274,7 +274,7 @@ pub(crate) fn git_bin() -> Option<&'static Path> {
         let found = std::env::split_paths(crate::spawn::login_path())
             .map(|d| d.join("git"))
             .find(|p| p.is_file())?;
-        if found == Path::new("/usr/bin/git") {
+        if cfg!(target_os = "macos") && found == Path::new("/usr/bin/git") {
             let tools = Command::new("/usr/bin/xcode-select")
                 .arg("-p")
                 .stdout(Stdio::null())

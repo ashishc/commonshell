@@ -19,7 +19,7 @@ const MODES: { value: GradingMode; label: string; hint: string; disabled?: strin
   {
     value: "autonomous",
     label: "Autonomous",
-    hint: "Also network installs you've approved 5 times. Other coding agents run in a macOS sandbox that only lets them write inside the project; Claude tabs stay Balanced.",
+    hint: "Also network installs you've approved 5 times. Other coding agents run in a sandbox (macOS, or Linux with bubblewrap) that only lets them write inside the project; Claude tabs stay Balanced.",
   },
   {
     value: "yolo",

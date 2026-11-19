@@ -101,6 +101,8 @@ fn protected(path: &Path, home: &Path) -> bool {
         || under(".ssh")
         || under(".gnupg")
         || under("Library/Keychains")
+        // The Linux desktop keyring's files.
+        || under(".local/share/keyrings")
         || under(".config/opencode")
         || under(".codex")
         || under(".gemini/settings")
@@ -131,6 +133,7 @@ fn secret(path: &Path) -> bool {
         || p.contains("/.ssh/")
         || p.contains("/.gnupg/")
         || p.contains("/Library/Keychains/")
+        || p.contains("/.local/share/keyrings/")
 }
 
 fn abs(cwd: &Path, p: &str) -> PathBuf {

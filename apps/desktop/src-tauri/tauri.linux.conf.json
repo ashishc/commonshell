@@ -1,0 +1,16 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "bundle": {
+    "targets": ["deb", "appimage"],
+    "longDescription": "Commonshell is a desktop app for software builders who use Claude Code. It records what worked, what failed and why on each project, and gives it back to the next session, keeping everything on your computer.",
+    "linux": {
+      "deb": {
+        "section": "devel",
+        "recommends": ["bubblewrap", "git", "xdg-utils"]
+      },
+      "appimage": {
+        "bundleMediaFramework": false
+      }
+    }
+  }
+}
