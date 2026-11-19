@@ -53,6 +53,7 @@
       "minimumSystemVersion": "13.0"
     },
     "resources": {
+      "resources/bin/cs": "bin/cs",
       "resources/bin/pf": "bin/pf"
     },
     "icon": [
