@@ -57,8 +57,9 @@ Setup: `scripts/test-mode-switch-ui.sh` state (mode terminal, a trusted folder).
     just the word PONG." Kiro answers PONG.
 18. Claude tab: a chat view, no Restart button, and Claude's terminal menu is gone (no
     card). Send the same message. Claude answers PONG.
-19. Settings → Mode: Terminal → Save. Each tab shows its terminal again, with no Restart
-    button after a few seconds.
+19. Settings → Mode: Terminal → Save. Each tab shows its terminal again: the agent runs
+    there again and shows its own trust menu (Claude's "Accessing workspace", Kiro's
+    "Trust this workspace?"), and there is no Restart button.
 
 ## F. Closed agent sessions stay in Sessions history (stand-in agent)
 

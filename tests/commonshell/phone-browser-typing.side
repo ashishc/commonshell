@@ -4,11 +4,11 @@
   "url": "http://127.0.0.1:1420",
   "tests": [
     {
-      "name": "current Mac app (field not detected): the keyboard button under the page opens the keyboard",
+      "name": "A Mac that doesn't report fields: the Keyboard button opens the keyboard and types into the page",
       "commands": [
         {
           "command": "open",
-          "target": "/tests/harness/knowledge.html?show=phoneapp&tab=session&view=browser&editable=0",
+          "target": "/tests/harness/knowledge.html?show=phoneapp&tab=browser&editable=0",
           "value": ""
         },
         {
@@ -22,33 +22,28 @@
           "value": "15000"
         },
         {
-          "command": "pause",
-          "target": "1500",
-          "value": ""
-        },
-        {
           "command": "assertElementPresent",
           "target": "css=[data-testid=mb-keyboard-button]",
           "value": ""
         },
         {
           "command": "executeScript",
-          "target": "const i=document.querySelector('[data-testid=mb-keyboard]').parentElement.querySelector('img');if(!i)throw new Error('no page picture');const r=i.getBoundingClientRect();const x=r.left+r.width/2,y=r.top+r.height*0.32;for(const t of ['pointerdown','pointerup'])i.dispatchEvent(new PointerEvent(t,{bubbles:true,pointerId:7,pointerType:'touch',isPrimary:true,clientX:x,clientY:y}));return 1;",
+          "target": "const k=document.querySelector('[data-testid=mb-keyboard]');const i=k&&k.parentElement.querySelector('img');if(!i)throw new Error('no page picture');const r=i.getBoundingClientRect();const x=r.left+r.width/2,y=r.top+r.height*0.32;for(const t of ['pointerdown','pointerup'])i.dispatchEvent(new PointerEvent(t,{bubbles:true,pointerId:7,pointerType:'touch',isPrimary:true,clientX:x,clientY:y}));return 1;",
           "value": ""
         },
         {
-          "command": "pause",
-          "target": "800",
-          "value": ""
+          "command": "executeAsyncScript",
+          "target": "const done=arguments[arguments.length-1];const t0=Date.now();(function poll(){const c=window.__browse||[];if(c.some(a=>a.action==='tap'))return requestAnimationFrame(()=>requestAnimationFrame(()=>done(1)));if(Date.now()-t0>10000)return done('the Mac was not asked to tap: '+JSON.stringify(c));setTimeout(poll,50)})();",
+          "value": "tapped"
+        },
+        {
+          "command": "assert",
+          "target": "tapped",
+          "value": "1"
         },
         {
           "command": "assertElementNotPresent",
           "target": "css=[data-testid=mb-type]",
-          "value": ""
-        },
-        {
-          "command": "assertElementPresent",
-          "target": "css=[data-testid=mb-keyboard-button]",
           "value": ""
         },
         {
@@ -60,15 +55,30 @@
           "command": "executeScript",
           "target": "if(document.activeElement?.dataset?.testid!=='mb-keyboard')throw new Error('focus is on '+(document.activeElement?.tagName));return 1;",
           "value": ""
+        },
+        {
+          "command": "sendKeys",
+          "target": "css=[data-testid=mb-keyboard]",
+          "value": "sam@example.com"
+        },
+        {
+          "command": "executeAsyncScript",
+          "target": "const done=arguments[arguments.length-1];const t0=Date.now();(function poll(){const c=window.__browse||[];if(c.some(a=>a.action==='text'&&a.text==='sam@example.com'))return requestAnimationFrame(()=>requestAnimationFrame(()=>done(1)));if(Date.now()-t0>10000)return done('the Mac was not asked to type sam@example.com: '+JSON.stringify(c));setTimeout(poll,50)})();",
+          "value": "sent"
+        },
+        {
+          "command": "assert",
+          "target": "sent",
+          "value": "1"
         }
       ]
     },
     {
-      "name": "fixed Mac app (field detected): Tap to type opens the keyboard",
+      "name": "A Mac that reports fields: Tap to type opens the keyboard and types into the page",
       "commands": [
         {
           "command": "open",
-          "target": "/tests/harness/knowledge.html?show=phoneapp&tab=session&view=browser",
+          "target": "/tests/harness/knowledge.html?show=phoneapp&tab=browser",
           "value": ""
         },
         {
@@ -82,13 +92,8 @@
           "value": "15000"
         },
         {
-          "command": "pause",
-          "target": "1500",
-          "value": ""
-        },
-        {
           "command": "executeScript",
-          "target": "const i=document.querySelector('[data-testid=mb-keyboard]').parentElement.querySelector('img');if(!i)throw new Error('no page picture');const r=i.getBoundingClientRect();const x=r.left+r.width/2,y=r.top+r.height*0.32;for(const t of ['pointerdown','pointerup'])i.dispatchEvent(new PointerEvent(t,{bubbles:true,pointerId:7,pointerType:'touch',isPrimary:true,clientX:x,clientY:y}));return 1;",
+          "target": "const k=document.querySelector('[data-testid=mb-keyboard]');const i=k&&k.parentElement.querySelector('img');if(!i)throw new Error('no page picture');const r=i.getBoundingClientRect();const x=r.left+r.width/2,y=r.top+r.height*0.32;for(const t of ['pointerdown','pointerup'])i.dispatchEvent(new PointerEvent(t,{bubbles:true,pointerId:7,pointerType:'touch',isPrimary:true,clientX:x,clientY:y}));return 1;",
           "value": ""
         },
         {
@@ -110,6 +115,66 @@
           "command": "waitForElementNotPresent",
           "target": "css=[data-testid=mb-type]",
           "value": "3000"
+        },
+        {
+          "command": "sendKeys",
+          "target": "css=[data-testid=mb-keyboard]",
+          "value": "sam@example.com"
+        },
+        {
+          "command": "executeAsyncScript",
+          "target": "const done=arguments[arguments.length-1];const t0=Date.now();(function poll(){const c=window.__browse||[];if(c.some(a=>a.action==='text'&&a.text==='sam@example.com'))return requestAnimationFrame(()=>requestAnimationFrame(()=>done(1)));if(Date.now()-t0>10000)return done('the Mac was not asked to type sam@example.com: '+JSON.stringify(c));setTimeout(poll,50)})();",
+          "value": "sent"
+        },
+        {
+          "command": "assert",
+          "target": "sent",
+          "value": "1"
+        }
+      ]
+    },
+    {
+      "name": "The address box: typing an address and Go sends the Mac there",
+      "commands": [
+        {
+          "command": "open",
+          "target": "/tests/harness/knowledge.html?show=phoneapp&tab=browser",
+          "value": ""
+        },
+        {
+          "command": "setWindowSize",
+          "target": "390x844",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=mb-address]",
+          "value": "15000"
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=mb-address]",
+          "value": ""
+        },
+        {
+          "command": "type",
+          "target": "css=[data-testid=mb-address]",
+          "value": "example.org/login"
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=mb-go]",
+          "value": ""
+        },
+        {
+          "command": "executeAsyncScript",
+          "target": "const done=arguments[arguments.length-1];const t0=Date.now();(function poll(){const c=window.__browse||[];if(c.some(a=>a.action==='go'&&/example\\.org\\/login/.test(a.url)))return requestAnimationFrame(()=>requestAnimationFrame(()=>done(1)));if(Date.now()-t0>10000)return done('the Mac was not asked to go to example.org/login: '+JSON.stringify(c));setTimeout(poll,50)})();",
+          "value": "went"
+        },
+        {
+          "command": "assert",
+          "target": "went",
+          "value": "1"
         }
       ]
     }

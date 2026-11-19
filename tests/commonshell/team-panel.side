@@ -4,51 +4,458 @@
   "url": "http://127.0.0.1:1420",
   "tests": [
     {
-      "name": "team settings, members and library",
+      "name": "phone: start screen has name, create and join, no restore",
       "commands": [
-        { "command": "open", "target": "/tests/harness/team.html", "value": "" },
-        { "command": "setWindowSize", "target": "900x1400", "value": "" },
-        { "command": "waitForElementPresent", "target": "css=[data-testid=team-id]", "value": "30000" },
-        { "command": "verifyValue", "target": "css=[data-testid=team-id]", "value": "acme" },
-        { "command": "verifyValue", "target": "css=[data-testid=team-user]", "value": "alice" },
-        { "command": "verifyValue", "target": "css=[data-testid=team-token]", "value": "" },
-        { "command": "assertElementPresent", "target": "xpath=//*[contains(., 'Saved. Leave blank to keep it.')]", "value": "" },
-
-        { "command": "waitForElementPresent", "target": "css=[data-testid=member-alice]", "value": "30000" },
-        { "command": "assertElementPresent", "target": "css=[data-testid=member-remove-bob]", "value": "" },
-        { "command": "assertElementNotPresent", "target": "css=[data-testid=member-remove-alice]", "value": "" },
-        { "command": "type", "target": "css=[data-testid=member-new]", "value": "dave" },
-        { "command": "click", "target": "css=[data-testid=member-add]", "value": "" },
-        { "command": "waitForElementPresent", "target": "xpath=//*[@data-testid='member-token' and contains(., 'Token for dave')]", "value": "30000" },
-        { "command": "waitForElementPresent", "target": "css=[data-testid=member-dave]", "value": "30000" },
-
-        { "command": "waitForElementPresent", "target": "css=[data-testid=collection-runbook]", "value": "30000" },
-        { "command": "type", "target": "css=[data-testid=library-search]", "value": "the payments consumer is stuck" },
-        { "command": "sendKeys", "target": "css=[data-testid=library-search]", "value": "${KEY_ENTER}" },
-        { "command": "waitForElementPresent", "target": "xpath=//*[@data-testid='library-hit-0' and contains(., 'runbook/oncall.md')]", "value": "60000" },
-
-        { "command": "type", "target": "css=[data-testid=library-path]", "value": "~/.commonshell-e2e/ui-notes" },
-        { "command": "click", "target": "css=[data-testid=library-add]", "value": "" },
-        { "command": "waitForElementPresent", "target": "xpath=//*[@data-testid='library-status' and contains(., 'Added ui-notes: 1 files')]", "value": "120000" },
-        { "command": "waitForElementPresent", "target": "css=[data-testid=collection-ui-notes]", "value": "10000" },
-        { "command": "verifyValue", "target": "css=[data-testid=library-path]", "value": "" },
-        { "command": "click", "target": "css=[data-testid=library-sync]", "value": "" },
-        { "command": "waitForElementPresent", "target": "xpath=//*[@data-testid='library-status' and contains(., 'Synced')]", "value": "60000" },
-        { "command": "type", "target": "css=[data-testid=library-search]", "value": "how do we publish a release" },
-        { "command": "sendKeys", "target": "css=[data-testid=library-search]", "value": "${KEY_ENTER}" },
-        { "command": "waitForElementPresent", "target": "xpath=//*[@data-testid='library-hit-0' and contains(., 'ui-notes/release.md')]", "value": "60000" },
-
-        { "command": "executeScript", "target": "window.confirm = () => true", "value": "" },
-        { "command": "click", "target": "css=[data-testid=member-remove-dave]", "value": "" },
-        { "command": "waitForElementNotPresent", "target": "css=[data-testid=member-dave]", "value": "30000" },
-        { "command": "click", "target": "css=[data-testid=collection-remove-ui-notes]", "value": "" },
-        { "command": "waitForElementNotPresent", "target": "css=[data-testid=collection-ui-notes]", "value": "60000" },
-        { "command": "assertElementNotPresent", "target": "xpath=//*[starts-with(@data-testid,'library-hit-') and contains(., 'ui-notes/')]", "value": "" },
-        { "command": "assertElementNotPresent", "target": "css=[data-testid=member-token]", "value": "" },
-
-        { "command": "click", "target": "css=[data-testid=team-save]", "value": "" },
-        { "command": "waitForElementPresent", "target": "xpath=//span[normalize-space(.)='Saved']", "value": "30000" },
-        { "command": "assertElementNotPresent", "target": "css=[data-testid=team-error]", "value": "" }
+        {
+          "command": "setWindowSize",
+          "target": "500x900",
+          "value": ""
+        },
+        {
+          "command": "open",
+          "target": "/tests/harness/team.html?bridge=4891&phone=1&width=360",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=phone-team] [data-testid=team-member-name]",
+          "value": "30000"
+        },
+        {
+          "command": "assertElementPresent",
+          "target": "css=[data-testid=team-new-name]",
+          "value": ""
+        },
+        {
+          "command": "assertElementPresent",
+          "target": "css=[data-testid=team-link]",
+          "value": ""
+        },
+        {
+          "command": "assertElementPresent",
+          "target": "css=[data-testid=team-join]",
+          "value": ""
+        },
+        {
+          "command": "assertElementNotPresent",
+          "target": "css=[data-testid=team-restore-open]",
+          "value": ""
+        }
+      ]
+    },
+    {
+      "name": "desktop: start screen, and a team needs your name first",
+      "commands": [
+        {
+          "command": "setWindowSize",
+          "target": "1000x900",
+          "value": ""
+        },
+        {
+          "command": "open",
+          "target": "/tests/harness/team.html?bridge=4891",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=team-member-name]",
+          "value": "30000"
+        },
+        {
+          "command": "assertElementPresent",
+          "target": "css=[data-testid=team-link]",
+          "value": ""
+        },
+        {
+          "command": "assertElementPresent",
+          "target": "css=[data-testid=team-restore-open]",
+          "value": ""
+        },
+        {
+          "command": "type",
+          "target": "css=[data-testid=team-new-name]",
+          "value": "Payments"
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=team-create]",
+          "value": ""
+        },
+        {
+          "command": "waitForText",
+          "target": "css=[data-testid=team-error]",
+          "value": "Add your name first: it's how your teammates see you."
+        },
+        {
+          "command": "assertElementNotPresent",
+          "target": "css=[data-testid=team]",
+          "value": ""
+        }
+      ]
+    },
+    {
+      "name": "desktop: create a team",
+      "commands": [
+        {
+          "command": "open",
+          "target": "/tests/harness/team.html?bridge=4891",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=team-member-name]",
+          "value": "30000"
+        },
+        {
+          "command": "type",
+          "target": "css=[data-testid=team-member-name]",
+          "value": "Alice"
+        },
+        {
+          "command": "type",
+          "target": "css=[data-testid=team-new-name]",
+          "value": "Payments"
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=team-create]",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=team][data-team=Payments]",
+          "value": "30000"
+        },
+        {
+          "command": "executeScript",
+          "target": "return document.querySelector('[data-testid=team]').textContent.startsWith(\"1 member \\u00b7 you're an admin\")",
+          "value": "count"
+        },
+        {
+          "command": "assert",
+          "target": "count",
+          "value": "true"
+        },
+        {
+          "command": "assertElementPresent",
+          "target": "css=[data-testid=team-sync]",
+          "value": ""
+        },
+        {
+          "command": "assertText",
+          "target": "css=[data-testid=team-member][data-member=Alice] p",
+          "value": "Alice (you)"
+        },
+        {
+          "command": "assertText",
+          "target": "css=[data-testid=team-member][data-member=Alice] [data-testid=team-role-label]",
+          "value": "Admin"
+        },
+        {
+          "command": "assertElementPresent",
+          "target": "css=[data-testid=team-invite-role]",
+          "value": ""
+        },
+        {
+          "command": "assertElementPresent",
+          "target": "css=[data-testid=team-invite]",
+          "value": ""
+        },
+        {
+          "command": "assertElementPresent",
+          "target": "css=[data-testid=team-leave]",
+          "value": ""
+        }
+      ]
+    },
+    {
+      "name": "desktop: library add and search",
+      "commands": [
+        {
+          "command": "open",
+          "target": "/tests/harness/team.html?bridge=4891",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=library-path]",
+          "value": "30000"
+        },
+        {
+          "command": "type",
+          "target": "css=[data-testid=library-path]",
+          "value": "/tmp/cs-ui-src"
+        },
+        {
+          "command": "type",
+          "target": "css=[data-testid=library-id]",
+          "value": "payments"
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=library-add]",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=collection-payments]",
+          "value": "60000"
+        },
+        {
+          "command": "executeScript",
+          "target": "return document.querySelector('[data-testid=library-status]').textContent.startsWith(\"Added payments: 2 files\")",
+          "value": "added"
+        },
+        {
+          "command": "assert",
+          "target": "added",
+          "value": "true"
+        },
+        {
+          "command": "type",
+          "target": "css=[data-testid=library-search]",
+          "value": "webhook backoff"
+        },
+        {
+          "command": "sendKeys",
+          "target": "css=[data-testid=library-search]",
+          "value": "${KEY_ENTER}"
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=library-hit-0]",
+          "value": "30000"
+        },
+        {
+          "command": "executeScript",
+          "target": "return document.querySelector('[data-testid=library-hit-0]').textContent.startsWith(\"payments/retry.rs\")",
+          "value": "hit"
+        },
+        {
+          "command": "assert",
+          "target": "hit",
+          "value": "true"
+        }
+      ]
+    },
+    {
+      "name": "desktop: backup on, and the recovery key",
+      "commands": [
+        {
+          "command": "open",
+          "target": "/tests/harness/team.html?bridge=4891",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=team-backup]",
+          "value": "30000"
+        },
+        {
+          "command": "assertText",
+          "target": "css=[data-testid=team-backup-status]",
+          "value": "Off. Back up to a folder your cloud drive syncs; it's encrypted on this Mac first."
+        },
+        {
+          "command": "type",
+          "target": "css=[data-testid=team-backup-dir]",
+          "value": "/tmp/cs-ui-backup"
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=team-backup-on]",
+          "value": ""
+        },
+        {
+          "command": "waitForText",
+          "target": "css=[data-testid=team-notice]",
+          "value": "Backup is on."
+        },
+        {
+          "command": "executeScript",
+          "target": "return document.querySelector('[data-testid=team-backup-status]').textContent.startsWith(\"To /tmp/cs-ui-backup \\u00b7 last \")",
+          "value": "on"
+        },
+        {
+          "command": "assert",
+          "target": "on",
+          "value": "true"
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=team-recovery-show]",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=team-recovery-key-text]",
+          "value": "30000"
+        },
+        {
+          "command": "executeScript",
+          "target": "return document.querySelector('[data-testid=team-recovery-key-text]').value.startsWith('cskey1.')",
+          "value": "key"
+        },
+        {
+          "command": "assert",
+          "target": "key",
+          "value": "true"
+        }
+      ]
+    },
+    {
+      "name": "phone: the same team, its library, and no Mac-folder actions",
+      "commands": [
+        {
+          "command": "setWindowSize",
+          "target": "500x900",
+          "value": ""
+        },
+        {
+          "command": "open",
+          "target": "/tests/harness/team.html?bridge=4891&phone=1&width=360",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=phone-team] [data-testid=team][data-team=Payments]",
+          "value": "30000"
+        },
+        {
+          "command": "executeScript",
+          "target": "return document.querySelector('[data-testid=team]').textContent.startsWith(\"1 member \\u00b7 you're an admin\")",
+          "value": "count"
+        },
+        {
+          "command": "assert",
+          "target": "count",
+          "value": "true"
+        },
+        {
+          "command": "assertText",
+          "target": "css=[data-testid=team-member][data-member=Alice] p",
+          "value": "Alice (you)"
+        },
+        {
+          "command": "assertElementPresent",
+          "target": "css=[data-testid=team-sync]",
+          "value": ""
+        },
+        {
+          "command": "assertElementPresent",
+          "target": "css=[data-testid=team-leave]",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=collection-payments]",
+          "value": "30000"
+        },
+        {
+          "command": "assertElementNotPresent",
+          "target": "css=[data-testid=team-backup]",
+          "value": ""
+        },
+        {
+          "command": "assertElementNotPresent",
+          "target": "css=[data-testid=library-path]",
+          "value": ""
+        },
+        {
+          "command": "assertElementNotPresent",
+          "target": "css=[data-testid=collection-remove-payments]",
+          "value": ""
+        },
+        {
+          "command": "type",
+          "target": "css=[data-testid=library-search]",
+          "value": "webhook backoff"
+        },
+        {
+          "command": "sendKeys",
+          "target": "css=[data-testid=library-search]",
+          "value": "${KEY_ENTER}"
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=library-hit-0]",
+          "value": "30000"
+        },
+        {
+          "command": "executeScript",
+          "target": "return document.querySelector('[data-testid=library-hit-0]').textContent.startsWith(\"payments/retry.rs\")",
+          "value": "hit"
+        },
+        {
+          "command": "assert",
+          "target": "hit",
+          "value": "true"
+        },
+        {
+          "command": "executeScript",
+          "target": "const R=document.getElementById('root');if(R.scrollWidth>R.clientWidth)throw new Error('the Team screen is '+R.scrollWidth+'px wide in a '+R.clientWidth+'px phone');return 1;",
+          "value": ""
+        }
+      ]
+    },
+    {
+      "name": "desktop: remove the collection, leave the team",
+      "commands": [
+        {
+          "command": "setWindowSize",
+          "target": "1000x900",
+          "value": ""
+        },
+        {
+          "command": "open",
+          "target": "/tests/harness/team.html?bridge=4891",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=collection-remove-payments]",
+          "value": "30000"
+        },
+        {
+          "command": "executeScript",
+          "target": "window.confirm = () => true; return true",
+          "value": ""
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=collection-remove-payments]",
+          "value": ""
+        },
+        {
+          "command": "waitForElementNotPresent",
+          "target": "css=[data-testid=collection-payments]",
+          "value": "30000"
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=team-leave]",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=team-removed]",
+          "value": "30000"
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=team-forget]",
+          "value": ""
+        },
+        {
+          "command": "waitForElementNotPresent",
+          "target": "css=[data-testid=team-removed]",
+          "value": "30000"
+        },
+        {
+          "command": "assertElementPresent",
+          "target": "css=[data-testid=team-new-name]",
+          "value": ""
+        }
       ]
     }
   ]

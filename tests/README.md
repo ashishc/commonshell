@@ -78,18 +78,17 @@ Don't write a whole `.side` file in one go.
 
 ## Known gaps
 
-- `phone-font-overflow.side` finds real overflow at 360 px and 150% text (knowledge
-  filters, sheets, settings tabs): an app fix, or new expectations, is needed.
-- `phone-browser-typing.side` uses `view=browser` in the phone harness, which the harness
-  no longer has since the phone layout changed.
-- `team-panel.side` tests the old cloud team id and token, which are gone from the app.
+- Nothing in the suite is marked known-failing. `scripts/test-all.sh` still has a
+  `known_failing` list for a harness page that fails for a reason outside the suite.
+- Only with `--with-network`, and not run in a loopback-only check: `team` (`cs team
+  listen`, invites, joins and sync open a peer-to-peer endpoint on all interfaces) and
+  `pwa-pairing` (the stand-in Mac needs the internet for its relay). The Team panel's
+  loopback parts (start screens, create, library, backup, leave, and the phone's Team
+  screen) run by default in `team-panel` (`scripts/test-team-panel-ui.sh`).
 - Not in the suite: `site-download.side` (the website isn't in this repo), `long-chat.side`
   (needs a long transcript seeded), `apps/desktop/tests/sessions.side` (real Claude Code; no
   runner yet), `ui.side` (run by `cargo test -p cs-cli --test ui_e2e`).
-- The overflow checks (`font-size-overflow`, `phone-chat-overflow`, `phone-font-overflow`)
-  keep a fixed pause before they measure. A "page has settled" wait (fonts loaded, no DOM
-  change for 300 ms, animations done) was tried instead and measured too early: the
-  sheet overflows that `phone-font-overflow` finds after the pause went unseen. A mark
-  from the harness when a screen has finished loading would let them wait instead.
-- `mode-switch.side` still has fixed pauses while a real agent's terminal starts; they can
-  only be replaced with a real agent to check against.
+- The overflow checks `font-size-overflow` and `phone-chat-overflow` keep a fixed pause
+  before they measure. `phone-font-overflow` waits for each screen's last-loaded element
+  instead; its harness column (`knowledge.html?show=phoneapp&width=`) is also the box for
+  fixed sheets, so a sheet is measured at the phone's width, not the wider window's.

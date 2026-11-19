@@ -91,7 +91,7 @@ cs_chromedriver
 cs_build_ui() {
   [ -n "${CS_PREBUILT:-}" ] && return 0
   (cd apps/desktop && npx vite build >/dev/null)
-  cargo build -q -p cs-cli -p cs-session --example bridge
+  cargo build -q -p cs-cli -p cs-session --bin cs --example bridge
 }
 
 # Start the test bridge: `cs_bridge home state port [env...]`; sets $bridge, logs to $state/bridge.log.
