@@ -284,6 +284,8 @@ function TeamCard({
   const [invite, setInvite] = useState<TeamInvite | null>(null);
   const [inviteRole, setInviteRole] = useState<Role>("member");
   const [busy, setBusy] = useState(false);
+  /** An invite link is being made (other actions only disable the button). */
+  const [inviting, setInviting] = useState(false);
   const [syncing, setSyncing] = useState(false);
   const [notice, setNotice] = useState<{ text: string; error: boolean } | null>(null);
   const [copied, setCopied] = useState(false);
@@ -397,10 +399,13 @@ function TeamCard({
               type="button"
               data-testid="team-invite"
               disabled={busy}
-              onClick={() => void act(async () => setInvite(await teams.invite(team.id, inviteRole)))}
+              onClick={() => {
+                setInviting(true);
+                void act(async () => setInvite(await teams.invite(team.id, inviteRole))).finally(() => setInviting(false));
+              }}
               className={buttonClass}
             >
-              <UserPlus size={14} /> {busy ? "Creating…" : "Invite link"}
+              <UserPlus size={14} /> {inviting ? "Creating…" : "Invite link"}
             </button>
           </div>
         </div>

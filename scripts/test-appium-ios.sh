@@ -17,7 +17,11 @@ booted="$(xcrun simctl list devices booted 2>/dev/null | awk -v d="$DEVICE (" '
 udid="${booted% *}" version="${booted#* }"
 echo "iOS simulator: $DEVICE, iOS $version, $udid"
 home="$(cs_tmp ios)"
-printf '[test]\ncapabilities = { "appium:udid" = "%s", "appium:platformVersion" = "%s" }\n' "$udid" "$version" > "$home/config.toml"
+# webviewConnectTimeout: how long Safari may take to show up in the remote debugger at
+# the start of the Safari test (default 5 s, too short on a busy Mac); it goes on as
+# soon as Safari is there.
+printf '[test]\ncapabilities = { "appium:udid" = "%s", "appium:platformVersion" = "%s", "appium:webviewConnectTimeout" = 30000 }\n' \
+  "$udid" "$version" > "$home/config.toml"
 export COMMONSHELL_HOME="$home" CS_MEMORY_HOME="$home/memory"
 # The Safari test's page, served on this Mac only (the simulator shares its network).
 page_port="${PAGE_PORT:-8765}"

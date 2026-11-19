@@ -558,6 +558,11 @@
         },
         {
           "command": "waitForElementPresent",
+          "target": "css=[data-testid=session-tab-3][aria-selected=true]",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
           "target": "css=[data-testid=session-active] [data-testid=terminal-prompt]",
           "value": ""
         },

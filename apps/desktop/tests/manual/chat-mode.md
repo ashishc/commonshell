@@ -65,8 +65,10 @@ Setup: `scripts/test-mode-switch-ui.sh` state (mode terminal, a trusted folder).
 
 Setup: `scripts/test-agents-ui.sh` state (mode chat, a "Fake agent" engine, a new folder).
 
-20. Open a "Fake agent" tab, click "Yes, I trust this folder", type "make a file", press
-    Enter and click Allow. The turn ends.
+20. Open a "Fake agent" tab. It opens selected, with its own trust card (the tab D left
+    open shows one too, so check the new tab is the selected one before answering).
+    Click "Yes, I trust this folder", type "make a file", press Enter and click Allow.
+    The turn ends.
 21. Close the tab with its ×. No tab is left.
 22. Click Sessions in the title bar. The closed session is listed under Recent with a
     FAKE badge before its title, and a time ("just now"), not "Open".
