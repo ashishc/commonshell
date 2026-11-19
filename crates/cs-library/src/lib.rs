@@ -85,9 +85,22 @@ pub struct FileEntry {
 impl Manifest {
     /// What a team member signs when sharing this version. The author's name
     /// is left out: readers take it from the team's member list.
+    ///
+    /// Signed under the name from before the rename, which teammates on older
+    /// versions check; see [`Manifest::accepted_bytes`].
     pub fn signed_bytes(&self) -> Vec<u8> {
+        self.signed_bytes_in(cs_core::legacy::COLLECTION_CONTEXT)
+    }
+
+    /// What a valid signature may be over: [`Manifest::signed_bytes`], or the
+    /// same under the new name, which a later version will sign.
+    pub fn accepted_bytes(&self) -> [Vec<u8>; 2] {
+        [self.signed_bytes(), self.signed_bytes_in("commonshell-collection-v1")]
+    }
+
+    fn signed_bytes_in(&self, context: &str) -> Vec<u8> {
         serde_json::to_vec(&(
-            "commonshell-collection-v1",
+            context,
             &self.collection,
             &self.title,
             &self.created_at,
@@ -179,19 +192,17 @@ impl Library {
     }
 }
 
-/// `$CS_LIBRARY_HOME`, `$COMMONSHELL_HOME/library`, or `~/.commonshell/library`.
+/// `$CS_LIBRARY_HOME`, else `library` in the data folder
+/// ([`cs_core::config::data_dir`]: `~/.commonshell/library`).
 pub fn library_home() -> Result<PathBuf> {
-    if let Some(d) = std::env::var_os("CS_LIBRARY_HOME") {
+    if let Some(d) = std::env::var_os("CS_LIBRARY_HOME").or_else(|| std::env::var_os(OLD_LIBRARY_HOME)) {
         return Ok(PathBuf::from(d));
     }
-    let base = match std::env::var_os("COMMONSHELL_HOME") {
-        Some(d) => PathBuf::from(d),
-        None => std::env::home_dir()
-            .context("cannot find home directory")?
-            .join(".commonshell"),
-    };
-    Ok(base.join("library"))
+    Ok(cs_core::config::data_dir()?.join("library"))
 }
+
+/// `CS_LIBRARY_HOME` before the rename.
+const OLD_LIBRARY_HOME: &str = "PF_LIBRARY_HOME"; // rename:keep
 
 pub fn sha256_hex(bytes: &[u8]) -> String {
     let d = Sha256::digest(bytes);

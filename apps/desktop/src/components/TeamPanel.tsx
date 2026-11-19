@@ -237,7 +237,7 @@ function StartCard(props: {
             <input
               data-testid="team-restore-key"
               aria-label="Recovery key"
-              placeholder="pfkey1.…"
+              placeholder="cskey1.…"
               value={restoreKey}
               onChange={(e) => setRestoreKey(e.target.value)}
               className={`${inputClass} min-w-0 flex-1 font-mono`}

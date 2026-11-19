@@ -2,6 +2,8 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 fn main() -> std::process::ExitCode {
+    // SAFETY: first thing in main, before any other thread starts.
+    unsafe { cs_core::legacy::adopt_old_env() };
     // `<app> cs ...` is the `cs` command-line tool (see resources/bin/cs), so the
     // app ships as one binary.
     #[cfg(not(any(target_os = "ios", target_os = "android")))]

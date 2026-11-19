@@ -92,6 +92,68 @@ pub fn install_in(dir: &Path, profile: &Value) -> Result<PathBuf> {
     Ok(path)
 }
 
+/// Bring the profile in `dir` that a version before the rename wrote up to
+/// date: its MCP server, permission rules, hooks and variables under their
+/// new names, and the `cs` command for the old one ([`crate::legacy::CLI`]). Run at start-up; does nothing
+/// once done (or when there is no profile). `Ok(true)` when it rewrote it.
+pub fn migrate_in(dir: &Path) -> Result<bool> {
+    let path = dir.join(format!("{AGENT}.json"));
+    let Ok(text) = std::fs::read_to_string(&path) else {
+        return Ok(false);
+    };
+    let mut p: Value = serde_json::from_str(&text).with_context(|| format!("parse {}", path.display()))?;
+    if !migrate_profile(&mut p) {
+        return Ok(false);
+    }
+    install_in(dir, &p)?;
+    Ok(true)
+}
+
+/// [`migrate_in`] on a parsed profile; `true` when anything changed.
+fn migrate_profile(p: &mut Value) -> bool {
+    use crate::legacy;
+    let before = p.clone();
+    // The launcher `.../bin/<old name>` became `.../bin/cs` (the old one stays an alias for now).
+    let old_cli = format!("/{}", legacy::CLI);
+    let cli = |s: &str| match s.strip_suffix(&old_cli) {
+        Some(dir) => format!("{dir}/cs"),
+        None => s.to_string(),
+    };
+    if let Some(servers) = p.get_mut("mcpServers").and_then(Value::as_object_mut) {
+        if let Some(mut ours) = servers.remove(legacy::MCP_SERVER) {
+            if let Some(cmd) = ours.get("command").and_then(Value::as_str) {
+                ours["command"] = json!(cli(cmd));
+            }
+            if let Some(env) = ours.get_mut("env").and_then(Value::as_object_mut) {
+                let old: Vec<String> = env.keys().filter(|k| legacy::new_env_name(k).is_some()).cloned().collect();
+                for k in old {
+                    let v = env.remove(&k).expect("listed");
+                    env.entry(legacy::new_env_name(&k).expect("listed")).or_insert(v);
+                }
+            }
+            servers.entry("commonshell").or_insert(ours);
+        }
+    }
+    let old_rule = format!("{}/", legacy::MCP_SERVER);
+    for rule in p.pointer_mut("/permissions/rules").and_then(Value::as_array_mut).into_iter().flatten() {
+        for m in rule.get_mut("match").and_then(Value::as_array_mut).into_iter().flatten() {
+            if let Some(tool) = m.as_str().and_then(|s| s.strip_prefix(&old_rule)) {
+                *m = json!(format!("commonshell/{tool}"));
+            }
+        }
+    }
+    // Hook commands: `'<dir>/<old name>' memory hook <event> --plain`.
+    let old_hook = format!("/{}' memory hook ", legacy::CLI);
+    for hook in p.get_mut("hooks").and_then(Value::as_array_mut).into_iter().flatten() {
+        if let Some(cmd) = hook.pointer("/action/command").and_then(Value::as_str)
+            && cmd.contains(&old_hook)
+        {
+            hook["action"]["command"] = json!(cmd.replacen(&old_hook, "/cs' memory hook ", 1));
+        }
+    }
+    *p != before
+}
+
 /// `kiro-cli chat` arguments with the profile picked, unless the person
 /// already chose an agent themselves.
 pub fn with_agent(args: &[String]) -> Vec<String> {
@@ -271,6 +333,28 @@ mod tests {
         // No Commonshell server: no hooks to run, nothing to pre-approve.
         let bare = profile("note", &[]);
         assert!(bare["hooks"].as_array().unwrap().is_empty() && bare.get("permissions").is_none());
+    }
+
+    #[test]
+    fn a_profile_from_before_the_rename_is_brought_up_to_date() {
+        use crate::legacy::{CLI, MCP_SERVER};
+        let server = McpServer { name: "commonshell".into(), command: "/Apps/C/cs".into(), args: vec!["mcp".into()] };
+        let new = profile("note", &[server]);
+        // The same profile as a version before the rename wrote it.
+        let text = serde_json::to_string(&new)
+            .unwrap()
+            .replace("\"commonshell\":", &format!("\"{MCP_SERVER}\":"))
+            .replace("commonshell/", &format!("{MCP_SERVER}/"))
+            .replace("/Apps/C/cs", &format!("/Apps/C/{CLI}"))
+            .replace("CS_AGENT_ENGINE", "PF_AGENT_ENGINE"); // rename:keep
+        assert!(text.contains(MCP_SERVER) && !text.contains("/cs'"), "{text}");
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("commonshell.json"), &text).unwrap();
+        assert!(migrate_in(dir.path()).unwrap());
+        let migrated: Value = serde_json::from_str(&std::fs::read_to_string(dir.path().join("commonshell.json")).unwrap()).unwrap();
+        assert_eq!(migrated, new);
+        assert!(!migrate_in(dir.path()).unwrap(), "only once");
+        assert!(!migrate_in(&dir.path().join("none")).unwrap(), "no profile, nothing to do");
     }
 
     #[test]

@@ -146,7 +146,7 @@ fn init(app: &tauri::App) -> anyhow::Result<AppState> {
     if cfg!(mobile) {
         config::set_data_dir(app.path().app_data_dir()?)?;
     }
-    let store = Store::open(&config::data_dir()?.join("commonshell.db"))?;
+    let store = Store::open(&config::store_path()?)?;
     let router = Router::from_config(&Config::load()?.llm)?;
     #[cfg(desktop)]
     let teams = match cs_memory::Config::load()
@@ -208,6 +208,8 @@ pub fn run() {
                 match instance::claim(&dir) {
                     Ok(Some(lock)) => {
                         Box::leak(Box::new(lock)); // held until the app exits
+                        // Nothing else has the store open now: give it its new name.
+                        config::rename_old_store(&dir);
                     }
                     Ok(None) => {
                         let background = std::env::args().any(|a| a == sessions::BACKGROUND_ARG);
@@ -218,6 +220,14 @@ pub fn run() {
                     }
                     Err(e) => eprintln!("couldn't take the app lock: {e}"),
                 }
+                // What this app registered under its names from before the
+                // rename: the Kiro profile, and the old command's link on the PATH.
+                if let Some(agents) = cs_session::kiro::agents_dir()
+                    && let Err(e) = cs_session::kiro::migrate_in(&agents)
+                {
+                    eprintln!("couldn't update the Kiro profile: {e:#}");
+                }
+                setup::carry_over_cli_link();
             }
             let state = init(app).map_err(|e| format!("Commonshell failed to start: {e:#}"))?;
             let (store, slot) = (state.store.clone(), state.sync.clone());
@@ -289,9 +299,9 @@ pub fn run() {
                             push.spawn(trust, events.subscribe());
                             server = server.with_push(push);
                         }
-                        let router = router.accept(cs_remote::ALPN_SESSION, server);
+                        let router = cs_sync::accept_compat(router, cs_remote::ALPN_SESSION, server);
                         match team_handler {
-                            Some(h) => router.accept(cs_team::ALPN, h),
+                            Some(h) => cs_sync::accept_compat(router, cs_team::ALPN, h),
                             None => router,
                         }
                     })

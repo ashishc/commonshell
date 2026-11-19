@@ -13,6 +13,7 @@ pub mod engines;
 pub mod files;
 pub mod grade;
 pub mod kiro;
+pub mod legacy;
 pub mod observe;
 pub mod power;
 pub mod sandbox;

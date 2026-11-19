@@ -1,3 +1,5 @@
+// First: storage from before the rename is copied before anything reads it.
+import "./legacyStorage";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import App from "./App";

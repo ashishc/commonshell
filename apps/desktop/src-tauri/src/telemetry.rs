@@ -85,7 +85,7 @@ fn hit(line: &str) -> Option<Value> {
     let mut props: Value = serde_json::from_str(hit.get("ep")?.as_str()?).ok()?;
     props["v"] = json!(env!("CARGO_PKG_VERSION"));
     hit["ep"] = json!(props.to_string());
-    hit["cs"] = json!(platform());
+    hit["pf"] = json!(platform());
     Some(hit)
 }
 
@@ -238,7 +238,7 @@ mod send_tests {
         let names: Vec<&str> = hits.iter().map(|h| h["e"].as_str().unwrap()).collect();
         assert_eq!(names, ["app_opened", "learning_recorded", "turn_finished"]);
         for hit in hits {
-            assert_eq!(hit["cs"], platform());
+            assert_eq!(hit["pf"], platform());
             let props: Value = serde_json::from_str(hit["ep"].as_str().unwrap()).unwrap();
             assert_eq!(props["v"], env!("CARGO_PKG_VERSION"));
         }

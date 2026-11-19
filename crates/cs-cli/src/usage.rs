@@ -332,6 +332,8 @@ fn source_of(tool: &str, input: &Value) -> String {
     }
     if let Some(rest) = tool.strip_prefix("mcp__") {
         return match rest.split_once("__") {
+            // Conversations from before the rename call Commonshell's server by its old name.
+            Some((server, name)) if server == cs_core::legacy::MCP_SERVER => format!("MCP commonshell: {name}"),
             Some((server, name)) => format!("MCP {server}: {name}"),
             None => format!("MCP {rest}"),
         };

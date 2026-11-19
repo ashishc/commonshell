@@ -47,6 +47,26 @@ const SESSION_TIMEOUT: Duration = Duration::from_secs(120);
 
 pub type SharedStore = Arc<Mutex<Store>>;
 
+/// Accept `alpn` and, with the same handler, its name from before the rename
+/// (see [`cs_core::legacy::old_alpn`]), so devices on older versions still
+/// connect. The new name is preferred when the other side offers both.
+pub fn accept_compat(router: RouterBuilder, alpn: &[u8], handler: impl ProtocolHandler) -> RouterBuilder {
+    let handler = Arc::new(handler);
+    let router = router.accept(alpn, handler.clone());
+    match cs_core::legacy::old_alpn(alpn) {
+        Some(old) => router.accept(old, handler),
+        None => router,
+    }
+}
+
+/// Connect to `addr` on `alpn`, offering its name from before the rename
+/// too, so a device on an older version still answers.
+pub async fn connect_compat(endpoint: &Endpoint, addr: impl Into<EndpointAddr>, alpn: &[u8]) -> Result<Connection> {
+    let opts = iroh::endpoint::ConnectOptions::new()
+        .with_additional_alpns(cs_core::legacy::old_alpn(alpn).map(<[u8]>::to_vec).into_iter().collect());
+    Ok(endpoint.connect_with_opts(addr, alpn, opts).await?.await?)
+}
+
 /// What one device shows another to pair with it.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct Invite {
@@ -68,8 +88,11 @@ impl Invite {
         let code = code.trim();
         let body = code
             .rsplit_once("#pair=")
-            .map_or(code, |(_, c)| c)
+            .map_or(code, |(_, c)| c);
+        // Or a code from before the rename, with the old prefix.
+        let body = body
             .strip_prefix(INVITE_PREFIX)
+            .or_else(|| body.strip_prefix(cs_core::legacy::INVITE_PREFIX))
             .context("not a pairing code")?;
         let bytes = URL_SAFE_NO_PAD
             .decode(body)
@@ -321,9 +344,9 @@ impl Node {
             name: cfg.device_name.clone().unwrap_or_else(default_device_name),
             invites: std::sync::Mutex::new(Vec::new()),
         });
-        let router = Router::builder(endpoint)
-            .accept(ALPN_PAIR, PairHandler(inner.clone()))
-            .accept(ALPN_SYNC, SyncHandler(inner.clone()));
+        let router = Router::builder(endpoint);
+        let router = accept_compat(router, ALPN_PAIR, PairHandler(inner.clone()));
+        let router = accept_compat(router, ALPN_SYNC, SyncHandler(inner.clone()));
         let router = extra(router, Trust(inner.clone())).spawn();
         Ok(Self { router, inner })
     }
@@ -356,7 +379,7 @@ impl Node {
         limit: Duration,
     ) -> Result<Connection> {
         let addr = self.peer_addr(peer).await?;
-        tokio::time::timeout(limit, self.endpoint().connect(addr, alpn))
+        tokio::time::timeout(limit, connect_compat(self.endpoint(), addr, alpn))
             .await
             .context("timed out reaching the device")?
             .context("could not reach the device")
@@ -422,7 +445,7 @@ impl Node {
         }
         let conn = tokio::time::timeout(
             CONNECT_TIMEOUT,
-            self.endpoint().connect(invite.addr.clone(), ALPN_PAIR),
+            connect_compat(self.endpoint(), invite.addr.clone(), ALPN_PAIR),
         )
         .await
         .context("timed out reaching the other device")??;

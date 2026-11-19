@@ -74,9 +74,11 @@ impl Link {
     }
 
     pub fn decode(text: &str) -> Result<Self> {
+        let text = text.trim();
+        // Or a link from before the rename, with the old prefix.
         let body = text
-            .trim()
             .strip_prefix(LINK_PREFIX)
+            .or_else(|| text.strip_prefix(cs_core::legacy::TEAM_LINK_PREFIX))
             .context("not a Commonshell team invite (it starts with cs://team/)")?;
         let bytes = URL_SAFE_NO_PAD
             .decode(body.trim_end_matches('/'))
@@ -1011,7 +1013,7 @@ impl Teams {
             if e.space != Space::Team
                 || e.team.as_deref() != Some(team)
                 || e.validate().is_err()
-                || !log::verify(&by, &e.signed_bytes(), &sig)
+                || !log::verify_any(&by, &e.accepted_bytes(), &sig)
             {
                 continue;
             }
@@ -1095,7 +1097,7 @@ impl Teams {
 }
 
 async fn connect(endpoint: &Endpoint, addr: EndpointAddr) -> Result<Connection> {
-    tokio::time::timeout(CONNECT_TIMEOUT, endpoint.connect(addr, ALPN))
+    tokio::time::timeout(CONNECT_TIMEOUT, cs_sync::connect_compat(endpoint, addr, ALPN))
         .await
         .context("timed out reaching the teammate")?
         .context("could not reach the teammate")

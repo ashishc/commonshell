@@ -368,7 +368,7 @@
         },
         {
           "command": "executeScript",
-          "target": "const k = document.querySelector('[data-testid=team-recovery-key-text]').value; if (!k.startsWith('pfkey1.')) throw new Error(k); return fetch('http://127.0.0.1:4892/', { method: 'POST', body: k }).then(() => k.length)",
+          "target": "const k = document.querySelector('[data-testid=team-recovery-key-text]').value; if (!k.startsWith('cskey1.')) throw new Error(k); return fetch('http://127.0.0.1:4892/', { method: 'POST', body: k }).then(() => k.length)",
           "value": "keyLength"
         },
         {

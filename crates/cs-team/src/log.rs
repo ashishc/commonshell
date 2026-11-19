@@ -80,9 +80,15 @@ impl Grant {
         g
     }
 
+    /// Signed under the name from before the rename, which teammates on older
+    /// versions check; a signature under the new name is accepted too.
     fn signed_bytes(&self) -> Vec<u8> {
+        self.signed_bytes_in(cs_core::legacy::TEAM_GRANT_CONTEXT)
+    }
+
+    fn signed_bytes_in(&self, context: &str) -> Vec<u8> {
         serde_json::to_vec(&(
-            "commonshell-team-grant-v1",
+            context,
             &self.team,
             &self.invite,
             self.role,
@@ -93,7 +99,7 @@ impl Grant {
     }
 
     pub fn verify(&self) -> bool {
-        verify(&self.by, &self.signed_bytes(), &self.sig)
+        verify_any(&self.by, &[self.signed_bytes(), self.signed_bytes_in("commonshell-team-grant-v1")], &self.sig)
     }
 }
 
@@ -139,9 +145,15 @@ pub struct Entry {
 }
 
 impl Entry {
+    /// Signed under the name from before the rename, which teammates on older
+    /// versions check; a signature under the new name is accepted too.
     fn signed_bytes(&self) -> Vec<u8> {
+        self.signed_bytes_in(cs_core::legacy::TEAM_ENTRY_CONTEXT)
+    }
+
+    fn signed_bytes_in(&self, context: &str) -> Vec<u8> {
         serde_json::to_vec(&(
-            "commonshell-team-entry-v1",
+            context,
             &self.team,
             &self.id,
             &self.at,
@@ -153,7 +165,7 @@ impl Entry {
     }
 
     pub fn verify(&self) -> bool {
-        verify(&self.by, &self.signed_bytes(), &self.sig)
+        verify_any(&self.by, &[self.signed_bytes(), self.signed_bytes_in("commonshell-team-entry-v1")], &self.sig)
     }
 }
 
@@ -568,6 +580,12 @@ pub(crate) fn verify(by: &str, bytes: &[u8], sig: &str) -> bool {
     key.verify(bytes, &sig).is_ok()
 }
 
+/// [`verify`] for a signature that may be over any of `accepted` (the bytes
+/// under the names from before and after the rename).
+pub(crate) fn verify_any(by: &str, accepted: &[Vec<u8>], sig: &str) -> bool {
+    accepted.iter().any(|bytes| verify(by, bytes, sig))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -578,6 +596,28 @@ mod tests {
 
     fn id(k: &SecretKey) -> String {
         k.public().to_string()
+    }
+
+    /// Older teammates check signatures under the names from before the
+    /// rename, so those are signed; a later release signing under the new
+    /// names is accepted too, and nothing else is.
+    #[test]
+    fn signatures_under_either_name_verify() {
+        let alice = key();
+        let mut grant = Grant::new(&alice, "t", Role::Member, in_a_day());
+        assert!(verify(&grant.by, &grant.signed_bytes_in(cs_core::legacy::TEAM_GRANT_CONTEXT), &grant.sig));
+        grant.sig = sign(&alice, &grant.signed_bytes_in("commonshell-team-grant-v1"));
+        assert!(grant.verify());
+        grant.sig = sign(&alice, &grant.signed_bytes_in("other-v1"));
+        assert!(!grant.verify());
+
+        let log = Log::create(&alice, "Payments", "Alice");
+        let mut entry = log.entries[0].clone();
+        assert!(entry.verify());
+        entry.sig = sign(&alice, &entry.signed_bytes_in("commonshell-team-entry-v1"));
+        assert!(entry.verify());
+        entry.sig = sign(&alice, &entry.signed_bytes_in("other-v1"));
+        assert!(!entry.verify());
     }
 
     fn in_a_day() -> String {

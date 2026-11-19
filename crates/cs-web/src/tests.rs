@@ -157,3 +157,14 @@ async fn an_unpaired_device_is_refused() {
         assert!(session.was_refused() || session.is_closed());
     }
 }
+
+/// The names from before the rename agree with the Mac side's.
+#[test]
+fn old_names_agree_with_cs_core() {
+    use cs_core::legacy as core;
+    assert_eq!(crate::legacy::ALPN_PAIR, core::ALPN_PAIR);
+    assert_eq!(crate::legacy::ALPN_SESSION, core::ALPN_SESSION);
+    assert_eq!(crate::legacy::INVITE_PREFIX, core::INVITE_PREFIX);
+    assert_eq!(core::old_alpn(crate::ALPN_PAIR), Some(core::ALPN_PAIR));
+    assert_eq!(core::old_alpn(crate::ALPN_SESSION), Some(core::ALPN_SESSION));
+}

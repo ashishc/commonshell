@@ -303,7 +303,7 @@ enum Rating {
 }
 
 fn open_store() -> Result<Store> {
-    Store::open(&config::data_dir()?.join("commonshell.db"))
+    Store::open(&config::store_path()?)
 }
 
 fn router() -> Result<Router> {

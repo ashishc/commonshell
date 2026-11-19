@@ -325,7 +325,7 @@ fn browse(args: &Value) -> anyhow::Result<Value> {
 /// The desktop app's `api` command (test history, screenshots, tasks).
 fn core_api(name: &str, args: &Value) -> anyhow::Result<Value> {
     let mut store =
-        cs_core::store::Store::open(&cs_core::config::data_dir()?.join("commonshell.db"))?;
+        cs_core::store::Store::open(&cs_core::config::store_path()?)?;
     let router = cs_core::llm::Router::from_config(&cs_core::config::Config::load()?.llm)?;
     let rt = tokio::runtime::Builder::new_current_thread()
         .enable_all()

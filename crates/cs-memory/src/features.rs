@@ -245,7 +245,7 @@ mod tests {
     fn saving_keeps_other_lines() {
         let dir = tempfile::tempdir().unwrap();
         let env = dir.path().join(".env");
-        std::fs::write(&env, "# keys\nLLM_MODEL=x\nPF_AGENT_RECALL=off\n").unwrap();
+        std::fs::write(&env, "# keys\nLLM_MODEL=x\nCS_AGENT_RECALL=off\n").unwrap();
         save(&env, &[(Feature::Recall, true), (Feature::Goals, false)]).unwrap();
         let vars = crate::config::read_env_file(&env).unwrap();
         assert_eq!(vars["LLM_MODEL"], "x");

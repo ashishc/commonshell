@@ -173,7 +173,7 @@
         },
         {
           "command": "executeScript",
-          "target": "sessionStorage.removeItem('pfu-labels'); const seen=[]; const rec=()=>{const b=document.querySelector('[data-testid=update-button]'); if(!b) return; const t=b.textContent+(b.disabled?' (disabled)':''); if(seen[seen.length-1]!==t){seen.push(t); sessionStorage.setItem('pfu-labels', JSON.stringify(seen));}}; new MutationObserver(rec).observe(document.body,{subtree:true,childList:true,characterData:true,attributes:true}); rec(); return true",
+          "target": "sessionStorage.removeItem('csu-labels'); const seen=[]; const rec=()=>{const b=document.querySelector('[data-testid=update-button]'); if(!b) return; const t=b.textContent+(b.disabled?' (disabled)':''); if(seen[seen.length-1]!==t){seen.push(t); sessionStorage.setItem('csu-labels', JSON.stringify(seen));}}; new MutationObserver(rec).observe(document.body,{subtree:true,childList:true,characterData:true,attributes:true}); rec(); return true",
           "value": "watching"
         },
         {
@@ -218,7 +218,7 @@
         },
         {
           "command": "executeScript",
-          "target": "return sessionStorage.getItem('pfu-labels')",
+          "target": "return sessionStorage.getItem('csu-labels')",
           "value": "labels"
         },
         {

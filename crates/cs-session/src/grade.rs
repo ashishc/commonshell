@@ -96,6 +96,8 @@ fn protected(path: &Path, home: &Path) -> bool {
     let h = home.to_string_lossy();
     let under = |rel: &str| p.starts_with(&format!("{h}/{rel}"));
     under(".commonshell")
+        // The data folder from before the rename (or its link to the new one).
+        || under(&format!(".{}", crate::legacy::APP_NAME))
         || under(".claude/settings")
         || (under(".claude/projects") && p.contains("/memory/"))
         || under(".ssh")
@@ -607,7 +609,8 @@ pub fn classify(a: &Action, cwd: &Path, home: &Path) -> Result<(Grade, String, S
                 what.chars().take(60).collect::<String>()
             ),
         )),
-        Action::Mcp(server, tool) if server == "commonshell" => Ok((
+        // Sessions started before the rename call the server by its old name.
+        Action::Mcp(server, tool) if server == "commonshell" || server == crate::legacy::MCP_SERVER => Ok((
             Grade::G0,
             format!("mcp:commonshell:{tool}"),
             "Commonshell's own tools".into(),

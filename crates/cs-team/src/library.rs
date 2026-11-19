@@ -154,7 +154,7 @@ impl Teams {
             };
             if m.team.as_deref() != Some(team)
                 || m.validate().is_err()
-                || !log::verify(&by, &m.signed_bytes(), &sig)
+                || !log::verify_any(&by, &m.accepted_bytes(), &sig)
             {
                 continue;
             }

@@ -218,10 +218,23 @@ impl Episode {
     /// reader relies on, one per line, so the bytes don't depend on JSON
     /// formatting. The author's name is not included: readers take it from
     /// the team's member list.
+    ///
+    /// Signed under the name from before the rename, which teammates on older
+    /// versions check; see [`Episode::accepted_bytes`].
     pub fn signed_bytes(&self) -> Vec<u8> {
+        self.signed_bytes_in(cs_core::legacy::EPISODE_CONTEXT)
+    }
+
+    /// What a valid signature may be over: [`Episode::signed_bytes`], or the
+    /// same under the new name, which a later version will sign.
+    pub fn accepted_bytes(&self) -> [Vec<u8>; 2] {
+        [self.signed_bytes(), self.signed_bytes_in("commonshell-episode-v1")]
+    }
+
+    fn signed_bytes_in(&self, context: &str) -> Vec<u8> {
         let opt = |o: &Option<String>| o.clone().unwrap_or_default();
         [
-            "commonshell-episode-v1".to_string(),
+            context.to_string(),
             self.uuid.clone(),
             opt(&self.team),
             opt(&self.by),

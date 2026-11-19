@@ -321,7 +321,7 @@ impl Replica {
 /// A table added in a later version must be added here too (at the end, so
 /// the change stays deterministic for that version).
 fn genesis() -> AutoCommit {
-    let mut doc = AutoCommit::new().with_actor(ActorId::from(&b"commonshell-root\0"[..]));
+    let mut doc = AutoCommit::new().with_actor(ActorId::from(crate::legacy::GENESIS_ACTOR));
     for name in TABLES.iter().map(|t| t.name).chain([DEVICES]) {
         doc.put_object(automerge::ROOT, name, ObjType::Map).expect("fresh document");
     }

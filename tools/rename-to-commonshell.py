@@ -13,7 +13,7 @@ on the files git tracks, in sorted order, and:
 - rewrites text: `pathfinder` / `Pathfinder` / `PATHFINDER` -> `commonshell` /
   `Commonshell` / `COMMONSHELL`; the `pf` name wherever it stands as a name of
   its own (`pf-core`, `pf_core`, `PF_*`, `--pf-*`, `pf.*` storage keys,
-  `PfDevice`, `__pfLocate`, the `pf` command, the `pf1.` pairing prefix) ->
+  `PfDevice`, `__pfLocate`, the `pf` command, `pf1.`, `pfkey1.`, `.pfbackup`) ->
   `cs`; `hindwise` -> `commonshell`; the name `kiyaan` -> `sam`. Words that
   merely contain the letters (`pdf`, `pfctl`, `Pfizer`, hashes) are left alone;
 - ships `pf` as a deprecated alias of `cs` inside the app for one release;
@@ -65,8 +65,15 @@ KEEP = [
     (None, r"pathfinder-pwa"),
     (r"^apps/desktop/src-tauri/src/telemetry\.rs$", r"pathfinder-desktop"),
     (r"^tests/experiments/analite-dashboard\.side$", r"pathfinder-desktop"),
+    # Analite's collector API: `pf` is the hit's platform field.
+    (r"^apps/desktop/src-tauri/src/telemetry\.rs$", r'hit\["pf"\]'),
+    (r"^apps/desktop/src/pwa/track\.ts$", r"\bpf: (?=string|surface)"),
     # The Mac bundle id until 2026-11-16, which the app migrates from.
     (r"^apps/desktop/src-tauri/src/lib\.rs$", r"dev\.pathfinder\.app"),
+    # Folders and files on people's machines from before the earlier rename
+    # (Pathfinder to Commonshell, the product name), which code still finds.
+    (r"^crates/cs-team/src/backup\.rs$", r'"?Pathfinder backups"?'),
+    (r"^scripts/release-mac\.sh$", r"pathfinder-updater\.key"),
     # The deprecated `pf` alias, bundled next to `cs`.
     (r"^apps/desktop/src-tauri/tauri\.conf\.json$", r'"resources/bin/pf": "bin/pf"'),
 ]
@@ -122,16 +129,19 @@ WORDS = [
 # `pf` as a name of its own: not inside a longer word or a hash (no letter or
 # digit before it, no lowercase letter or digit after it). An uppercase letter
 # after it starts the next word of a CamelCase name (`PfDevice`, `__pfLocate`).
-PF = re.compile(r"(?<![A-Za-z0-9])(pf|Pf|PF)(?![a-z0-9])")
-# The pairing code's version prefix, `pf1.`.
-PF1 = re.compile(r"(?<![A-Za-z0-9])(pf|PF)1(?![A-Za-z0-9])")
+# A letter before it may be the end of an escape in a string (`"\\nPF_X"`).
+START = r"(?:(?<![A-Za-z0-9])|(?<=\\[nrt]))"
+PF = re.compile(START + r"(pf|Pf|PF)(?![a-z0-9])")
+# Names made of `pf` and a suffix: the pairing code's prefix `pf1.`, the
+# recovery key's `pfkey1.`, the `.pfbackup` files, `pfu-` test names.
+PF1 = re.compile(START + r"(pf|PF)(?=1(?![A-Za-z0-9])|key\d|backup(?![a-z0-9])|u-)")
 PF_TO = {"pf": "cs", "Pf": "Cs", "PF": "CS"}
 
 
 def rename_text(s: str) -> str:
     for rx, new in WORDS:
         s = rx.sub(lambda m: case_like(m.group(0), new), s)
-    s = PF1.sub(lambda m: PF_TO[m.group(1)] + "1", s)
+    s = PF1.sub(lambda m: PF_TO[m.group(1)], s)
     return PF.sub(lambda m: PF_TO[m.group(1)], s)
 
 

@@ -19,9 +19,9 @@ UPLOAD=no
 [ "${1:-}" = "--upload" ] && UPLOAD=yes
 export PATH="$HOME/.cargo/bin:$PATH"
 # The auto-update package is signed with the updater key (its public half is in tauri.conf.json).
-# (The key made before the rename is still called commonshell-updater.key.)
+# (The key made before the rename is still called pathfinder-updater.key.)
 if [ -z "${TAURI_SIGNING_PRIVATE_KEY:-}" ]; then
-  for key in "$HOME/.tauri/commonshell-updater.key" "$HOME/.tauri/commonshell-updater.key"; do
+  for key in "$HOME/.tauri/commonshell-updater.key" "$HOME/.tauri/pathfinder-updater.key"; do
     if [ -f "$key" ]; then
       # The key itself, not its path: Tauri reads this variable as the key's text.
       TAURI_SIGNING_PRIVATE_KEY=$(cat "$key")

@@ -12,7 +12,7 @@ CS="${CS:-$root/target/debug/cs}"
 PORT="${PORT:-4880}"
 (cd apps/desktop && npx vite build >/dev/null)
 cargo build -q -p cs-session --example bridge
-state="$(mktemp -d /tmp/pfu-state.XXXX)" home="$(mktemp -d /tmp/pfu-home.XXXX)"
+state="$(mktemp -d /tmp/csu-state.XXXX)" home="$(mktemp -d /tmp/csu-home.XXXX)"
 trap 'kill $bridge 2>/dev/null; rm -rf "$state" "$home"' EXIT
 mkdir -p "$home/.commonshell" "$home/.claude" # the bridge expects these
 cat > "$state/sessions.json" <<JSON

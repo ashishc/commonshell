@@ -85,9 +85,9 @@ pub enum TeamAction {
     },
     /// Bring a team's learnings back from a backup folder with its recovery key
     Restore {
-        /// The backup folder (or one .pfbackup file)
+        /// The backup folder (or one .csbackup file)
         path: std::path::PathBuf,
-        /// The recovery key (pfkey1.…)
+        /// The recovery key (cskey1.…)
         #[arg(long)]
         key: String,
         /// Your name, if the team is started again here (default: your git user.name)
@@ -142,7 +142,7 @@ pub async fn start(teams: &Arc<Teams>) -> Result<Node> {
         store,
         &config::data_dir()?,
         &Config::load()?.sync,
-        move |router, _| router.accept(cs_team::ALPN, handler),
+        move |router, _| cs_sync::accept_compat(router, cs_team::ALPN, handler),
     )
     .await
 }

@@ -27,6 +27,20 @@ mod web;
 pub const ALPN_PAIR: &[u8] = b"commonshell/pair/1";
 pub const ALPN_SESSION: &[u8] = b"commonshell/session/1";
 
+/// The names from before the rename, as in `cs_core::legacy` (a test checks
+/// they agree): a Mac on an older version only speaks these.
+pub mod legacy {
+    pub const ALPN_PAIR: &[u8] = b"pathfinder/pair/1"; // rename:keep
+    pub const ALPN_SESSION: &[u8] = b"pathfinder/session/1"; // rename:keep
+    pub const INVITE_PREFIX: &str = "pf1."; // rename:keep
+}
+
+/// Connect on `alpn`, offering `old` too, so a Mac on an older version answers.
+async fn connect(endpoint: &Endpoint, addr: EndpointAddr, alpn: &[u8], old: &[u8]) -> Result<Connection> {
+    let opts = iroh::endpoint::ConnectOptions::new().with_additional_alpns(vec![old.to_vec()]);
+    Ok(endpoint.connect_with_opts(addr, alpn, opts).await?.await?)
+}
+
 const MAX_FRAME: usize = 16 << 20;
 const PAIR_TIMEOUT: Duration = Duration::from_secs(30);
 const CALL_TIMEOUT: Duration = Duration::from_secs(90);
@@ -44,7 +58,10 @@ impl Invite {
     pub fn decode(code: &str) -> Result<Self> {
         let code = code.trim();
         let code = code.rsplit_once("#pair=").map_or(code, |(_, c)| c);
-        let body = code.strip_prefix("cs1.").context("not a pairing code")?;
+        let body = code
+            .strip_prefix("cs1.")
+            .or_else(|| code.strip_prefix(legacy::INVITE_PREFIX))
+            .context("not a pairing code")?;
         let bytes = URL_SAFE_NO_PAD
             .decode(body)
             .context("pairing code is damaged")?;
@@ -120,10 +137,7 @@ impl Device {
             bail!("that pairing code is from this device");
         }
         let run = async {
-            let conn = self
-                .endpoint
-                .connect(invite.addr.clone(), ALPN_PAIR)
-                .await?;
+            let conn = connect(&self.endpoint, invite.addr.clone(), ALPN_PAIR, legacy::ALPN_PAIR).await?;
             let (mut send, mut recv) = conn.open_bi().await?;
             let req = PairRequest {
                 token: &invite.token,
@@ -155,7 +169,7 @@ impl Device {
 
     /// Connect to a paired Mac, giving up after `limit`.
     pub async fn connect(&self, mac: &EndpointAddr, limit: Duration) -> Result<Session> {
-        let conn = timeout(limit, self.endpoint.connect(mac.clone(), ALPN_SESSION))
+        let conn = timeout(limit, connect(&self.endpoint, mac.clone(), ALPN_SESSION, legacy::ALPN_SESSION))
             .await
             .context("timed out reaching the Mac")??;
         let (send, recv) = conn.open_bi().await.context("opening the session stream")?;

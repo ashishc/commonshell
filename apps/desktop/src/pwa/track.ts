@@ -28,7 +28,7 @@ export interface PwaEvents {
 type EventName = keyof PwaEvents;
 
 let surface: "pwa" | null = null;
-let queue: { e: string; ep: string; cs: string }[] = [];
+let queue: { e: string; ep: string; pf: string }[] = [];
 let timer: ReturnType<typeof setTimeout> | undefined;
 
 /** Turn tracking on. Only the phone web app calls this, once, before it renders. */
@@ -43,7 +43,7 @@ export function setSurface(name: "pwa"): void {
 export function track<E extends EventName>(name: E, props?: PwaEvents[E]): void {
   if (surface !== "pwa") return;
   if (queue.length >= MAX_QUEUED) return;
-  queue.push({ e: name, ep: JSON.stringify(props ?? {}), cs: surface });
+  queue.push({ e: name, ep: JSON.stringify(props ?? {}), pf: surface });
   timer ??= setTimeout(() => void flush(), FLUSH_AFTER_MS);
 }
 

@@ -284,9 +284,55 @@ fn link_cs(launcher: &Path, dir: &Path) -> anyhow::Result<()> {
     Ok(())
 }
 
+/// At start-up: when the person had put the command on their PATH under its
+/// name from before the rename (a link in `~/.local/bin` named
+/// [`cs_core::legacy::CLI`], to the launcher in the app), link `cs` next to it, once. The old link stays: it runs the
+/// deprecated alias for now.
+pub fn carry_over_cli_link() {
+    let launcher = PathBuf::from(crate::microbrowser::cs_command());
+    if launcher.is_absolute()
+        && let Err(e) = carry_over_cli_link_in(&home().join(".local/bin"), &launcher)
+    {
+        eprintln!("couldn't link cs next to {}: {e:#}", cs_core::legacy::CLI);
+    }
+}
+
+fn carry_over_cli_link_in(dir: &Path, launcher: &Path) -> anyhow::Result<bool> {
+    let old = dir.join(cs_core::legacy::CLI);
+    let Ok(target) = std::fs::read_link(&old) else {
+        return Ok(false);
+    };
+    // Only a link this app made: to a launcher in a `bin` folder next to `cs`.
+    let ours = target.file_name() == Some(std::ffi::OsStr::new(cs_core::legacy::CLI))
+        && target.parent().is_some_and(|d| d.ends_with("bin") && d.join("cs").exists());
+    if !ours || dir.join("cs").symlink_metadata().is_ok() {
+        return Ok(false);
+    }
+    link_cs(launcher, dir)?;
+    Ok(true)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_link_from_before_the_rename_gets_a_cs_link_next_to_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let app_bin = dir.path().join("App/Resources/bin");
+        std::fs::create_dir_all(&app_bin).unwrap();
+        let (cs, alias) = (app_bin.join("cs"), app_bin.join(cs_core::legacy::CLI));
+        std::fs::write(&cs, "").unwrap();
+        std::fs::write(&alias, "").unwrap();
+        let path = dir.path().join("bin");
+        std::fs::create_dir_all(&path).unwrap();
+        assert!(!carry_over_cli_link_in(&path, &cs).unwrap(), "nothing linked yet");
+        std::os::unix::fs::symlink(&alias, path.join(cs_core::legacy::CLI)).unwrap();
+        assert!(carry_over_cli_link_in(&path, &cs).unwrap());
+        assert_eq!(std::fs::read_link(path.join("cs")).unwrap(), cs);
+        assert_eq!(std::fs::read_link(path.join(cs_core::legacy::CLI)).unwrap(), alias, "the old link stays");
+        assert!(!carry_over_cli_link_in(&path, &cs).unwrap(), "only once");
+    }
 
     #[test]
     fn slow_commands_are_stopped() {

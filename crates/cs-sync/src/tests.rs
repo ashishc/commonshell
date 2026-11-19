@@ -206,3 +206,47 @@ async fn session_only_devices_are_trusted_but_not_synced() {
     // It's listed among the devices, so it can be removed like any other.
     assert!(mac.node.devices().await.unwrap().iter().any(|d| d.id == id));
 }
+
+/// Versions before the rename: a phone web app that pairs over the old
+/// protocol name, with a code under the old prefix, still pairs.
+#[tokio::test]
+async fn an_older_phone_web_app_still_pairs() {
+    let mac = dev("mac").await;
+    let invite = mac.node.invite().await.unwrap();
+    let code = invite.encode().replacen("cs1.", cs_core::legacy::INVITE_PREFIX, 1);
+    assert_eq!(Invite::decode(&code).unwrap(), invite, "the old prefix still decodes");
+    let web = Endpoint::builder(presets::Minimal).relay_mode(RelayMode::Disabled).bind().await.unwrap();
+    let conn = web.connect(invite.addr.clone(), cs_core::legacy::ALPN_PAIR).await.unwrap();
+    assert_eq!(conn.alpn(), cs_core::legacy::ALPN_PAIR);
+    let (mut send, mut recv) = conn.open_bi().await.unwrap();
+    let req = serde_json::json!({"token": invite.token, "name": "Old phone", "session_only": true});
+    write_frame(&mut send, &serde_json::to_vec(&req).unwrap()).await.unwrap();
+    send.finish().unwrap();
+    let reply: PairReply = serde_json::from_slice(&read_frame(&mut recv).await.unwrap()).unwrap();
+    assert!(reply.ok, "{:?}", reply.error);
+    assert!(mac.node.trust().is_trusted(&web.id().to_string()).unwrap());
+}
+
+/// A device on a version before the rename only knows the old protocol
+/// names: a new device still reaches it, and new devices use the new name.
+#[tokio::test]
+async fn old_and_new_protocol_names_both_connect() {
+    #[derive(Debug, Clone)]
+    struct Hold;
+    impl ProtocolHandler for Hold {
+        async fn accept(&self, conn: Connection) -> Result<(), AcceptError> {
+            conn.closed().await;
+            Ok(())
+        }
+    }
+    let bind = || Endpoint::builder(presets::Minimal).relay_mode(RelayMode::Disabled).bind();
+    let old = Router::builder(bind().await.unwrap()).accept(cs_core::legacy::ALPN_SYNC, Hold).spawn();
+    let new = accept_compat(Router::builder(bind().await.unwrap()), ALPN_SYNC, Hold).spawn();
+    let me = bind().await.unwrap();
+    let to_old = connect_compat(&me, old.endpoint().addr(), ALPN_SYNC).await.unwrap();
+    assert_eq!(to_old.alpn(), cs_core::legacy::ALPN_SYNC);
+    let to_new = connect_compat(&me, new.endpoint().addr(), ALPN_SYNC).await.unwrap();
+    assert_eq!(to_new.alpn(), ALPN_SYNC, "the new name is preferred");
+    let from_old = me.connect(new.endpoint().addr(), cs_core::legacy::ALPN_SYNC).await.unwrap();
+    assert_eq!(from_old.alpn(), cs_core::legacy::ALPN_SYNC);
+}

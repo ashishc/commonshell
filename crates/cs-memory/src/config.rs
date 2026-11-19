@@ -6,7 +6,7 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use anyhow::{Context, Result};
+use anyhow::Result;
 
 use crate::features::Features;
 
@@ -66,6 +66,12 @@ impl Config {
         let mut vars = read_env_file(&env_file).unwrap_or_default();
         for (k, v) in std::env::vars() {
             vars.insert(k, v);
+        }
+        // Old names in the environment (see `old_env`), unless the new one is set there.
+        for (k, v) in cs_core::legacy::old_env() {
+            if let Some(v) = v.to_str() {
+                vars.insert(k, v.to_string());
+            }
         }
         Ok(Self::from_vars(home, env_file, &vars))
     }
@@ -153,19 +159,17 @@ impl Config {
     }
 }
 
-/// `$COMMONSHELL_HOME/memory`, or `~/.commonshell/memory`.
+/// `$CS_MEMORY_HOME`, else `memory` in the data folder
+/// ([`cs_core::config::data_dir`]: `~/.commonshell/memory`).
 pub fn memory_home() -> Result<PathBuf> {
-    if let Some(dir) = std::env::var_os("CS_MEMORY_HOME") {
+    if let Some(dir) = std::env::var_os("CS_MEMORY_HOME").or_else(|| std::env::var_os(OLD_MEMORY_HOME)) {
         return Ok(PathBuf::from(dir));
     }
-    let base = match std::env::var_os("COMMONSHELL_HOME") {
-        Some(d) => PathBuf::from(d),
-        None => std::env::home_dir()
-            .context("cannot find home directory")?
-            .join(".commonshell"),
-    };
-    Ok(base.join("memory"))
+    Ok(cs_core::config::data_dir()?.join("memory"))
 }
+
+/// `CS_MEMORY_HOME` before the rename.
+const OLD_MEMORY_HOME: &str = "PF_MEMORY_HOME"; // rename:keep
 
 /// Settings the Team screen reads and writes (all live in the `.env` file).
 pub const TEAM_KEYS: &[&str] = &[
@@ -238,19 +242,35 @@ pub(crate) fn write_env_keys(path: &Path, updates: &[(String, String)]) -> Resul
     let text = std::fs::read_to_string(path).unwrap_or_default();
     let mut pending: Vec<&(String, String)> = updates.iter().collect();
     let mut lines: Vec<String> = Vec::new();
+    let key_of = |line: &str| -> Option<String> {
+        if line.trim_start().starts_with('#') {
+            return None;
+        }
+        let l = line.trim_start();
+        l.strip_prefix("export ").unwrap_or(l).split_once('=').map(|(k, _)| k.trim().to_string())
+    };
+    let present: Vec<String> = text.lines().filter_map(key_of).collect();
     for line in text.lines() {
-        let key = line
-            .trim_start()
-            .strip_prefix("export ")
-            .unwrap_or(line.trim_start())
-            .split_once('=')
-            .map(|(k, _)| k.trim());
-        match key.and_then(|k| pending.iter().position(|(pk, _)| pk == k)) {
-            Some(i) if !line.trim_start().starts_with('#') => {
+        let Some(key) = key_of(line) else {
+            lines.push(line.to_string());
+            continue;
+        };
+        // A key under its name from before the rename (see `new_env_name`) is
+        // written under the new name in its place, or dropped when the file
+        // has the new name too.
+        let renamed = cs_core::legacy::new_env_name(&key).filter(|n| updates.iter().any(|(k, _)| k == n));
+        if let Some(new) = &renamed
+            && present.contains(new)
+        {
+            continue;
+        }
+        let key = renamed.unwrap_or(key);
+        match pending.iter().position(|(pk, _)| *pk == key) {
+            Some(i) => {
                 let (k, v) = pending.remove(i);
                 lines.push(format!("{k}={}", quote_env(v)));
             }
-            _ => lines.push(line.to_string()),
+            None => lines.push(line.to_string()),
         }
     }
     for (k, v) in pending {
@@ -304,7 +324,22 @@ pub fn read_env_file(path: &Path) -> Result<HashMap<String, String>> {
     Ok(parse_env(&text))
 }
 
+/// The settings in an env file. A key under its name from before the rename
+/// (see [`cs_core::legacy::new_env_name`]) counts under the new name unless
+/// the file has that too.
 pub fn parse_env(text: &str) -> HashMap<String, String> {
+    let mut out = parse_env_as_written(text);
+    let old: Vec<(String, String)> = out
+        .iter()
+        .filter_map(|(k, v)| Some((cs_core::legacy::new_env_name(k)?, v.clone())))
+        .collect();
+    for (k, v) in old {
+        out.entry(k).or_insert(v);
+    }
+    out
+}
+
+fn parse_env_as_written(text: &str) -> HashMap<String, String> {
     let mut out = HashMap::new();
     for line in text.lines() {
         let line = line.trim();
@@ -336,7 +371,7 @@ mod tests {
     #[test]
     fn env_files_parse() {
         let vars = parse_env(
-            "# c\nexport CS_TEAM_ID=Acme Corp\nPF_USER_ID='alice'\nLLM_MODEL=\"m\"\nX=1 # note\nbad line\n",
+            "# c\nexport CS_TEAM_ID=Acme Corp\nCS_USER_ID='alice'\nLLM_MODEL=\"m\"\nX=1 # note\nbad line\n",
         );
         assert_eq!(vars["CS_TEAM_ID"], "Acme Corp");
         assert_eq!(vars["CS_USER_ID"], "alice");
@@ -350,13 +385,28 @@ mod tests {
         assert_eq!(c.llm.provider, "anthropic");
     }
 
+    /// An `.env` written before the rename: its keys count under the new
+    /// names, and an update writes the new name in the old one's place.
+    #[test]
+    fn env_files_from_before_the_rename() {
+        let old = "PF_TEAM_ID=acme\nPF_USER_ID=bob\nCS_USER_ID=alice\n"; // rename:keep
+        let vars = parse_env(old);
+        assert_eq!((vars["CS_TEAM_ID"].as_str(), vars["CS_USER_ID"].as_str()), ("acme", "alice"));
+        let dir = tempfile::tempdir().unwrap();
+        let p = dir.path().join(".env");
+        std::fs::write(&p, old).unwrap();
+        write_env_keys(&p, &[("CS_TEAM_ID".into(), "beta".into()), ("CS_USER_ID".into(), "carol".into())]).unwrap();
+        // The old user line goes (the new one is there); the team line is renamed.
+        assert_eq!(std::fs::read_to_string(&p).unwrap(), "CS_TEAM_ID=beta\nCS_USER_ID=carol\n");
+    }
+
     #[test]
     fn env_files_are_updated_in_place() {
         let dir = tempfile::tempdir().unwrap();
         let p = dir.path().join(".env");
         std::fs::write(
             &p,
-            "# who\nPF_TEAM_ID=old\n# CS_USER_ID=commented\nOTHER=keep # note\n",
+            "# who\nCS_TEAM_ID=old\n# CS_USER_ID=commented\nOTHER=keep # note\n",
         )
         .unwrap();
         update_env_file(
@@ -371,7 +421,7 @@ mod tests {
         let text = std::fs::read_to_string(&p).unwrap();
         assert_eq!(
             text,
-            "# who\nPF_TEAM_ID=acme\n# CS_USER_ID=commented\nOTHER=keep # note\nPF_USER_ID=alice\nLLM_API_KEY=\"sk-abc 123\"\n"
+            "# who\nCS_TEAM_ID=acme\n# CS_USER_ID=commented\nOTHER=keep # note\nCS_USER_ID=alice\nLLM_API_KEY=\"sk-abc 123\"\n"
         );
         assert_eq!(parse_env(&text)["LLM_API_KEY"], "sk-abc 123");
         let shown = team_settings(&p);

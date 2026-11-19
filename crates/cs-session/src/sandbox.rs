@@ -82,6 +82,8 @@ pub fn profile(project: &Path, home: &Path) -> String {
     ];
     let protected = [
         h(".commonshell"),
+        // The data folder from before the rename (or its link to the new one).
+        h(&format!(".{}", crate::legacy::APP_NAME)),
         h(".ssh"),
         h(".gnupg"),
         h("Library/Keychains"),
@@ -179,6 +181,7 @@ mod linux {
         }
         let protected = vec![
             h(".commonshell"),
+            h(&format!(".{}", crate::legacy::APP_NAME)),
             h(".ssh"),
             h(".gnupg"),
             // The desktop keyring's files (GNOME Keyring, KWallet).

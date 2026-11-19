@@ -12,7 +12,7 @@
 //! later snapshots are unreadable to them. (They keep what they already had,
 //! as with any shared data.)
 //!
-//! The recovery key (`pfkey1.…`) is the current key in text. With it and the
+//! The recovery key (`cskey1.…`) is the current key in text. With it and the
 //! folder, `restore` brings the learnings back: into the team, if this device
 //! is still in it, or into a new team with the same name, with this device as
 //! its admin, if not.
@@ -34,7 +34,18 @@ use serde::{Deserialize, Serialize};
 use crate::{Teams, log};
 
 const MAGIC: &[u8] = b"CSBK1\n";
-const KEY_PREFIX: &str = "pfkey1.";
+
+/// A backup file: `.csbackup`, or the extension it had before the rename.
+fn is_backup(p: &Path) -> bool {
+    p.extension().is_some_and(|x| x == "csbackup" || x == cs_core::legacy::BACKUP_EXTENSION)
+}
+
+/// A backup file after its first line: [`MAGIC`], or the one backups made
+/// before the rename start with.
+fn without_magic(bytes: &[u8]) -> Option<&[u8]> {
+    bytes.strip_prefix(MAGIC).or_else(|| bytes.strip_prefix(cs_core::legacy::BACKUP_MAGIC))
+}
+const KEY_PREFIX: &str = "cskey1.";
 /// Snapshots kept per device and team; older ones are deleted.
 const KEEP: usize = 5;
 
@@ -264,7 +275,7 @@ impl Teams {
             std::fs::create_dir_all(&folder)?;
             let me = &self.id[..8];
             let stamp = chrono::Utc::now().format("%Y%m%dT%H%M%S%.3fZ");
-            let path = folder.join(format!("{stamp}-{me}.pfbackup"));
+            let path = folder.join(format!("{stamp}-{me}.csbackup"));
             let mut bytes = MAGIC.to_vec();
             bytes.extend(serde_json::to_vec(&header)?);
             bytes.push(b'\n');
@@ -276,7 +287,7 @@ impl Teams {
             let mut mine: Vec<PathBuf> = std::fs::read_dir(&folder)?
                 .filter_map(|e| e.ok().map(|e| e.path()))
                 .filter(|p| {
-                    p.extension().is_some_and(|x| x == "pfbackup")
+                    is_backup(p)
                         && p.file_stem()
                             .and_then(|s| s.to_str())
                             .is_some_and(|s| s.ends_with(me))
@@ -322,9 +333,7 @@ impl Teams {
         let from = expand(from);
         let file = newest_for(&from, &team, &key_id)?;
         let bytes = std::fs::read(&file)?;
-        let rest = bytes
-            .strip_prefix(MAGIC)
-            .context("not a Commonshell backup")?;
+        let rest = without_magic(&bytes).context("not a Commonshell backup")?;
         let split = rest
             .iter()
             .position(|b| *b == b'\n')
@@ -386,7 +395,7 @@ impl Teams {
             let (Some(by), Some(sig)) = (e.by.clone(), e.sig.clone()) else {
                 continue;
             };
-            if old_state.ever(&by).is_none() || !log::verify(&by, &e.signed_bytes(), &sig) {
+            if old_state.ever(&by).is_none() || !log::verify_any(&by, &e.accepted_bytes(), &sig) {
                 continue;
             }
             let mut copy = Episode::new(&e.author, Space::Team, e.kind, e.project.clone(), &e.text)
@@ -410,10 +419,12 @@ impl Teams {
 }
 
 fn parse_key(text: &str) -> Result<(String, String, BackupKey)> {
+    let text = text.trim();
+    // Or a key from before the rename, with the old prefix.
     let body = text
-        .trim()
         .strip_prefix(KEY_PREFIX)
-        .context("not a Commonshell recovery key (it starts with pfkey1.)")?;
+        .or_else(|| text.strip_prefix(cs_core::legacy::RECOVERY_KEY_PREFIX))
+        .context("not a Commonshell recovery key (it starts with cskey1.)")?;
     let mut parts = body.splitn(3, '.');
     let (Some(team), Some(id), Some(key)) = (parts.next(), parts.next(), parts.next()) else {
         bail!("the recovery key is incomplete");
@@ -436,8 +447,8 @@ fn newest_for(from: &Path, team: &str, key_id: &str) -> Result<PathBuf> {
         return Ok(from.to_path_buf());
     }
     let mut dirs = vec![from.to_path_buf()];
-    // Backups made before the rename are in "Commonshell backups": still found.
-    for d in [from.to_path_buf(), from.join("Commonshell backups"), from.join("Commonshell backups")] {
+    // Backups made before the rename are in "Pathfinder backups": still found.
+    for d in [from.to_path_buf(), from.join("Commonshell backups"), from.join("Pathfinder backups")] {
         if let Ok(rd) = std::fs::read_dir(&d) {
             dirs.extend(
                 rd.filter_map(|e| e.ok().map(|e| e.path()))
@@ -451,13 +462,13 @@ fn newest_for(from: &Path, team: &str, key_id: &str) -> Result<PathBuf> {
             continue;
         };
         for p in rd.filter_map(|e| e.ok().map(|e| e.path())) {
-            if p.extension().is_none_or(|x| x != "pfbackup") {
+            if !is_backup(&p) {
                 continue;
             }
             let Ok(bytes) = std::fs::read(&p) else {
                 continue;
             };
-            let Some(rest) = bytes.strip_prefix(MAGIC) else {
+            let Some(rest) = without_magic(&bytes) else {
                 continue;
             };
             let Some(split) = rest.iter().position(|b| *b == b'\n') else {
@@ -485,4 +496,28 @@ fn changed_digest(s: &str) -> String {
     let mut h = std::collections::hash_map::DefaultHasher::new();
     s.hash(&mut h);
     format!("{:016x}", h.finish())
+}
+
+#[cfg(test)]
+mod legacy_tests {
+    use super::*;
+    use cs_core::legacy;
+
+    /// Backups, their files and recovery keys from before the rename still open.
+    #[test]
+    fn old_backups_and_recovery_keys_are_read() {
+        assert!(is_backup(Path::new("a/x.csbackup")));
+        assert!(is_backup(&Path::new("a/x").with_extension(legacy::BACKUP_EXTENSION)));
+        assert!(!is_backup(Path::new("a/x.json")));
+        let old = [legacy::BACKUP_MAGIC, b"body"].concat();
+        assert_eq!(without_magic(&old), Some(&b"body"[..]));
+        assert_eq!(without_magic(&[MAGIC, b"body"].concat()), Some(&b"body"[..]));
+        assert_eq!(without_magic(b"body"), None);
+        let (team, key) = (uuid::Uuid::new_v4().to_string(), new_key(Vec::new(), 0).key);
+        for prefix in [KEY_PREFIX, legacy::RECOVERY_KEY_PREFIX] {
+            let (t, id, k) = parse_key(&format!("{prefix}{team}.k1.{key}")).unwrap();
+            assert_eq!((t.as_str(), id.as_str(), k.key.as_str()), (team.as_str(), "k1", key.as_str()));
+        }
+        assert!(parse_key(&format!("other1.{team}.k1.{key}")).is_err());
+    }
 }

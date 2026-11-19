@@ -372,6 +372,9 @@ async fn strangers_and_bad_links_are_refused() {
     edited.grant.role = Role::Admin;
     assert!(Link::decode(&edited.encode()).is_err());
     assert!(Link::decode("cs://team/!!!").is_err());
+    // A link made before the rename still opens.
+    let old = link.encode().replacen("cs://team/", cs_core::legacy::TEAM_LINK_PREFIX, 1);
+    assert_eq!(Link::decode(&old).unwrap(), link);
     assert!(Link::decode("https://example.com").is_err());
 
     // A stranger who knows the team id but has no invite gets nothing.
@@ -415,7 +418,7 @@ async fn encrypted_backup_and_restore() {
 
     // Members share one backup key; it travelled with sync.
     let key = alice.teams.recovery_key(&t).unwrap();
-    assert!(key.starts_with("pfkey1."));
+    assert!(key.starts_with("cskey1."));
     assert_eq!(bob.teams.recovery_key(&t).unwrap(), key);
 
     // Alice backs up to a folder (as a cloud drive would sync). Nothing in it is readable.
@@ -461,12 +464,12 @@ async fn encrypted_backup_and_restore() {
 
     // A wrong or damaged key opens nothing.
     let other = Teams::open(&carol.dir.join("x"), carol.dir.join("x.db")).unwrap();
-    let wrong = format!("pfkey1.{t}.{}", key.rsplit('.').nth(1).unwrap())
+    let wrong = format!("cskey1.{t}.{}", key.rsplit('.').nth(1).unwrap())
         + "."
         + &URL_SAFE_NO_PAD.encode([7u8; 32]);
     let err = other.restore(drive.path(), &wrong, "X").unwrap_err();
     assert!(format!("{err:#}").contains("doesn't open"), "{err:#}");
-    assert!(other.restore(drive.path(), "pfkey1.nope", "X").is_err());
+    assert!(other.restore(drive.path(), "cskey1.nope", "X").is_err());
 
     // Restoring where the team still is adds nothing twice.
     let again = alice.teams.restore(&file, &key, "Alice").unwrap();

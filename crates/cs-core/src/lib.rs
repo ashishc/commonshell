@@ -6,6 +6,7 @@ pub mod context;
 pub mod embed;
 pub mod graph;
 pub mod learn;
+pub mod legacy;
 pub mod llm;
 pub mod model;
 pub mod planner;
@@ -16,5 +17,5 @@ pub mod telemetry;
 pub mod webtest;
 
 /// Product name used for the data directory and keychain service.
-/// Kept in one place so the project can be renamed easily.
+/// Kept in one place; the name before the rename is [`legacy::APP_NAME`].
 pub const APP_NAME: &str = "commonshell";

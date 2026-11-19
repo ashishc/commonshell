@@ -211,7 +211,7 @@ fn backup_to_a_folder_and_restore_on_a_new_mac() {
         "{on}"
     );
     let key = alice.cs(&["team", "backup", "key"]).trim().to_string();
-    assert!(key.starts_with("pfkey1."), "{key}");
+    assert!(key.starts_with("cskey1."), "{key}");
     assert!(alice.cs(&["team", "list"]).contains("Payments"));
 
     // A wrong key opens nothing.
