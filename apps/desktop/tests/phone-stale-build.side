@@ -1,0 +1,112 @@
+{
+  "version": "2.0",
+  "name": "phone-stale-build",
+  "url": "http://127.0.0.1:4891",
+  "tests": [
+    {
+      "name": "a chunk gone after a redeploy reloads the app",
+      "commands": [
+        {
+          "command": "setWindowSize",
+          "target": "390x844",
+          "value": ""
+        },
+        {
+          "command": "open",
+          "target": "/",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "localStorage.setItem('pf.pwa.macs', JSON.stringify([{id:'m1',name:'Studio',addr:{},added:Date.now()}])); localStorage.setItem('pf.pwa.mac', JSON.stringify('m1')); localStorage.setItem('pf.phone.tab', JSON.stringify('session')); sessionStorage.removeItem('pf.pwa.chunk-reload'); location.reload(); return true",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=phone-tab-projects]",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "const d=document.querySelector('[data-testid=install-dismiss]'); if(d) d.click(); window.__before=1; return true",
+          "value": ""
+        },
+        {
+          "command": "pause",
+          "target": "300",
+          "value": ""
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=phone-tab-projects]",
+          "value": ""
+        },
+        {
+          "command": "pause",
+          "target": "2500",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "if (window.__before) throw new Error('the app did not reload for the missing chunk'); return true",
+          "value": ""
+        }
+      ]
+    },
+    {
+      "name": "projects opens and no page is cached as a chunk",
+      "commands": [
+        {
+          "command": "setWindowSize",
+          "target": "390x844",
+          "value": ""
+        },
+        {
+          "command": "open",
+          "target": "/",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "localStorage.setItem('pf.pwa.macs', JSON.stringify([{id:'m1',name:'Studio',addr:{},added:Date.now()}])); localStorage.setItem('pf.pwa.mac', JSON.stringify('m1')); localStorage.setItem('pf.phone.tab', JSON.stringify('session')); sessionStorage.removeItem('pf.pwa.chunk-reload'); location.reload(); return true",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=phone-tab-projects]",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "const d=document.querySelector('[data-testid=install-dismiss]'); if(d) d.click(); window.__before=1; return true",
+          "value": ""
+        },
+        {
+          "command": "pause",
+          "target": "300",
+          "value": ""
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=phone-tab-projects]",
+          "value": ""
+        },
+        {
+          "command": "pause",
+          "target": "1500",
+          "value": ""
+        },
+        {
+          "command": "assertElementNotPresent",
+          "target": "xpath=//*[contains(text(),'Failed to fetch dynamically')]",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "return caches.open('pathfinder-v2').then(c=>c.keys()).then(ks=>Promise.all(ks.filter(k=>k.url.includes('ProjectsPanel')).map(k=>caches.match(k).then(r=>k.url+' '+r.headers.get('content-type'))))).then(a=>{ if(a.some(x=>x.includes('text/html'))) throw new Error('page cached as a chunk: '+a); return true })",
+          "value": ""
+        }
+      ]
+    }
+  ]
+}

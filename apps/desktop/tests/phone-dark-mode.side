@@ -1,0 +1,18 @@
+{
+  "version": "2.0",
+  "name": "phone-dark-mode",
+  "url": "http://127.0.0.1:1420",
+  "tests": [
+    {
+      "name": "phone header shows the Mac's name readably in dark mode",
+      "commands": [
+        {"command": "setWindowSize", "target": "390x844", "value": ""},
+        {"command": "open", "target": "/tests/harness/phone.html", "value": ""},
+        {"command": "waitForText", "target": "xpath=//header//span[contains(.,'On Studio')][not(*)]", "value": "On Studio"},
+        {"command": "executeScript", "target": "document.documentElement.dataset.theme='dark'; return true", "value": ""},
+        {"command": "pause", "target": "300", "value": ""},
+        {"command": "executeScript", "target": "const s=[...document.querySelectorAll('header span')].find(e=>e.textContent==='On Studio'); const lum=c=>{const [r,g,b]=c.match(/[\\d.]+/g).map(Number); return 0.2126*r+0.7152*g+0.0722*b}; const fg=lum(getComputedStyle(s).color), bg=lum(getComputedStyle(document.body).backgroundColor); if (fg-bg<60) throw new Error('Mac name too dark: '+fg+' on '+bg); return true", "value": ""}
+      ]
+    }
+  ]
+}

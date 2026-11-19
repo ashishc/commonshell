@@ -1,4 +1,4 @@
-import { AppWindow, Check, ChevronDown, FileCode2, Globe, LayoutGrid, ListChecks, MessageSquare, Laptop, MoreHorizontal, Pencil, Plus, QrCode, RotateCw, SquareTerminal, X, XCircle } from "lucide-react";
+import { AppWindow, Check, ChevronDown, FileCode2, Globe, Laptop, LayoutGrid, ListChecks, MessageSquare, MoreHorizontal, Pencil, Plus, RotateCw, SquareTerminal, X, XCircle } from "lucide-react";
 import { Suspense, lazy, useCallback, useEffect, useRef, useState } from "react";
 import { APPS, type AppId } from "../apps";
 import type { NewKind } from "./PhoneNewSession";
@@ -247,32 +247,35 @@ function PairScreen(props: { onPaired: () => void; notice: string | null; onCanc
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  /** A code from the camera link on iPhone Safari, kept unused for the home-screen app. */
+  const [kept, setKept] = useState<string | null>(() => {
+    try {
+      return sessionStorage.getItem("pf.phone.pairCode");
+    } catch {
+      return null;
+    }
+  });
+  const [copied, setCopied] = useState(false);
+  const forget = () => {
+    try {
+      sessionStorage.removeItem("pf.phone.pairCode");
+    } catch {
+      /* storage unavailable */
+    }
+    setKept(null);
+  };
 
   const pair = async (value: string) => {
     setBusy(true);
     setError(null);
     try {
       await phoneCall("pair", { code: value.trim() });
+      forget();
       onPaired();
     } catch (e) {
       setError(String(e));
     } finally {
       setBusy(false);
-    }
-  };
-
-  const scan = async () => {
-    setError(null);
-    try {
-      const scanner = await import("@tauri-apps/plugin-barcode-scanner");
-      if ((await scanner.checkPermissions()) !== "granted" && (await scanner.requestPermissions()) !== "granted") {
-        setError("Commonshell needs the camera to scan the code. You can also paste the code below.");
-        return;
-      }
-      const result = await scanner.scan({ windowed: false, formats: [scanner.Format.QRCode] });
-      if (result?.content) await pair(result.content);
-    } catch (e) {
-      setError(String(e));
     }
   };
 
@@ -291,22 +294,47 @@ function PairScreen(props: { onPaired: () => void; notice: string | null; onCanc
           </p>
         </div>
       </div>
-      <ol className="list-decimal space-y-1.5 pl-5 text-[length:calc(14px*var(--pf-text,1))] text-dim">
-        <li>On your Mac, open Commonshell → Settings → Phone.</li>
-        <li>Click Pair a phone, then scan the code it shows.</li>
+      {kept && (
+        <div data-testid="pair-kept" className="flex flex-col gap-3 rounded-xl border border-line bg-canvas px-4 py-3.5">
+          <p className="text-[length:calc(14.5px*var(--pf-text,1))] font-medium text-fg">
+            Your code is ready. Add Commonshell to your Home Screen first
+          </p>
+          <ol className="list-decimal space-y-1 pl-5 text-[length:calc(13.5px*var(--pf-text,1))] text-dim">
+            <li>Tap Copy code.</li>
+            <li>Tap Share → Add to Home Screen.</li>
+            <li>Open Commonshell from your Home Screen and paste the code there.</li>
+          </ol>
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              data-testid="pair-kept-copy"
+              onClick={() => void navigator.clipboard.writeText(kept).then(() => setCopied(true))}
+              className="rounded-lg bg-ink px-3 py-1.5 text-[length:calc(13.5px*var(--pf-text,1))] font-medium text-ink-fg"
+            >
+              {copied ? "Copied" : "Copy code"}
+            </button>
+            <button
+              type="button"
+              data-testid="pair-kept-here"
+              disabled={busy}
+              onClick={() => void pair(kept)}
+              className="rounded-lg border border-line-strong px-3 py-1.5 text-[length:calc(13.5px*var(--pf-text,1))] font-medium text-fg disabled:opacity-40"
+            >
+              Use it in Safari instead
+            </button>
+          </div>
+        </div>
+      )}
+      <ol data-testid="pair-steps" className="list-decimal space-y-1.5 pl-5 text-[length:calc(14px*var(--pf-text,1))] text-dim">
+        <li>On your Mac, open Commonshell → Settings → Phone and click Pair a phone.</li>
+        <li>On this phone, open the Camera app and point it at the code on your Mac.</li>
+        <li>Tap the link the camera shows. Commonshell opens here, paired.</li>
       </ol>
-      <button
-        type="button"
-        onClick={() => void scan()}
-        disabled={busy}
-        className="flex items-center justify-center gap-2 rounded-xl bg-ink py-3.5 text-[length:calc(15px*var(--pf-text,1))] font-medium text-ink-fg active:opacity-80 disabled:opacity-50"
-      >
-        <QrCode size={18} strokeWidth={1.9} /> {busy ? "Pairing…" : "Scan the code"}
-      </button>
-      <details className="text-[length:calc(13px*var(--pf-text,1))] text-dim">
+      <details data-testid="pair-paste" className="text-[length:calc(13px*var(--pf-text,1))] text-dim">
         <summary className="cursor-default py-1">Paste the code instead</summary>
         <div className="mt-2 flex flex-col gap-2">
           <textarea
+            data-testid="pair-paste-code"
             value={code}
             onChange={(e) => setCode(e.target.value)}
             rows={3}
@@ -315,6 +343,7 @@ function PairScreen(props: { onPaired: () => void; notice: string | null; onCanc
           />
           <button
             type="button"
+            data-testid="pair-paste-submit"
             disabled={busy || !code.trim()}
             onClick={() => void pair(code)}
             className="self-start rounded-lg border border-line-strong px-3 py-1.5 font-medium text-fg disabled:opacity-40"
@@ -656,7 +685,7 @@ function PhoneSessions(props: {
             <span className="truncate text-[length:calc(16px*var(--pf-text,1))] font-semibold tracking-tight">{active?.title ?? "Sessions"}</span>
             <ChevronDown size={15} strokeWidth={2} className="shrink-0 text-subtle" />
           </span>
-          <span className="flex min-w-0 items-center gap-1.5 text-[length:calc(12px*var(--pf-text,1))] text-muted">
+          <span className="flex min-w-0 items-center gap-1.5 text-[length:calc(12px*var(--pf-text,1))] text-dim">
             <StatusDot status={active?.status} linkState={link.state} />
             <span className="truncate">{describe(link, macName).short}</span>
           </span>

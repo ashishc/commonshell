@@ -288,6 +288,19 @@ impl Replica {
         Ok(())
     }
 
+    /// Trust a revoked device again. Only for a device that just presented a
+    /// pairing code this device made, which is the person approving it anew.
+    pub fn readmit_device(&mut self, id: &str) -> Result<()> {
+        if let Some(dobj) = self.doc.get(automerge::ROOT, DEVICES)?.map(|(_, o)| o)
+            && let Some((AmValue::Object(ObjType::Map), o)) = self.doc.get(&dobj, id)?
+            && self.doc.get(&o, "revoked_at")?.is_some()
+        {
+            self.doc.delete(&o, "revoked_at")?;
+            self.doc.commit();
+        }
+        Ok(())
+    }
+
     pub fn revoke_device(&mut self, id: &str, now: DateTime<Utc>) -> Result<()> {
         let Some(dobj) = self.doc.get(automerge::ROOT, DEVICES)?.map(|(_, o)| o) else {
             bail!("no device {id}");

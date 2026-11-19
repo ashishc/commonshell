@@ -6,7 +6,8 @@
 // - Web push from the Mac shows a notification, unless the app is on screen
 //   (it shows the session already). Tapping one opens its session.
 
-const CACHE = "pathfinder-v1";
+// v2: v1 could hold the page under an asset's name (see below).
+const CACHE = "pathfinder-v2";
 
 self.addEventListener("install", (event) => {
   event.waitUntil(caches.open(CACHE).then((c) => c.addAll(["/", "/manifest.webmanifest", "/icon-192.png"])));
@@ -43,7 +44,10 @@ self.addEventListener("fetch", (event) => {
       (hit) =>
         hit ??
         fetch(req).then((res) => {
-          if (res.ok && (url.pathname.startsWith("/assets/") || /\.(png|webmanifest|wasm)$/.test(url.pathname))) {
+          // A file from an older build answers with the page itself (the host's
+          // fallback), not a 404: never keep that under the file's name.
+          const page = (res.headers.get("content-type") ?? "").startsWith("text/html");
+          if (res.ok && !page && (url.pathname.startsWith("/assets/") || /\.(png|webmanifest|wasm)$/.test(url.pathname))) {
             const copy = res.clone();
             void caches.open(CACHE).then((c) => c.put(req, copy));
           }

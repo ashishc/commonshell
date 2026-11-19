@@ -267,10 +267,10 @@ export class Link {
         } catch (e) {
           const text = String(e);
           if (text.includes("not a pairing code") || text.includes("damaged")) {
-            throw new Error("That isn't a Commonshell pairing code. Scan the code in Commonshell → Settings → Phone on your Mac.");
+            throw new Error("That isn't a Commonshell pairing code. On your Mac, open Commonshell → Settings → Phone, click Pair a phone, and scan the code with your phone's Camera app.");
           }
           if (text.includes("already used") || text.includes("expired")) {
-            throw new Error("That code was already used or has expired. On your Mac, click Pair a phone again for a new one.");
+            throw new Error("That code was already used or has expired. On your Mac, click New code under the QR code (or Pair a phone) and scan the new one.");
           }
           if (text.includes("timed out") || text.includes("reach")) {
             throw new Error("Couldn't reach your Mac. Make sure Commonshell is open there and still showing the code, then try again.");

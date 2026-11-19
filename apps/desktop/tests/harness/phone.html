@@ -17,9 +17,12 @@
       //   fake.disk(path, text)       a file changed on the Mac (as Claude would)
       // Settings for a page load come from the query: ?trimmed=300 makes the Mac
       // send a trimmed log (as it does for long sessions); ?hang=1 makes every
-      // call after start hang (the Mac unreachable on a cold start).
+      // call after start hang (the Mac unreachable on a cold start); ?unpaired=1
+      // starts on the pair screen: the code "pf1.used" is refused as already
+      // used, any other pf1 code pairs.
       const q = new URLSearchParams(location.search);
       const trimmed = Number(q.get("trimmed") || 0);
+      let unpaired = q.has("unpaired");
       const wait = (ms) => new Promise((r) => setTimeout(r, ms));
       const callbacks = new Map();
       let nextCallback = 1;
@@ -168,7 +171,13 @@
           await wait(50);
           switch (name) {
             case "phone_status":
+              if (unpaired) return { paired: false, mac: null, macs: [], connected: false };
               return { paired: true, mac: { id: "m1", name: "Studio" }, macs: [{ id: "m1", name: "Studio" }], connected: true };
+            case "pair":
+              if (args.args?.code === "pf1.used") throw "That code was already used or has expired. On your Mac, click New code under the QR code (or Pair a phone) and scan the new one.";
+              unpaired = false;
+              fake.pairedWith = args.args?.code;
+              return {};
             case "link":
               return { state: "connected", mac: "Studio", error: null };
             case "resume":

@@ -1,4 +1,4 @@
-import { Check, Copy, Smartphone, Trash2 } from "lucide-react";
+import { Check, Copy, RefreshCw, Smartphone, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "../api";
 import { timeAgo } from "../format";
@@ -48,8 +48,11 @@ export function PhonePairing(props: {
   useEffect(() => {
     if (!invite) return;
     const timer = setInterval(() => {
+      // An expired code is swapped for a fresh one, so the QR on screen
+      // always works.
       if (Date.now() > invite.expires) {
-        setInvite(null);
+        setInvite({ ...invite, expires: Infinity });
+        void pair();
         return;
       }
       load()
@@ -165,8 +168,8 @@ export function PhonePairing(props: {
                   browser and pairs; then choose Install app (or Add to Home screen).
                 </li>
                 <li>
-                  <span className="text-fg">iPhone:</span> open the link, tap Share → Add to Home Screen, open
-                  Commonshell from the home screen, and paste the code there.
+                  <span className="text-fg">iPhone:</span> open the link and tap Copy code, then Share → Add to
+                  Home Screen; open Commonshell from the home screen and paste the code there.
                 </li>
               </ol>
               <button
@@ -185,13 +188,28 @@ export function PhonePairing(props: {
                 <span className="size-1.5 rounded-full bg-accent pf-pulse" /> Waiting for your phone · works once, for 10
                 minutes
               </p>
-              <button
-                type="button"
-                onClick={() => setInvite(null)}
-                className="self-start rounded-lg px-2.5 py-1 text-[length:calc(12.5px*var(--pf-text,1))] font-medium text-dim hover:bg-raised hover:text-fg"
-              >
-                Cancel
-              </button>
+              <p className="text-[length:calc(12px*var(--pf-text,1))] text-subtle">
+                Phone says the code was already used or expired? Get a new one.
+              </p>
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  data-testid="pair-new-code"
+                  onClick={() => void pair()}
+                  disabled={busy}
+                  className="flex items-center gap-1.5 rounded-lg bg-raised px-2.5 py-1 text-[length:calc(12.5px*var(--pf-text,1))] font-medium text-fg hover:opacity-90 disabled:opacity-50"
+                >
+                  <RefreshCw size={13} className={busy ? "animate-spin" : undefined} /> {busy ? "Preparing…" : "New code"}
+                </button>
+                <button
+                  type="button"
+                  data-testid="pair-cancel"
+                  onClick={() => setInvite(null)}
+                  className="rounded-lg px-2.5 py-1 text-[length:calc(12.5px*var(--pf-text,1))] font-medium text-dim hover:bg-raised hover:text-fg"
+                >
+                  Cancel
+                </button>
+              </div>
             </div>
           </div>
         )}

@@ -1,0 +1,187 @@
+{
+  "version": "2.0",
+  "name": "phone-pairing",
+  "url": "http://127.0.0.1:1420",
+  "tests": [
+    {
+      "name": "phone pair screen points to the Camera app and refuses a used code",
+      "commands": [
+        {
+          "command": "setWindowSize",
+          "target": "390x844",
+          "value": ""
+        },
+        {
+          "command": "open",
+          "target": "/tests/harness/phone.html?unpaired=1",
+          "value": ""
+        },
+        {
+          "command": "waitForElementVisible",
+          "target": "css=[data-testid=pair-steps]",
+          "value": ""
+        },
+        {
+          "command": "assertText",
+          "target": "css=[data-testid=pair-steps] li:nth-child(2)",
+          "value": "On this phone, open the Camera app and point it at the code on your Mac."
+        },
+        {
+          "command": "assertElementNotPresent",
+          "target": "xpath=//button[contains(., 'Scan the code')]",
+          "value": ""
+        },
+        {
+          "command": "assertElementNotPresent",
+          "target": "css=[data-testid=pair-kept]",
+          "value": ""
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=pair-paste] summary",
+          "value": ""
+        },
+        {
+          "command": "type",
+          "target": "css=[data-testid=pair-paste-code]",
+          "value": "pf1.used"
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=pair-paste-submit]",
+          "value": ""
+        },
+        {
+          "command": "waitForText",
+          "target": "xpath=//p[contains(@class,'text-danger')]",
+          "value": "That code was already used or has expired. On your Mac, click New code under the QR code (or Pair a phone) and scan the new one."
+        },
+        {
+          "command": "type",
+          "target": "css=[data-testid=pair-paste-code]",
+          "value": "pf1.fresh"
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=pair-paste-submit]",
+          "value": ""
+        },
+        {
+          "command": "waitForElementNotPresent",
+          "target": "css=[data-testid=pair-steps]",
+          "value": ""
+        }
+      ]
+    },
+    {
+      "name": "iPhone Safari keeps the camera code for the home-screen app",
+      "commands": [
+        {
+          "command": "setWindowSize",
+          "target": "390x844",
+          "value": ""
+        },
+        {
+          "command": "open",
+          "target": "/tests/harness/phone.html?unpaired=1",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "sessionStorage.setItem('pf.phone.pairCode','pf1.kept'); location.reload(); return true",
+          "value": ""
+        },
+        {
+          "command": "waitForElementVisible",
+          "target": "css=[data-testid=pair-kept]",
+          "value": ""
+        },
+        {
+          "command": "assertText",
+          "target": "css=[data-testid=pair-kept] p",
+          "value": "Your code is ready. Add Commonshell to your Home Screen first"
+        },
+        {
+          "command": "assertText",
+          "target": "css=[data-testid=pair-kept-copy]",
+          "value": "Copy code"
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=pair-kept-here]",
+          "value": ""
+        },
+        {
+          "command": "waitForElementNotPresent",
+          "target": "css=[data-testid=pair-steps]",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "if (window.fake.pairedWith !== 'pf1.kept' || sessionStorage.getItem('pf.phone.pairCode')) throw new Error('paired with ' + window.fake.pairedWith); return true",
+          "value": ""
+        }
+      ]
+    },
+    {
+      "name": "Mac gives a new pairing code on request",
+      "commands": [
+        {
+          "command": "setWindowSize",
+          "target": "1200x900",
+          "value": ""
+        },
+        {
+          "command": "open",
+          "target": "/tests/harness/pairing.html",
+          "value": ""
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=pair-phone]",
+          "value": ""
+        },
+        {
+          "command": "waitForElementVisible",
+          "target": "css=[data-testid=pair-code] svg[data-code='pf1.code-1']",
+          "value": ""
+        },
+        {
+          "command": "assertElementPresent",
+          "target": "xpath=//p[contains(., 'already used or expired? Get a new one.')]",
+          "value": ""
+        },
+        {
+          "command": "assertText",
+          "target": "css=[data-testid=pair-new-code]",
+          "value": "New code"
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=pair-new-code]",
+          "value": ""
+        },
+        {
+          "command": "waitForElementVisible",
+          "target": "css=[data-testid=pair-code] svg[data-code='pf1.code-2']",
+          "value": ""
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=pair-cancel]",
+          "value": ""
+        },
+        {
+          "command": "waitForElementNotPresent",
+          "target": "css=[data-testid=pair-code]",
+          "value": ""
+        },
+        {
+          "command": "assertElementPresent",
+          "target": "css=[data-testid=pair-phone]",
+          "value": ""
+        }
+      ]
+    }
+  ]
+}
