@@ -18,7 +18,7 @@
         },
         {
           "command": "waitForElementPresent",
-          "target": "css=[data-testid=microbrowser-toggle]",
+          "target": "css=[data-testid=tools-menu]",
           "value": ""
         },
         {
@@ -28,7 +28,7 @@
         },
         {
           "command": "assertElementNotPresent",
-          "target": "css=[data-testid=microbrowser-toggle-led]",
+          "target": "css=[data-testid=tools-menu-led]",
           "value": ""
         }
       ]
@@ -43,17 +43,17 @@
         },
         {
           "command": "waitForElementPresent",
-          "target": "css=[data-testid=microbrowser-toggle]",
+          "target": "css=[data-testid=tools-menu]",
           "value": ""
         },
         {
           "command": "waitForElementPresent",
-          "target": "css=[data-testid=microbrowser-toggle-led][data-led=pulse]",
+          "target": "css=[data-testid=tools-menu-led][data-led=pulse]",
           "value": ""
         },
         {
           "command": "executeScript",
-          "target": "const t=document.querySelector('[data-testid=microbrowser-toggle]').title; if(!t.includes('test is running')) throw new Error('tooltip: '+t); return true",
+          "target": "const t=document.querySelector('[data-testid=tools-menu-led]').title; if(!t.includes('test is running')) throw new Error('tooltip: '+t); return true",
           "value": ""
         }
       ]
@@ -68,12 +68,12 @@
         },
         {
           "command": "waitForElementPresent",
-          "target": "css=[data-testid=microbrowser-toggle]",
+          "target": "css=[data-testid=tools-menu]",
           "value": ""
         },
         {
           "command": "waitForElementNotPresent",
-          "target": "css=[data-testid=microbrowser-toggle-led]",
+          "target": "css=[data-testid=tools-menu-led]",
           "value": ""
         }
       ]
@@ -88,12 +88,12 @@
         },
         {
           "command": "waitForElementPresent",
-          "target": "css=[data-testid=microbrowser-toggle]",
+          "target": "css=[data-testid=tools-menu]",
           "value": ""
         },
         {
           "command": "waitForElementPresent",
-          "target": "css=[data-testid=microbrowser-toggle-led][data-led=on]",
+          "target": "css=[data-testid=tools-menu-led][data-led=on]",
           "value": ""
         }
       ]
@@ -108,7 +108,7 @@
         },
         {
           "command": "waitForElementPresent",
-          "target": "css=[data-testid=microbrowser-toggle]",
+          "target": "css=[data-testid=tools-menu]",
           "value": ""
         },
         {
@@ -118,7 +118,7 @@
         },
         {
           "command": "assertElementNotPresent",
-          "target": "css=[data-testid=microbrowser-toggle-led]",
+          "target": "css=[data-testid=tools-menu-led]",
           "value": ""
         }
       ]

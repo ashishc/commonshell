@@ -1,0 +1,302 @@
+{
+  "version": "2.0",
+  "name": "toolbar tidy",
+  "url": "http://127.0.0.1:1420",
+  "tests": [
+    {
+      "name": "TIDY-1..3: no Sessions, Browser or Phone buttons; both under Tools, This Mac",
+      "commands": [
+        {
+          "command": "setWindowSize",
+          "target": "1100x700",
+          "value": ""
+        },
+        {
+          "command": "open",
+          "target": "/tests/harness/knowledge.html?show=titlebar",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=tools-menu]",
+          "value": "15000"
+        },
+        {
+          "command": "assertElementNotPresent",
+          "target": "css=[data-testid=sessions-button]",
+          "value": ""
+        },
+        {
+          "command": "assertElementNotPresent",
+          "target": "css=[data-testid=microbrowser-toggle]",
+          "value": ""
+        },
+        {
+          "command": "assertElementNotPresent",
+          "target": "css=[data-testid=toolbar-phone]",
+          "value": ""
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=tools-menu]",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=tools-menu-list] [data-testid=microbrowser-toggle]",
+          "value": "3000"
+        },
+        {
+          "command": "executeScript",
+          "target": "const l=document.querySelector('[data-testid=tools-menu-list]'); const t=[...l.querySelectorAll('p,[role=menuitem]')].map(e=>e.innerText.split('\\n')[0]).join('|'); if(!t.toLowerCase().endsWith('this mac|browser|phone access')) throw new Error(t); return t",
+          "value": "order"
+        }
+      ]
+    },
+    {
+      "name": "TIDY-4..8: Browser and Phone access open from Tools; Tools shows the browser's state",
+      "commands": [
+        {
+          "command": "setWindowSize",
+          "target": "1100x700",
+          "value": ""
+        },
+        {
+          "command": "open",
+          "target": "/tests/harness/knowledge.html?show=titlebar",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=tools-menu]",
+          "value": "15000"
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=tools-menu]",
+          "value": ""
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=microbrowser-toggle]",
+          "value": ""
+        },
+        {
+          "command": "assertElementNotPresent",
+          "target": "css=[data-testid=tools-menu-list]",
+          "value": ""
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=tools-menu]",
+          "value": ""
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=toolbar-phone]",
+          "value": ""
+        },
+        {
+          "command": "assertElementNotPresent",
+          "target": "css=[data-testid=tools-menu-list]",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "const o=window.__opened.join(','); if(o!=='browser,phone') throw new Error(o); return o",
+          "value": "o"
+        },
+        {
+          "command": "assertElementNotPresent",
+          "target": "css=[data-testid=tools-menu-led]",
+          "value": ""
+        },
+        {
+          "command": "assertElementNotPresent",
+          "target": "css=[data-testid=tools-menu-busy]",
+          "value": ""
+        },
+        {
+          "command": "open",
+          "target": "/tests/harness/knowledge.html?show=titlebar&busy=1",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=tools-menu].bg-accent-soft",
+          "value": "15000"
+        },
+        {
+          "command": "assertElementPresent",
+          "target": "css=[data-testid=tools-menu-busy]",
+          "value": ""
+        },
+        {
+          "command": "assertElementPresent",
+          "target": "css=[data-testid=tools-menu-led][data-led=pulse]",
+          "value": ""
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=tools-menu]",
+          "value": ""
+        },
+        {
+          "command": "assertText",
+          "target": "css=[data-testid=microbrowser-toggle]",
+          "value": "Browser a test is running"
+        },
+        {
+          "command": "open",
+          "target": "/tests/harness/knowledge.html?show=titlebar&browserOpen=1",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=tools-menu-led][data-led=on]",
+          "value": "15000"
+        },
+        {
+          "command": "assertElementNotPresent",
+          "target": "css=[data-testid=tools-menu].bg-accent-soft",
+          "value": ""
+        }
+      ]
+    },
+    {
+      "name": "TIDY-10..14: Browser can be pinned to the toolbar, and its button then carries the light",
+      "commands": [
+        {
+          "command": "setWindowSize",
+          "target": "1100x700",
+          "value": ""
+        },
+        {
+          "command": "open",
+          "target": "/tests/harness/knowledge.html?show=titlebar",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=tools-menu]",
+          "value": "15000"
+        },
+        {
+          "command": "executeScript",
+          "target": "localStorage.removeItem('cs.toolbar.browser'); return true",
+          "value": ""
+        },
+        {
+          "command": "open",
+          "target": "/tests/harness/knowledge.html?show=titlebar",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=tools-menu]",
+          "value": "15000"
+        },
+        {
+          "command": "assertElementNotPresent",
+          "target": "css=[data-testid=toolbar-browser]",
+          "value": ""
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=tools-menu]",
+          "value": ""
+        },
+        {
+          "command": "assertElementPresent",
+          "target": "css=[data-testid=tools-pin-browser][aria-checked=false]",
+          "value": ""
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=tools-pin-browser]",
+          "value": ""
+        },
+        {
+          "command": "assertElementPresent",
+          "target": "css=[data-testid=tools-menu-list]",
+          "value": ""
+        },
+        {
+          "command": "assertElementPresent",
+          "target": "css=[data-testid=tools-pin-browser][aria-checked=true]",
+          "value": ""
+        },
+        {
+          "command": "assertElementPresent",
+          "target": "css=header [data-testid=toolbar-browser]",
+          "value": ""
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=tools-menu]",
+          "value": ""
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=toolbar-browser]",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "const o=window.__opened.join(','); if(o!=='browser') throw new Error(o); return o",
+          "value": ""
+        },
+        {
+          "command": "open",
+          "target": "/tests/harness/knowledge.html?show=titlebar&busy=1",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=toolbar-browser].bg-accent-soft",
+          "value": "15000"
+        },
+        {
+          "command": "assertElementPresent",
+          "target": "css=[data-testid=toolbar-browser-led][data-led=pulse]",
+          "value": ""
+        },
+        {
+          "command": "assertElementNotPresent",
+          "target": "css=[data-testid=tools-menu-led]",
+          "value": ""
+        },
+        {
+          "command": "assertElementNotPresent",
+          "target": "css=[data-testid=tools-menu-busy]",
+          "value": ""
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=tools-menu]",
+          "value": ""
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=tools-pin-browser]",
+          "value": ""
+        },
+        {
+          "command": "assertElementNotPresent",
+          "target": "css=[data-testid=toolbar-browser]",
+          "value": ""
+        },
+        {
+          "command": "assertElementPresent",
+          "target": "css=[data-testid=tools-menu-led][data-led=pulse]",
+          "value": ""
+        },
+        {
+          "command": "assertElementPresent",
+          "target": "css=[data-testid=tools-menu-busy]",
+          "value": ""
+        }
+      ]
+    }
+  ]
+}

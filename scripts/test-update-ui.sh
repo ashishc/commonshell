@@ -21,7 +21,7 @@ JSON
 cs_bridge "$home/.commonshell" "$state" "$port" HOME="$home"
 if [ -n "${SERVE:-}" ]; then echo "serving on http://127.0.0.1:$port"; wait $bridge || cat "$state/bridge.log"; exit 0; fi
 for t in "A: no update, no button" "B: offered soon after launch, top right" "C: Settings About still offers it" \
-  "D: installing downloads and restarts"; do
+  "D: installing downloads and restarts" "F: the button's text is readable in light and dark"; do
   cs_side apps/desktop/tests/update-button.side "http://127.0.0.1:$port" --test "$t" || { tail -40 "$state/bridge.log"; exit 1; }
 done
 echo "update button UI: all passed"

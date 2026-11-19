@@ -472,7 +472,7 @@
           "value": "3000"
         },
         {
-          "command": "assertElementPresent",
+          "command": "assertElementNotPresent",
           "target": "css=[data-testid=sessions-button]",
           "value": ""
         }

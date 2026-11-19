@@ -32,9 +32,19 @@
                 },
                 {
                     "command": "waitForElementPresent",
-                    "target": "css=[data-testid=microbrowser-toggle]",
+                    "target": "css=[data-testid=tools-menu]",
                     "value": "10000",
                     "comment": ""
+                },
+                {
+                    "command": "click",
+                    "target": "css=[data-testid=tools-menu]",
+                    "value": ""
+                },
+                {
+                    "command": "waitForElementPresent",
+                    "target": "css=[data-testid=microbrowser-toggle]",
+                    "value": "3000"
                 },
                 {
                     "command": "click",
@@ -110,9 +120,19 @@
                 },
                 {
                     "command": "waitForElementPresent",
-                    "target": "css=[data-testid=microbrowser-toggle]",
+                    "target": "css=[data-testid=tools-menu]",
                     "value": "10000",
                     "comment": ""
+                },
+                {
+                    "command": "click",
+                    "target": "css=[data-testid=tools-menu]",
+                    "value": ""
+                },
+                {
+                    "command": "waitForElementPresent",
+                    "target": "css=[data-testid=microbrowser-toggle]",
+                    "value": "3000"
                 },
                 {
                     "command": "click",
@@ -193,7 +213,7 @@
                 },
                 {
                     "command": "waitForElementPresent",
-                    "target": "css=[data-testid=microbrowser-toggle]",
+                    "target": "css=[data-testid=tools-menu]",
                     "value": "3000",
                     "comment": "minimized: the Browser button stays on the toolbar"
                 },
@@ -205,9 +225,19 @@
                 },
                 {
                     "command": "waitForElementPresent",
-                    "target": "css=[data-testid=microbrowser-toggle]",
+                    "target": "css=[data-testid=tools-menu]",
                     "value": "10000",
                     "comment": ""
+                },
+                {
+                    "command": "click",
+                    "target": "css=[data-testid=tools-menu]",
+                    "value": ""
+                },
+                {
+                    "command": "waitForElementPresent",
+                    "target": "css=[data-testid=microbrowser-toggle]",
+                    "value": "3000"
                 },
                 {
                     "command": "click",
@@ -220,6 +250,16 @@
                     "target": "css=[data-testid=mb-pip]",
                     "value": "3000",
                     "comment": "Still minimized after a reload"
+                },
+                {
+                    "command": "click",
+                    "target": "css=[data-testid=tools-menu]",
+                    "value": ""
+                },
+                {
+                    "command": "waitForElementPresent",
+                    "target": "css=[data-testid=microbrowser-toggle]",
+                    "value": "3000"
                 },
                 {
                     "command": "click",
@@ -277,6 +317,16 @@
                 },
                 {
                     "command": "click",
+                    "target": "css=[data-testid=tools-menu]",
+                    "value": ""
+                },
+                {
+                    "command": "waitForElementPresent",
+                    "target": "css=[data-testid=microbrowser-toggle]",
+                    "value": "3000"
+                },
+                {
+                    "command": "click",
                     "target": "css=[data-testid=microbrowser-toggle]",
                     "value": "",
                     "comment": ""
@@ -330,9 +380,19 @@
                 },
                 {
                     "command": "waitForElementPresent",
-                    "target": "css=[data-testid=microbrowser-toggle]",
+                    "target": "css=[data-testid=tools-menu]",
                     "value": "10000",
                     "comment": ""
+                },
+                {
+                    "command": "click",
+                    "target": "css=[data-testid=tools-menu]",
+                    "value": ""
+                },
+                {
+                    "command": "waitForElementPresent",
+                    "target": "css=[data-testid=microbrowser-toggle]",
+                    "value": "3000"
                 },
                 {
                     "command": "click",
@@ -575,9 +635,19 @@
                 },
                 {
                     "command": "waitForElementPresent",
-                    "target": "css=[data-testid=microbrowser-toggle]",
+                    "target": "css=[data-testid=tools-menu]",
                     "value": "10000",
                     "comment": ""
+                },
+                {
+                    "command": "click",
+                    "target": "css=[data-testid=tools-menu]",
+                    "value": ""
+                },
+                {
+                    "command": "waitForElementPresent",
+                    "target": "css=[data-testid=microbrowser-toggle]",
+                    "value": "3000"
                 },
                 {
                     "command": "click",
@@ -659,9 +729,19 @@
                 },
                 {
                     "command": "waitForElementPresent",
-                    "target": "css=[data-testid=microbrowser-toggle]",
+                    "target": "css=[data-testid=tools-menu]",
                     "value": "10000",
                     "comment": ""
+                },
+                {
+                    "command": "click",
+                    "target": "css=[data-testid=tools-menu]",
+                    "value": ""
+                },
+                {
+                    "command": "waitForElementPresent",
+                    "target": "css=[data-testid=microbrowser-toggle]",
+                    "value": "3000"
                 },
                 {
                     "command": "click",

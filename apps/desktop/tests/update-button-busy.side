@@ -9,7 +9,7 @@
         {"command": "setWindowSize", "target": "1100x800", "value": ""},
         {"command": "open", "target": "/?checkAfter=200&update=9.9.9&notes=Faster%20startup", "value": ""},
         {"command": "waitForElementPresent", "target": "css=[data-testid=agent-menu]", "value": ""},
-        {"command": "executeScript", "target": "const p=document.querySelector('[data-testid=microbrowser-toggle]'); if(p && p.getAttribute('aria-pressed')==='true') p.click(); return true", "value": "panel"},
+        {"command": "executeAsyncScript", "target": "const done=arguments[arguments.length-1]; const t=document.querySelector('[data-testid=tools-menu]'); if(!t) return done(true); t.click(); setTimeout(()=>{const p=document.querySelector('[data-testid=microbrowser-toggle]'); if(p && p.getAttribute('aria-pressed')==='true') p.click(); else t.click(); done(true)},150)", "value": "panel"},
         {"command": "click", "target": "css=[data-testid=agent-menu]", "value": ""},
         {"command": "waitForElementPresent", "target": "css=[data-testid=engine-fake]", "value": ""},
         {"command": "click", "target": "css=[data-testid=engine-fake]", "value": ""},

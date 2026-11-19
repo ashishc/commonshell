@@ -18,17 +18,17 @@
         },
         {
           "command": "waitForElementPresent",
-          "target": "css=[data-testid=microbrowser-toggle]",
+          "target": "css=[data-testid=tools-menu]",
           "value": "15000"
         },
         {
           "command": "assertElementPresent",
-          "target": "css=[data-testid=microbrowser-toggle-busy]",
+          "target": "css=[data-testid=tools-menu-busy]",
           "value": ""
         },
         {
           "command": "assertElementPresent",
-          "target": "css=[data-testid=microbrowser-toggle].bg-accent-soft",
+          "target": "css=[data-testid=tools-menu].bg-accent-soft",
           "value": ""
         }
       ]
@@ -48,12 +48,12 @@
         },
         {
           "command": "waitForElementPresent",
-          "target": "css=[data-testid=microbrowser-toggle]",
+          "target": "css=[data-testid=tools-menu]",
           "value": "15000"
         },
         {
           "command": "assertElementNotPresent",
-          "target": "css=[data-testid=microbrowser-toggle-busy]",
+          "target": "css=[data-testid=tools-menu-busy]",
           "value": ""
         }
       ]

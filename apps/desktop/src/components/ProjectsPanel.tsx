@@ -429,7 +429,7 @@ function TaskRow(props: { task: Task; subtasks?: Task[]; act: (change: () => Pro
           disabled={done}
           onClick={() => void props.act(() => api.completeTask(t.id, "pass"))}
           className={`mt-0.5 grid size-5 shrink-0 place-items-center rounded-md border ${
-            done ? "border-accent bg-accent text-ink-fg" : "border-line-strong hover:border-accent"
+            done ? "border-accent bg-accent text-accent-fg" : "border-line-strong hover:border-accent"
           }`}
         >
           {done && <Check size={13} strokeWidth={3} />}
@@ -541,7 +541,7 @@ function TaskContext(props: { task: Task; act: (change: () => Promise<unknown>) 
               className={`w-full resize-y rounded-lg border border-line bg-canvas px-3 py-2 leading-relaxed outline-none focus:border-accent ${small}`}
             />
             <div className="flex gap-2">
-              <button type="button" data-testid="task-context-save" onClick={() => void save()} className={`rounded-lg bg-accent px-3 py-1.5 font-medium text-ink-fg ${small}`}>
+              <button type="button" data-testid="task-context-save" onClick={() => void save()} className={`rounded-lg bg-accent px-3 py-1.5 font-medium text-accent-fg ${small}`}>
                 Save
               </button>
               <button type="button" onClick={() => setEditing(false)} className={`rounded-lg px-3 py-1.5 text-dim hover:text-fg ${small}`}>
