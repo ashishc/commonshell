@@ -134,14 +134,15 @@ fn open_for_test(app: &AppHandle, url: &str) {
 }
 
 /// The `pf` CLI that runs tests, hooks and MCP servers: inside the app
-/// bundle (Contents/Resources/bin/pf, which runs this binary in CLI mode), or next
+/// bundle (Contents/Resources/bin/pf, which runs this binary in CLI mode; on
+/// Linux the .deb's and AppImage's usr/lib/Commonshell/bin/pf), or next
 /// to this binary in a development build, otherwise the one on PATH.
 pub fn pf_command() -> String {
     std::env::current_exe()
         .ok()
         .and_then(|exe| exe.parent().map(Path::to_path_buf))
         .and_then(|dir| {
-            [dir.join("../Resources/bin/pf"), dir.join("pf")]
+            [dir.join("../Resources/bin/pf"), dir.join("../lib/Commonshell/bin/pf"), dir.join("pf")]
                 .into_iter()
                 .find(|p| p.is_file())
         })

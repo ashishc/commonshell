@@ -1,15 +1,25 @@
-//! Keeping the Mac reachable for a paired phone. A sleeping Mac can't answer,
-//! so (1) while on mains power, hold off system sleep with `caffeinate -s`
-//! (the display still sleeps; on battery the Mac sleeps as usual), and
-//! (2) tell the phone how to wake it with a Wake-on-LAN packet when both are
-//! on the same network ("Wake for network access" must be on).
+//! Keeping the computer reachable for a paired phone. A sleeping computer
+//! can't answer, so (1) hold off system sleep: on a Mac with `caffeinate -s`
+//! while on mains power (the display still sleeps; on battery the Mac sleeps
+//! as usual), on Linux with a `systemd-inhibit` idle lock (the system doesn't
+//! suspend by itself; the person can still suspend it), and (2) tell the
+//! phone how to wake it with a Wake-on-LAN packet when both are on the same
+//! network ("Wake for network access" must be on).
 
 use std::process::{Child, Command, Stdio};
 use std::sync::Mutex;
 
 use serde::Serialize;
 
-/// Holds a `caffeinate -s` child while enabled.
+const SYSTEMD_INHIBIT: &str = "/usr/bin/systemd-inhibit";
+
+/// Whether this system can be kept awake.
+pub fn supported() -> bool {
+    cfg!(target_os = "macos")
+        || (cfg!(target_os = "linux") && std::path::Path::new(SYSTEMD_INHIBIT).is_file())
+}
+
+/// Holds a `caffeinate -s` (macOS) or `systemd-inhibit` (Linux) child while enabled.
 #[derive(Default)]
 pub struct KeepAwake(Mutex<Option<Child>>);
 
@@ -22,6 +32,25 @@ impl KeepAwake {
         if let Some(mut child) = slot.take() {
             let _ = child.kill();
             let _ = child.wait();
+        }
+        if on && cfg!(target_os = "linux") && supported() {
+            // Held until this app ends (tail --pid) or the child is killed.
+            *slot = Command::new(SYSTEMD_INHIBIT)
+                .args([
+                    "--what=idle",
+                    "--who=Commonshell",
+                    "--why=Keeping sessions reachable from your phone",
+                    "--mode=block",
+                    "tail",
+                    &format!("--pid={}", std::process::id()),
+                    "-f",
+                    "/dev/null",
+                ])
+                .stdin(Stdio::null())
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .spawn()
+                .ok();
         }
         if on && cfg!(target_os = "macos") {
             // -s: prevent system sleep, only on AC power. -w: end with this app.
@@ -53,12 +82,46 @@ pub struct WakeTarget {
     pub broadcast: String,
 }
 
-/// This Mac's wakeable interfaces, from `ifconfig`.
+/// This computer's wakeable interfaces: from `ifconfig` on a Mac; on Linux
+/// from `ip` (most systems no longer ship `ifconfig`) and /sys/class/net.
 pub fn wake_targets() -> Vec<WakeTarget> {
+    if cfg!(target_os = "linux") {
+        let Ok(out) = Command::new("ip").args(["-o", "-4", "addr", "show"]).output() else {
+            return Vec::new();
+        };
+        return parse_ip_addr(&String::from_utf8_lossy(&out.stdout), |iface| {
+            std::fs::read_to_string(format!("/sys/class/net/{iface}/address"))
+                .ok()
+                .map(|s| s.trim().to_string())
+        });
+    }
     let Ok(out) = Command::new("/sbin/ifconfig").output() else {
         return Vec::new();
     };
     parse_ifconfig(&String::from_utf8_lossy(&out.stdout))
+}
+
+/// `ip -o -4 addr show` lines (`2: eth0    inet 10.0.0.5/24 brd 10.0.0.255 …`),
+/// with each interface's hardware address from `mac_of`.
+fn parse_ip_addr(text: &str, mac_of: impl Fn(&str) -> Option<String>) -> Vec<WakeTarget> {
+    let mut targets: Vec<WakeTarget> = Vec::new();
+    for line in text.lines() {
+        let words: Vec<&str> = line.split_whitespace().collect();
+        let (Some(iface), Some(i)) = (words.get(1), words.iter().position(|w| *w == "brd")) else {
+            continue;
+        };
+        let Some(broadcast) = words.get(i + 1) else { continue };
+        let Some(mac) = mac_of(iface.trim_end_matches(':').split('@').next().unwrap_or(iface))
+            .filter(|m| !m.is_empty() && m != "00:00:00:00:00:00")
+        else {
+            continue;
+        };
+        let t = WakeTarget { mac, broadcast: broadcast.to_string() };
+        if !targets.contains(&t) {
+            targets.push(t);
+        }
+    }
+    targets
 }
 
 fn parse_ifconfig(text: &str) -> Vec<WakeTarget> {
@@ -113,10 +176,26 @@ en1: flags=8863<UP> mtu 1500\n\tether aa:bb:cc:dd:ee:ff\n\tstatus: inactive\n";
     }
 
     #[test]
+    fn reads_linux_ip_output() {
+        let text = "1: lo    inet 127.0.0.1/8 scope host lo\\       valid_lft forever\n\
+2: enp0s1    inet 192.168.5.15/24 metric 100 brd 192.168.5.255 scope global dynamic enp0s1\\       valid_lft 86000sec\n\
+3: docker0    inet 172.17.0.1/16 brd 172.17.255.255 scope global docker0\n";
+        let macs = |i: &str| match i {
+            "enp0s1" => Some("52:55:55:12:34:56".to_string()),
+            "docker0" => Some("00:00:00:00:00:00".to_string()),
+            _ => None,
+        };
+        assert_eq!(
+            parse_ip_addr(text, macs),
+            [WakeTarget { mac: "52:55:55:12:34:56".into(), broadcast: "192.168.5.255".into() }]
+        );
+    }
+
+    #[test]
     fn keep_awake_toggles() {
         let k = KeepAwake::default();
         k.set(true);
-        assert_eq!(k.is_on(), cfg!(target_os = "macos"));
+        assert_eq!(k.is_on(), supported());
         k.set(false);
         assert!(!k.is_on());
     }

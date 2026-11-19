@@ -3,7 +3,7 @@
 A coding agent that remembers what worked on your project, and spends fewer
 tokens doing it.
 
-Commonshell is a macOS app for software builders who use Claude Code or Kiro. It
+Commonshell is a macOS (and Linux) app for software builders who use Claude Code or Kiro. It
 runs them in tabs, records what worked, what failed and why on each project,
 and gives that back to the next session. Everything stays on your Mac. One
 native binary, no runtime to install.
@@ -87,6 +87,30 @@ needs Docker (without it, memory works from the local ledger only). Settings →
 Setup checks all of this on the Mac it runs on (macOS 13 or later, as Claude
 Code requires), installs Claude Code with Anthropic's installer on request,
 links `pf` into `~/.local/bin`, and links to Chrome and Docker.
+
+## Install (Linux)
+
+Commonshell runs on Linux (x86_64 and aarch64; Ubuntu 22.04 or later, or any
+distribution with WebKitGTK 4.1). Install the `.deb`
+(`sudo apt install ./Commonshell_<version>_<arch>.deb`), or make the AppImage
+executable and run it. The `pf` launcher is `/usr/lib/Commonshell/bin/pf` in
+the `.deb` (link it onto your PATH as on the Mac, or use Settings → Setup).
+The tray icon (an AppIndicator) brings the window back after you close it.
+
+What differs from the Mac:
+
+- **Autonomous-mode sandbox:** uses bubblewrap (`sudo apt install bubblewrap`;
+  the `.deb` recommends it). Without a working `bwrap` (some systems turn off
+  the unprivileged user namespaces it needs), there is no sandbox and
+  Autonomous acts as Balanced, as on any system without one.
+- **Keep awake for a paired phone:** a `systemd-inhibit` idle lock, so the
+  system doesn't suspend by itself (you can still suspend it), on battery too.
+- **API key:** stored in the Secret Service keyring (GNOME Keyring or KWallet),
+  which needs a running desktop session; otherwise use `ANTHROPIC_API_KEY`.
+- **Web tests:** need Google Chrome or Chromium. On aarch64 there is no
+  chromedriver download: install your distribution's (`chromium-driver`).
+- **Updates:** the in-app updater only replaces an AppImage; install a newer
+  `.deb` yourself.
 
 ## Usage
 
@@ -511,6 +535,18 @@ cargo test                                  # unit + end-to-end tests (needs Chr
 cargo test -p pf-session --test real_claude -- --ignored   # drives the real claude CLI
 cargo build --release                       # target/release/pf
 cd apps/desktop && npm install && npm run build && npx tauri build
+```
+
+**On Linux** (Ubuntu 22.04 or later), install the Tauri libraries first, then
+build the same way; `scripts/release-linux.sh` builds the `.deb` and AppImage
+for the machine's architecture into `target/release/bundle/{deb,appimage}`
+(it uploads nothing):
+
+```
+sudo apt-get install libwebkit2gtk-4.1-dev build-essential curl wget file \
+  libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev bubblewrap
+cargo test -p pf-core -p pf-session -p pf-sync -p pf-remote -p pf-memory -p pf-team -p pf-library -p pf-cli
+scripts/release-linux.sh
 ```
 
 **Live UI while you work on Commonshell in Commonshell.** Build the everyday app
