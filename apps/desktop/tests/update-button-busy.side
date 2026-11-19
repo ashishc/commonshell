@@ -1,0 +1,39 @@
+{
+  "version": "2.0",
+  "name": "update-button-busy",
+  "url": "http://127.0.0.1:4871",
+  "tests": [
+    {
+      "name": "E: a working session asks for a second click",
+      "commands": [
+        {"command": "setWindowSize", "target": "1100x800", "value": ""},
+        {"command": "open", "target": "/?checkAfter=200&update=9.9.9&notes=Faster%20startup", "value": ""},
+        {"command": "waitForElementPresent", "target": "css=[data-testid=agent-menu]", "value": ""},
+        {"command": "executeScript", "target": "const p=document.querySelector('[data-testid=microbrowser-toggle]'); if(p && p.getAttribute('aria-pressed')==='true') p.click(); return true", "value": "panel"},
+        {"command": "click", "target": "css=[data-testid=agent-menu]", "value": ""},
+        {"command": "waitForElementPresent", "target": "css=[data-testid=engine-fake]", "value": ""},
+        {"command": "click", "target": "css=[data-testid=engine-fake]", "value": ""},
+        {"command": "waitForElementPresent", "target": "css=[data-testid=session-active] [data-testid=terminal-prompt]", "value": ""},
+        {"command": "click", "target": "css=[data-testid=session-active] [data-testid=terminal-prompt-option]", "value": ""},
+        {"command": "waitForElementPresent", "target": "css=[data-testid=session-active] [data-testid=chat-input][placeholder^='Ask ']", "value": ""},
+        {"command": "type", "target": "css=[data-testid=session-active] [data-testid=chat-input]", "value": "make a file"},
+        {"command": "sendKeys", "target": "css=[data-testid=session-active] [data-testid=chat-input]", "value": "${KEY_ENTER}"},
+        {"command": "waitForElementPresent", "target": "css=[data-testid=session-active] [data-testid=permission]", "value": ""},
+        {"command": "waitForElementPresent", "target": "css=[data-testid=update-button]", "value": "5000"},
+        {"command": "assertText", "target": "css=[data-testid=update-button]", "value": "Update to 9.9.9"},
+        {"command": "click", "target": "css=[data-testid=update-button]", "value": ""},
+        {"command": "waitForText", "target": "css=[data-testid=update-button]", "value": "Restart to update"},
+        {"command": "executeScript", "target": "return document.querySelector('[data-testid=update-button]').title", "value": "tip"},
+        {"command": "assert", "target": "tip", "value": "Working sessions stop now. Each one reopens and resumes after the restart."},
+        {"command": "executeScript", "target": "return document.querySelector('[data-testid=update-button]').disabled ? 'downloading' : 'idle'", "value": "busy"},
+        {"command": "assert", "target": "busy", "value": "idle"},
+        {"command": "click", "target": "css=[data-testid=update-button]", "value": ""},
+        {"command": "waitForText", "target": "css=[data-testid=update-button]", "value": "Downloading 50%"},
+        {"command": "waitForElementNotPresent", "target": "css=[data-testid=update-button]", "value": "10000"},
+        {"command": "waitForElementPresent", "target": "css=[data-testid=view-settings]", "value": "10000"},
+        {"command": "executeScript", "target": "return location.search", "value": "where"},
+        {"command": "assert", "target": "where", "value": "?checkAfter=200&updated=1"}
+      ]
+    }
+  ]
+}

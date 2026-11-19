@@ -49,6 +49,16 @@
           "value": ""
         },
         {
+          "command": "executeScript",
+          "target": "return ['fake','claude','opencode'].map(e => document.querySelector('[data-testid=engine-' + e + ']').innerText.trim().replace(/\\s+/g, ' ').split(' not installed')[0]).join(', ')",
+          "value": "agents"
+        },
+        {
+          "command": "assert",
+          "target": "agents",
+          "value": "Fake agent, Claude Code, OpenCode"
+        },
+        {
           "command": "click",
           "target": "css=[data-testid=engine-fake]",
           "value": ""
@@ -126,7 +136,7 @@
         {
           "command": "assert",
           "target": "ph",
-          "value": "Ask Fake\u2026"
+          "value": "Ask Fake…"
         },
         {
           "command": "type",
@@ -622,6 +632,16 @@
           "value": "FAKE"
         },
         {
+          "command": "executeScript",
+          "target": "return document.querySelector('[data-testid=sessions-panel] [data-testid=history-recent] .tabular-nums').innerText.trim()",
+          "value": "when"
+        },
+        {
+          "command": "assert",
+          "target": "when",
+          "value": "just now"
+        },
+        {
           "command": "click",
           "target": "css=[data-testid=sessions-panel] [data-testid=history-recent]",
           "value": ""
@@ -640,6 +660,16 @@
           "command": "waitForElementPresent",
           "target": "css=[data-testid=session-active] [data-testid=chat-reply]",
           "value": "15000"
+        },
+        {
+          "command": "executeScript",
+          "target": "const l = document.querySelector('[data-testid=session-active] [data-testid=chat-list]'); return l && l.innerText.includes('earlier answer') ? 'shown' : 'missing'",
+          "value": "earlier"
+        },
+        {
+          "command": "assert",
+          "target": "earlier",
+          "value": "shown"
         }
       ]
     }

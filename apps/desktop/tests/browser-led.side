@@ -22,8 +22,8 @@
           "value": ""
         },
         {
-          "command": "pause",
-          "target": "3500",
+          "command": "waitForElementPresent",
+          "target": "css=html[data-browse-checks]",
           "value": ""
         },
         {
@@ -82,6 +82,16 @@
       "name": "the light stays on while the shared browser is open",
       "commands": [
         {
+          "command": "open",
+          "target": "/",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=microbrowser-toggle]",
+          "value": ""
+        },
+        {
           "command": "waitForElementPresent",
           "target": "css=[data-testid=microbrowser-toggle-led][data-led=on]",
           "value": ""
@@ -92,8 +102,18 @@
       "name": "the light goes off once the shared browser closes",
       "commands": [
         {
-          "command": "pause",
-          "target": "3500",
+          "command": "open",
+          "target": "/",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=microbrowser-toggle]",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=html[data-browse-checks]",
           "value": ""
         },
         {

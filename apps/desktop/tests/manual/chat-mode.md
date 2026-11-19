@@ -2,8 +2,12 @@
 
 Run against the test bridge (real UI, real sessions). Each step says what to do and what
 you should see. If the page's own floating Microbrowser panel covers a button, close it
-with the title bar's Browser button first. Automated versions: `agents.side` (stand-in ACP agent) and
-`mode-switch.side` (real Claude Code and Kiro).
+with the title bar's Browser button first. Automated versions: `agents.side` (stand-in ACP agent,
+`scripts/test-agents-ui.sh`) and `mode-switch.side` (real Claude Code and Kiro,
+`scripts/test-mode-switch-ui.sh`, only in `scripts/test-all.sh --with-agents`).
+In A2 the automation checks the labels start with each name (an engine that isn't installed
+adds "not installed"). In F23 the stand-in agent replays a fixed history ("earlier question",
+"earlier answer") when a session is loaded, so that is the earlier chat it checks for.
 
 ## A. Trust a folder before a chat agent starts (stand-in agent, fresh folder)
 

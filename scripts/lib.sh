@@ -9,7 +9,7 @@
 # - Where tests run: CS_TARGET (default headless). microbrowser runs in the
 #   bridge's own browser, which is also headless, never the app's.
 
-root="$(cd "$(dirname "$0")/.." && pwd)"
+root="${CS_ROOT:-$(cd "$(dirname "$0")/.." && pwd)}"
 cd "$root"
 CS="${CS:-$root/target/debug/cs}"
 CS_TARGET="${CS_TARGET:-headless}"

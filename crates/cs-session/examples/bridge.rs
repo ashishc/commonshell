@@ -20,6 +20,12 @@ const SHIM: &str = r#"(() => {
   const callbacks = new Map();
   let next = 1;
   const listeners = [];
+  // Test hooks, so tests wait for an event instead of pausing: counts on <html>
+  // (data-browse-checks, data-update-checks) once a call has answered, and
+  // `?checkAfter=<ms>` runs the first update check sooner than the app's 5 s.
+  const mark = (key) => { const d = document.documentElement.dataset; d[key] = String(Number(d[key] || 0) + 1); };
+  const checkAfter = new URLSearchParams(location.search).get("checkAfter");
+  if (checkAfter) window.__csUpdateCheckAfterMs = Number(checkAfter);
   window.__TAURI_INTERNALS__ = {
     transformCallback(cb) { const id = next++; callbacks.set(id, cb); return id; },
     unregisterCallback(id) { callbacks.delete(id); },
@@ -32,13 +38,20 @@ const SHIM: &str = r#"(() => {
         if (!body.ok) throw body.error;
         return body.value;
       }
-      if (cmd === "microbrowser_browse") return window.__TAURI_INTERNALS__.invoke("session", { name: "browse", args: args.args });
+      if (cmd === "microbrowser_browse") {
+        try {
+          return await window.__TAURI_INTERNALS__.invoke("session", { name: "browse", args: args.args });
+        } finally {
+          if (args.args?.action === "status") setTimeout(() => mark("browseChecks"));
+        }
+      }
       if (cmd === "knowledge") return window.__TAURI_INTERNALS__.invoke("session", { name: "knowledge", args: {} });
       if (cmd === "microbrowser_replay") return window.__TAURI_INTERNALS__.invoke("session", { name: "microbrowser_replay", args: {} });
       if (cmd.startsWith("telemetry_")) return window.__TAURI_INTERNALS__.invoke("session", { name: cmd, args });
       // App updates, faked: `?update=0.9.0&notes=...` offers that version. Installing streams
       // download progress; the restart reloads the page without the offer (the new version).
       if (cmd === "plugin:updater|check") {
+        setTimeout(() => mark("updateChecks"));
         const q = new URLSearchParams(location.search);
         if (!q.get("update")) return null;
         return { rid: 1, currentVersion: "0.0.0", version: q.get("update"), body: q.get("notes") ?? undefined, rawJson: {} };
