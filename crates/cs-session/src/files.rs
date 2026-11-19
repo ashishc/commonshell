@@ -1,5 +1,7 @@
 //! The files a session touched: what Claude read, edited or wrote (from the
-//! tool calls in its chat log), with each file's git state, and a view of one
+//! tool calls in its chat log), files in the session folder named in the
+//! person's prompts or the agent's tool calls, and files the person made or
+//! uploaded in the Files panel, with each file's git state, and a view of one
 //! file: its content (text, Markdown or an image) and, when git has changes
 //! for it, the diff (uncommitted, or committed during the session).
 //!
@@ -37,8 +39,12 @@ pub struct TouchedFile {
     pub display: String,
     pub read: bool,
     pub edited: bool,
-    /// Written whole (created, or replaced).
+    /// Written whole (created, or replaced), by the agent or by the person
+    /// in the Files panel (new file, upload).
     pub written: bool,
+    /// Named in a prompt or a tool call (a path in a shell command, a
+    /// search), and a file in the session folder.
+    pub referred: bool,
     pub exists: bool,
     /// Git's two-letter status (`" M"`, `"A "`, `"??"`, ...) when the file is
     /// in a repository and has changes; `None` when clean or not in git.
@@ -160,11 +166,147 @@ fn normalize(path: &Path) -> PathBuf {
     }
 }
 
+/// Mentions are looked up on disk at most this many times per listing.
+const MAX_MENTIONS: usize = 4000;
+/// Tool-call fields that hold file contents, not paths: never scanned.
+const CONTENT_KEYS: [&str; 6] = [
+    "content",
+    "new_string",
+    "old_string",
+    "edits",
+    "text",
+    "new_source",
+];
+
+/// Words in `text` that look like paths: `src/main.rs`, `./notes.md`,
+/// `@README.md`, `~/x/y.txt`, `lib.rs:12`. Most aren't files; the caller
+/// checks.
+fn path_words(text: &str) -> impl Iterator<Item = &str> {
+    text.split(|c: char| {
+        c.is_whitespace()
+            || matches!(
+                c,
+                '"' | '\''
+                    | '`'
+                    | '<'
+                    | '>'
+                    | '('
+                    | ')'
+                    | '['
+                    | ']'
+                    | '{'
+                    | '}'
+                    | ','
+                    | ';'
+                    | '|'
+                    | '&'
+                    | '='
+                    | ':'
+                    | '*'
+                    | '?'
+                    | '$'
+            )
+    })
+    .map(|w| w.trim_start_matches('@').trim_end_matches(['.', '!']))
+    .filter(|w| {
+        w.len() >= 2
+            && w.len() <= 400
+            && !w.starts_with('-')
+            && (w.contains('/') || w.contains('.'))
+            && w.chars().any(char::is_alphanumeric)
+    })
+}
+
+/// Every string in a tool call's input, except file contents.
+fn strings_in<'a>(v: &'a serde_json::Value, out: &mut Vec<&'a str>) {
+    match v {
+        serde_json::Value::String(s) => out.push(s),
+        serde_json::Value::Array(a) => a.iter().for_each(|x| strings_in(x, out)),
+        serde_json::Value::Object(o) => {
+            for (k, x) in o {
+                if !CONTENT_KEYS.contains(&k.as_str()) {
+                    strings_in(x, out);
+                }
+            }
+        }
+        _ => {}
+    }
+}
+
+/// The list being built: each file once, in the order first seen.
+struct Collect {
+    cwd: PathBuf,
+    home: Option<PathBuf>,
+    order: Vec<String>,
+    files: HashMap<String, TouchedFile>,
+    looked: std::collections::HashSet<String>,
+}
+
+impl Collect {
+    fn resolve(&self, raw: &str) -> PathBuf {
+        let raw = match (raw.strip_prefix("~/"), &self.home) {
+            (Some(rest), Some(h)) => h.join(rest),
+            _ => PathBuf::from(raw),
+        };
+        normalize(&if raw.is_absolute() {
+            raw
+        } else {
+            self.cwd.join(raw)
+        })
+    }
+
+    fn mark(&mut self, path: &Path, action: &str) {
+        let key = path.display().to_string();
+        let f = self.files.entry(key.clone()).or_insert_with(|| {
+            self.order.push(key.clone());
+            TouchedFile {
+                path: key.clone(),
+                display: display(path, &self.cwd),
+                read: false,
+                edited: false,
+                written: false,
+                referred: false,
+                exists: path.exists(),
+                git: None,
+            }
+        });
+        match action {
+            "read" => f.read = true,
+            "edited" => f.edited = true,
+            "referred" => f.referred = true,
+            _ => f.written = true,
+        }
+    }
+
+    /// A word that may name a file: counted once it is a file in the
+    /// session folder (not in git's own folder).
+    fn mention(&mut self, word: &str) {
+        if self.looked.len() >= MAX_MENTIONS || !self.looked.insert(word.to_string()) {
+            return;
+        }
+        let p = self.resolve(word);
+        if p.starts_with(&self.cwd)
+            && p != self.cwd
+            && !crate::workspace::in_git_dir(&self.cwd, &p)
+            && p.is_file()
+        {
+            self.mark(&p, "referred");
+        }
+    }
+}
+
 /// The files `log` touched, most recently touched first, without git state.
-/// Only tool calls that succeeded count: a read the person refused (or that
-/// failed) gives no access to the file.
+/// Only tool calls that succeeded count as reads and writes: a read the
+/// person refused (or that failed) gives no access to the file. Files named
+/// in a prompt or a tool call count as referred to, if they are files in the
+/// session folder (which can be viewed anyway).
 pub fn touched_in(log: &[ChatItem], cwd: &Path) -> Vec<TouchedFile> {
-    let cwd = normalize(cwd);
+    touched_with(log, cwd, &[])
+}
+
+/// [`touched_in`], plus `made`: files the person made or uploaded in the
+/// Files panel (absolute paths, newest first), listed first.
+pub fn touched_with(log: &[ChatItem], cwd: &Path, made: &[String]) -> Vec<TouchedFile> {
     let succeeded: std::collections::HashSet<&str> = log
         .iter()
         .filter_map(|item| match item {
@@ -176,50 +318,52 @@ pub fn touched_in(log: &[ChatItem], cwd: &Path) -> Vec<TouchedFile> {
             _ => None,
         })
         .collect();
+    let mut c = Collect {
+        cwd: normalize(cwd),
+        home: home(),
+        order: Vec::new(),
+        files: HashMap::new(),
+        looked: Default::default(),
+    };
+    for p in made {
+        c.mark(&normalize(Path::new(p)), "written");
+    }
     // Newest first: walk the log backwards and keep the first sighting's place.
-    let mut order: Vec<String> = Vec::new();
-    let mut files: HashMap<String, TouchedFile> = HashMap::new();
     for item in log.iter().rev() {
-        let ChatItem::ToolUse { id, name, input } = item else {
-            continue;
-        };
-        if !succeeded.contains(id.as_str()) {
-            continue;
-        }
-        let Some((raw, action)) = file_of(name, input) else {
-            continue;
-        };
-        let raw = Path::new(&raw);
-        let path = normalize(&if raw.is_absolute() {
-            raw.to_path_buf()
-        } else {
-            cwd.join(raw)
-        });
-        let key = path.display().to_string();
-        let f = files.entry(key.clone()).or_insert_with(|| {
-            order.push(key.clone());
-            TouchedFile {
-                path: key.clone(),
-                display: display(&path, &cwd),
-                read: false,
-                edited: false,
-                written: false,
-                exists: path.exists(),
-                git: None,
+        match item {
+            ChatItem::User { text } => {
+                for w in path_words(text) {
+                    c.mention(w);
+                }
             }
-        });
-        match action {
-            "read" => f.read = true,
-            "edited" => f.edited = true,
-            _ => f.written = true,
+            ChatItem::ToolUse { id, name, input } => {
+                if succeeded.contains(id.as_str())
+                    && let Some((raw, action)) = file_of(name, input)
+                {
+                    let p = c.resolve(&raw);
+                    c.mark(&p, action);
+                }
+                let mut strings = Vec::new();
+                strings_in(input, &mut strings);
+                for s in strings {
+                    for w in path_words(s) {
+                        c.mention(w);
+                    }
+                }
+            }
+            _ => {}
         }
     }
+    let Collect {
+        order, mut files, ..
+    } = c;
     order.into_iter().filter_map(|k| files.remove(&k)).collect()
 }
 
-/// The files `log` touched, with their git state.
-pub fn touched(log: &[ChatItem], cwd: &Path) -> Vec<TouchedFile> {
-    let mut files = touched_in(log, cwd);
+/// The files `log` touched and the person made (see [`touched_with`]),
+/// with their git state.
+pub fn touched(log: &[ChatItem], cwd: &Path, made: &[String]) -> Vec<TouchedFile> {
+    let mut files = touched_with(log, cwd, made);
     add_git(&mut files);
     files
 }
@@ -517,6 +661,7 @@ pub fn view(log: &[ChatItem], cwd: &Path, session_id: &str, path: &str) -> Resul
             read: false,
             edited: false,
             written: false,
+            referred: false,
             exists: true,
             git: None,
         },
@@ -625,6 +770,43 @@ mod tests {
     }
 
     #[test]
+    fn files_named_in_prompts_and_tool_calls_count_when_in_the_folder() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().canonicalize().unwrap();
+        for f in ["src/a.rs", "notes.md", "docs/b.txt", "made.txt", "untouched.rs", ".git/config"] {
+            let p = root.join(f);
+            std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+            std::fs::write(&p, "x").unwrap();
+        }
+        let outside = tempfile::tempdir().unwrap();
+        let elsewhere = outside.path().canonicalize().unwrap().join("secret.txt");
+        std::fs::write(&elsewhere, "x").unwrap();
+        let mut log = vec![ChatItem::User {
+            text: format!(
+                "Look at @src/a.rs and notes.md. Not {} or .git/config, or gone.rs:3 (`src`).",
+                elsewhere.display()
+            ),
+        }];
+        log.extend(call(0, "Bash", json!({"command": "grep -n foo docs/b.txt | head", "description": "Search"}), true));
+        // File contents are not paths, even if they look like them.
+        log.extend(call(1, "Write", json!({"file_path": "out.md", "content": "see untouched.rs"}), true));
+        let files = touched_with(&log, &root, &[root.join("made.txt").display().to_string()]);
+        let got: Vec<_> = files.iter().map(|f| (f.display.as_str(), f.referred, f.written)).collect();
+        assert_eq!(
+            got,
+            [
+                ("made.txt", false, true),
+                ("out.md", false, true),
+                ("docs/b.txt", true, false),
+                ("src/a.rs", true, false),
+                ("notes.md", true, false),
+            ]
+        );
+        // A shell tab (no conversation) has nothing.
+        assert!(touched_in(&[], &root).is_empty());
+    }
+
+    #[test]
     fn refused_or_failed_calls_give_no_access() {
         let cwd = Path::new("/work/app");
         let mut log: Vec<ChatItem> = call(
@@ -688,7 +870,7 @@ mod tests {
             ("Edit", json!({"file_path": a})),
             ("Write", json!({"file_path": new})),
         ]);
-        let files = touched(&log, &root);
+        let files = touched(&log, &root, &[]);
         assert_eq!(files[0].git.as_deref(), Some("??"));
         assert_eq!(files[1].git.as_deref(), Some(" M"));
 
@@ -744,7 +926,7 @@ mod tests {
         let id = std::env::var("CS_SESSION").unwrap();
         let cwd = PathBuf::from(std::env::var("CS_CWD").unwrap());
         let log = crate::chat::load_history(&id);
-        let files = touched(&log, &cwd);
+        let files = touched(&log, &cwd, &[]);
         for f in files.iter().take(15) {
             println!(
                 "{:<4} r{} e{} w{} {}",

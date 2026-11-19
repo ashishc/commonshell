@@ -67,6 +67,9 @@ done
     if manager.list().is_empty() {
         let s = manager.create(Some(dir.join("work").to_string_lossy().into_owned()))?;
         manager.rename(&s.id, "Test session")?;
+        // The Files tab lists only what the session touched: count README.md
+        // as made there, as if it was created in the Files panel.
+        manager.note_made(&s.id, &[dir.join("work/README.md").to_string_lossy().into_owned()]);
     }
     let push = Push::open(&dir.join("push"))?;
     let history: History = Arc::new(|_, _| Box::pin(async { anyhow::bail!("no test runs") }));

@@ -267,6 +267,14 @@ async fn phone_continues_a_session_over_the_p2p_link() {
     let wake = client.call("wake_info", json!({})).await.unwrap();
     assert!(wake["targets"].is_array());
 
+    // Deep search of past sessions is open to the phone (read only, capped).
+    let found = client
+        .call("history_search", json!({"query": "nothing-has-this-xyz", "limit": 5}))
+        .await
+        .unwrap();
+    assert_eq!(found["hits"], json!([]));
+    assert!(found["scanned"].is_u64());
+
     // Terminal keystrokes and settings are not for phones; no pty events leak.
     let err = client
         .call("write", json!({"id": s.id, "data": "x"}))

@@ -44,6 +44,8 @@ pub const ALPN_SESSION: &[u8] = b"commonshell/session/1";
 pub const PHONE_COMMANDS: &[&str] = &[
     "list",
     "history",
+    // Deep search of closed sessions' conversations: read only, results capped.
+    "history_search",
     "chat_log",
     // Files: the session folder only (`cs_session::workspace` refuses paths
     // outside it), plus viewing files the session touched elsewhere. Not

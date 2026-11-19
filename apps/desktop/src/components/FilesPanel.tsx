@@ -1,12 +1,9 @@
 import {
   CaseSensitive,
   Copy,
-  Eye,
   FilePlus,
-  FilePlus2,
   FileText,
   FolderOpen,
-  FolderPlus,
   Maximize2,
   Minimize2,
   Pencil,
@@ -23,7 +20,6 @@ import { draftPaths, dropDraft, dropDraftsUnder, moveDrafts, onDrafts } from "..
 import {
   onSessionEvent,
   sessions,
-  type DirEntry,
   type OnConflict,
   type SearchHit,
   type SearchResult,
@@ -32,12 +28,13 @@ import {
 } from "../sessions";
 import type { Jump } from "./FileEditor";
 import { FileDetail } from "./FileDetail";
-import { FileTree, parentOf } from "./FileTree";
+import { isInside, parentOf, rootOf, TouchedTree, type TreeItem } from "./TouchedTree";
 import { badName, Dialog, Menu, NamePrompt, type MenuItem } from "./FileUi";
 
-// The session's files: the folder as a tree (or just what the session
-// touched), search by name or contents, and the file picked, to edit, see
-// and diff. Side by side when there's room (the divider between them
+// The session's files: only what this session touched (read, edited, wrote,
+// or named in a prompt or tool call) and what was made or uploaded here, as
+// a tree by folder, never the rest of the folder; search by name or
+// contents among them; and the file picked, to edit, see and diff. Side by side when there's room (the divider between them
 // drags), one at a time when narrow (the phone). Files can be made,
 // renamed, moved, deleted (to the Trash on the Mac) and uploaded (from the
 // phone or a file picker; dropped from Finder on the Mac).
@@ -45,7 +42,6 @@ import { badName, Dialog, Menu, NamePrompt, type MenuItem } from "./FileUi";
 /** Uploads are at most this large (cs_session::workspace::MAX_UPLOAD). */
 const MAX_UPLOAD = 10 * 1024 * 1024;
 
-type Mode = "all" | "session";
 type Open = { path: string; jump: Jump | null };
 type Pending = { name: string; path: string; data?: string; source?: string };
 type DialogState =
@@ -75,15 +71,6 @@ function nameOf(path: string): string {
   return path.slice(path.lastIndexOf("/") + 1);
 }
 
-/** What git's two-letter status means, in a word. */
-function gitLabel(code: string | null, exists: boolean): string | null {
-  if (!exists) return "Deleted";
-  if (!code) return null;
-  if (code === "??") return "New";
-  const c = code.trim()[0];
-  return c === "M" ? "Modified" : c === "A" ? "Added" : c === "D" ? "Deleted" : c === "R" ? "Renamed" : "Changed";
-}
-
 function readBase64(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
     const r = new FileReader();
@@ -105,14 +92,14 @@ export function FilesPanel(props: {
   const phone = props.layout === "phone";
   const box = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);
-  const [mode, setMode] = useState<Mode>(() => store<Mode>("cs.files.mode", "all"));
   const [open, setOpen] = useState<Open | null>(null);
   const [tick, setTick] = useState(0);
-  const [root, setRoot] = useState<string | null>(null);
+  /** The session's files (see `sessions.files`); null while loading. */
+  const [files, setFiles] = useState<TouchedFile[] | null>(null);
+  const [filesError, setFilesError] = useState<string | null>(null);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   /** Where new files and uploads go: the folder last picked (or the root). */
   const [folder, setFolder] = useState("");
-  const [reveal, setReveal] = useState<string | null>(null);
   const [drafts, setDrafts] = useState(draftPaths);
   const [menu, setMenu] = useState<{ at: { x: number; y: number }; items: MenuItem[] } | null>(null);
   const [dialog, setDialog] = useState<DialogState | null>(null);
@@ -123,7 +110,6 @@ export function FilesPanel(props: {
   const uploadInto = useRef("");
 
   useEffect(() => onDrafts(() => setDrafts(draftPaths())), []);
-  useEffect(() => keep("cs.files.mode", mode), [mode]);
 
   useEffect(() => {
     const el = box.current;
@@ -141,7 +127,7 @@ export function FilesPanel(props: {
     setOpen(null);
     setSelected(new Set());
     setFolder("");
-    setRoot(null);
+    setFiles(null);
   }, [session.id]);
 
   // A message for a few seconds.
@@ -177,7 +163,23 @@ export function FilesPanel(props: {
     };
   }, [session.id]);
 
-  // Search: names, or with `contents`, lines in files.
+  // What the session touched, again whenever something may have changed.
+  const filesRequest = useRef(0);
+  useEffect(() => {
+    const mine = ++filesRequest.current;
+    sessions.files(session.id).then(
+      (list) => {
+        if (mine !== filesRequest.current) return;
+        setFiles(list);
+        setFilesError(null);
+      },
+      (e) => mine === filesRequest.current && setFilesError(String(e)),
+    );
+  }, [session.id, tick]);
+  const root = useMemo(() => rootOf(files ?? [], session.cwd), [files, session.cwd]);
+  const insideOf = (path: string) => !!files?.some((f) => f.path === path && isInside(f));
+
+  // Search among those files: names, or with `contents`, lines in them.
   const [query, setQuery] = useState("");
   const [contents, setContents] = useState(() => store("cs.files.contents", false));
   const [matchCase, setMatchCase] = useState(false);
@@ -218,11 +220,10 @@ export function FilesPanel(props: {
 
   const openFile = useCallback((path: string, jump: Jump | null = null) => {
     setOpen({ path, jump });
-    setReveal(path);
   }, []);
 
   /** The folder for new files: `""` is the session folder. */
-  const folderOf = (entry: DirEntry) => (entry.dir ? entry.path : parentOf(entry.path));
+  const folderOf = (item: TreeItem) => (!item.inside ? "" : item.dir ? item.path : parentOf(item.path));
   const shownFolder = (dir: string) => (!dir || dir === root ? "the session folder" : root && dir.startsWith(root + "/") ? dir.slice(root.length + 1) : dir);
 
   const copyPath = (path: string) =>
@@ -238,7 +239,7 @@ export function FilesPanel(props: {
     upload.current?.click();
   };
 
-  const itemsFor = (path: string, dir: boolean): MenuItem[] => {
+  const itemsFor = (path: string, dir: boolean, inside = true): MenuItem[] => {
     const many = selected.size > 1 && selected.has(path);
     if (many) {
       const paths = [...selected];
@@ -247,14 +248,24 @@ export function FilesPanel(props: {
         { label: "Copy paths", icon: Copy, onSelect: () => copyPath(paths.join("\n")) },
       ];
     }
+    // A folder holds files this session didn't touch too: it is a place to add files, not to rename or delete.
+    if (dir) {
+      return [
+        { label: "New file here", icon: FilePlus, testid: "menu-new-file", onSelect: () => setDialog({ kind: "create", dir: false, in: path }) },
+        { label: "Upload here", icon: Upload, testid: "menu-upload", onSelect: () => pickUpload(path) },
+        { label: "Copy path", icon: Copy, onSelect: () => copyPath(path) },
+        ...(phone ? [] : [{ label: "Show in Finder", icon: FolderOpen, onSelect: () => revealInFinder(path) }]),
+      ];
+    }
+    if (!inside) {
+      return [
+        { label: "Open", icon: FileText, onSelect: () => openFile(path) },
+        { label: "Copy path", icon: Copy, onSelect: () => copyPath(path) },
+        ...(phone ? [] : [{ label: "Show in Finder", icon: FolderOpen, onSelect: () => revealInFinder(path) }]),
+      ];
+    }
     return [
-      ...(dir
-        ? [
-            { label: "New file", icon: FilePlus, testid: "menu-new-file", onSelect: () => setDialog({ kind: "create", dir: false, in: path }) },
-            { label: "New folder", icon: FolderPlus, testid: "menu-new-folder", onSelect: () => setDialog({ kind: "create", dir: true, in: path }) },
-            { label: "Upload here", icon: Upload, testid: "menu-upload", onSelect: () => pickUpload(path) },
-          ]
-        : [{ label: "Open", icon: FileText, onSelect: () => openFile(path) }]),
+      { label: "Open", icon: FileText, onSelect: () => openFile(path) },
       { label: "Rename or move", icon: Pencil, testid: "menu-rename", onSelect: () => setDialog({ kind: "rename", path }) },
       ...(!dir && drafts.has(path)
         ? [{ label: "Discard unsaved edits", icon: Undo2, onSelect: () => (dropDraft(path), setTick((t) => t + 1)) }]
@@ -275,8 +286,7 @@ export function FilesPanel(props: {
     try {
       const path = await sessions.fileCreate(session.id, inside ? `${inside}/${name}` : name, dir);
       changed(`Created ${name}.`);
-      if (dir) setReveal(path + "/x");
-      else openFile(path);
+      if (!dir) openFile(path);
     } catch (e) {
       setStatus(String(e));
     }
@@ -289,7 +299,6 @@ export function FilesPanel(props: {
       moveDrafts(from, path);
       setOpen((o) => (o && (o.path === from || o.path.startsWith(from + "/")) ? { path: path + o.path.slice(from.length), jump: null } : o));
       setSelected(new Set());
-      setReveal(path);
       changed(`Renamed to ${to}.`);
     } catch (e) {
       setStatus(String(e));
@@ -314,7 +323,6 @@ export function FilesPanel(props: {
   const send = async (items: Pending[], into: string, how: OnConflict) => {
     const taken: Pending[] = [];
     let done = 0;
-    let last: string | null = null;
     for (const [i, item] of items.entries()) {
       if (items.length > 1) setStatus(`Uploading ${i + 1} of ${items.length}…`);
       try {
@@ -322,18 +330,13 @@ export function FilesPanel(props: {
           ? (await sessions.fileImport(session.id, into, [item.source], how))[0]
           : await sessions.fileUpload(session.id, item.path, item.data ?? "", how);
         if (r?.conflict) taken.push(item);
-        else {
-          done++;
-          last = r?.path ?? last;
-        }
+        else done++;
       } catch (e) {
         setStatus(`${item.name}: ${String(e)}`);
         return;
       }
     }
     if (done) changed(`${how === "replace" ? "Replaced" : "Uploaded"} ${done === 1 ? items.find((i) => !taken.includes(i))?.name : `${done} files`} to ${shownFolder(into)}.`);
-    // Show where it went: its folder opens.
-    if (last) setReveal(last);
     if (taken.length) setDialog({ kind: "conflicts", items: taken, folder: into });
   };
 
@@ -366,7 +369,7 @@ export function FilesPanel(props: {
       const el = document.elementFromPoint(x / devicePixelRatio, y / devicePixelRatio);
       if (!el || !box.current?.contains(el)) return null;
       const row = el.closest<HTMLElement>("[data-testid=tree-row]");
-      if (row?.dataset.path) return row.dataset.dir ? row.dataset.path : parentOf(row.dataset.path);
+      if (row?.dataset.path && row.dataset.path.startsWith(dropState.current.root + "/")) return row.dataset.dir ? row.dataset.path : parentOf(row.dataset.path);
       return dropState.current.folder || dropState.current.root || "";
     };
     import("@tauri-apps/api/webview")
@@ -430,14 +433,11 @@ export function FilesPanel(props: {
   const list = (
     <div data-testid="files-panel" className="flex h-full min-h-0 flex-col bg-surface" onKeyDown={onKey}>
       <div className={`flex shrink-0 items-center gap-0.5 border-b border-line pr-1.5 pl-3 ${phone ? "h-14" : "h-11"}`}>
-        <span className={`min-w-0 flex-1 truncate font-semibold ${phone ? "text-[length:calc(16px*var(--cs-text,1))]" : "text-[length:calc(13px*var(--cs-text,1))]"}`} title={root ?? session.cwd}>
-          {root ? nameOf(root) || root : "Files"}
+        <span className={`min-w-0 flex-1 truncate font-semibold ${phone ? "text-[length:calc(16px*var(--cs-text,1))]" : "text-[length:calc(13px*var(--cs-text,1))]"}`} title={`Files this session touched, in ${root}`}>
+          {nameOf(root) || root || "Files"}
         </span>
         <button type="button" aria-label="New file" title="New file" data-testid="files-new-file" className={iconButton} onClick={() => setDialog({ kind: "create", dir: false, in: newIn })}>
           <FilePlus size={iconSize} strokeWidth={1.8} />
-        </button>
-        <button type="button" aria-label="New folder" title="New folder" data-testid="files-new-folder" className={iconButton} onClick={() => setDialog({ kind: "create", dir: true, in: newIn })}>
-          <FolderPlus size={iconSize} strokeWidth={1.8} />
         </button>
         <button type="button" aria-label="Upload files" title={phone ? undefined : "Upload files (or drop them here from Finder)"} data-testid="files-upload" className={iconButton} onClick={() => pickUpload(newIn)}>
           <Upload size={iconSize} strokeWidth={1.8} />
@@ -465,7 +465,7 @@ export function FilesPanel(props: {
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={(e) => e.key === "Escape" && setQuery("")}
-            placeholder={contents ? "Search in files" : "Find a file"}
+            placeholder={contents ? "Search in this session's files" : "Find a file this session touched"}
             autoCapitalize="off"
             autoCorrect="off"
             spellCheck={false}
@@ -483,29 +483,20 @@ export function FilesPanel(props: {
             <Regex size={phone ? 17 : 14} strokeWidth={1.8} />
           </Toggle>
         </div>
-        <div className={`mt-2 flex gap-1 rounded-lg bg-canvas p-0.5 ${phone ? "text-[length:calc(14.5px*var(--cs-text,1))]" : "text-[length:calc(12px*var(--cs-text,1))]"}`} role="tablist">
-          {query.trim()
-            ? (
-                [
-                  [false, "File names"],
-                  [true, "Contents"],
-                ] as const
-              ).map(([c, label]) => (
-                <Segment key={label} phone={phone} on={contents === c} testid={`search-${c ? "contents" : "names"}`} onClick={() => setContents(c)}>
-                  {label}
-                </Segment>
-              ))
-            : (
-                [
-                  ["all", "All files"],
-                  ["session", "This session"],
-                ] as const
-              ).map(([m, label]) => (
-                <Segment key={m} phone={phone} on={mode === m} testid={`files-mode-${m}`} onClick={() => setMode(m)}>
-                  {label}
-                </Segment>
-              ))}
-        </div>
+        {query.trim() && (
+          <div className={`mt-2 flex gap-1 rounded-lg bg-canvas p-0.5 ${phone ? "text-[length:calc(14.5px*var(--cs-text,1))]" : "text-[length:calc(12px*var(--cs-text,1))]"}`} role="tablist">
+            {(
+              [
+                [false, "File names"],
+                [true, "Contents"],
+              ] as const
+            ).map(([c, label]) => (
+              <Segment key={label} phone={phone} on={contents === c} testid={`search-${c ? "contents" : "names"}`} onClick={() => setContents(c)}>
+                {label}
+              </Segment>
+            ))}
+          </div>
+        )}
       </div>
 
       <div className="min-h-0 flex-1 overflow-y-auto">
@@ -519,38 +510,51 @@ export function FilesPanel(props: {
             openPath={open?.path ?? null}
             onOpen={(h) => openFile(h.path, h.line ? { line: h.line, column: h.column, len: h.len } : null)}
           />
-        ) : mode === "session" ? (
-          <TouchedList sessionId={session.id} tick={tick} phone={phone} openPath={open?.path ?? null} onOpen={(p) => openFile(p)} />
+        ) : filesError ? (
+          <p className="px-3 py-2 text-[length:calc(12.5px*var(--cs-text,1))] text-danger">{filesError}</p>
+        ) : !files ? (
+          <p className="px-4 py-6 text-center text-[length:calc(13px*var(--cs-text,1))] text-subtle">Loading…</p>
+        ) : !files.length ? (
+          <div data-testid="files-empty" className="flex flex-col items-center gap-2 px-6 py-10 text-center">
+            <FileText size={phone ? 26 : 22} strokeWidth={1.5} className="text-subtle" />
+            <p className={`font-medium text-fg ${phone ? "text-[length:calc(15px*var(--cs-text,1))]" : "text-[length:calc(13px*var(--cs-text,1))]"}`}>Nothing touched yet in this session</p>
+            <p className={`leading-relaxed text-subtle ${phone ? "text-[length:calc(13.5px*var(--cs-text,1))]" : "text-[length:calc(12px*var(--cs-text,1))]"}`}>
+              {session.shell
+                ? "A shell tab has no conversation to read files from. Files you make or upload here show up."
+                : "Files the agent reads, edits or writes, files named in your prompts, and files you make or upload here show up."}
+            </p>
+          </div>
         ) : (
-          <FileTree
-            key={session.id}
-            sessionId={session.id}
-            cwd={session.cwd}
-            phone={phone}
-            tick={tick}
-            openPath={open?.path ?? null}
-            selected={selected}
-            drafts={drafts}
-            reveal={reveal}
-            dropTarget={dropTarget}
-            onRoot={setRoot}
-            onOpen={(p) => openFile(p)}
-            onSelect={(e, add) => {
-              setFolder(folderOf(e));
-              setSelected((cur) => {
-                if (!add) return new Set([e.path]);
-                const next = new Set(cur);
-                if (next.has(e.path)) next.delete(e.path);
-                else next.add(e.path);
-                return next;
-              });
-            }}
-            onMenu={(e, at) => {
-              if (!selected.has(e.path)) setSelected(new Set([e.path]));
-              setFolder(folderOf(e));
-              setMenu({ at, items: itemsFor(e.path, e.dir) });
-            }}
-          />
+          <>
+            <p data-testid="files-count" className={`px-3 pt-1.5 text-subtle ${phone ? "text-[length:calc(12.5px*var(--cs-text,1))]" : "text-[length:calc(11px*var(--cs-text,1))]"}`}>
+              {files.length} {files.length === 1 ? "file" : "files"} touched in this session
+            </p>
+            <TouchedTree
+              files={files}
+              root={root}
+              phone={phone}
+              openPath={open?.path ?? null}
+              selected={selected}
+              drafts={drafts}
+              dropTarget={dropTarget}
+              onOpen={(p) => openFile(p)}
+              onSelect={(item, add) => {
+                setFolder(folderOf(item));
+                setSelected((cur) => {
+                  if (!add) return new Set([item.path]);
+                  const next = new Set(cur);
+                  if (next.has(item.path)) next.delete(item.path);
+                  else next.add(item.path);
+                  return next;
+                });
+              }}
+              onMenu={(item, at) => {
+                if (!selected.has(item.path)) setSelected(new Set([item.path]));
+                setFolder(folderOf(item));
+                setMenu({ at, items: itemsFor(item.path, item.dir, item.inside) });
+              }}
+            />
+          </>
         )}
       </div>
       {status && (
@@ -570,7 +574,7 @@ export function FilesPanel(props: {
       phone={phone}
       tick={tick}
       onBack={split ? undefined : () => setOpen(null)}
-      onMenu={(path, at) => setMenu({ at, items: itemsFor(path, false).filter((i) => i.label !== "Open") })}
+      onMenu={(path, at) => setMenu({ at, items: itemsFor(path, false, insideOf(path)).filter((i) => i.label !== "Open") })}
       onStatus={setStatus}
     />
   );
@@ -764,7 +768,7 @@ function SearchResults(props: {
       <p className={`px-3 py-1.5 text-subtle ${phone ? "text-[length:calc(13px*var(--cs-text,1))]" : "text-[length:calc(11.5px*var(--cs-text,1))]"}`}>
         {found.hits.length ? summary : "Nothing found."}
         {found.truncated && " (stopped early: narrow the search)"}
-        {" · "}files git ignores aren't searched
+        {" · "}only this session's files are searched
       </p>
       {props.contents
         ? groups.map((g) => (
@@ -808,71 +812,5 @@ function SearchResults(props: {
             );
           })}
     </div>
-  );
-}
-
-/** The files the session read, edited or wrote, newest first. */
-function TouchedList(props: { sessionId: string; tick: number; phone: boolean; openPath: string | null; onOpen: (path: string) => void }): React.JSX.Element {
-  const [files, setFiles] = useState<TouchedFile[] | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const request = useRef(0);
-  useEffect(() => {
-    const mine = ++request.current;
-    sessions.files(props.sessionId).then(
-      (list) => {
-        if (mine !== request.current) return;
-        setFiles(list);
-        setError(null);
-      },
-      (e) => mine === request.current && setError(String(e)),
-    );
-  }, [props.sessionId, props.tick]);
-  if (error) return <p className="px-3 py-2 text-[length:calc(12.5px*var(--cs-text,1))] text-danger">{error}</p>;
-  if (!files) return <p className="px-4 py-6 text-center text-[length:calc(13px*var(--cs-text,1))] text-subtle">Loading…</p>;
-  if (!files.length) {
-    return <p className="px-6 py-8 text-center text-[length:calc(13px*var(--cs-text,1))] leading-relaxed text-subtle">Files Claude reads, edits or writes in this session show up here.</p>;
-  }
-  return (
-    <div>
-      {files.map((f) => (
-        <FileRow key={f.path} file={f} phone={props.phone} current={f.path === props.openPath} onOpen={() => props.onOpen(f.path)} />
-      ))}
-    </div>
-  );
-}
-
-function FileRow(props: { file: TouchedFile; phone: boolean; current: boolean; onOpen: () => void }): React.JSX.Element {
-  const { file } = props;
-  const i = file.display.lastIndexOf("/");
-  const [name, dir] = i < 0 ? [file.display, ""] : [file.display.slice(i + 1), file.display.slice(0, i)];
-  const label = gitLabel(file.git, file.exists);
-  const Icon = file.written ? FilePlus2 : file.edited ? Pencil : Eye;
-  const did = [file.written && "written", file.edited && "edited", file.read && "read"].filter(Boolean).join(", ");
-  return (
-    <button
-      type="button"
-      data-testid="file-row"
-      onClick={props.onOpen}
-      title={file.path}
-      className={`flex w-full items-center gap-2.5 border-b border-line px-3 text-left hover:bg-raised active:bg-raised ${props.phone ? "py-3" : "py-2"} ${
-        props.current ? "bg-raised" : ""
-      }`}
-    >
-      <Icon size={14} strokeWidth={1.8} className="shrink-0 text-subtle" aria-label={did} />
-      <span className="min-w-0 flex-1">
-        <span className={`block truncate font-medium text-fg ${props.phone ? "text-[length:calc(14.5px*var(--cs-text,1))]" : "text-[length:calc(13px*var(--cs-text,1))]"}`}>{name}</span>
-        {dir && <span className="block truncate text-[length:calc(11.5px*var(--cs-text,1))] text-subtle">{dir}</span>}
-      </span>
-      {label && (
-        <span
-          data-testid="file-git"
-          className={`shrink-0 rounded px-1.5 py-0.5 text-[length:calc(11px*var(--cs-text,1))] font-medium ${
-            label === "Deleted" ? "bg-danger-soft text-danger" : label === "New" || label === "Added" ? "bg-ok/15 text-ok" : "bg-accent-soft text-accent"
-          }`}
-        >
-          {label}
-        </span>
-      )}
-    </button>
   );
 }

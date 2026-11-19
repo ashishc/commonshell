@@ -329,7 +329,7 @@
       ]
     },
     {
-      "name": "files tab: touched files, diff, editor, rendered Markdown and image",
+      "name": "files tab: the session's files, diff, editor, rendered Markdown and image",
       "commands": [
         {
           "command": "open",
@@ -362,43 +362,38 @@
           "value": ""
         },
         {
-          "command": "click",
-          "target": "css=[data-testid=files-mode-session]",
-          "value": ""
-        },
-        {
           "command": "waitForElementPresent",
-          "target": "css=[data-testid=file-row]",
+          "target": "css=[data-testid=tree-row]",
           "value": "5000"
         },
         {
           "command": "executeScript",
-          "target": "if (document.querySelectorAll('[data-testid=file-row]').length !== 5) throw new Error('expected 5 files');",
+          "target": "if (document.querySelectorAll('[data-testid=tree-row]:not([data-dir])').length !== 6) throw new Error('expected 6 files');",
           "value": ""
         },
         {
           "command": "assertText",
-          "target": "xpath=(//*[@data-testid='file-row'])[1]//*[@data-testid='file-git']",
-          "value": "Modified"
+          "target": "css=[data-testid=tree-row][data-name='session.ts'] [data-testid=tree-git]",
+          "value": "M"
         },
         {
           "command": "assertText",
-          "target": "xpath=(//*[@data-testid='file-row'])[2]//*[@data-testid='file-git']",
-          "value": "New"
+          "target": "css=[data-testid=tree-row][data-name='cookies.md'] [data-testid=tree-git]",
+          "value": "U"
         },
         {
           "command": "assertText",
-          "target": "xpath=(//*[@data-testid='file-row'])[4]//*[@data-testid='file-git']",
-          "value": "Deleted"
+          "target": "css=[data-testid=tree-row][data-name='old.ts'] [data-testid=tree-git]",
+          "value": "D"
         },
         {
           "command": "assertElementNotPresent",
-          "target": "xpath=(//*[@data-testid='file-row'])[5]//*[@data-testid='file-git']",
+          "target": "css=[data-testid=tree-row][data-name='logo.png'] [data-testid=tree-git]",
           "value": ""
         },
         {
           "command": "click",
-          "target": "xpath=(//*[@data-testid='file-row'])[1]",
+          "target": "css=[data-testid=tree-row][data-name='session.ts']",
           "value": ""
         },
         {
@@ -433,7 +428,7 @@
         },
         {
           "command": "click",
-          "target": "xpath=(//*[@data-testid='file-row'])[2]",
+          "target": "css=[data-testid=tree-row][data-name='cookies.md']",
           "value": ""
         },
         {
@@ -463,7 +458,7 @@
         },
         {
           "command": "click",
-          "target": "xpath=(//*[@data-testid='file-row'])[3]",
+          "target": "css=[data-testid=tree-row][data-name='logo.png']",
           "value": ""
         },
         {
@@ -483,7 +478,7 @@
         },
         {
           "command": "click",
-          "target": "xpath=(//*[@data-testid='file-row'])[4]",
+          "target": "css=[data-testid=tree-row][data-name='old.ts']",
           "value": ""
         },
         {

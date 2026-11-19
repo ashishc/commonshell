@@ -111,8 +111,13 @@ pub fn dispatch(m: &Manager, name: &str, args: &Value) -> Result<Value> {
             &m.cwd(&id()?)?,
             &opt::<String>(args, "path")?.unwrap_or_default()
         )?),
-        "file_search" => json!(workspace::search(
-            &m.cwd(&id()?)?,
+        // Only the session's own files (see `Manager::files`), never the
+        // rest of the folder.
+        "file_search" => json!(workspace::search_in(
+            m.files_plain(&id()?)?
+                .into_iter()
+                .map(|f| (std::path::PathBuf::from(f.path), f.display))
+                .collect(),
             &arg::<String>(args, "query")?,
             opt(args, "contents")?.unwrap_or(false),
             opt(args, "case")?.unwrap_or(false),
@@ -171,11 +176,46 @@ pub fn dispatch(m: &Manager, name: &str, args: &Value) -> Result<Value> {
                     .as_array()
                     .is_some_and(|d| d.iter().all(skipped));
             if wrote {
+                // What the person made here is the session's from now on.
+                let made: Vec<String> = match name {
+                    "file_save" => workspace::root_of(&cwd)
+                        .and_then(|r| workspace::resolve(&r, &path()?))
+                        .map(|p| vec![p.display().to_string()])
+                        .unwrap_or_default(),
+                    "file_create" | "file_upload" => {
+                        out["path"].as_str().map(String::from).into_iter().collect()
+                    }
+                    "file_import" => out["done"]
+                        .as_array()
+                        .into_iter()
+                        .flatten()
+                        .filter_map(|u| u["path"].as_str().map(String::from))
+                        .collect(),
+                    _ => Vec::new(),
+                };
+                m.note_made(&id, &made);
+                if name == "file_rename"
+                    && let Some(to) = out["path"].as_str()
+                {
+                    let from = workspace::root_of(&cwd)
+                        .map(|r| r.join(arg::<String>(args, "from").unwrap_or_default()))
+                        .map(|p| p.display().to_string())
+                        .unwrap_or_default();
+                    m.note_renamed(&id, &from, to);
+                }
+                if name == "file_delete" {
+                    m.note_deleted(&id, &arg::<Vec<String>>(args, "paths")?);
+                }
                 m.files_changed(&id);
             }
             out
         }
         "history" => json!({ "entries": m.history() }),
+        // Deep search of closed sessions (read only).
+        "history_search" => json!(m.history_search(
+            &arg::<String>(args, "query")?,
+            opt::<usize>(args, "limit")?.unwrap_or(30),
+        )),
         "wake_info" => json!({ "targets": crate::power::wake_targets() }),
         "respond" => {
             m.respond(

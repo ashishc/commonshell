@@ -6,6 +6,7 @@ import { MicrobrowserPip, readMinimized, useBrowserOpen, useLiveRun, writeMinimi
 import { SessionRow, SessionsPanel, useHistory } from "./components/SessionsPanel";
 import type { Tab as SettingsTab } from "./components/SettingsPanel";
 import { TitleBar } from "./components/TitleBar";
+import { SessionsSidebar, useSidebar } from "./components/SessionsSidebar";
 import { DashboardStrip } from "./components/DashboardStrip";
 import { openKnowledgeOn } from "./components/KnowledgePanel";
 import { ErrorBoundary } from "./components/ErrorBoundary";
@@ -89,6 +90,8 @@ function SessionsShell(): React.JSX.Element {
   const [error, setError] = useState<string | null>(null);
   const [switching, setSwitching] = useState(false);
   const [sessionsOpen, setSessionsOpen] = useState(false);
+  /** The left sidebar of sessions (⌘B), kept in localStorage cs.sidebar.*. */
+  const { sidebar, setWidth: setSidebarWidth, toggle: toggleSidebar, shortcut: sidebarShortcut } = useSidebar();
   const [microbrowser, setMicrobrowser] = useState(false);
   const browserOpen = useBrowserOpen();
   // Minimized, the window is gone from the screen; the Browser button brings it back.
@@ -275,6 +278,7 @@ function SessionsShell(): React.JSX.Element {
         if (payload === "session:new") void create();
         else if (payload === "session:shell") void create(undefined, "shell");
         else if (payload === "session:list") setSessionsOpen((v) => !v);
+        else if (payload === "session:sidebar") sidebarShortcut();
         else if (payload === "session:close") {
           if (active) void close(active);
         } else if (payload === "session:settings") setView("settings");
@@ -294,7 +298,7 @@ function SessionsShell(): React.JSX.Element {
       alive = false;
       unlisten?.();
     };
-  }, [create, close, select]);
+  }, [create, close, select, sidebarShortcut]);
 
   useEffect(() => {
     if (settings) applyTheme(settings.theme);
@@ -318,8 +322,8 @@ function SessionsShell(): React.JSX.Element {
     }
   }, []);
 
-  // Shell tabs aren't Claude: they have no files to show.
-  const filesSession = list.find((s) => s.id === activeId && !s.shell) ?? null;
+  // A shell tab has no conversation: its Files panel lists only what was made or uploaded there.
+  const filesSession = list.find((s) => s.id === activeId) ?? null;
 
   return (
     <div className="relative flex h-full flex-col bg-canvas text-fg">
@@ -355,6 +359,8 @@ function SessionsShell(): React.JSX.Element {
         }}
         filesOpen={files}
         onFiles={() => setFiles((v) => !v)}
+        sidebarOpen={sidebar.open}
+        onSidebar={toggleSidebar}
       />
       {sessionsOpen && (
         <SessionsPanel
@@ -386,6 +392,21 @@ function SessionsShell(): React.JSX.Element {
       )}
 
       <div className="relative flex min-h-0 flex-1">
+      {sidebar.open && (
+        <SessionsSidebar
+          sessions={list}
+          done={done}
+          activeId={activeId}
+          showingSession={view === "session"}
+          width={sidebar.width}
+          onWidth={setSidebarWidth}
+          onHide={toggleSidebar}
+          onSelect={select}
+          onClose={(id) => void close(id)}
+          onRename={rename}
+          onReopen={(id) => void reopen(id)}
+        />
+      )}
       <main className={`relative min-h-0 min-w-0 flex-1 bg-surface ${files && filesMax && filesSession ? "hidden" : ""}`}>
         {list.map((s) => {
           const shown = view === "session" && s.id === activeId;
@@ -456,7 +477,7 @@ function SessionsShell(): React.JSX.Element {
             </Suspense>
           ) : (
             <div className="flex h-full flex-col items-center justify-center gap-3 px-8 text-center text-[length:calc(13px*var(--cs-text,1))] text-subtle">
-              Open a session to see and edit the files in its folder.
+              Open a session to see and edit the files it touched.
               <button type="button" onClick={() => setFiles(false)} className="text-[length:calc(12.5px*var(--cs-text,1))] font-medium text-dim hover:text-fg">
                 Close
               </button>

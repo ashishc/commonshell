@@ -784,6 +784,46 @@ pub struct Found {
 /// are skipped.
 pub fn search(cwd: &Path, query: &str, contents: bool, case: bool, regex: bool) -> Result<Found> {
     let root = root_of(cwd)?;
+    let walk = ignore::WalkBuilder::new(&root)
+        .hidden(false)
+        .filter_entry(|e| !HIDDEN.contains(&e.file_name().to_string_lossy().as_ref()))
+        .sort_by_file_name(|a, b| a.cmp(b))
+        .build();
+    let files = walk
+        .flatten()
+        .filter(|e| e.file_type().is_some_and(|t| t.is_file()))
+        .map(|e| {
+            let rel = display(&root, e.path());
+            (e.into_path(), rel)
+        });
+    search_files(files, query, contents, case, regex)
+}
+
+/// [`search`] over only `files` (path, and its name as shown): the files a
+/// session touched. Files that are gone, binary or very large are skipped.
+pub fn search_in(
+    files: Vec<(PathBuf, String)>,
+    query: &str,
+    contents: bool,
+    case: bool,
+    regex: bool,
+) -> Result<Found> {
+    search_files(
+        files.into_iter().filter(|(p, _)| p.is_file()),
+        query,
+        contents,
+        case,
+        regex,
+    )
+}
+
+fn search_files(
+    files: impl Iterator<Item = (PathBuf, String)>,
+    query: &str,
+    contents: bool,
+    case: bool,
+    regex: bool,
+) -> Result<Found> {
     let mut found = Found {
         hits: Vec::new(),
         files: 0,
@@ -820,22 +860,13 @@ pub fn search(cwd: &Path, query: &str, contents: bool, case: bool, regex: bool) 
     };
 
     let deadline = Instant::now() + SEARCH_TIME;
-    let walk = ignore::WalkBuilder::new(&root)
-        .hidden(false)
-        .filter_entry(|e| !HIDDEN.contains(&e.file_name().to_string_lossy().as_ref()))
-        .sort_by_file_name(|a, b| a.cmp(b))
-        .build();
     let mut names: Vec<(usize, Hit)> = Vec::new();
-    for entry in walk.flatten() {
+    for (path, rel) in files {
         if Instant::now() > deadline {
             found.truncated = true;
             break;
         }
-        if !entry.file_type().is_some_and(|t| t.is_file()) {
-            continue;
-        }
-        let path = entry.path();
-        let rel = display(&root, path);
+        let path = path.as_path();
         if !contents {
             if names_match(&rel) {
                 // Matches in the file name first, then shorter paths.
@@ -848,7 +879,7 @@ pub fn search(cwd: &Path, query: &str, contents: bool, case: bool, regex: bool) 
             }
             continue;
         }
-        if entry.metadata().map_or(true, |m| m.len() > MAX_SEARCH_FILE) {
+        if fs::metadata(path).map_or(true, |m| m.len() > MAX_SEARCH_FILE) {
             continue;
         }
         let Ok(bytes) = fs::read(path) else { continue };

@@ -1,4 +1,4 @@
-import { AppWindow, Check, ChevronDown, FileCode2, Globe, Laptop, LayoutGrid, ListChecks, MessageSquare, MoreHorizontal, Pencil, Plus, RotateCw, SquareTerminal, X, XCircle } from "lucide-react";
+import { AppWindow, Check, ChevronDown, FileCode2, Globe, Laptop, LayoutGrid, ListChecks, MessageSquare, MoreHorizontal, Pencil, Plus, RotateCw, Search, SquareTerminal, X, XCircle } from "lucide-react";
 import { Suspense, lazy, useCallback, useEffect, useRef, useState } from "react";
 import { APPS, type AppId } from "../apps";
 import type { NewKind } from "./PhoneNewSession";
@@ -8,6 +8,7 @@ import { ChatView } from "./ChatView";
 import { type BrowseState, Microbrowser, type LiveEvent, type RunSource, useLiveRun } from "./Microbrowser";
 import { Logo } from "./Logo";
 import { SessionRow, useHistory } from "./SessionsPanel";
+import { HistoryResults, useHistorySearch } from "./HistorySearch";
 import { SavingsChip } from "./SavingsChip";
 import { track } from "../pwa/track";
 
@@ -945,6 +946,9 @@ function SessionPicker(props: {
   const { entries } = useHistory();
   // Active: sessions open on the Mac now. History: sessions you closed, which reopen.
   const [which, setWhich] = useState<"active" | "history">("active");
+  // History: a deep search inside past conversations, on the Mac.
+  const [query, setQuery] = useState("");
+  const search = useHistorySearch(which === "history" ? query : "");
   // Open shells are listed (their terminal shows read-only); closed shells aren't kept.
   const real = entries ?? [];
   const activeList = real.filter((e) => e.open);
@@ -1002,7 +1006,36 @@ function SessionPicker(props: {
             ))}
           </div>
         </div>
+        {which === "history" && (
+          <div className="px-4 pb-2">
+            <div className="flex h-11 items-center gap-2 rounded-xl border border-line bg-canvas pl-3 focus-within:border-accent">
+              <Search size={16} strokeWidth={1.8} className="shrink-0 text-subtle" />
+              <input
+                data-testid="phone-history-search"
+                type="text"
+                enterKeyHint="search"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="Search inside past chats"
+                aria-label="Search inside past sessions"
+                autoCapitalize="off"
+                autoCorrect="off"
+                spellCheck={false}
+                className="min-w-0 flex-1 bg-transparent text-[length:calc(15.5px*var(--cs-text,1))] text-fg outline-none placeholder:text-subtle"
+              />
+              {query && (
+                <button type="button" aria-label="Clear search" data-testid="phone-history-search-clear" onClick={() => setQuery("")} className="grid size-10 place-items-center text-subtle">
+                  <X size={16} strokeWidth={2} />
+                </button>
+              )}
+            </div>
+          </div>
+        )}
         <div role="tabpanel" className="min-h-0 flex-1 overflow-y-auto px-3 pb-2">
+          {which === "history" && query.trim() ? (
+            <HistoryResults query={query} {...search} phone onOpen={(id) => props.onOpen(id, false)} />
+          ) : (
+          <>
           {entries === null && <p className="px-3 py-6 text-center text-[length:calc(13px*var(--cs-text,1))] text-subtle">Loading…</p>}
           {entries !== null && shown.length === 0 && (
             <p className="px-3 py-8 text-center text-[length:calc(13px*var(--cs-text,1))] leading-relaxed text-subtle">
@@ -1019,6 +1052,8 @@ function SessionPicker(props: {
               onMore={e.open ? () => props.onMore(e.id, e.title) : undefined}
             />
           ))}
+          </>
+          )}
         </div>
         <div className="flex flex-col gap-1 border-t border-line px-4 pt-3 pb-2">
           <button

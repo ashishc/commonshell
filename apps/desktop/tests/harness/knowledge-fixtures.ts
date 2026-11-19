@@ -229,6 +229,42 @@ function projectsApi(name: string, a: Record<string, unknown>): unknown {
   }
 }
 
+// Closed sessions and what was said in them, for the deep search
+// (`history_search` on the Mac searches the real transcripts).
+const pastChats = [
+  { id: "h1", title: "Login refactor", cwd: "/Users/sam/code/app", engine: null, ago: 86400, said: [
+    ["prompt", "Move auth to the new session store"],
+    ["reply", "I moved the cookie handling into SessionStore and the Safari test passes now."],
+  ] },
+  { id: "h2", title: "Checkout flake", cwd: "/Users/sam/code/shop", engine: null, ago: 3 * 86400, said: [
+    ["prompt", "The checkout test fails on CI about once a day"],
+    ["reply", "The Payment mock times out after 2 s on slow runners; I raised the timeout and made it wait for the iframe."],
+  ] },
+  { id: "h3", title: "Kiro: docs tidy", cwd: "/Users/sam/code/docs", engine: "kiro", ago: 9 * 86400, said: [
+    ["prompt", "Tidy the changelog and link the payment docs"],
+    ["reply", "Done: the changelog groups fixes by release now."],
+  ] },
+];
+
+/** What the harness records of deep searches: each query the Mac was asked. */
+const searchCalls: string[] = ((globalThis as unknown as { __historySearchCalls?: string[] }).__historySearchCalls ??= []);
+
+function historySearch(query: string, limit: number) {
+  searchCalls.push(query);
+  const q = query.trim().toLowerCase();
+  const hits = [];
+  for (const c of pastChats) {
+    const where: [string, string][] = [["title", c.title], ...(c.said as [string, string][])];
+    const found = where.find(([, t]) => t.toLowerCase().includes(q));
+    if (!q || !found) continue;
+    const [source, text] = found;
+    const at = text.toLowerCase().indexOf(q);
+    hits.push({ id: c.id, title: c.title, cwd: c.cwd, engine: c.engine, last_active: Math.floor(Date.now() / 1000) - c.ago, source, snippet: text, start: at, len: q.length });
+    if (hits.length >= limit) break;
+  }
+  return { hits, scanned: pastChats.length, truncated: false, ms: 3 };
+}
+
 export const mocks: Record<string, (payload?: unknown) => unknown> = {
   history: () => ({ entries: [
     { id: "a", title: "Orders API", cwd: "/Users/me/code/orders", preview: "Fix the failing test", open: true, shell: false, status: "busy", last_active: null },
@@ -246,10 +282,17 @@ export const mocks: Record<string, (payload?: unknown) => unknown> = {
     if (name === "phone_status") return { paired: true, mac: { id: "m1", name: "Sam's MacBook" }, macs: [{ id: "m1", name: "Sam's MacBook" }], connected: true };
     if (name === "link") return { state: "connected", mac: "Sam's MacBook", error: null };
     if (name === "list") return { sessions: phoneSessions, settings: { theme: new URLSearchParams(location.search).get("theme") ?? "system", mode: "chat", permission_mode: "", model: "", engines: [] } };
+    if (name === "history" && new URLSearchParams(location.search).get("show") === "sidebar") return { entries: [
+      ...pastChats.map((c) => ({ id: c.id, title: c.title, cwd: c.cwd, open: false, status: null, shell: false, engine: c.engine, preview: c.said[0][1], last_active: Math.floor(Date.now() / 1000) - c.ago })),
+    ] };
     if (name === "history") return { entries: [
       ...phoneSessions.map((s, i) => ({ ...s, open: true, preview: "Fix the failing test", updated_at: new Date(Date.now() - i * 3600e3).toISOString(), created_at: new Date(Date.now() - i * 7200e3).toISOString() })),
       { id: "h1", title: "Login refactor", title_source: "auto", cwd: "/Users/sam/code/app", mode: "terminal", status: "stopped", agent: false, shell: false, engine: null, open: false, preview: "Move auth to the new session store", updated_at: new Date(Date.now() - 86400e3).toISOString(), created_at: new Date(Date.now() - 2 * 86400e3).toISOString() },
     ] };
+    if (name === "history_search") {
+      const args = ((p as { args?: { query?: string; limit?: number } }).args ?? {}) as { query?: string; limit?: number };
+      return historySearch(String(args.query ?? ""), Number(args.limit ?? 30));
+    }
     if (name === "browse") {
       // A page in the Mac's browser: a plain picture, and a tap lands in a field.
       const action = (p as { args?: { action?: string } }).args?.action;

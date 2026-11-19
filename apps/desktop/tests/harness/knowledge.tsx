@@ -11,6 +11,76 @@ import { SessionsPanel } from "../../src/components/SessionsPanel";
 import { PhoneApp } from "../../src/components/PhoneApp";
 import { ScheduleDialog } from "../../src/components/ScheduleDialog";
 import { TitleBar } from "../../src/components/TitleBar";
+import { SessionsSidebar, useSidebar } from "../../src/components/SessionsSidebar";
+import { useState } from "react";
+import type { SessionInfo } from "../../src/sessions";
+
+function SidebarHarness(): React.JSX.Element {
+  const now = Date.now();
+  const [list, setList] = useState<SessionInfo[]>(
+    () =>
+      [
+        { id: "a", title: "Orders API", cwd: "/Users/me/code/orders", status: "busy", mode: "terminal", shell: false, agent: true, engine: null, created_at: now, updated_at: now },
+        { id: "b", title: "Docs site", cwd: "/Users/me/code/docs", status: "ready", mode: "chat", shell: false, agent: false, engine: "kiro", created_at: now, updated_at: now },
+        { id: "c", title: "Fix login", cwd: "/Users/me/code/app-wt", status: "waiting", mode: "terminal", shell: false, agent: true, engine: null, worktree: { repo: "/Users/me/code/app", path: "/Users/me/code/app-wt", branch: "cs/fix-login" }, created_at: now, updated_at: now },
+        { id: "d", title: "zsh", cwd: "/Users/me", status: "ready", mode: "terminal", shell: true, agent: false, engine: null, created_at: now, updated_at: now },
+      ] as unknown as SessionInfo[],
+  );
+  const [activeId, setActiveId] = useState("a");
+  const { sidebar, setWidth, toggle } = useSidebar();
+  const log: string[] = ((window as unknown as { __sidebar?: string[] }).__sidebar ??= []);
+  const noop = () => {};
+  return (
+    <div className="flex h-full flex-col bg-canvas text-fg">
+      <TitleBar
+        sessions={list}
+        done={new Set(["b"])}
+        activeId={activeId}
+        view="session"
+        sessionsOpen={false}
+        onSessions={noop}
+        onSelect={(id) => setActiveId(id)}
+        onNew={noop}
+        onAgent={noop}
+        onEngine={noop}
+        onShell={noop}
+        onClose={(id) => setList((l) => l.filter((s) => s.id !== id))}
+        onRename={(id, title) => setList((l) => l.map((s) => (s.id === id ? { ...s, title } : s)))}
+        onView={noop}
+        onPhone={noop}
+        onMemory={noop}
+        onWorktree={noop}
+        onTeam={noop}
+        microbrowserOpen={false}
+        onMicrobrowser={noop}
+        filesOpen={false}
+        onFiles={noop}
+        sidebarOpen={sidebar.open}
+        onSidebar={toggle}
+      />
+      <div className="flex min-h-0 flex-1">
+        {sidebar.open && (
+          <SessionsSidebar
+            sessions={list}
+            done={new Set(["b"])}
+            activeId={activeId}
+            showingSession
+            width={sidebar.width}
+            onWidth={setWidth}
+            onHide={toggle}
+            onSelect={(id) => (log.push(`select:${id}`), setActiveId(id))}
+            onClose={(id) => (log.push(`close:${id}`), setList((l) => l.filter((s) => s.id !== id)))}
+            onRename={(id, title) => (log.push(`rename:${id}:${title}`), setList((l) => l.map((s) => (s.id === id ? { ...s, title } : s))))}
+            onReopen={(id) => log.push(`reopen:${id}`)}
+          />
+        )}
+        <main data-testid="harness-main" className="flex min-w-0 flex-1 items-center justify-center bg-surface text-subtle">
+          Session {list.find((s) => s.id === activeId)?.title ?? "none"}
+        </main>
+      </div>
+    </div>
+  );
+}
 
 const params = new URLSearchParams(location.search);
 if (params.get("theme") === "dark" || params.get("theme") === "light") document.documentElement.dataset.theme = params.get("theme")!;
@@ -83,6 +153,11 @@ if (params.get("show") === "projects") {
   if (params.get("menu") === "1") {
     setTimeout(() => (document.querySelector('[data-testid="agent-menu"]') as HTMLButtonElement | null)?.click(), 800);
   }
+} else if (params.get("show") === "sidebar") {
+  // The desktop window's title bar and left sessions sidebar, with sample
+  // sessions (test-only data). What was clicked is recorded in window.__sidebar.
+  document.getElementById("root")!.style.cssText = "max-width:none;padding:0;margin:0;width:100%;height:100vh";
+  root.render(<SidebarHarness />);
 } else if (params.get("show") === "chip") {
   // The counter as it sits in the desktop tab bar and the phone's session list header.
   root.render(
