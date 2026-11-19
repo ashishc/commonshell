@@ -11,6 +11,7 @@ pub mod movie;
 pub mod runner;
 pub mod side;
 mod store;
+pub mod target;
 pub mod webdriver;
 
 use std::path::{Path, PathBuf};
@@ -23,6 +24,7 @@ use serde_json::{Value, json};
 
 pub use runner::{RunOutcome, StepResult};
 pub use store::TestRun;
+pub use target::{DEFAULT_APPIUM_URL, EXTERNAL_NOT_AVAILABLE, Target, TargetChoice, TargetKind};
 
 use crate::config::{self, TestConfig};
 use crate::learn::{self, EpisodeKind, EpisodeOutcome, LearnReport, MatchContext, NewEpisode, Pattern};
@@ -98,11 +100,8 @@ pub struct TestRequest {
     pub mobile: bool,
     /// Stream progress to a watcher.
     pub live: Option<Live>,
-    /// Run in the browser open in the Commonshell app (see `browse`), so the
-    /// user watches it there and can take over, instead of a new one.
-    pub shared: bool,
-    /// Run on a phone through this Appium server (native app or mobile web).
-    pub appium: Option<appium::AppiumTarget>,
+    /// Where the test runs (`--target`).
+    pub target: Target,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -225,7 +224,12 @@ pub async fn run(store: &mut Store, router: &Router, cfg: &TestConfig, req: &Tes
 }
 
 async fn run_tests(store: &mut Store, router: &Router, cfg: &TestConfig, req: &TestRequest) -> Result<Vec<TestReport>> {
-    if req.shared {
+    let phone = match &req.target {
+        Target::External { .. } => bail!(EXTERNAL_NOT_AVAILABLE),
+        Target::Appium(a) => Some(a),
+        Target::Microbrowser | Target::Headless => None,
+    };
+    if matches!(req.target, Target::Microbrowser) {
         // The app owns that browser; leave it open when done.
         let shared = match browse::shared() {
             Ok(s) => s,
@@ -245,7 +249,7 @@ async fn run_tests(store: &mut Store, router: &Router, cfg: &TestConfig, req: &T
         }
         return run_in_session(store, router, cfg, req, &session, Mode::Web).await;
     }
-    if let Some(target) = &req.appium {
+    if let Some(target) = phone {
         // A phone through Appium: no driver to start, only capabilities.
         let caps = target.capabilities(cfg.capabilities.as_ref())?;
         let mode = if appium::is_native(&caps) { Mode::Native } else { Mode::Web };

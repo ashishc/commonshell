@@ -37,8 +37,7 @@ async fn run(target: AppiumTarget, commands: Value) -> cs_core::webtest::TestRep
         cwd: home.path().to_path_buf(),
         mobile: false,
         live: None,
-        shared: false,
-        appium: Some(target),
+        target: cs_core::webtest::Target::Appium(target),
     };
     let cfg = TestConfig { timeout_secs: 10, ..Default::default() };
     let mut reports = cs_core::webtest::run(&mut store, &router, &cfg, &req).await.unwrap();

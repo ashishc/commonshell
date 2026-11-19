@@ -253,6 +253,19 @@ impl McpServer {
                 change_json(&outcome)
             }
             "run_web_test" => {
+                let mobile = opt_bool(args, "mobile")?.unwrap_or(false);
+                let target = cs_core::webtest::Target::resolve(cs_core::webtest::TargetChoice {
+                    target: opt_str(args, "target")?.map(String::from),
+                    shared_browser: opt_bool(args, "shared_browser")?.unwrap_or(false),
+                    appium: opt_str(args, "appium_url")?.map(String::from),
+                    platform: None,
+                    app: opt_str(args, "app")?.map(String::from),
+                    device: opt_str(args, "device")?.map(String::from),
+                    browser: None,
+                    tab: opt_str(args, "tab")?.map(String::from),
+                    headed: false,
+                    mobile,
+                })?;
                 let config = cs_core::config::Config::load()?;
                 let req = cs_core::webtest::TestRequest {
                     url: opt_str(args, "url")?.map(String::from),
@@ -269,10 +282,9 @@ impl McpServer {
                     headed: false,
                     reflect: true,
                     cwd: std::env::current_dir().context("no working directory")?,
-                    mobile: opt_bool(args, "mobile")?.unwrap_or(false),
-                    shared: opt_bool(args, "shared_browser")?.unwrap_or(false),
+                    mobile,
                     live: cs_core::webtest::connect_live(),
-                    appium: None,
+                    target,
                 };
                 let reports =
                     cs_core::webtest::run(store, &self.router, &config.test, &req).await?;
@@ -707,10 +719,12 @@ fn tools() -> Vec<Value> {
         ),
         tool(
             "run_web_test",
-            "Test a web page in headless Chrome. Give url + verify to have a Selenium IDE test written and run \
-             (saved to tests/commonshell/ when it passes), or side_path to run an existing .side file. Captures \
-             screenshots, console errors and failed requests; with a Claude key, also checks the screenshots. \
-             Results feed the learning loop; with task_id the task is completed as pass/fail.",
+            "Test a web page (headless Chrome by default) or a phone app. Give url + verify to have a Selenium IDE \
+             test written and run (saved to tests/commonshell/ when it passes), or side_path to run an existing .side \
+             file. target picks where it runs: microbrowser (the browser in Commonshell, the user watches), headless, \
+             external (the user's own browser; not available yet) or android/ios (through Appium; native apps need \
+             side_path). Captures screenshots, console errors and failed requests; with a Claude key, also checks the \
+             screenshots. Results feed the learning loop; with task_id the task is completed as pass/fail.",
             json!({
                 "url": {"type": "string"},
                 "verify": {"type": "string", "description": "What must be true on the page"},
@@ -719,7 +733,12 @@ fn tools() -> Vec<Value> {
                 "task_id": id("Task"),
                 "visual": {"type": "boolean", "default": true},
                 "mobile": {"type": "boolean", "default": false, "description": "Test the mobile web: phone-sized screen, touch, mobile user agent"},
-                "shared_browser": {"type": "boolean", "default": false, "description": "Run in the browser the user has open in Commonshell, so they watch it and can take over"},
+                "target": {"type": "string", "enum": cs_core::webtest::TargetKind::names(), "default": "headless", "description": "Where to run: microbrowser (the browser the user has open in Commonshell, so they watch and can take over), headless, external (the user's own browser through the Commonshell extension; not available yet), android or ios (Appium)"},
+                "appium_url": {"type": "string", "description": "target android/ios: the Appium server (default http://127.0.0.1:4723)"},
+                "device": {"type": "string", "description": "target android/ios: device or simulator name (iOS simulators need one)"},
+                "app": {"type": "string", "description": "target android/ios: native app (.apk/.app/.ipa path or URL, or an installed app's id); without it, the phone's browser"},
+                "tab": {"type": "string", "description": "target external: the tab to test in"},
+                "shared_browser": {"type": "boolean", "default": false, "description": "Same as target microbrowser"},
             }),
             &[],
         ),
@@ -1231,6 +1250,18 @@ mod tests {
         assert_eq!(r["isError"], true);
         let r = call(&mut s, "get_next_task", json!({"count": 0})).await;
         assert_eq!(r["isError"], true);
+        // run_web_test checks the target before it touches anything.
+        for (args, says) in [
+            (json!({"url": "http://127.0.0.1:9/", "target": "firefox"}), "unknown target"),
+            (json!({"url": "http://127.0.0.1:9/", "target": "headless", "tab": "1"}), "--tab only applies"),
+            (json!({"url": "http://127.0.0.1:9/", "device": "Pixel"}), "is for phones"),
+            (json!({"url": "http://127.0.0.1:9/", "target": "headless", "shared_browser": true}), "--shared-browser"),
+        ] {
+            let r = call(&mut s, "run_web_test", args).await;
+            assert_eq!(r["isError"], true);
+            let text = r["content"][0]["text"].as_str().unwrap();
+            assert!(text.contains(says), "{text}");
+        }
 
         let line = s.handle_line("{not json").await.unwrap();
         let v: Value = serde_json::from_str(&line).unwrap();

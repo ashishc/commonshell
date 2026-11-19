@@ -216,9 +216,11 @@ otherwise: questions and permission prompts notify them by themselves."
         "Commonshell microbrowser: the user watches web integration tests run live in Commonshell, in a desktop browser. \
 When asked to write, run or fix integration tests for a web app, write Selenium IDE .side files (JSON, \"version\": \"2.0\", \
 with \"url\" and \"tests\": [{{\"name\", \"commands\": [{{\"command\", \"target\", \"value\"}}]}}]) under tests/commonshell/ \
-in the project, then run `{cs} test --side <file> --shared-browser --no-visual --no-reflect` (add --test <name> to run one test); \
+in the project, then run `{cs} test --side <file> --target microbrowser --no-visual --no-reflect` (add --test <name> to run one test); \
 `{cs} runs` lists past runs. \
-Always add --shared-browser: your .side file then runs in the browser shown in Commonshell (opened for you on the \
+--target picks where it runs: microbrowser, headless (no flag; add --headed or --mobile), android or ios (Appium at \
+http://127.0.0.1:4723 unless --appium <url>; --device <name>, --app <id or path> for a native app), external (not available yet). \
+Use --target microbrowser unless the user asks for another: your .side file then runs in the browser shown in Commonshell (opened for you on the \
 test's site if it isn't open), so the user watches every step and can take over; if they are already on a page there, it \
 runs from that page. What the user did by hand in that browser is recorded as a .side file at {recording}; read it when \
 they refer to what they just did or ask to turn it into a test. \
