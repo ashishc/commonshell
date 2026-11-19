@@ -213,22 +213,34 @@ otherwise: questions and permission prompts notify them by themselves."
         return manager.set_note(Some(notify));
     }
     manager.set_note(Some(format!(
-        "Commonshell microbrowser: the user watches web integration tests run live in Commonshell, in a desktop browser. \
-When asked to write, run or fix integration tests for a web app, write Selenium IDE .side files (JSON, \"version\": \"2.0\", \
+        "Commonshell testing: web and phone integration tests are Selenium IDE .side files (JSON, \"version\": \"2.0\", \
 with \"url\" and \"tests\": [{{\"name\", \"commands\": [{{\"command\", \"target\", \"value\"}}]}}]) under tests/commonshell/ \
-in the project, then run `{pf} test --side <file> --shared-browser --no-visual --no-reflect` (add --test <name> to run one test); \
-`{pf} runs` lists past runs. \
-Always add --shared-browser: your .side file then runs in the browser shown in Commonshell (opened for you on the \
-test's site if it isn't open), so the user watches every step and can take over; if they are already on a page there, it \
-runs from that page. What the user did by hand in that browser is recorded as a .side file at {recording}; read it when \
-they refer to what they just did or ask to turn it into a test. \
+in the project, run with `{pf} test --side <file> --no-visual --no-reflect` (--test <name> runs one test; `{pf} runs` lists \
+past runs). How to work: first write the manual test cases (numbered steps with the expected result) in a .md file next to \
+the .side file, then run each step on its own against the target and check it, and only then add the checked steps to the \
+.side file. Never write a whole .side file in one go. \
+Where it runs: --shared-browser runs it in the Commonshell microbrowser, the browser the user watches live and can take over \
+(opened on the test's site if it isn't open; if they are already on a page there, it runs from that page); use it for web \
+tests unless told otherwise. Without it, a fresh headless browser (--headed shows it, --mobile is a phone-sized screen). \
+Phones go through Appium: `--appium http://127.0.0.1:4723 --platform android|ios`, with --app <.apk/.app/.ipa path or \
+URL, or an installed app id such as com.android.settings or com.apple.Preferences> for a native app, or without --app for \
+the phone's browser (Chrome or Safari; --browser picks). iOS simulators need --device \"<simulator name>\". Check the \
+server with `curl <url>/status`; boot an Android emulator with `emulator -avd <name>` and an iOS simulator with \
+`xcrun simctl boot <udid>`. What the user did by hand in the microbrowser is recorded as a .side file at {recording}; read \
+it when they refer to what they just did or ask to turn it into a test. \
 Commands: open, click, type, sendKeys (${{KEY_ENTER}} etc.), select, check, uncheck, submit, pause (milliseconds in target), \
-setWindowSize, executeScript, store, storeText, echo, \
-assert/verify(Text|Title|Value|ElementPresent|ElementNotPresent|Checked|Editable), \
-waitFor(ElementPresent|ElementNotPresent|ElementVisible|ElementNotVisible|Text). Locators: css=, xpath=, id=, name=, \
-linkText=. Asserts take the element in target and the expected text in value, except assertTitle/verifyTitle, whose \
-expected title goes in target. Read the page first (curl it) so selectors are real, not guessed. When a run fails, read \
-the failing step's error, fix the test or the app, and run it again.\n\n{notify}",
+setWindowSize, executeScript, executeAsyncScript, store, storeText, storeXpathCount, echo, \
+assert/verify(Text|Title|Value|ElementPresent|ElementNotPresent|Checked|NotChecked|Editable|NotEditable|SelectedValue|\
+NotSelectedValue|SelectedLabel), assert/verify <variable> <expected>, \
+waitFor(ElementPresent|ElementNotPresent|ElementVisible|ElementNotVisible|ElementNotEditable|Text). Locators: css=, \
+xpath=, id=, name=, linkText=. Asserts take the element in target and the expected text in value, except \
+assertTitle/verifyTitle, whose expected title goes in target. On a phone also: tap, swipeUp/Down/Left/Right and \
+scrollUp/Down (target an element or empty for the screen, value a distance in px or N%), back, hideKeyboard, and \
+executeScript \"mobile: <command> {{json args}}\" (the arguments go in target after the name). In a native app, id= is \
+the native id, a plain word is the accessibility id, and accessibilityId=, uiautomator= (Android), predicate= and \
+classChain= (iOS) work; open follows a deep link; page-only commands (select, submit, titles, setWindowSize) fail. \
+Read the page or the app's element tree first (curl the page; GET <appium>/session/<id>/source) so locators are real, \
+not guessed. When a run fails, read the failing step's error, fix the test or the app, and run it again.\n\n{notify}",
         recording = pf_core::webtest::browse::recording_path()
             .map(|p| p.display().to_string())
             .unwrap_or_else(|_| "~/.pathfinder/browser-recording.side".into()),
