@@ -37,8 +37,6 @@ function SidebarHarness(): React.JSX.Element {
         done={new Set(["b"])}
         activeId={activeId}
         view="session"
-        sessionsOpen={false}
-        onSessions={noop}
         onSelect={(id) => setActiveId(id)}
         onNew={noop}
         onAgent={noop}
@@ -120,8 +118,6 @@ if (params.get("show") === "projects") {
         done={new Set()}
         activeId="a"
         view="session"
-        sessionsOpen={false}
-        onSessions={noop}
         onSelect={noop}
         onNew={noop}
         onAgent={noop}
@@ -134,8 +130,10 @@ if (params.get("show") === "projects") {
         onMemory={rec("memory")}
         onWorktree={noop}
         onTeam={rec("team")}
+        onPhone={rec("phone")}
         browserBusy={new URLSearchParams(location.search).has("busy")}
-        onMicrobrowser={noop}
+        browserOpen={new URLSearchParams(location.search).has("browserOpen")}
+        onMicrobrowser={rec("browser")}
         filesOpen={false}
         onFiles={rec("files")}
       />

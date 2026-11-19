@@ -332,8 +332,6 @@ function SessionsShell(): React.JSX.Element {
         done={done}
         activeId={activeId}
         view={view}
-        sessionsOpen={sessionsOpen}
-        onSessions={() => setSessionsOpen((v) => !v)}
         onSelect={select}
         onNew={(cwd) => void create(cwd)}
         onAgent={() => void create(undefined, "agent")}

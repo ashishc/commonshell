@@ -22,8 +22,8 @@
           "value": ""
         },
         {
-          "command": "executeScript",
-          "target": "const p=document.querySelector('[data-testid=microbrowser-toggle]'); if(p && p.getAttribute('aria-pressed')==='true') p.click(); return true",
+          "command": "executeAsyncScript",
+          "target": "const done=arguments[arguments.length-1]; const t=document.querySelector('[data-testid=tools-menu]'); if(!t) return done(true); t.click(); setTimeout(()=>{const p=document.querySelector('[data-testid=microbrowser-toggle]'); if(p && p.getAttribute('aria-pressed')==='true') p.click(); else t.click(); done(true)},150)",
           "value": "panel"
         },
         {
@@ -82,8 +82,8 @@
           "value": "60000"
         },
         {
-          "command": "executeScript",
-          "target": "const p=document.querySelector('[data-testid=microbrowser-toggle]'); if(p && p.getAttribute('aria-pressed')==='true') p.click(); return true",
+          "command": "executeAsyncScript",
+          "target": "const done=arguments[arguments.length-1]; const t=document.querySelector('[data-testid=tools-menu]'); if(!t) return done(true); t.click(); setTimeout(()=>{const p=document.querySelector('[data-testid=microbrowser-toggle]'); if(p && p.getAttribute('aria-pressed')==='true') p.click(); else t.click(); done(true)},150)",
           "value": "panel"
         },
         {

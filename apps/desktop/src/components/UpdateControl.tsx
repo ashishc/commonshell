@@ -48,7 +48,7 @@ export function UpdateButton(): React.JSX.Element | null {
           ? "Working sessions stop now. Each one reopens and resumes after the restart."
           : `Install version ${update.version} and restart${update.status === "available" && update.notes ? `\n\nWhat's new:\n${update.notes}` : ""}`
       }
-      className="ml-1.5 flex h-7 shrink-0 items-center gap-1.5 rounded-md bg-accent px-2.5 text-[length:calc(12.5px*var(--cs-text,1))] font-medium text-white transition-colors hover:opacity-90 disabled:opacity-70"
+      className="ml-1.5 flex h-7 shrink-0 items-center gap-1.5 rounded-md bg-accent px-2.5 text-[length:calc(12.5px*var(--cs-text,1))] font-semibold text-accent-fg transition-colors hover:opacity-90 disabled:opacity-70"
     >
       <ArrowDownToLine size={14} strokeWidth={2} />
       <span className="whitespace-nowrap">{label}</span>
@@ -109,7 +109,7 @@ export function UpdateCard(props: { version: string | null }): React.JSX.Element
               type="button"
               data-testid="update-install"
               onClick={() => void install()}
-              className="flex items-center gap-1.5 rounded-md bg-accent px-3 py-1.5 text-[length:calc(13px*var(--cs-text,1))] font-medium text-white transition-opacity hover:opacity-90"
+              className="flex items-center gap-1.5 rounded-md bg-accent px-3 py-1.5 text-[length:calc(13px*var(--cs-text,1))] font-semibold text-accent-fg transition-opacity hover:opacity-90"
             >
               <ArrowDownToLine size={14} strokeWidth={2} />
               {armed ? "Restart and update" : `Install ${update.version} and restart`}

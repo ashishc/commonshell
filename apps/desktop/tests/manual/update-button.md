@@ -46,3 +46,9 @@ is checked right after a check rather than after a fixed wait.
     the folder, send "make a file"; its permission card stays open). Click "Update to 9.9.9".
     The button changes to "Restart to update" and its tooltip says working sessions stop and
     reopen after the restart. Nothing downloads yet. A second click installs as in D.
+
+## F. The button's text is readable
+
+11. Open `?update=9.9.9`. Compare the Update button's text colour with its gold fill, in
+    the light theme and in the dark theme. The contrast is at least 4.5:1 in both: dark
+    text on the gold, not white (white on the light theme's gold was about 3.2:1).

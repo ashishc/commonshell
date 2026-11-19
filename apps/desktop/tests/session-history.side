@@ -20,17 +20,17 @@
         },
         {
           "command": "waitForElementPresent",
-          "target": "css=[data-testid=sessions-button]",
+          "target": "css=[data-testid=tools-menu]",
           "value": ""
         },
         {
-          "command": "executeScript",
-          "target": "const p=document.querySelector('[data-testid=microbrowser-toggle]'); if(p && p.getAttribute('aria-pressed')==='true') p.click(); return true",
+          "command": "executeAsyncScript",
+          "target": "const done=arguments[arguments.length-1]; const t=document.querySelector('[data-testid=tools-menu]'); if(!t) return done(true); t.click(); setTimeout(()=>{const p=document.querySelector('[data-testid=microbrowser-toggle]'); if(p && p.getAttribute('aria-pressed')==='true') p.click(); else t.click(); done(true)},150)",
           "value": "panel"
         },
         {
-          "command": "click",
-          "target": "css=[data-testid=sessions-button]",
+          "command": "executeScript",
+          "target": "window.__menu('session:list'); return true",
           "value": ""
         },
         {

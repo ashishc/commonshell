@@ -862,7 +862,7 @@ function PhoneSessions(props: {
                   <span
                     data-testid="phone-session-count"
                     aria-label={`${liveCount} active ${liveCount === 1 ? "session" : "sessions"}`}
-                    className="absolute -top-1 right-0 grid min-w-4 place-items-center rounded-full bg-accent px-1 text-[length:calc(10px*var(--cs-text,1))] leading-4 font-semibold text-ink-fg tabular-nums ring-2 ring-surface"
+                    className="absolute -top-1 right-0 grid min-w-4 place-items-center rounded-full bg-accent px-1 text-[length:calc(10px*var(--cs-text,1))] leading-4 font-semibold text-accent-fg tabular-nums ring-2 ring-surface"
                   >
                     {liveCount}
                   </span>

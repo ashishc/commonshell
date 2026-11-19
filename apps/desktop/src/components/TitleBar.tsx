@@ -5,7 +5,6 @@ import {
   PanelLeft,
   Clock,
   FileCode2,
-  History,
   Globe,
   Pin,
   Smartphone,
@@ -51,7 +50,7 @@ export const STATUS_LABEL: Record<Led, string> = {
 type View = "session" | "settings" | "tasks" | "projects";
 
 /**
- * The window's title bar: logo, Sessions, the session tabs (like Warp), and
+ * The window's title bar: logo, the sidebar toggle, the session tabs (like Warp), and
  * app actions. It sits under the macOS window buttons (overlay title bar), so
  * its empty areas drag the window.
  */
@@ -61,8 +60,6 @@ export function TitleBar(props: {
   done: ReadonlySet<string>;
   activeId: string | null;
   view: View;
-  sessionsOpen: boolean;
-  onSessions: () => void;
   onSelect: (id: string) => void;
   onNew: (cwd?: string) => void;
   onAgent: () => void;
@@ -146,18 +143,6 @@ export function TitleBar(props: {
             icon={<PanelLeft size={15} strokeWidth={1.8} />}
           />
         )}
-        <ToolbarButton
-          testid="sessions-button"
-          label="Sessions"
-          hint="⌘O"
-          pressed={props.sessionsOpen}
-          onClick={props.onSessions}
-          icon={<History size={15} strokeWidth={1.8} />}
-          showLabel
-          badge={props.sessions.filter((s) => s.status !== "stopped" && s.status !== "exited").length}
-          working={props.sessions.some((s) => s.status === "busy")}
-        />
-
         <TokensSavedButton onClick={props.onUsage ?? props.onMemory} />
 
         <div data-tauri-drag-region className="min-w-0 flex-1" />
@@ -173,6 +158,13 @@ export function TitleBar(props: {
             pinned: pins.includes(a.id),
           }))}
           onPin={togglePin}
+          browser={{
+            open: props.microbrowserOpen,
+            busy: !!props.browserBusy,
+            led: props.browserBusy ? "pulse" : props.browserOpen ? "on" : undefined,
+            onClick: props.onMicrobrowser,
+          }}
+          onPhone={props.onPhone}
         />
         <div className="mx-1.5 h-5 w-px bg-line" />
         {pinnedApps.map((a) => (
@@ -187,26 +179,6 @@ export function TitleBar(props: {
             icon={a.id === "files" ? <FileCode2 size={15} strokeWidth={1.8} /> : <a.icon size={15} strokeWidth={1.8} />}
           />
         ))}
-        <ToolbarButton
-          testid="microbrowser-toggle"
-          label="Browser"
-          hint="watch web tests"
-          pressed={props.microbrowserOpen}
-          busy={props.browserBusy}
-          led={props.browserBusy ? "pulse" : props.browserOpen ? "on" : undefined}
-          ledLabel={props.browserBusy ? "a test is running in the microbrowser" : "the microbrowser is open"}
-          onClick={props.onMicrobrowser}
-          showLabel
-          icon={<Globe size={15} strokeWidth={1.8} />}
-        />
-        <div className="mx-1.5 h-5 w-px bg-line" />
-        <ToolbarButton
-          testid="toolbar-phone"
-          label="Phone"
-          hint="pair your phone"
-          onClick={props.onPhone}
-          icon={<Smartphone size={15} strokeWidth={1.8} />}
-        />
         {pins.includes("settings") && (
           <ToolbarButton
             testid="view-settings"
@@ -527,7 +499,16 @@ function useDropdown(
 type Tool = { id: AppId; label: string; hint: string; icon: React.ReactNode; onClick: () => void; pinned: boolean };
 
 /** Tools ▾ in the title bar: every app (see `APPS`), each one pinnable to the toolbar. */
-function ToolsMenu(props: { tools: Tool[]; pressed?: boolean; onPin: (id: AppId) => void }): React.JSX.Element {
+type BrowserTool = { open: boolean; busy: boolean; led?: "pulse" | "on"; onClick: () => void };
+
+/** Tools ▾ in the title bar: every app (see `APPS`), each one pinnable to the toolbar, then the Mac-only tools (the browser, phone access). */
+function ToolsMenu(props: {
+  tools: Tool[];
+  pressed?: boolean;
+  onPin: (id: AppId) => void;
+  browser: BrowserTool;
+  onPhone: () => void;
+}): React.JSX.Element {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   // Right-aligned under the button.
@@ -542,14 +523,28 @@ function ToolsMenu(props: { tools: Tool[]; pressed?: boolean; onPin: (id: AppId)
         aria-expanded={open}
         title="Tools: every app (pin one to keep it on the toolbar)"
         onClick={() => setOpen((v) => !v)}
-        className={`flex h-7 items-center gap-1.5 rounded-md px-2 text-[length:calc(12.5px*var(--cs-text,1))] transition-colors ${
-          open || props.pressed ? "bg-raised text-fg" : "text-dim hover:bg-raised hover:text-fg"
+        className={`relative flex h-7 items-center gap-1.5 rounded-md px-2 text-[length:calc(12.5px*var(--cs-text,1))] transition-colors ${
+          props.browser.busy
+            ? "bg-accent-soft text-accent"
+            : open || props.pressed || props.browser.open
+              ? "bg-raised text-fg"
+              : "text-dim hover:bg-raised hover:text-fg"
         }`}
       >
         {/* A wrench, not a grid: the grid is kept for the app marketplace. */}
         <Wrench size={15} strokeWidth={1.8} />
+        {/* The browser moved in here, so its in-use light shows on Tools. */}
+        {props.browser.led && (
+          <span
+            data-testid="tools-menu-led"
+            data-led={props.browser.led}
+            title={props.browser.busy ? "a test is running in the microbrowser" : "the microbrowser is open"}
+            className={`absolute -top-0.5 left-5 size-2 rounded-full bg-ok shadow-[0_0_6px_var(--ok)] ring-2 ring-surface ${props.browser.led === "pulse" ? "cs-pulse" : ""}`}
+          />
+        )}
         <span className="font-medium">Tools</span>
         <ChevronDown size={13} strokeWidth={2} className={`transition-transform ${open ? "rotate-180" : ""}`} />
+        {props.browser.busy && <span data-testid="tools-menu-busy" className="sr-only">a test is running in the browser</span>}
       </button>
       {open && createPortal(
         <div
@@ -597,10 +592,73 @@ function ToolsMenu(props: { tools: Tool[]; pressed?: boolean; onPin: (id: AppId)
               </button>
             </div>
           ))}
+          <div className="mx-1.5 my-1 h-px bg-line" />
+          <p className="px-2.5 pt-1 pb-1 text-[length:calc(11px*var(--cs-text,1))] font-semibold tracking-[0.08em] text-subtle uppercase">
+            This Mac
+          </p>
+          <MenuTool
+            testid="microbrowser-toggle"
+            label="Browser"
+            hint={props.browser.busy ? "a test is running" : props.browser.open ? "open: watch web tests" : "watch web tests"}
+            icon={<Globe size={15} strokeWidth={1.8} />}
+            pressed={props.browser.open}
+            led={props.browser.led}
+            onClick={() => {
+              setOpen(false);
+              props.browser.onClick();
+            }}
+          />
+          <MenuTool
+            testid="toolbar-phone"
+            label="Phone access"
+            hint="pair your phone"
+            icon={<Smartphone size={15} strokeWidth={1.8} />}
+            onClick={() => {
+              setOpen(false);
+              props.onPhone();
+            }}
+          />
         </div>,
         document.body,
       )}
     </div>
+  );
+}
+
+/** A Tools menu row that isn't an app (no pin). */
+function MenuTool(props: {
+  testid: string;
+  label: string;
+  hint: string;
+  icon: React.ReactNode;
+  pressed?: boolean;
+  led?: "pulse" | "on";
+  onClick: () => void;
+}): React.JSX.Element {
+  return (
+    <button
+      type="button"
+      role="menuitem"
+      data-testid={props.testid}
+      aria-pressed={props.pressed}
+      onClick={props.onClick}
+      className="flex w-full items-start gap-2.5 rounded-md py-2 pr-2 pl-2.5 text-left hover:bg-raised"
+    >
+      <span className="relative mt-0.5 text-dim">
+        {props.icon}
+        {props.led && (
+          <span
+            data-testid={`${props.testid}-led`}
+            data-led={props.led}
+            className={`absolute -top-0.5 -right-0.5 size-2 rounded-full bg-ok ring-2 ring-surface ${props.led === "pulse" ? "cs-pulse" : ""}`}
+          />
+        )}
+      </span>
+      <span className="flex min-w-0 flex-col">
+        <span className="text-[length:calc(13px*var(--cs-text,1))] font-medium text-fg">{props.label}</span>
+        <span className="text-[length:calc(12px*var(--cs-text,1))] text-subtle">{props.hint}</span>
+      </span>
+    </button>
   );
 }
 
