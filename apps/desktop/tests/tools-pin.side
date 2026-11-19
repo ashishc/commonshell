@@ -1,0 +1,562 @@
+{
+  "version": "2.0",
+  "name": "tools menu: pin to toolbar, apps on the phone",
+  "url": "http://127.0.0.1:1420",
+  "tests": [
+    {
+      "name": "TOOLS-1 the menu lists every app under Apps",
+      "commands": [
+        {
+          "command": "open",
+          "target": "/tests/harness/knowledge.html?show=titlebar",
+          "value": ""
+        },
+        {
+          "command": "setWindowSize",
+          "target": "1280x800",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "localStorage.removeItem('cs.toolbar.pins'); location.reload()",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=tools-menu]",
+          "value": "15000"
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=tools-menu]",
+          "value": ""
+        },
+        {
+          "command": "waitForElementVisible",
+          "target": "css=[data-testid=tools-menu-list]",
+          "value": "3000"
+        },
+        {
+          "command": "assertText",
+          "target": "css=[data-testid=tools-menu-list] p",
+          "value": "APPS"
+        },
+        {
+          "command": "executeScript",
+          "target": "const got=[...document.querySelectorAll('[data-testid^=tools-app-]')].map(b=>b.querySelector('span span').textContent).join(','); if(got!=='Projects,Schedule,Memory,Team,Files,Usage,Settings') throw new Error('got '+got)",
+          "value": ""
+        }
+      ]
+    },
+    {
+      "name": "TOOLS-2 Files and Settings are pinned by default",
+      "commands": [
+        {
+          "command": "open",
+          "target": "/tests/harness/knowledge.html?show=titlebar",
+          "value": ""
+        },
+        {
+          "command": "setWindowSize",
+          "target": "1280x800",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "localStorage.removeItem('cs.toolbar.pins'); location.reload()",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=tools-menu]",
+          "value": "15000"
+        },
+        {
+          "command": "assertElementPresent",
+          "target": "css=[data-testid=files-toggle]",
+          "value": ""
+        },
+        {
+          "command": "assertElementPresent",
+          "target": "css=[data-testid=view-settings]",
+          "value": ""
+        },
+        {
+          "command": "assertElementNotPresent",
+          "target": "css=[data-testid^=toolbar-app-]",
+          "value": ""
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=tools-menu]",
+          "value": ""
+        },
+        {
+          "command": "waitForElementVisible",
+          "target": "css=[data-testid=tools-menu-list]",
+          "value": "3000"
+        },
+        {
+          "command": "executeScript",
+          "target": "const got=[...document.querySelectorAll('[data-testid^=tools-pin-]')].filter(b=>b.getAttribute('aria-checked')==='true').map(b=>b.dataset.testid).join(','); if(got!=='tools-pin-files,tools-pin-settings') throw new Error('got '+got)",
+          "value": ""
+        }
+      ]
+    },
+    {
+      "name": "TOOLS-3 pinning adds a toolbar button and keeps the menu open",
+      "commands": [
+        {
+          "command": "open",
+          "target": "/tests/harness/knowledge.html?show=titlebar",
+          "value": ""
+        },
+        {
+          "command": "setWindowSize",
+          "target": "1280x800",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "localStorage.removeItem('cs.toolbar.pins'); location.reload()",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=tools-menu]",
+          "value": "15000"
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=tools-menu]",
+          "value": ""
+        },
+        {
+          "command": "waitForElementVisible",
+          "target": "css=[data-testid=tools-menu-list]",
+          "value": "3000"
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=tools-pin-memory]",
+          "value": ""
+        },
+        {
+          "command": "assertElementPresent",
+          "target": "css=[data-testid=tools-menu-list]",
+          "value": ""
+        },
+        {
+          "command": "assertElementPresent",
+          "target": "css=[data-testid=tools-pin-memory][aria-checked=true]",
+          "value": ""
+        },
+        {
+          "command": "assertElementPresent",
+          "target": "css=[data-testid=toolbar-app-memory]",
+          "value": ""
+        }
+      ]
+    },
+    {
+      "name": "TOOLS-4 a pinned button opens its app",
+      "commands": [
+        {
+          "command": "open",
+          "target": "/tests/harness/knowledge.html?show=titlebar",
+          "value": ""
+        },
+        {
+          "command": "setWindowSize",
+          "target": "1280x800",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "localStorage.setItem('cs.toolbar.pins', JSON.stringify(['memory','settings'])); location.reload()",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=tools-menu]",
+          "value": "15000"
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=toolbar-app-memory]",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "if(window.__opened.join()!=='memory') throw new Error('opened '+window.__opened)",
+          "value": ""
+        }
+      ]
+    },
+    {
+      "name": "TOOLS-5 unpinning removes the button, not the menu item",
+      "commands": [
+        {
+          "command": "open",
+          "target": "/tests/harness/knowledge.html?show=titlebar",
+          "value": ""
+        },
+        {
+          "command": "setWindowSize",
+          "target": "1280x800",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "localStorage.removeItem('cs.toolbar.pins'); location.reload()",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=tools-menu]",
+          "value": "15000"
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=tools-menu]",
+          "value": ""
+        },
+        {
+          "command": "waitForElementVisible",
+          "target": "css=[data-testid=tools-menu-list]",
+          "value": "3000"
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=tools-pin-files]",
+          "value": ""
+        },
+        {
+          "command": "assertElementNotPresent",
+          "target": "css=[data-testid=files-toggle]",
+          "value": ""
+        },
+        {
+          "command": "assertElementPresent",
+          "target": "css=[data-testid=tools-app-files]",
+          "value": ""
+        },
+        {
+          "command": "assertElementPresent",
+          "target": "css=[data-testid=tools-pin-files][aria-checked=false]",
+          "value": ""
+        }
+      ]
+    },
+    {
+      "name": "TOOLS-6 clicking an app opens it and closes the menu",
+      "commands": [
+        {
+          "command": "open",
+          "target": "/tests/harness/knowledge.html?show=titlebar",
+          "value": ""
+        },
+        {
+          "command": "setWindowSize",
+          "target": "1280x800",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "localStorage.removeItem('cs.toolbar.pins'); location.reload()",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=tools-menu]",
+          "value": "15000"
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=tools-menu]",
+          "value": ""
+        },
+        {
+          "command": "waitForElementVisible",
+          "target": "css=[data-testid=tools-menu-list]",
+          "value": "3000"
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=tools-app-projects]",
+          "value": ""
+        },
+        {
+          "command": "waitForElementNotPresent",
+          "target": "css=[data-testid=tools-menu-list]",
+          "value": "3000"
+        },
+        {
+          "command": "executeScript",
+          "target": "if(window.__opened.join()!=='projects') throw new Error('opened '+window.__opened)",
+          "value": ""
+        }
+      ]
+    },
+    {
+      "name": "TOOLS-7 pins are remembered after a reload",
+      "commands": [
+        {
+          "command": "open",
+          "target": "/tests/harness/knowledge.html?show=titlebar",
+          "value": ""
+        },
+        {
+          "command": "setWindowSize",
+          "target": "1280x800",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "localStorage.removeItem('cs.toolbar.pins'); location.reload()",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=tools-menu]",
+          "value": "15000"
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=tools-menu]",
+          "value": ""
+        },
+        {
+          "command": "waitForElementVisible",
+          "target": "css=[data-testid=tools-menu-list]",
+          "value": "3000"
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=tools-pin-memory]",
+          "value": ""
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=tools-pin-files]",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "location.reload()",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=tools-menu]",
+          "value": "15000"
+        },
+        {
+          "command": "assertElementPresent",
+          "target": "css=[data-testid=toolbar-app-memory]",
+          "value": ""
+        },
+        {
+          "command": "assertElementNotPresent",
+          "target": "css=[data-testid=files-toggle]",
+          "value": ""
+        },
+        {
+          "command": "assertElementPresent",
+          "target": "css=[data-testid=view-settings]",
+          "value": ""
+        }
+      ]
+    },
+    {
+      "name": "TOOLS-8 the phone has every app",
+      "commands": [
+        {
+          "command": "open",
+          "target": "/tests/harness/phone.html",
+          "value": ""
+        },
+        {
+          "command": "setWindowSize",
+          "target": "390x844",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=phone-tab-apps]",
+          "value": "15000"
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=phone-tab-apps]",
+          "value": ""
+        },
+        {
+          "command": "waitForElementVisible",
+          "target": "css=[data-testid=phone-apps]",
+          "value": "5000"
+        },
+        {
+          "command": "assertElementPresent",
+          "target": "css=[data-testid=phone-tab-projects]",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "const got=[...document.querySelectorAll('[data-testid^=phone-app-]')].map(b=>b.dataset.testid).filter(t=>!t.startsWith('phone-app-screen')).join(','); if(got!=='phone-app-schedule,phone-app-memory,phone-app-team,phone-app-files,phone-app-usage,phone-app-settings') throw new Error('got '+got)",
+          "value": ""
+        }
+      ]
+    },
+    {
+      "name": "TOOLS-9 each phone app opens with a way back",
+      "commands": [
+        {
+          "command": "open",
+          "target": "/tests/harness/phone.html",
+          "value": ""
+        },
+        {
+          "command": "setWindowSize",
+          "target": "390x844",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=phone-tab-apps]",
+          "value": "15000"
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=phone-tab-apps]",
+          "value": ""
+        },
+        {
+          "command": "waitForElementVisible",
+          "target": "css=[data-testid=phone-apps]",
+          "value": "5000"
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=phone-app-schedule]",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=phone-app-screen-schedule]",
+          "value": "5000"
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=phone-app-back]",
+          "value": ""
+        },
+        {
+          "command": "waitForElementVisible",
+          "target": "css=[data-testid=phone-apps]",
+          "value": "5000"
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=phone-app-memory]",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=phone-app-screen-memory]",
+          "value": "5000"
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=phone-app-back]",
+          "value": ""
+        },
+        {
+          "command": "waitForElementVisible",
+          "target": "css=[data-testid=phone-apps]",
+          "value": "5000"
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=phone-app-team]",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=phone-app-screen-team]",
+          "value": "5000"
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=phone-app-back]",
+          "value": ""
+        },
+        {
+          "command": "waitForElementVisible",
+          "target": "css=[data-testid=phone-apps]",
+          "value": "5000"
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=phone-app-files]",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=phone-app-screen-files]",
+          "value": "5000"
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=phone-app-back]",
+          "value": ""
+        },
+        {
+          "command": "waitForElementVisible",
+          "target": "css=[data-testid=phone-apps]",
+          "value": "5000"
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=phone-app-usage]",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=phone-app-screen-usage]",
+          "value": "5000"
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=phone-app-back]",
+          "value": ""
+        },
+        {
+          "command": "waitForElementVisible",
+          "target": "css=[data-testid=phone-apps]",
+          "value": "5000"
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=phone-app-settings]",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=phone-app-screen-settings]",
+          "value": "5000"
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=phone-app-back]",
+          "value": ""
+        },
+        {
+          "command": "waitForElementVisible",
+          "target": "css=[data-testid=phone-apps]",
+          "value": "5000"
+        }
+      ]
+    }
+  ]
+}

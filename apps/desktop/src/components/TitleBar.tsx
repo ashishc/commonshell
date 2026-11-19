@@ -6,6 +6,7 @@ import {
   FileCode2,
   History,
   Globe,
+  Pin,
   Smartphone,
   Plus,
   Settings,
@@ -15,7 +16,7 @@ import {
 } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { APPS, type AppId } from "../apps";
+import { APPS, loadPins, savePins, type AppId } from "../apps";
 import { macWindow, prettyPath } from "../format";
 import { sessions, type EngineInfo, type SessionInfo, type SessionStatus } from "../sessions";
 import { Logo } from "./Logo";
@@ -91,6 +92,29 @@ export function TitleBar(props: {
   const [editing, setEditing] = useState<string | null>(null);
   const [scheduling, setScheduling] = useState(false);
   const activeCwd = props.sessions.find((s) => s.id === props.activeId)?.cwd ?? "";
+  const [pins, setPins] = useState<AppId[]>(loadPins);
+  const togglePin = (id: AppId) =>
+    setPins((p) => {
+      const next = APPS.filter((a) => (a.id === id ? !p.includes(id) : p.includes(a.id))).map((a) => a.id);
+      savePins(next);
+      return next;
+    });
+  const open: Record<AppId, () => void> = {
+    projects: () => props.onView("projects"),
+    schedule: () => setScheduling(true),
+    memory: props.onMemory,
+    team: props.onTeam,
+    files: props.onFiles,
+    usage: props.onUsage ?? props.onMemory,
+    settings: () => props.onView("settings"),
+  };
+  const pressed: Partial<Record<AppId, boolean>> = {
+    projects: props.view === "projects",
+    files: props.filesOpen,
+    settings: props.view === "settings",
+  };
+  // Settings keeps its place at the right end; other pinned apps follow Tools.
+  const pinnedApps = APPS.filter((a) => pins.includes(a.id) && a.id !== "settings");
 
   return (
     <>
@@ -125,30 +149,30 @@ export function TitleBar(props: {
         <div data-tauri-drag-region className="min-w-0 flex-1" />
 
         <ToolsMenu
-          pressed={props.view === "projects"}
-          tools={APPS.filter((a) => a.tools).map((a) => {
-            const open: Record<AppId, () => void> = {
-              projects: () => props.onView("projects"),
-              schedule: () => setScheduling(true),
-              memory: props.onMemory,
-              team: props.onTeam,
-              files: props.onFiles,
-              usage: props.onUsage ?? props.onMemory,
-              settings: () => props.onView("settings"),
-            };
-            return { testid: `${a.id}-toggle`, label: a.label, hint: a.hint, icon: <a.icon size={15} strokeWidth={1.8} />, onClick: open[a.id] };
-          })}
+          pressed={APPS.some((a) => pressed[a.id] && !pins.includes(a.id))}
+          tools={APPS.map((a) => ({
+            id: a.id,
+            label: a.label,
+            hint: a.hint,
+            icon: <a.icon size={15} strokeWidth={1.8} />,
+            onClick: open[a.id],
+            pinned: pins.includes(a.id),
+          }))}
+          onPin={togglePin}
         />
         <div className="mx-1.5 h-5 w-px bg-line" />
-        <ToolbarButton
-          testid="files-toggle"
-          label="Files"
-          hint="files this session touched"
-          pressed={props.filesOpen}
-          onClick={props.onFiles}
-          showLabel
-          icon={<FileCode2 size={15} strokeWidth={1.8} />}
-        />
+        {pinnedApps.map((a) => (
+          <ToolbarButton
+            key={a.id}
+            testid={a.id === "files" ? "files-toggle" : `toolbar-app-${a.id}`}
+            label={a.label}
+            hint={a.id === "files" ? "files this session touched" : a.hint.toLowerCase()}
+            pressed={pressed[a.id]}
+            onClick={open[a.id]}
+            showLabel
+            icon={a.id === "files" ? <FileCode2 size={15} strokeWidth={1.8} /> : <a.icon size={15} strokeWidth={1.8} />}
+          />
+        ))}
         <ToolbarButton
           testid="microbrowser-toggle"
           label="Browser"
@@ -169,14 +193,16 @@ export function TitleBar(props: {
           onClick={props.onPhone}
           icon={<Smartphone size={15} strokeWidth={1.8} />}
         />
-        <ToolbarButton
-          testid="view-settings"
-          label="Settings"
-          hint="⌘,"
-          pressed={props.view === "settings"}
-          onClick={() => props.onView("settings")}
-          icon={<Settings size={15} strokeWidth={1.8} />}
-        />
+        {pins.includes("settings") && (
+          <ToolbarButton
+            testid="view-settings"
+            label="Settings"
+            hint="⌘,"
+            pressed={props.view === "settings"}
+            onClick={() => props.onView("settings")}
+            icon={<Settings size={15} strokeWidth={1.8} />}
+          />
+        )}
         <UpdateButton />
       </header>
       <div className="flex min-w-0 items-center gap-2 border-b border-line bg-canvas px-2">
@@ -484,10 +510,10 @@ function useDropdown(
   return { menuRef, style };
 }
 
-type Tool = { testid: string; label: string; hint: string; icon: React.ReactNode; onClick: () => void };
+type Tool = { id: AppId; label: string; hint: string; icon: React.ReactNode; onClick: () => void; pinned: boolean };
 
-/** Tools ▾ in the title bar: the app's other screens (Projects, Schedule, Memory, Team) in one menu. */
-function ToolsMenu(props: { tools: Tool[]; pressed?: boolean }): React.JSX.Element {
+/** Tools ▾ in the title bar: every app (see `APPS`), each one pinnable to the toolbar. */
+function ToolsMenu(props: { tools: Tool[]; pressed?: boolean; onPin: (id: AppId) => void }): React.JSX.Element {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   // Right-aligned under the button.
@@ -500,7 +526,7 @@ function ToolsMenu(props: { tools: Tool[]; pressed?: boolean }): React.JSX.Eleme
         aria-label="Tools"
         aria-haspopup="menu"
         aria-expanded={open}
-        title="Tools: Projects, Schedule, Memory, Team"
+        title="Tools: every app (pin one to keep it on the toolbar)"
         onClick={() => setOpen((v) => !v)}
         className={`flex h-7 items-center gap-1.5 rounded-md px-2 text-[length:calc(12.5px*var(--cs-text,1))] transition-colors ${
           open || props.pressed ? "bg-raised text-fg" : "text-dim hover:bg-raised hover:text-fg"
@@ -519,24 +545,43 @@ function ToolsMenu(props: { tools: Tool[]; pressed?: boolean }): React.JSX.Eleme
           style={style}
           className="fixed z-50 w-64 overflow-y-auto overscroll-contain rounded-lg border border-line bg-surface p-1 shadow-pop"
         >
+          <p className="px-2.5 pt-1.5 pb-1 text-[length:calc(11px*var(--cs-text,1))] font-semibold tracking-[0.08em] text-subtle uppercase">
+            Apps
+          </p>
           {props.tools.map((t) => (
-            <button
-              key={t.testid}
-              type="button"
-              role="menuitem"
-              data-testid={t.testid}
-              onClick={() => {
-                setOpen(false);
-                t.onClick();
-              }}
-              className="flex w-full items-start gap-2.5 rounded-md px-2.5 py-2 text-left hover:bg-raised"
-            >
-              <span className="mt-0.5 text-dim">{t.icon}</span>
-              <span className="flex min-w-0 flex-col">
-                <span className="text-[length:calc(13px*var(--cs-text,1))] font-medium text-fg">{t.label}</span>
-                <span className="text-[length:calc(12px*var(--cs-text,1))] text-subtle">{t.hint}</span>
-              </span>
-            </button>
+            <div key={t.id} className="group flex items-start rounded-md hover:bg-raised">
+              <button
+                type="button"
+                role="menuitem"
+                data-testid={`tools-app-${t.id}`}
+                onClick={() => {
+                  setOpen(false);
+                  t.onClick();
+                }}
+                className="flex min-w-0 flex-1 items-start gap-2.5 rounded-md py-2 pl-2.5 text-left"
+              >
+                <span className="mt-0.5 text-dim">{t.icon}</span>
+                <span className="flex min-w-0 flex-col">
+                  <span className="text-[length:calc(13px*var(--cs-text,1))] font-medium text-fg">{t.label}</span>
+                  <span className="text-[length:calc(12px*var(--cs-text,1))] text-subtle">{t.hint}</span>
+                </span>
+              </button>
+              {/* Pinning keeps the menu open, so several can be pinned in a row. */}
+              <button
+                type="button"
+                role="menuitemcheckbox"
+                aria-checked={t.pinned}
+                aria-label={t.pinned ? `Unpin ${t.label} from the toolbar` : `Pin ${t.label} to the toolbar`}
+                title={t.pinned ? "Unpin from toolbar" : "Pin to toolbar"}
+                data-testid={`tools-pin-${t.id}`}
+                onClick={() => props.onPin(t.id)}
+                className={`m-1 grid size-7 shrink-0 place-items-center rounded-md transition-colors hover:bg-surface ${
+                  t.pinned ? "text-accent" : "text-subtle opacity-60 group-hover:opacity-100 focus-visible:opacity-100"
+                }`}
+              >
+                <Pin size={14} strokeWidth={2} className={t.pinned ? "fill-current" : ""} />
+              </button>
+            </div>
           ))}
         </div>,
         document.body,

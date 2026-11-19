@@ -53,12 +53,12 @@
         },
         {
           "command": "executeScript",
-          "target": "const want=['Projects','Schedule','Memory','Team'];const got=[...document.querySelectorAll('[data-testid=tools-menu-list] [role=menuitem]')].map(b=>b.querySelector('span span').textContent);if(JSON.stringify(got)!==JSON.stringify(want))throw new Error('tools '+got);const r=document.querySelector('[data-testid=tools-menu-list]').getBoundingClientRect();if(r.left<0||r.right>innerWidth)throw new Error('menu off screen '+r.left+' '+r.right);return 1;",
+          "target": "const want=['Projects','Schedule','Memory','Team','Files','Usage','Settings'];const got=[...document.querySelectorAll('[data-testid=tools-menu-list] [data-testid^=tools-app-]')].map(b=>b.querySelector('span span').textContent);if(JSON.stringify(got)!==JSON.stringify(want))throw new Error('tools '+got);const r=document.querySelector('[data-testid=tools-menu-list]').getBoundingClientRect();if(r.left<0||r.right>innerWidth)throw new Error('menu off screen '+r.left+' '+r.right);return 1;",
           "value": ""
         },
         {
           "command": "click",
-          "target": "css=[data-testid=projects-toggle]",
+          "target": "css=[data-testid=tools-app-projects]",
           "value": ""
         },
         {
@@ -118,12 +118,12 @@
         },
         {
           "command": "executeScript",
-          "target": "const want=['Projects','Schedule','Memory','Team'];const got=[...document.querySelectorAll('[data-testid=tools-menu-list] [role=menuitem]')].map(b=>b.querySelector('span span').textContent);if(JSON.stringify(got)!==JSON.stringify(want))throw new Error('tools '+got);const r=document.querySelector('[data-testid=tools-menu-list]').getBoundingClientRect();if(r.left<0||r.right>innerWidth)throw new Error('menu off screen '+r.left+' '+r.right);return 1;",
+          "target": "const want=['Projects','Schedule','Memory','Team','Files','Usage','Settings'];const got=[...document.querySelectorAll('[data-testid=tools-menu-list] [data-testid^=tools-app-]')].map(b=>b.querySelector('span span').textContent);if(JSON.stringify(got)!==JSON.stringify(want))throw new Error('tools '+got);const r=document.querySelector('[data-testid=tools-menu-list]').getBoundingClientRect();if(r.left<0||r.right>innerWidth)throw new Error('menu off screen '+r.left+' '+r.right);return 1;",
           "value": ""
         },
         {
           "command": "click",
-          "target": "css=[data-testid=projects-toggle]",
+          "target": "css=[data-testid=tools-app-projects]",
           "value": ""
         },
         {
