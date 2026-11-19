@@ -57,15 +57,18 @@ Setup: `scripts/test-mode-switch-ui.sh` state (mode terminal, a trusted folder).
     just the word PONG." Kiro answers PONG.
 18. Claude tab: a chat view, no Restart button, and Claude's terminal menu is gone (no
     card). Send the same message. Claude answers PONG.
-19. Settings → Mode: Terminal → Save. Each tab shows its terminal again, with no Restart
-    button after a few seconds.
+19. Settings → Mode: Terminal → Save. Each tab shows its terminal again: the agent runs
+    there again and shows its own trust menu (Claude's "Accessing workspace", Kiro's
+    "Trust this workspace?"), and there is no Restart button.
 
 ## F. Closed agent sessions stay in Sessions history (stand-in agent)
 
 Setup: `scripts/test-agents-ui.sh` state (mode chat, a "Fake agent" engine, a new folder).
 
-20. Open a "Fake agent" tab, click "Yes, I trust this folder", type "make a file", press
-    Enter and click Allow. The turn ends.
+20. Open a "Fake agent" tab. It opens selected, with its own trust card (the tab D left
+    open shows one too, so check the new tab is the selected one before answering).
+    Click "Yes, I trust this folder", type "make a file", press Enter and click Allow.
+    The turn ends.
 21. Close the tab with its ×. No tab is left.
 22. Click Sessions in the title bar. The closed session is listed under Recent with a
     FAKE badge before its title, and a time ("just now"), not "Open".

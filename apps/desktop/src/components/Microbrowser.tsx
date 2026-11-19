@@ -1155,7 +1155,8 @@ function BrowseView(props: { source: RunSource; suggestUrl: string; phone: boole
       </Device>
     </div>
     {open && (
-      <div className="flex shrink-0 items-center gap-2 px-3 pt-2 text-[length:calc(11.5px*var(--cs-text,1))] text-subtle">
+      // On a phone the page size and Close wrap under the tools when they don't fit.
+      <div className={`flex shrink-0 items-center gap-2 px-3 pt-2 text-[length:calc(11.5px*var(--cs-text,1))] text-subtle ${props.phone ? "flex-wrap gap-y-1.5" : ""}`}>
         {tools}
         <span className="min-w-0 flex-1" />
         <select

@@ -11,7 +11,7 @@ export function PhoneMemory(): React.JSX.Element {
     <div data-testid="phone-memory" className="mx-auto flex w-full max-w-xl flex-col gap-6 px-4 pb-10">
       <ScreenHeader title="Memory" subtitle="What your agents learned, and what it saved you" />
       <DashboardStrip />
-      <KnowledgePanel />
+      <KnowledgePanel phone />
     </div>
   );
 }

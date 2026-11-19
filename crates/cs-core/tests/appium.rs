@@ -3,7 +3,7 @@
 //!
 //! ```sh
 //! appium --address 127.0.0.1 --port 4723     # in another terminal
-//! CS_APPIUM_URL=http://127.0.0.1:4723 cargo test -p cs-core --test appium -- --ignored --nocapture --test-threads=1
+//! CS_APPIUM_URL=http://127.0.0.1:4723 [CS_APPIUM_UDID=emulator-5554] cargo test -p cs-core --test appium -- --ignored --nocapture --test-threads=1
 //! ```
 //!
 //! The mobile web test also needs Chrome on the device and an Appium started
@@ -39,7 +39,9 @@ async fn run(target: AppiumTarget, commands: Value) -> cs_core::webtest::TestRep
         live: None,
         target: cs_core::webtest::Target::Appium(target),
     };
-    let cfg = TestConfig { timeout_secs: 10, ..Default::default() };
+    // CS_APPIUM_UDID: which device, when more than one is attached (Appium takes the first).
+    let capabilities = std::env::var("CS_APPIUM_UDID").ok().map(|u| json!({"appium:udid": u}));
+    let cfg = TestConfig { timeout_secs: 10, capabilities, ..Default::default() };
     let mut reports = cs_core::webtest::run(&mut store, &router, &cfg, &req).await.unwrap();
     let report = reports.remove(0);
     for s in &report.run.outcome.steps {
