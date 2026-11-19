@@ -14,7 +14,7 @@ port="$(cs_port PORT)"
 state="$(cs_tmp state)" work="$(cs_tmp work)" home="$(cs_tmp ms)"
 work="$(cd "$work" && pwd -P)"
 bridge=""
-trap 'kill $bridge 2>/dev/null; rm -rf "$state" "$work" "$home"; cs_cleanup' EXIT
+trap 'kill $bridge 2>/dev/null || true; rm -rf "$state" "$work" "$home"; cs_cleanup' EXIT
 cat > "$state/sessions.json" <<JSON
 {"settings": {"mode": "terminal", "default_cwd": "$work", "auto_titles": false}}
 JSON

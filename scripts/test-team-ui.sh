@@ -21,7 +21,7 @@ mkdir -p "$src"
 printf '/// Retries a failed webhook delivery three times with exponential backoff.\nfn retry_webhook() {}\n' > "$src/retry.rs"
 printf '# Payments service\n' > "$src/README.md"
 pids=""
-trap 'kill $pids $vite $handoff 2>/dev/null; wait 2>/dev/null; rm -rf "$tmp"; cs_cleanup' EXIT
+trap 'kill $pids $vite $handoff 2>/dev/null || true; wait 2>/dev/null; rm -rf "$tmp"; cs_cleanup' EXIT
 handoff=""
 cs_vite
 

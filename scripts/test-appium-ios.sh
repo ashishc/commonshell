@@ -17,7 +17,7 @@ page="$(cs_tmp ios-page)"
 cp "$SIDE/ios-page.html" "$page/index.html"
 python3 -I -m http.server "$page_port" --bind 127.0.0.1 --directory "$page" >/dev/null 2>&1 &
 server=$!
-trap 'kill $server 2>/dev/null; rm -rf "$page"; cs_cleanup' EXIT
+trap 'kill $server 2>/dev/null || true; rm -rf "$page"; cs_cleanup' EXIT
 cs_wait_url "http://127.0.0.1:$page_port/" 10
 "$CS" test --side "$SIDE/ios-settings.side" --target ios --appium "$APPIUM" --device "$DEVICE" --app com.apple.Preferences --no-visual --no-reflect
 "$CS" test "http://127.0.0.1:$page_port/" --side "$SIDE/ios-safari.side" --target ios --appium "$APPIUM" --device "$DEVICE" --no-visual --no-reflect

@@ -10,7 +10,7 @@ port="$(cs_port PORT)"
 tmp="$(cs_tmp wt)"
 tmp="$(cd "$tmp" && pwd -P)"
 bridge=""
-trap 'kill $bridge 2>/dev/null; rm -rf "$tmp"; cs_cleanup' EXIT
+trap 'kill $bridge 2>/dev/null || true; rm -rf "$tmp"; cs_cleanup' EXIT
 mkdir -p "$tmp/home/.commonshell" "$tmp/state" "$tmp/shop"
 git -C "$tmp/shop" init -q -b main
 git -C "$tmp/shop" -c user.email=t@example.com -c user.name=T commit -q --allow-empty -m start

@@ -33,28 +33,8 @@
         },
         {
           "command": "executeScript",
-          "target": "document.documentElement.dataset.before=\"1\"; return true",
-          "value": ""
-        },
-        {
-          "command": "waitForElementVisible",
-          "target": "css=[data-testid=install-dismiss]",
-          "value": ""
-        },
-        {
-          "command": "click",
-          "target": "css=[data-testid=install-dismiss]",
-          "value": ""
-        },
-        {
-          "command": "waitForElementNotPresent",
-          "target": "css=[data-testid=install-dismiss]",
-          "value": ""
-        },
-        {
-          "command": "click",
-          "target": "css=[data-testid=phone-tab-projects]",
-          "value": ""
+          "target": "if (sessionStorage.getItem('cs.pwa.chunk-reload')) return 'warm-up'; document.documentElement.dataset.before='1'; document.querySelector('[data-testid=phone-tab-projects]').click(); return 'tap'",
+          "value": "how"
         },
         {
           "command": "waitForElementNotPresent",
@@ -64,6 +44,11 @@
         {
           "command": "waitForElementPresent",
           "target": "css=[data-testid=phone-tab-projects]",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "if (!sessionStorage.getItem('cs.pwa.chunk-reload')) throw new Error('the app did not reload for the missing chunk'); return true",
           "value": ""
         }
       ]

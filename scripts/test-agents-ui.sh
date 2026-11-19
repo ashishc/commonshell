@@ -16,7 +16,7 @@ work="$(cd "$work" && pwd -P)"
 mkdir "$work/.git" # a git project: edits there can be undone (grade G1)
 mkdir "$work-untrusted" # a folder never trusted (the refusal test)
 bridge=""
-trap 'kill $bridge 2>/dev/null; rm -rf "$state" "$work" "$work-untrusted" "$home"; cs_cleanup' EXIT
+trap 'kill $bridge 2>/dev/null || true; rm -rf "$state" "$work" "$work-untrusted" "$home"; cs_cleanup' EXIT
 cat > "$state/sessions.json" <<JSON
 {"settings": {"mode": "chat", "default_cwd": "$work", "engines": [{"id": "fake", "label": "Fake agent",
   "acp": ["/usr/bin/env", "CS_FAKE_ACP_AGENT=1", "$agent", "--exact", "acp_tests::fake_acp_agent", "--nocapture", "--quiet"]}]}}

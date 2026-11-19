@@ -13,7 +13,7 @@ state="$(cs_tmp state)" home="$(cs_tmp led)"
 echo '{"settings": {"mode": "chat"}}' > "$state/sessions.json"
 api() { curl -s -m 90 "http://127.0.0.1:$port/session" -d "$1" >/dev/null; }
 bridge=""
-stop() { [ -n "$bridge" ] && api '{"name":"browse","args":{"action":"close"}}' || true; kill $bridge 2>/dev/null; rm -rf "$state" "$home"; cs_cleanup; }
+stop() { [ -n "$bridge" ] && api '{"name":"browse","args":{"action":"close"}}' || true; kill $bridge 2>/dev/null || true; rm -rf "$state" "$home"; cs_cleanup; }
 trap stop EXIT
 cs_bridge "$home" "$state" "$port"
 live() {

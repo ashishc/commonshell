@@ -27,7 +27,7 @@ url="http://127.0.0.1:$port"
 # Close the bridge's browser before stopping it, or its chromedriver outlives it.
 stop() {
   [ -n "$bridge" ] && curl -s -m 10 "$url/session" -d '{"name":"browse","args":{"action":"close"}}' >/dev/null
-  kill $bridge $ticker $site $orphan $handoff 2>/dev/null
+  kill $bridge $ticker $site $orphan $handoff 2>/dev/null || true
   rm -rf "$state" "$home"
   cs_cleanup
 }

@@ -12,7 +12,7 @@ port="$(cs_port PORT)"
 state="$(cs_tmp state)" home="$(cs_tmp tel)"
 echo '{"settings": {"mode": "chat"}}' > "$state/sessions.json"
 bridge=""
-stop() { [ -n "$bridge" ] && kill "$bridge" 2>/dev/null; rm -rf "$state" "$home"; cs_cleanup; }
+stop() { [ -n "$bridge" ] && kill "$bridge" 2>/dev/null || true; rm -rf "$state" "$home"; cs_cleanup; }
 trap stop EXIT
 # The bridge counts in its own home; `cs test` keeps another.
 url="http://127.0.0.1:$port"
@@ -38,16 +38,21 @@ print(",".join(panels))
 EOF
 }
 
+# The bridge saves a moment after the page asks: poll for up to 10 s. `eventually cmd...`.
+eventually() { n=40; until "$@"; do n=$((n - 1)); [ "$n" -gt 0 ] || return 1; sleep 0.25; done; }
+saved_on() { grep -q '"enabled":true' "$home/telemetry.json" 2>/dev/null; }
+counted() { [ "$(panels)" = "$1" ]; }
+
 # 1.
 cs_bridge "$home" "$state" "$port"
 cs_side apps/desktop/tests/telemetry.side "$url" --test "telemetry: counting is on by default, and About says what is counted"
 [ ! -f "$home/telemetry.json" ] || { echo "FAIL: the default was written as a choice" >&2; exit 1; }
-[ "$(panels)" = "settings" ] || { echo "FAIL: expected the Settings view counted, got '$(panels)'" >&2; exit 1; }
+eventually counted settings || { echo "FAIL: expected the Settings view counted, got '$(panels)'" >&2; exit 1; }
 echo "default: counting is on, and the Settings view was counted"
 
 # 2.
 cs_side apps/desktop/tests/telemetry.side "$url" --test "telemetry: switching off stops counting, and switching on counts again"
-grep -q '"enabled":true' "$home/telemetry.json" || { echo "FAIL: switching on was not saved" >&2; exit 1; }
-[ "$(panels)" = "team" ] || { echo "FAIL: expected only the Team view after switching on, got '$(panels)'" >&2; exit 1; }
+eventually saved_on || { echo "FAIL: switching on was not saved" >&2; exit 1; }
+eventually counted team || { echo "FAIL: expected only the Team view after switching on, got '$(panels)'" >&2; exit 1; }
 echo "switch: off counted nothing, on counted the Team view"
 echo "telemetry UI: all passed"

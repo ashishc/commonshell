@@ -21,7 +21,7 @@ class H(http.server.BaseHTTPRequestHandler):
     def log_message(self, *a): pass
 http.server.HTTPServer(("127.0.0.1", int(sys.argv[2])), H).serve_forever()' "$tmp/site/version.json" "$deploy_port" &
 deploy=$!
-trap 'kill $web $deploy 2>/dev/null; wait 2>/dev/null; rm -rf "$tmp"; cs_cleanup' EXIT
+trap 'kill $web $deploy 2>/dev/null || true; wait 2>/dev/null; rm -rf "$tmp"; cs_cleanup' EXIT
 cs_wait_url "http://127.0.0.1:$port/version.json" 10
 sed "s#127.0.0.1:8798#127.0.0.1:$deploy_port#g" tests/commonshell/pwa-update.side > "$tmp/pwa-update.side"
 cs_side "$tmp/pwa-update.side" "http://127.0.0.1:$port"

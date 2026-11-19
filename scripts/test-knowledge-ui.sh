@@ -15,7 +15,7 @@ state="$(cs_tmp state)" home="$(cs_tmp kn)"
 mkdir -p "$home/memory"
 echo '{"settings": {"mode": "chat"}}' > "$state/sessions.json"
 bridge=""
-stop() { [ -n "$bridge" ] && kill "$bridge" 2>/dev/null; rm -rf "$state" "$home"; cs_cleanup; }
+stop() { [ -n "$bridge" ] && kill "$bridge" 2>/dev/null || true; rm -rf "$state" "$home"; cs_cleanup; }
 trap stop EXIT
 # The bridge and the seeding share this home and memory; `cs test` keeps its own.
 export CS_BRIDGE_MEMORY="$home/memory"

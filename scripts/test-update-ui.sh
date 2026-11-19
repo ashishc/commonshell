@@ -13,7 +13,7 @@ cs_build_ui
 port="$(cs_port PORT)"
 state="$(cs_tmp state)" home="$(cs_tmp home)"
 bridge=""
-trap 'kill $bridge 2>/dev/null; rm -rf "$state" "$home"; cs_cleanup' EXIT
+trap 'kill $bridge 2>/dev/null || true; rm -rf "$state" "$home"; cs_cleanup' EXIT
 mkdir -p "$home/.commonshell" "$home/.claude" # the bridge expects these
 cat > "$state/sessions.json" <<JSON
 {"settings": {"mode": "chat", "default_cwd": "$home", "auto_titles": false}}

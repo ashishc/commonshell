@@ -145,7 +145,7 @@ vite=""
 cs_vite() {
   if [ -n "${VITE_URL:-}" ]; then return 0; fi
   v_port="$(cs_port VITE_PORT)"
-  (cd apps/desktop && exec npx vite --port "$v_port" --strictPort --host 127.0.0.1) > "$COMMONSHELL_HOME/vite.log" 2>&1 &
+  (cd apps/desktop && exec node_modules/.bin/vite --port "$v_port" --strictPort --host 127.0.0.1) > "$COMMONSHELL_HOME/vite.log" 2>&1 &
   vite=$!
   VITE_URL="http://127.0.0.1:$v_port"
   cs_wait_url "$VITE_URL/tests/harness/phone.html" 60

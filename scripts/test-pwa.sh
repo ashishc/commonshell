@@ -16,7 +16,7 @@ tmp="$(cs_tmp pwa)"
 mac=$!
 python3 -I -m http.server "$port" --bind 127.0.0.1 --directory apps/desktop/dist-pwa > "$tmp/web.log" 2>&1 &
 web=$!
-trap 'kill $mac $web 2>/dev/null; wait 2>/dev/null; rm -rf "$tmp"; cs_cleanup' EXIT
+trap 'kill $mac $web 2>/dev/null || true; wait 2>/dev/null; rm -rf "$tmp"; cs_cleanup' EXIT
 cs_wait_log "$tmp/mac.log" "^PAIR" 40
 code="$(grep "^PAIR" "$tmp/mac.log" | cut -d' ' -f2)"
 [ -n "$code" ] || { echo "the test Mac didn't start" >&2; exit 1; }
