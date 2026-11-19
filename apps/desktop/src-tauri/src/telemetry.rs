@@ -1,4 +1,4 @@
-//! Sends the usage counts the app has recorded (`pf_core::telemetry`) to Analite.
+//! Sends the usage counts the app has recorded (`cs_core::telemetry`) to Analite.
 //! Sending stops when the person switches counting off in Settings. Only the fixed
 //! events in that module are ever in the outbox, so this file only moves them and
 //! adds the app version and platform.
@@ -8,8 +8,8 @@ use std::path::Path;
 use std::sync::{LazyLock, Mutex};
 use std::time::Duration;
 
-use pf_core::telemetry::{self, Event};
-use pf_session::{SessionEvent, Status};
+use cs_core::telemetry::{self, Event};
+use cs_session::{SessionEvent, Status};
 use serde::Serialize;
 use serde_json::{Value, json};
 
@@ -99,7 +99,7 @@ async fn send(endpoint: &str, hits: Vec<Value>) -> bool {
 
 /// Send what the app has recorded, to Analite. See `flush_in`.
 pub async fn flush() {
-    if let Ok(dir) = pf_core::config::data_dir() {
+    if let Ok(dir) = cs_core::config::data_dir() {
         flush_in(&dir, ENDPOINT).await;
     }
 }

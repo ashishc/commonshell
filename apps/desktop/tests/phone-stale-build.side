@@ -18,7 +18,7 @@
         },
         {
           "command": "executeScript",
-          "target": "localStorage.setItem('pf.pwa.macs', JSON.stringify([{id:'m1',name:'Studio',addr:{},added:Date.now()}])); localStorage.setItem('pf.pwa.mac', JSON.stringify('m1')); localStorage.setItem('pf.phone.tab', JSON.stringify('session')); sessionStorage.removeItem('pf.pwa.chunk-reload'); location.reload(); return true",
+          "target": "localStorage.setItem('cs.pwa.macs', JSON.stringify([{id:'m1',name:'Studio',addr:{},added:Date.now()}])); localStorage.setItem('cs.pwa.mac', JSON.stringify('m1')); localStorage.setItem('cs.phone.tab', JSON.stringify('session')); sessionStorage.removeItem('cs.pwa.chunk-reload'); location.reload(); return true",
           "value": ""
         },
         {
@@ -68,7 +68,7 @@
         },
         {
           "command": "executeScript",
-          "target": "localStorage.setItem('pf.pwa.macs', JSON.stringify([{id:'m1',name:'Studio',addr:{},added:Date.now()}])); localStorage.setItem('pf.pwa.mac', JSON.stringify('m1')); localStorage.setItem('pf.phone.tab', JSON.stringify('session')); sessionStorage.removeItem('pf.pwa.chunk-reload'); location.reload(); return true",
+          "target": "localStorage.setItem('cs.pwa.macs', JSON.stringify([{id:'m1',name:'Studio',addr:{},added:Date.now()}])); localStorage.setItem('cs.pwa.mac', JSON.stringify('m1')); localStorage.setItem('cs.phone.tab', JSON.stringify('session')); sessionStorage.removeItem('cs.pwa.chunk-reload'); location.reload(); return true",
           "value": ""
         },
         {
@@ -103,7 +103,7 @@
         },
         {
           "command": "executeScript",
-          "target": "return caches.open('pathfinder-v2').then(c=>c.keys()).then(ks=>Promise.all(ks.filter(k=>k.url.includes('ProjectsPanel')).map(k=>caches.match(k).then(r=>k.url+' '+r.headers.get('content-type'))))).then(a=>{ if(a.some(x=>x.includes('text/html'))) throw new Error('page cached as a chunk: '+a); return true })",
+          "target": "return caches.open('commonshell-v2').then(c=>c.keys()).then(ks=>Promise.all(ks.filter(k=>k.url.includes('ProjectsPanel')).map(k=>caches.match(k).then(r=>k.url+' '+r.headers.get('content-type'))))).then(a=>{ if(a.some(x=>x.includes('text/html'))) throw new Error('page cached as a chunk: '+a); return true })",
           "value": ""
         }
       ]

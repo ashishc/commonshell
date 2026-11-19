@@ -88,7 +88,7 @@
         },
         {
           "command": "executeScript",
-          "target": "document.documentElement.style.setProperty('--pf-text','1.5');return 1",
+          "target": "document.documentElement.style.setProperty('--cs-text','1.5');return 1",
           "value": ""
         },
         {

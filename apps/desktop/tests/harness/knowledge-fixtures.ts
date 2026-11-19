@@ -1,5 +1,5 @@
 // Test-only data for tests/harness/knowledge.html: the shapes the desktop
-// backend returns (`pf_memory::knowledge`, `pf_memory::tokens`, `memory_settings`).
+// backend returns (`cs_memory::knowledge`, `cs_memory::tokens`, `memory_settings`).
 
 const days = Array.from({ length: 30 }, (_, i) => {
   const d = new Date(Date.UTC(2026, 9, 14 + i));
@@ -51,8 +51,8 @@ const total = {
 };
 
 const tabs = [
-  { tab: "b9f20511", project: "pathfinder", day: days[29].day, ...days[29], requests: 412, per_prompt: 14.9, context: 336_000_000, cache_pct: 98.6, skipped: 4, retried: 1 },
-  { tab: "1d00e94c", project: "pathfinder", day: days[28].day, ...days[28], requests: 330, per_prompt: 15.1, context: 299_000_000, cache_pct: 97.9, skipped: 2, retried: 0 },
+  { tab: "b9f20511", project: "commonshell", day: days[29].day, ...days[29], requests: 412, per_prompt: 14.9, context: 336_000_000, cache_pct: 98.6, skipped: 4, retried: 1 },
+  { tab: "1d00e94c", project: "commonshell", day: days[28].day, ...days[28], requests: 330, per_prompt: 15.1, context: 299_000_000, cache_pct: 97.9, skipped: 2, retried: 0 },
   { tab: "83c292b5", project: "orders-api", day: days[25].day, ...days[25], requests: 254, per_prompt: 15.6, context: 250_000_000, cache_pct: 99.3, skipped: 0, retried: 0 },
   { tab: "12dd06f1", project: "docs", day: days[20].day, ...days[20], requests: 174, per_prompt: 9.1, context: 57_600_000, cache_pct: 98.6, skipped: 1, retried: 0 },
 ];
@@ -108,8 +108,8 @@ const knowledge = {
 };
 
 const settings = {
-  research_reuse: { value: "auto", values: ["auto", "skip", "offer", "off"], env: "PF_RESEARCH_REUSE", overridden: false },
-  summary_model: { value: "haiku", values: ["haiku", "sonnet", "opus"], env: "PF_SUMMARY_MODEL", overridden: false },
+  research_reuse: { value: "auto", values: ["auto", "skip", "offer", "off"], env: "CS_RESEARCH_REUSE", overridden: false },
+  summary_model: { value: "haiku", values: ["haiku", "sonnet", "opus"], env: "CS_SUMMARY_MODEL", overridden: false },
 };
 
 const team = {
@@ -117,7 +117,7 @@ const team = {
   name: "Orders crew",
   role: "admin",
   members: [
-    { id: "m1", name: "Kiyaan", role: "admin", this_device: true, joined_at: "2026-11-02T10:00:00Z", last_sync_at: "2026-11-12T20:10:00Z", last_error: null },
+    { id: "m1", name: "Sam", role: "admin", this_device: true, joined_at: "2026-11-02T10:00:00Z", last_sync_at: "2026-11-12T20:10:00Z", last_error: null },
     { id: "m2", name: "Asha", role: "member", this_device: false, joined_at: "2026-11-05T09:00:00Z", last_sync_at: "2026-11-12T18:02:00Z", last_error: null },
   ],
   backup: null,
@@ -125,9 +125,9 @@ const team = {
 
 const now = Date.now();
 const phoneSessions = [
-  { id: "s1", title: "Orders API", title_source: "auto", cwd: "/Users/kiyaan/code/orders", mode: "terminal", status: "busy", agent: true, shell: false, engine: null },
-  { id: "s2", title: "Docs site", title_source: "auto", cwd: "/Users/kiyaan/code/docs", mode: "terminal", status: "ready", agent: false, shell: false, engine: null },
-  { id: "s3", title: "Billing fix", title_source: "auto", cwd: "/Users/kiyaan/code/billing", mode: "terminal", status: "waiting", agent: true, shell: false, engine: null },
+  { id: "s1", title: "Orders API", title_source: "auto", cwd: "/Users/sam/code/orders", mode: "terminal", status: "busy", agent: true, shell: false, engine: null },
+  { id: "s2", title: "Docs site", title_source: "auto", cwd: "/Users/sam/code/docs", mode: "terminal", status: "ready", agent: false, shell: false, engine: null },
+  { id: "s3", title: "Billing fix", title_source: "auto", cwd: "/Users/sam/code/billing", mode: "terminal", status: "waiting", agent: true, shell: false, engine: null },
 ];
 void now;
 
@@ -141,7 +141,7 @@ const schedules = [
 const longChatItems = [
   { kind: "user", text: "Check https://example.com/orders/2026/11/very/long/path/with-no-spaces/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" },
   { kind: "text", text: "The build failed in `apps/desktop/src/components/SomeVeryLongComponentNameForTesting.tsx`, with `Cannot find module '@tauri-apps/plugin-barcode-scanner/dist/some/deep/path/file.js'`.\n\n| column | value |\n|---|---|\n| a | bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb |" },
-  { kind: "notice", text: "Commonshell noticed: /Users/kiyaan/code/some-project/node_modules/.pnpm/very-long-package-name@1.2.3/node_modules/very-long-package-name/dist/index.js" },
+  { kind: "notice", text: "Commonshell noticed: /Users/sam/code/some-project/node_modules/.pnpm/very-long-package-name@1.2.3/node_modules/very-long-package-name/dist/index.js" },
   { kind: "done", is_error: false, result: null, input_tokens: 1000, output_tokens: 200, duration_ms: 5000, denied: [] },
 ];
 
@@ -243,12 +243,12 @@ export const mocks: Record<string, (payload?: unknown) => unknown> = {
   "plugin:event|listen": () => 0,
   session: (p: unknown) => {
     const name = (p as { name: string }).name;
-    if (name === "phone_status") return { paired: true, mac: { id: "m1", name: "Kiyaan's MacBook" }, macs: [{ id: "m1", name: "Kiyaan's MacBook" }], connected: true };
-    if (name === "link") return { state: "connected", mac: "Kiyaan's MacBook", error: null };
+    if (name === "phone_status") return { paired: true, mac: { id: "m1", name: "Sam's MacBook" }, macs: [{ id: "m1", name: "Sam's MacBook" }], connected: true };
+    if (name === "link") return { state: "connected", mac: "Sam's MacBook", error: null };
     if (name === "list") return { sessions: phoneSessions, settings: { theme: new URLSearchParams(location.search).get("theme") ?? "system", mode: "chat", permission_mode: "", model: "", engines: [] } };
     if (name === "history") return { entries: [
       ...phoneSessions.map((s, i) => ({ ...s, open: true, preview: "Fix the failing test", updated_at: new Date(Date.now() - i * 3600e3).toISOString(), created_at: new Date(Date.now() - i * 7200e3).toISOString() })),
-      { id: "h1", title: "Login refactor", title_source: "auto", cwd: "/Users/kiyaan/code/app", mode: "terminal", status: "stopped", agent: false, shell: false, engine: null, open: false, preview: "Move auth to the new session store", updated_at: new Date(Date.now() - 86400e3).toISOString(), created_at: new Date(Date.now() - 2 * 86400e3).toISOString() },
+      { id: "h1", title: "Login refactor", title_source: "auto", cwd: "/Users/sam/code/app", mode: "terminal", status: "stopped", agent: false, shell: false, engine: null, open: false, preview: "Move auth to the new session store", updated_at: new Date(Date.now() - 86400e3).toISOString(), created_at: new Date(Date.now() - 2 * 86400e3).toISOString() },
     ] };
     if (name === "browse") {
       // A page in the Mac's browser: a plain picture, and a tap lands in a field.

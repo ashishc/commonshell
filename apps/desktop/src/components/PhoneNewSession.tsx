@@ -62,7 +62,7 @@ export function PhoneNewSession(props: {
                 key={f}
                 type="button"
                 onClick={() => setCwd(f)}
-                className={`max-w-full truncate rounded-full border px-3 py-1.5 font-mono text-[length:calc(12px*var(--pf-text,1))] ${
+                className={`max-w-full truncate rounded-full border px-3 py-1.5 font-mono text-[length:calc(12px*var(--cs-text,1))] ${
                   cwd === f ? "border-fg text-fg" : "border-line text-dim"
                 }`}
               >
@@ -85,9 +85,9 @@ export function PhoneNewSession(props: {
         </div>
 
         <div className="flex flex-col gap-1">
-          <h3 className="px-1 text-[length:calc(11px*var(--pf-text,1))] font-semibold tracking-[0.08em] text-subtle uppercase">Other agents</h3>
-          {engines === null && <p className="px-1 py-2 text-[length:calc(13px*var(--pf-text,1))] text-dim">Looking…</p>}
-          {engines !== null && others.length === 0 && <p className="px-1 py-2 text-[length:calc(13px*var(--pf-text,1))] text-dim">None set up on your Mac.</p>}
+          <h3 className="px-1 text-[length:calc(11px*var(--cs-text,1))] font-semibold tracking-[0.08em] text-subtle uppercase">Other agents</h3>
+          {engines === null && <p className="px-1 py-2 text-[length:calc(13px*var(--cs-text,1))] text-dim">Looking…</p>}
+          {engines !== null && others.length === 0 && <p className="px-1 py-2 text-[length:calc(13px*var(--cs-text,1))] text-dim">None set up on your Mac.</p>}
           {others.map((e) => (
             <Choice
               key={e.id}
@@ -116,8 +116,8 @@ function Choice(props: { testid: string; icon: React.ReactNode; title: string; d
     >
       <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-raised text-fg">{props.icon}</span>
       <span className="min-w-0">
-        <span className="block text-[length:calc(15px*var(--pf-text,1))] font-medium">{props.title}</span>
-        {props.detail && <span className="block text-[length:calc(12.5px*var(--pf-text,1))] leading-snug text-subtle">{props.detail}</span>}
+        <span className="block text-[length:calc(15px*var(--cs-text,1))] font-medium">{props.title}</span>
+        {props.detail && <span className="block text-[length:calc(12.5px*var(--cs-text,1))] leading-snug text-subtle">{props.detail}</span>}
       </span>
     </button>
   );

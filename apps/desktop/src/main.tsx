@@ -1,3 +1,5 @@
+// First: storage from before the rename is copied before anything reads it.
+import "./legacyStorage";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import App from "./App";
@@ -8,7 +10,7 @@ import "./index.css";
 // Until the saved setting loads, use the last theme seen (no flash on start).
 let cached: string | null = null;
 try {
-  cached = localStorage.getItem("pf.theme");
+  cached = localStorage.getItem("cs.theme");
 } catch {
   // private storage unavailable
 }

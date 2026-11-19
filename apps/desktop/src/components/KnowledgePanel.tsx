@@ -59,7 +59,7 @@ export function KnowledgePanel(props: { onTeams?: () => void }): React.JSX.Eleme
             aria-checked={view === v}
             data-testid={`knowledge-view-${v}`}
             onClick={() => setView(v)}
-            className={`rounded-md px-3 py-1.5 text-[length:calc(12.5px*var(--pf-text,1))] font-medium transition-colors ${
+            className={`rounded-md px-3 py-1.5 text-[length:calc(12.5px*var(--cs-text,1))] font-medium transition-colors ${
               view === v ? "bg-surface text-fg shadow-sm" : "text-dim hover:text-fg"
             }`}
           >
@@ -90,7 +90,7 @@ function LearningsView(props: { onTeams?: () => void }): React.JSX.Element {
   if (error && /command knowledge not found/i.test(error)) {
     return (
       <Card title="Knowledge">
-        <div className="rounded-xl border border-line bg-surface px-4 py-3 text-[length:calc(13px*var(--pf-text,1))] text-dim">
+        <div className="rounded-xl border border-line bg-surface px-4 py-3 text-[length:calc(13px*var(--cs-text,1))] text-dim">
           Restart Commonshell to see what your agents have learned. This version of the app was started before
           Knowledge was added.
         </div>
@@ -100,7 +100,7 @@ function LearningsView(props: { onTeams?: () => void }): React.JSX.Element {
   if (error) {
     return (
       <Card title="Knowledge">
-        <div className="flex items-center gap-3 rounded-xl border border-line bg-surface px-4 py-3 text-[length:calc(13px*var(--pf-text,1))]">
+        <div className="flex items-center gap-3 rounded-xl border border-line bg-surface px-4 py-3 text-[length:calc(13px*var(--cs-text,1))]">
           <span className="min-w-0 flex-1 text-danger">Couldn't read what the agents learned: {error}</span>
           <button type="button" onClick={load} className="shrink-0 font-medium text-dim hover:text-fg">
             Try again
@@ -111,7 +111,7 @@ function LearningsView(props: { onTeams?: () => void }): React.JSX.Element {
   }
   if (!data) {
     return (
-      <div data-testid="knowledge-loading" className="flex items-center gap-2 px-1 py-6 text-[length:calc(13px*var(--pf-text,1))] text-dim">
+      <div data-testid="knowledge-loading" className="flex items-center gap-2 px-1 py-6 text-[length:calc(13px*var(--cs-text,1))] text-dim">
         <RefreshCw size={14} className="animate-spin" /> Reading what your agents have learned…
       </div>
     );
@@ -128,7 +128,7 @@ function LearningsView(props: { onTeams?: () => void }): React.JSX.Element {
     <div data-testid="knowledge" className="flex flex-col gap-7">
       <div className="flex flex-col gap-1.5 px-1">
         <div className="flex items-center gap-2">
-          <h3 className="text-[length:calc(17px*var(--pf-text,1))] font-semibold tracking-tight">What your agents have learned</h3>
+          <h3 className="text-[length:calc(17px*var(--cs-text,1))] font-semibold tracking-tight">What your agents have learned</h3>
           <span className="flex-1" />
           <button
             type="button"
@@ -141,7 +141,7 @@ function LearningsView(props: { onTeams?: () => void }): React.JSX.Element {
             <RefreshCw size={14} strokeWidth={1.9} className={loading ? "animate-spin" : ""} />
           </button>
         </div>
-        <p className="text-[length:calc(13px*var(--pf-text,1))] leading-relaxed text-dim">
+        <p className="text-[length:calc(13px*var(--cs-text,1))] leading-relaxed text-dim">
           Every session leaves your agents a little wiser. What worked, what failed and why, the decisions made and the quirks of
           each project are kept, then handed back the next time they're needed, so no agent starts from zero.
           {data.since && <> Learning since {day(data.since)}.</>}
@@ -201,14 +201,14 @@ function LearningsView(props: { onTeams?: () => void }): React.JSX.Element {
         </Card>
         <Card title="Most used lessons">
           {data.top.length === 0 ? (
-            <p className="rounded-xl border border-line bg-surface px-4 py-3 text-[length:calc(12.5px*var(--pf-text,1))] leading-relaxed text-dim">
+            <p className="rounded-xl border border-line bg-surface px-4 py-3 text-[length:calc(12.5px*var(--cs-text,1))] leading-relaxed text-dim">
               Lessons show here once agents start using them. Each time a past lesson is handed to an agent, it counts.
             </p>
           ) : (
             <ol data-testid="knowledge-top" className="flex flex-col divide-y divide-line rounded-xl border border-line bg-surface">
               {data.top.map((l, i) => (
-                <li key={i} className="flex items-start gap-3 px-3.5 py-2.5 text-[length:calc(12.5px*var(--pf-text,1))]">
-                  <span className="mt-px shrink-0 rounded bg-raised px-1.5 text-[length:calc(11px*var(--pf-text,1))] font-semibold text-dim tabular-nums">{l.uses}×</span>
+                <li key={i} className="flex items-start gap-3 px-3.5 py-2.5 text-[length:calc(12.5px*var(--cs-text,1))]">
+                  <span className="mt-px shrink-0 rounded bg-raised px-1.5 text-[length:calc(11px*var(--cs-text,1))] font-semibold text-dim tabular-nums">{l.uses}×</span>
                   <span className="line-clamp-2 min-w-0 flex-1 leading-snug">{l.text}</span>
                 </li>
               ))}
@@ -221,24 +221,24 @@ function LearningsView(props: { onTeams?: () => void }): React.JSX.Element {
         <Card title="Learned across agents">
           <div className="flex flex-wrap gap-1.5 rounded-xl border border-line bg-surface px-3.5 py-3">
             {agents.map(([a, n]) => (
-              <span key={a} className="rounded-full bg-raised px-2.5 py-1 text-[length:calc(12px*var(--pf-text,1))]">
+              <span key={a} className="rounded-full bg-raised px-2.5 py-1 text-[length:calc(12px*var(--cs-text,1))]">
                 {AGENT_LABEL[a] ?? a} <span className="text-subtle tabular-nums">{n}</span>
               </span>
             ))}
-            <p className="mt-1 w-full text-[length:calc(12px*var(--pf-text,1))] leading-snug text-dim">
+            <p className="mt-1 w-full text-[length:calc(12px*var(--cs-text,1))] leading-snug text-dim">
               What one agent learns, every agent gets: Claude, Codex, Antigravity and the rest share one memory.
             </p>
           </div>
         </Card>
         <Card title="Your team">
-          <div className="flex flex-col gap-2 rounded-xl border border-line bg-surface px-3.5 py-3 text-[length:calc(12.5px*var(--pf-text,1))]">
+          <div className="flex flex-col gap-2 rounded-xl border border-line bg-surface px-3.5 py-3 text-[length:calc(12.5px*var(--cs-text,1))]">
             <div className="flex items-center gap-2">
               <Users size={15} className="shrink-0 text-dim" />
               <span>
                 <b className="tabular-nums">{t.team}</b> shared with your team · <b className="tabular-nums">{t.from_team}</b> learned from teammates
               </span>
             </div>
-            <p className="text-[length:calc(12px*var(--pf-text,1))] leading-snug text-dim">
+            <p className="text-[length:calc(12px*var(--cs-text,1))] leading-snug text-dim">
               Share lessons with your team, peer to peer: a fix one person's agent found becomes everyone's.
             </p>
             {props.onTeams && (
@@ -251,7 +251,7 @@ function LearningsView(props: { onTeams?: () => void }): React.JSX.Element {
       </div>
 
       {(t.duplicates > 0 || t.stale > 0) && (
-        <p className="px-1 text-[length:calc(12px*var(--pf-text,1))] text-subtle">
+        <p className="px-1 text-[length:calc(12px*var(--cs-text,1))] text-subtle">
           Kept tidy automatically: {plural(t.duplicates, "duplicate")} merged, {plural(t.stale, "learning")} flagged as maybe out of date.
         </p>
       )}
@@ -262,14 +262,14 @@ function LearningsView(props: { onTeams?: () => void }): React.JSX.Element {
 function Stat(props: { testid: string; icon: React.ReactNode; value: number; label: string; detail: string }): React.JSX.Element {
   return (
     <div data-testid={props.testid} className="flex flex-col gap-1 rounded-xl border border-line bg-surface px-3.5 py-3">
-      <span className="flex items-center gap-1.5 text-[length:calc(12px*var(--pf-text,1))] font-medium text-dim">
+      <span className="flex items-center gap-1.5 text-[length:calc(12px*var(--cs-text,1))] font-medium text-dim">
         {props.icon}
         {props.label}
       </span>
-      <span data-testid={`${props.testid}-value`} className="text-[length:calc(26px*var(--pf-text,1))] leading-tight font-semibold tracking-tight tabular-nums">
+      <span data-testid={`${props.testid}-value`} className="text-[length:calc(26px*var(--cs-text,1))] leading-tight font-semibold tracking-tight tabular-nums">
         {props.value.toLocaleString()}
       </span>
-      <span className="text-[length:calc(11.5px*var(--pf-text,1))] leading-snug text-subtle">{props.detail}</span>
+      <span className="text-[length:calc(11.5px*var(--cs-text,1))] leading-snug text-subtle">{props.detail}</span>
     </div>
   );
 }
@@ -280,8 +280,8 @@ function Empty(): React.JSX.Element {
       <span className="grid size-12 place-items-center rounded-full bg-accent-soft text-accent">
         <Lightbulb size={22} />
       </span>
-      <h3 className="text-[length:calc(16px*var(--pf-text,1))] font-semibold">Your agents haven't learned anything yet</h3>
-      <p className="max-w-md text-[length:calc(13px*var(--pf-text,1))] leading-relaxed text-dim">
+      <h3 className="text-[length:calc(16px*var(--cs-text,1))] font-semibold">Your agents haven't learned anything yet</h3>
+      <p className="max-w-md text-[length:calc(13px*var(--cs-text,1))] leading-relaxed text-dim">
         As your agents work, Commonshell keeps what worked, what failed and why, decisions and project quirks, and hands them back
         next time. Run a session and come back: this page fills in by itself.
       </p>
@@ -304,8 +304,8 @@ function Growth({ data }: { data: Knowledge["growth"] }): React.JSX.Element {
   const point = data[h];
   return (
     <div className="flex flex-col gap-2 rounded-xl border border-line bg-surface px-3.5 py-3">
-      <div className="flex items-baseline gap-2 text-[length:calc(12px*var(--pf-text,1))]">
-        <span className="text-[length:calc(18px*var(--pf-text,1))] font-semibold tabular-nums">{point?.total ?? 0}</span>
+      <div className="flex items-baseline gap-2 text-[length:calc(12px*var(--cs-text,1))]">
+        <span className="text-[length:calc(18px*var(--cs-text,1))] font-semibold tabular-nums">{point?.total ?? 0}</span>
         <span className="text-dim">
           learnings {hover === null ? "now" : `by the week of ${new Date(point.week).toLocaleDateString(undefined, { month: "short", day: "numeric" })}`}
           {point && point.added > 0 && <span className="text-subtle"> · +{point.added} that week</span>}
@@ -527,7 +527,7 @@ function Graph({ data }: { data: Knowledge }): React.JSX.Element {
         <div
           role="radiogroup"
           aria-label="Show lessons"
-          className="flex min-w-0 flex-1 gap-0.5 overflow-x-auto rounded-lg bg-raised p-0.5 pf-no-scrollbar"
+          className="flex min-w-0 flex-1 gap-0.5 overflow-x-auto rounded-lg bg-raised p-0.5 cs-no-scrollbar"
         >
           {filters
             .filter((f) => f.id === "all" || counts[f.id] > 0)
@@ -544,7 +544,7 @@ function Graph({ data }: { data: Knowledge }): React.JSX.Element {
                     setFilter(f.id);
                     setSelected(null);
                   }}
-                  className={`flex h-7 shrink-0 items-center gap-1.5 rounded-md px-2.5 text-[length:calc(12px*var(--pf-text,1))] font-medium whitespace-nowrap transition-colors ${
+                  className={`flex h-7 shrink-0 items-center gap-1.5 rounded-md px-2.5 text-[length:calc(12px*var(--cs-text,1))] font-medium whitespace-nowrap transition-colors ${
                     on ? "bg-surface text-fg shadow-sm" : "text-dim hover:text-fg"
                   }`}
                 >
@@ -554,7 +554,7 @@ function Graph({ data }: { data: Knowledge }): React.JSX.Element {
               );
             })}
         </div>
-        <label className="flex h-8 w-full items-center gap-2 rounded-lg border border-line bg-canvas px-2.5 text-[length:calc(12.5px*var(--pf-text,1))] focus-within:border-accent">
+        <label className="flex h-8 w-full items-center gap-2 rounded-lg border border-line bg-canvas px-2.5 text-[length:calc(12.5px*var(--cs-text,1))] focus-within:border-accent">
           <Search size={13} className="shrink-0 text-subtle" />
           <input
             data-testid="knowledge-search"
@@ -655,12 +655,12 @@ function Graph({ data }: { data: Knowledge }): React.JSX.Element {
           </g>
         </svg>
         {tip && (tip.type === "learning" || tip.type === "research") && tip.id !== selected && (
-          <div className="pointer-events-none absolute top-2 left-2 max-w-[70%] rounded-lg bg-surface px-3 py-2 text-[length:calc(12px*var(--pf-text,1))] leading-snug shadow-pop ring-1 ring-line">
+          <div className="pointer-events-none absolute top-2 left-2 max-w-[70%] rounded-lg bg-surface px-3 py-2 text-[length:calc(12px*var(--cs-text,1))] leading-snug shadow-pop ring-1 ring-line">
             <span className="font-medium text-dim">{tip.type === "research" ? "Research" : KIND_LABEL[tip.kind ?? "note"]}</span> · {tip.label}
           </div>
         )}
       </div>
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-1 text-[length:calc(11.5px*var(--pf-text,1))] text-dim">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-1 text-[length:calc(11.5px*var(--cs-text,1))] text-dim">
         <Legend color="var(--fg)" label="Project" />
         <Legend color="var(--viz-topic)" label="Topic" />
         <Legend color="var(--viz-learning)" label="Learning" />
@@ -674,7 +674,7 @@ function Graph({ data }: { data: Knowledge }): React.JSX.Element {
           <span className="text-subtle">Scroll to zoom · drag to move</span>
         )}
       </div>
-      <p className="px-1 text-[length:calc(11.5px*var(--pf-text,1))] text-subtle">Click a dot for the lesson. Bigger dots were used more; crossed ones failed.</p>
+      <p className="px-1 text-[length:calc(11.5px*var(--cs-text,1))] text-subtle">Click a dot for the lesson. Bigger dots were used more; crossed ones failed.</p>
 
       {sel && <Details node={sel} onClose={() => setSelected(null)} />}
     </div>
@@ -700,9 +700,9 @@ function Details({ node, onClose }: { node: KnowledgeNode; onClose: () => void }
     node.from_team ? "from a teammate" : node.team ? "shared with team" : null,
   ].filter(Boolean);
   return (
-    <div data-testid="knowledge-details" className="flex flex-col gap-2 rounded-xl border border-line bg-surface px-4 py-3 text-[length:calc(13px*var(--pf-text,1))]">
+    <div data-testid="knowledge-details" className="flex flex-col gap-2 rounded-xl border border-line bg-surface px-4 py-3 text-[length:calc(13px*var(--cs-text,1))]">
       <div className="flex items-start gap-2">
-        <span className="min-w-0 flex-1 text-[length:calc(12px*var(--pf-text,1))] text-dim">{meta.join(" · ")}</span>
+        <span className="min-w-0 flex-1 text-[length:calc(12px*var(--cs-text,1))] text-dim">{meta.join(" · ")}</span>
         <button type="button" aria-label="Close" onClick={onClose} className="grid size-6 shrink-0 place-items-center rounded text-subtle hover:bg-raised hover:text-fg">
           <X size={13} />
         </button>
@@ -720,9 +720,9 @@ function Details({ node, onClose }: { node: KnowledgeNode; onClose: () => void }
           {node.instead}
         </p>
       )}
-      {node.stale && <p className="text-[length:calc(12px*var(--pf-text,1))] text-subtle">May be out of date: {node.stale}</p>}
+      {node.stale && <p className="text-[length:calc(12px*var(--cs-text,1))] text-subtle">May be out of date: {node.stale}</p>}
       {node.sources && node.sources.length > 0 && (
-        <ul className="flex flex-col gap-0.5 text-[length:calc(12px*var(--pf-text,1))] text-dim [overflow-wrap:anywhere]">
+        <ul className="flex flex-col gap-0.5 text-[length:calc(12px*var(--cs-text,1))] text-dim [overflow-wrap:anywhere]">
           {node.sources.slice(0, 5).map((s) => (
             <li key={s}>{s}</li>
           ))}

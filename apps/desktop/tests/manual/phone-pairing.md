@@ -7,16 +7,16 @@ Run against `npx vite` in apps/desktop (port 1420).
 1. Open the page. "Pair with your Mac" shows, with three steps: open Settings → Phone and
    click Pair a phone; open the phone's Camera app and point it at the code; tap the link.
 2. There is no "Scan the code" button.
-3. Open "Paste the code instead", paste `pf1.used`, tap Pair. The error says the code was
+3. Open "Paste the code instead", paste `cs1.used`, tap Pair. The error says the code was
    already used or has expired, and tells you to click New code on the Mac.
-4. Replace it with `pf1.fresh`, tap Pair. The pair screen goes away (the sessions list shows).
+4. Replace it with `cs1.fresh`, tap Pair. The pair screen goes away (the sessions list shows).
 
 ## B. iPhone Safari keeps the camera code for the home-screen app
 
-1. With `pf.phone.pairCode` = `pf1.kept` in sessionStorage, open the unpaired page. A card
+1. With `cs.phone.pairCode` = `cs1.kept` in sessionStorage, open the unpaired page. A card
    says "Your code is ready. Add Commonshell to your Home Screen first", with Copy code and
    Use it in Safari instead.
-2. Tap Use it in Safari instead. It pairs with `pf1.kept` and the pair screen goes away.
+2. Tap Use it in Safari instead. It pairs with `cs1.kept` and the pair screen goes away.
 
 ## C. Mac: Settings → Phone (tests/harness/pairing.html)
 

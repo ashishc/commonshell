@@ -1,4 +1,4 @@
-// Mirrors the JSON produced by pf-core (serde). Keep in sync with crates/pf-core.
+// Mirrors the JSON produced by cs-core (serde). Keep in sync with crates/cs-core.
 
 export type TaskStatus = "todo" | "in_progress" | "blocked" | "done" | "cancelled";
 

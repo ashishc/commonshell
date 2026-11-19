@@ -17,7 +17,7 @@ Run against `npx vite` in apps/desktop (port 1420), at 390×844. The harness ans
 
 ## C. The kept list belongs to one Mac
 
-1. Set localStorage `pf.pwa.mac` to `m2` and reload with ?projectsDelay=3000.
+1. Set localStorage `cs.pwa.mac` to `m2` and reload with ?projectsDelay=3000.
 2. Tap Projects. "Loading projects…" shows (another Mac's list is not reused).
 
 ## D. The Projects code is fetched before the tab is tapped

@@ -2,12 +2,12 @@
 //!
 //! - a session is blocked waiting for them (a question or a permission
 //!   prompt), or
-//! - they asked to be told (Claude calls the `notify_user` tool of `pf mcp`,
+//! - they asked to be told (Claude calls the `notify_user` tool of `cs mcp`,
 //!   which reaches this app over its owner-only socket, see `microbrowser`).
 //!
 //! They go only to this person: this Mac (when Commonshell isn't the focused
 //! window) and, as a `notify` session event, the phones paired with this Mac
-//! (`pf_remote` only serves trusted devices; each shows it when the app isn't
+//! (`cs_remote` only serves trusted devices; each shows it when the app isn't
 //! on screen). Requests are accepted only for sessions running here, and the
 //! same message isn't repeated.
 
@@ -15,7 +15,7 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
-use pf_session::{ChatItem, Manager, SessionEvent, SessionInfo, Status};
+use cs_session::{ChatItem, Manager, SessionEvent, SessionInfo, Status};
 use tauri::{AppHandle, Emitter};
 use tauri_plugin_notification::NotificationExt;
 

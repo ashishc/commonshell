@@ -2,9 +2,9 @@
 """Hand a coding task to the local model and iterate until a check passes.
 
     python3 tools/delegate.py --spec spec.md \
-        --write crates/pf-core/src/foo.rs \
-        --context crates/pf-core/src/lib.rs crates/pf-core/src/store.rs \
-        --check "cargo test -q -p pf-core"
+        --write crates/cs-core/src/foo.rs \
+        --context crates/cs-core/src/lib.rs crates/cs-core/src/store.rs \
+        --check "cargo test -q -p cs-core"
 
 The model may only write the --write paths. After each round the check
 command runs; on failure its output goes back to the model. Every round is

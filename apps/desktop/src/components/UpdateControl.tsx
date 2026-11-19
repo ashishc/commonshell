@@ -48,7 +48,7 @@ export function UpdateButton(): React.JSX.Element | null {
           ? "Working sessions stop now. Each one reopens and resumes after the restart."
           : `Install version ${update.version} and restart${update.status === "available" && update.notes ? `\n\nWhat's new:\n${update.notes}` : ""}`
       }
-      className="ml-1.5 flex h-7 shrink-0 items-center gap-1.5 rounded-md bg-accent px-2.5 text-[length:calc(12.5px*var(--pf-text,1))] font-medium text-white transition-colors hover:opacity-90 disabled:opacity-70"
+      className="ml-1.5 flex h-7 shrink-0 items-center gap-1.5 rounded-md bg-accent px-2.5 text-[length:calc(12.5px*var(--cs-text,1))] font-medium text-white transition-colors hover:opacity-90 disabled:opacity-70"
     >
       <ArrowDownToLine size={14} strokeWidth={2} />
       <span className="whitespace-nowrap">{label}</span>
@@ -77,21 +77,21 @@ export function UpdateCard(props: { version: string | null }): React.JSX.Element
   return (
     <Card title="Software update">
       <div data-testid="update-card" className="flex flex-col gap-3 px-4 py-3.5">
-        <p className="text-[length:calc(13.5px*var(--pf-text,1))] leading-relaxed text-fg" role="status">
+        <p className="text-[length:calc(13.5px*var(--cs-text,1))] leading-relaxed text-fg" role="status">
           {text}
         </p>
         {armed && (
-          <p className="text-[length:calc(12.5px*var(--pf-text,1))] leading-relaxed text-dim">
+          <p className="text-[length:calc(12.5px*var(--cs-text,1))] leading-relaxed text-dim">
             Sessions are still working. Restarting stops them now; they reopen and resume afterwards.
           </p>
         )}
         {update.status === "available" && update.notes && (
-          <pre className="max-h-40 overflow-auto rounded-md bg-raised p-3 font-sans text-[length:calc(12.5px*var(--pf-text,1))] leading-relaxed whitespace-pre-wrap text-dim">
+          <pre className="max-h-40 overflow-auto rounded-md bg-raised p-3 font-sans text-[length:calc(12.5px*var(--cs-text,1))] leading-relaxed whitespace-pre-wrap text-dim">
             {update.notes}
           </pre>
         )}
         {update.status === "error" && (
-          <p className="text-[length:calc(12.5px*var(--pf-text,1))] leading-relaxed text-danger">Could not update: {update.message}</p>
+          <p className="text-[length:calc(12.5px*var(--cs-text,1))] leading-relaxed text-danger">Could not update: {update.message}</p>
         )}
         <div className="flex flex-wrap gap-2">
           <button
@@ -99,7 +99,7 @@ export function UpdateCard(props: { version: string | null }): React.JSX.Element
             data-testid="update-check"
             onClick={() => void checkForUpdate(true)}
             disabled={checking || installing}
-            className="flex items-center gap-1.5 rounded-md border border-line bg-raised px-3 py-1.5 text-[length:calc(13px*var(--pf-text,1))] text-fg transition-colors hover:bg-line disabled:opacity-60"
+            className="flex items-center gap-1.5 rounded-md border border-line bg-raised px-3 py-1.5 text-[length:calc(13px*var(--cs-text,1))] text-fg transition-colors hover:bg-line disabled:opacity-60"
           >
             <RefreshCw size={14} strokeWidth={1.8} className={checking ? "animate-spin" : ""} />
             Check for updates
@@ -109,7 +109,7 @@ export function UpdateCard(props: { version: string | null }): React.JSX.Element
               type="button"
               data-testid="update-install"
               onClick={() => void install()}
-              className="flex items-center gap-1.5 rounded-md bg-accent px-3 py-1.5 text-[length:calc(13px*var(--pf-text,1))] font-medium text-white transition-opacity hover:opacity-90"
+              className="flex items-center gap-1.5 rounded-md bg-accent px-3 py-1.5 text-[length:calc(13px*var(--cs-text,1))] font-medium text-white transition-opacity hover:opacity-90"
             >
               <ArrowDownToLine size={14} strokeWidth={2} />
               {armed ? "Restart and update" : `Install ${update.version} and restart`}

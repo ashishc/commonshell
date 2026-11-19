@@ -4,7 +4,7 @@ File to write (return the COMPLETE file): `apps/desktop/src/components/AgentCard
 
 No comments or prose before the first import. TypeScript strict; React function components; Tailwind classes only.
 
-The card lists what Pathfinder agent sessions do (recall, write-back, memory graph, tools…) with an on/off switch for
+The card lists what Commonshell agent sessions do (recall, write-back, memory graph, tools…) with an on/off switch for
 each, so the user picks them at run time. It's rendered in `SettingsPanel` right after the Setup card, as `<AgentCard />`.
 
 ## Imports (exactly)
@@ -34,7 +34,7 @@ on failure `setError(String(e))`; finally `setBusy(null)`.
 Render `<Card title="Agent">`:
 - While `data` is null and there is no error: `<Row label="Loading…"><span /></Row>`.
 - For each feature `f` in `data.features` (in order), a `<Row>` with `label` = `LABELS[f.name] ?? f.name`,
-  `hint` = `f.description`, plus `" Set by " + f.key + " in Pathfinder's environment."` appended (after a space) when
+  `hint` = `f.description`, plus `" Set by " + f.key + " in Commonshell's environment."` appended (after a space) when
   `data.overridden.includes(f.key)`, and `htmlFor` = `` `agent-${f.name}` ``. Child: a switch button, exactly like this
   (copy the classes):
   ```tsx

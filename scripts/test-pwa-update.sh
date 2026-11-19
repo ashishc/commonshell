@@ -6,7 +6,7 @@
 set -eu
 root="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$root"
-PF="${PF:-$root/target/debug/pf}"
+CS="${CS:-$root/target/debug/cs}"
 export PATH="$HOME/.cargo/bin:$PATH"
 (cd apps/desktop && npm run pwa:build >/dev/null)
 (cd apps/desktop/dist-pwa && exec python3 -m http.server 1441 --bind 127.0.0.1) > target/pwa-http.log 2>&1 &
@@ -22,4 +22,4 @@ http.server.HTTPServer(('127.0.0.1', 8798), H).serve_forever()" "$root/apps/desk
 deploy=$!
 trap 'kill $web $deploy 2>/dev/null; (cd apps/desktop && npm run pwa:build >/dev/null)' EXIT
 sleep 1
-"$PF" test --side tests/commonshell/pwa-update.side --no-visual --no-reflect
+"$CS" test --side tests/commonshell/pwa-update.side --no-visual --no-reflect

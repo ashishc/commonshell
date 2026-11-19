@@ -14,7 +14,7 @@ set -eu
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 export PATH="$HOME/.cargo/bin:$PATH"
 if [ -z "${TAURI_SIGNING_PRIVATE_KEY:-}" ]; then
-  for key in "$HOME/.tauri/commonshell-updater.key" "$HOME/.tauri/pathfinder-updater.key"; do
+  for key in "$HOME/.tauri/commonshell-updater.key" "$HOME/.tauri/commonshell-updater.key"; do
     if [ -f "$key" ]; then
       # The key itself, not its path: Tauri reads this variable as the key's text.
       TAURI_SIGNING_PRIVATE_KEY=$(cat "$key")
@@ -48,11 +48,11 @@ fi
 
 DEB=$(ls "$OUT"/deb/Commonshell_"${VERSION}"_*.deb | head -n 1)
 APPIMAGE=$(ls "$OUT"/appimage/Commonshell_"${VERSION}"_*.AppImage | head -n 1)
-# What the package needs from the system, and the pf launcher inside it.
+# What the package needs from the system, and the cs launcher inside it.
 dpkg-deb --field "$DEB" Package Version Architecture Depends Recommends
 # (grep reads it all: -q would close the pipe early and dpkg-deb report it.)
-dpkg-deb --contents "$DEB" | grep 'usr/lib/Commonshell/bin/pf$' >/dev/null ||
-  { echo "The .deb has no usr/lib/Commonshell/bin/pf launcher." >&2; exit 1; }
+dpkg-deb --contents "$DEB" | grep 'usr/lib/Commonshell/bin/cs$' >/dev/null ||
+  { echo "The .deb has no usr/lib/Commonshell/bin/cs launcher." >&2; exit 1; }
 for f in "$DEB" "$APPIMAGE"; do
   echo "$(basename "$f"): $(du -h "$f" | cut -f1)  SHA-256 $(sha256sum "$f" | cut -d' ' -f1)"
 done

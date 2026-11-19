@@ -51,7 +51,7 @@ export function UsagePanel(): React.JSX.Element {
   }
   if (!data) {
     return (
-      <div data-testid="usage-loading" className="flex items-center gap-2 px-1 py-6 text-[length:calc(13px*var(--pf-text,1))] text-dim">
+      <div data-testid="usage-loading" className="flex items-center gap-2 px-1 py-6 text-[length:calc(13px*var(--cs-text,1))] text-dim">
         <RefreshCw size={14} className="animate-spin" /> Reading the session transcripts…
       </div>
     );
@@ -59,8 +59,8 @@ export function UsagePanel(): React.JSX.Element {
   if (data.days.length === 0) {
     return (
       <div data-testid="usage-empty" className="flex flex-col items-center gap-2 rounded-2xl border border-line bg-surface px-8 py-10 text-center">
-        <h3 className="text-[length:calc(16px*var(--pf-text,1))] font-semibold">No agent sessions to measure yet</h3>
-        <p className="max-w-md text-[length:calc(13px*var(--pf-text,1))] leading-relaxed text-dim">
+        <h3 className="text-[length:calc(16px*var(--cs-text,1))] font-semibold">No agent sessions to measure yet</h3>
+        <p className="max-w-md text-[length:calc(13px*var(--cs-text,1))] leading-relaxed text-dim">
           Token use appears once a Claude session has run. Start one and come back: the numbers come from its transcript.
         </p>
       </div>
@@ -73,8 +73,8 @@ export function UsagePanel(): React.JSX.Element {
     <div data-testid="usage" className="flex flex-col gap-7">
       <div className="flex items-start gap-2 px-1">
         <div className="flex min-w-0 flex-1 flex-col gap-1.5">
-          <h3 className="text-[length:calc(17px*var(--pf-text,1))] font-semibold tracking-tight">What the agents cost, and what Commonshell saved</h3>
-          <p className="text-[length:calc(13px*var(--pf-text,1))] leading-relaxed text-dim">
+          <h3 className="text-[length:calc(17px*var(--cs-text,1))] font-semibold tracking-tight">What the agents cost, and what Commonshell saved</h3>
+          <p className="text-[length:calc(13px*var(--cs-text,1))] leading-relaxed text-dim">
             Each request sends the whole conversation again. The prompt cache serves most of it at a fraction of the cost; these
             numbers show how much was served that way, and how many web lookups were answered from memory instead.
           </p>
@@ -146,11 +146,11 @@ export function UsagePanel(): React.JSX.Element {
       />
 
       <section className="flex flex-col gap-2">
-        <h4 className="px-1 text-[length:calc(11px*var(--pf-text,1))] font-semibold tracking-[0.08em] text-subtle uppercase">Largest tabs</h4>
+        <h4 className="px-1 text-[length:calc(11px*var(--cs-text,1))] font-semibold tracking-[0.08em] text-subtle uppercase">Largest tabs</h4>
         <TabsTable rows={data.tabs} />
       </section>
 
-      <p className="px-1 text-[length:calc(12px*var(--pf-text,1))] leading-relaxed text-subtle">
+      <p className="px-1 text-[length:calc(12px*var(--cs-text,1))] leading-relaxed text-subtle">
         Cache misses after a pause of over five minutes are when a tab sat idle and its cache expired; {t.cold_misses.toLocaleString()} were
         the first request of a session. Commonshell's own summaries used {tokens(t.summary_tokens)} tokens in {t.summaries.toLocaleString()} calls.
         Context is input plus cache writes and reads; output tokens aren't counted.
@@ -161,21 +161,21 @@ export function UsagePanel(): React.JSX.Element {
 
 function Notice(props: { children: React.ReactNode }): React.JSX.Element {
   return (
-    <div className="flex items-center gap-3 rounded-xl border border-line bg-surface px-4 py-3 text-[length:calc(13px*var(--pf-text,1))] text-dim">{props.children}</div>
+    <div className="flex items-center gap-3 rounded-xl border border-line bg-surface px-4 py-3 text-[length:calc(13px*var(--cs-text,1))] text-dim">{props.children}</div>
   );
 }
 
 function Stat(props: { testid: string; icon: React.ReactNode; value: string; label: string; detail: string }): React.JSX.Element {
   return (
     <div data-testid={props.testid} className="flex flex-col gap-1 rounded-xl border border-line bg-surface px-3.5 py-3">
-      <span className="flex items-center gap-1.5 text-[length:calc(12px*var(--pf-text,1))] font-medium text-dim">
+      <span className="flex items-center gap-1.5 text-[length:calc(12px*var(--cs-text,1))] font-medium text-dim">
         {props.icon}
         {props.label}
       </span>
-      <span data-testid={`${props.testid}-value`} className="text-[length:calc(26px*var(--pf-text,1))] leading-tight font-semibold tracking-tight tabular-nums">
+      <span data-testid={`${props.testid}-value`} className="text-[length:calc(26px*var(--cs-text,1))] leading-tight font-semibold tracking-tight tabular-nums">
         {props.value}
       </span>
-      <span className="text-[length:calc(11.5px*var(--pf-text,1))] leading-snug text-subtle">{props.detail}</span>
+      <span className="text-[length:calc(11.5px*var(--cs-text,1))] leading-snug text-subtle">{props.detail}</span>
     </div>
   );
 }
@@ -224,10 +224,10 @@ function Chart(props: ChartProps): React.JSX.Element {
 
   return (
     <section className="flex flex-col gap-2" data-testid={props.testid}>
-      <h4 className="px-1 text-[length:calc(11px*var(--pf-text,1))] font-semibold tracking-[0.08em] text-subtle uppercase">{props.title}</h4>
+      <h4 className="px-1 text-[length:calc(11px*var(--cs-text,1))] font-semibold tracking-[0.08em] text-subtle uppercase">{props.title}</h4>
       <div className="flex flex-col gap-2 rounded-xl border border-line bg-surface px-3.5 py-3">
-        <div className="flex items-baseline gap-2 text-[length:calc(12px*var(--pf-text,1))]">
-          <span className="text-[length:calc(18px*var(--pf-text,1))] font-semibold tabular-nums">{props.headline(i)}</span>
+        <div className="flex items-baseline gap-2 text-[length:calc(12px*var(--cs-text,1))]">
+          <span className="text-[length:calc(18px*var(--cs-text,1))] font-semibold tabular-nums">{props.headline(i)}</span>
           <span className="text-dim">
             {hover === null ? `on ${shortDay(days[i].day)}` : props.hover(i)}
           </span>
@@ -307,14 +307,14 @@ function Chart(props: ChartProps): React.JSX.Element {
 
 function TabsTable(props: { rows: Usage["tabs"] }): React.JSX.Element {
   if (props.rows.length === 0) {
-    return <p className="rounded-xl border border-line bg-surface px-4 py-3 text-[length:calc(12.5px*var(--pf-text,1))] text-dim">No tabs measured yet.</p>;
+    return <p className="rounded-xl border border-line bg-surface px-4 py-3 text-[length:calc(12.5px*var(--cs-text,1))] text-dim">No tabs measured yet.</p>;
   }
   return (
     <div className="overflow-x-auto rounded-xl border border-line bg-surface">
-      <table data-testid="usage-tabs" className="w-full border-collapse text-[length:calc(11.5px*var(--pf-text,1))] tabular-nums">
+      <table data-testid="usage-tabs" className="w-full border-collapse text-[length:calc(11.5px*var(--cs-text,1))] tabular-nums">
         <caption className="sr-only">Token use for the largest agent tabs</caption>
         <thead>
-          <tr className="border-b border-line text-left text-[length:calc(11px*var(--pf-text,1))] font-medium text-subtle">
+          <tr className="border-b border-line text-left text-[length:calc(11px*var(--cs-text,1))] font-medium text-subtle">
             <th scope="col" className="px-2 py-2">Tab</th>
             <th scope="col" className="px-2 py-2">Project</th>
             <th scope="col" className="px-2 py-2 whitespace-nowrap">Day</th>
@@ -329,7 +329,7 @@ function TabsTable(props: { rows: Usage["tabs"] }): React.JSX.Element {
         <tbody className="divide-y divide-line">
           {props.rows.map((r) => (
             <tr key={`${r.tab}-${r.day}`} className="hover:bg-raised/60">
-              <td className="px-2 py-2 font-mono text-[length:calc(11.5px*var(--pf-text,1))] text-dim">{r.tab}</td>
+              <td className="px-2 py-2 font-mono text-[length:calc(11.5px*var(--cs-text,1))] text-dim">{r.tab}</td>
               <td className="max-w-[9rem] truncate px-2 py-2">{r.project}</td>
               <td className="px-2 py-2 whitespace-nowrap text-dim">{shortDay(r.day)}</td>
               <td className="px-2 py-2 text-right">{r.requests.toLocaleString()}</td>

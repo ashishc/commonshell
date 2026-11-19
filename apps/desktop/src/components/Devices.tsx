@@ -172,8 +172,8 @@ export function Devices(): React.JSX.Element {
   return (
     <div className="flex flex-col gap-4">
       <div>
-        <h2 className="text-[length:calc(1.125rem*var(--pf-text,1))] leading-[calc(1.75rem*var(--pf-text,1))] font-semibold">Devices</h2>
-        <p className="text-[length:calc(0.875rem*var(--pf-text,1))] leading-[calc(1.25rem*var(--pf-text,1))] text-zinc-500 dark:text-zinc-400">This device: {status.name}</p>
+        <h2 className="text-[length:calc(1.125rem*var(--cs-text,1))] leading-[calc(1.75rem*var(--cs-text,1))] font-semibold">Devices</h2>
+        <p className="text-[length:calc(0.875rem*var(--cs-text,1))] leading-[calc(1.25rem*var(--cs-text,1))] text-zinc-500 dark:text-zinc-400">This device: {status.name}</p>
       </div>
       {alert}
 
@@ -190,10 +190,10 @@ export function Devices(): React.JSX.Element {
             <div className="min-w-0 flex-1">
               <p>
                 <span className="font-medium">{d.name}</span>{" "}
-                <span className="text-[length:calc(0.875rem*var(--pf-text,1))] leading-[calc(1.25rem*var(--pf-text,1))] text-zinc-500 dark:text-zinc-400">{statusText(d)}</span>
+                <span className="text-[length:calc(0.875rem*var(--cs-text,1))] leading-[calc(1.25rem*var(--cs-text,1))] text-zinc-500 dark:text-zinc-400">{statusText(d)}</span>
               </p>
               {d.last_error && !d.revoked_at && !d.this_device && (
-                <p data-testid="device-error" className="line-clamp-2 text-[length:calc(0.875rem*var(--pf-text,1))] leading-[calc(1.25rem*var(--pf-text,1))] text-amber-600 dark:text-amber-400">
+                <p data-testid="device-error" className="line-clamp-2 text-[length:calc(0.875rem*var(--cs-text,1))] leading-[calc(1.25rem*var(--cs-text,1))] text-amber-600 dark:text-amber-400">
                   {d.last_error}
                 </p>
               )}
@@ -217,7 +217,7 @@ export function Devices(): React.JSX.Element {
         ))}
       </ul>
       {others.length === 0 && (
-        <p data-testid="devices-empty" className="text-[length:calc(0.875rem*var(--pf-text,1))] leading-[calc(1.25rem*var(--pf-text,1))] text-zinc-500 dark:text-zinc-400">
+        <p data-testid="devices-empty" className="text-[length:calc(0.875rem*var(--cs-text,1))] leading-[calc(1.25rem*var(--cs-text,1))] text-zinc-500 dark:text-zinc-400">
           No other devices yet. Pair one below.
         </p>
       )}
@@ -249,7 +249,7 @@ export function Devices(): React.JSX.Element {
             />
             <code
               data-testid="pair-code"
-              className="block break-all rounded-lg bg-zinc-100 p-2 text-[length:calc(0.75rem*var(--pf-text,1))] leading-[calc(1rem*var(--pf-text,1))] dark:bg-zinc-800"
+              className="block break-all rounded-lg bg-zinc-100 p-2 text-[length:calc(0.75rem*var(--cs-text,1))] leading-[calc(1rem*var(--cs-text,1))] dark:bg-zinc-800"
             >
               {invite.code}
             </code>
@@ -261,7 +261,7 @@ export function Devices(): React.JSX.Element {
             >
               {copied ? "Copied" : "Copy code"}
             </button>
-            <p className="text-[length:calc(0.875rem*var(--pf-text,1))] leading-[calc(1.25rem*var(--pf-text,1))] text-zinc-500 dark:text-zinc-400">
+            <p className="text-[length:calc(0.875rem*var(--cs-text,1))] leading-[calc(1.25rem*var(--cs-text,1))] text-zinc-500 dark:text-zinc-400">
               On the other device, open Devices and enter this code. It works once, for 10 minutes.
             </p>
           </div>

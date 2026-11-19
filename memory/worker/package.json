@@ -1,5 +1,5 @@
 {
-  "name": "pathfinder-memory-worker",
+  "name": "commonshell-memory-worker",
   "private": true,
   "type": "module",
   "scripts": {

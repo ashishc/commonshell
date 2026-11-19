@@ -108,7 +108,7 @@
    "commands": [
     {
      "command": "executeScript",
-     "target": "localStorage.setItem('pf.pwa.mac','m2'); return 1",
+     "target": "localStorage.setItem('cs.pwa.mac','m2'); return 1",
      "value": ""
     },
     {
@@ -133,7 +133,7 @@
     },
     {
      "command": "executeScript",
-     "target": "localStorage.removeItem('pf.pwa.mac'); return 1",
+     "target": "localStorage.removeItem('cs.pwa.mac'); return 1",
      "value": ""
     }
    ]

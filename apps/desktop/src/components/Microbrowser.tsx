@@ -25,7 +25,7 @@ import { createPortal } from "react-dom";
 
 // The microbrowser: one desktop browser, shared by the user (who uses it
 // like any browser, full screen) and Claude (whose .side tests run in it with
-// `pf test --shared-browser`). Test progress still streams to the app
+// `cs test --shared-browser`). Test progress still streams to the app
 // (src-tauri/src/microbrowser.rs), which opens the picture-in-picture window
 // when a run starts, with the test's commands ticking along its bottom.
 
@@ -51,7 +51,7 @@ export type LiveEvent =
   | { type: "resync" }
   | { type: "browse"; state: BrowseState };
 
-/** The shared browser (pf_core::webtest::browse), as the Mac reports it. */
+/** The shared browser (cs_core::webtest::browse), as the Mac reports it. */
 export type BrowseState = {
   open: boolean;
   url?: string;
@@ -85,7 +85,7 @@ function CaptureNotice(props: { captured: NonNullable<BrowseState["captured"]>; 
   const reveal = () =>
     void import("@tauri-apps/plugin-opener").then(({ revealItemInDir }) => revealItemInDir(props.captured.path)).catch(() => {});
   return (
-    <div data-testid="mb-captured" className="flex min-w-0 items-center gap-2 rounded-lg bg-[color-mix(in_srgb,var(--ok)_12%,transparent)] px-3 py-1.5 text-[length:calc(11.5px*var(--pf-text,1))]">
+    <div data-testid="mb-captured" className="flex min-w-0 items-center gap-2 rounded-lg bg-[color-mix(in_srgb,var(--ok)_12%,transparent)] px-3 py-1.5 text-[length:calc(11.5px*var(--cs-text,1))]">
       {props.captured.kind === "video" ? <Video size={13} className="shrink-0 text-ok" /> : <Camera size={13} className="shrink-0 text-ok" />}
       <span className="min-w-0 flex-1 truncate" title={props.captured.path}>
         {props.phone ? "Saved on your Mac: " : "Saved "}
@@ -151,7 +151,7 @@ export function useBrowserOpen(source: RunSource = localSource): boolean {
   return open;
 }
 
-/** Follow live runs. One `pf test` can run several tests; they are kept
+/** Follow live runs. One `cs test` can run several tests; they are kept
  * together as a batch until it reports "saved". `onStart` fires per test.
  * `resync` reloads the current batch (after a reconnect). */
 export function useLiveRun(
@@ -280,7 +280,7 @@ function Device(props: {
           <span className="size-2 rounded-full bg-[#febc2e]" />
           <span className="size-2 rounded-full bg-[#28c840]" />
         </span>
-        <div className="flex min-w-0 flex-1 items-center gap-1.5 rounded-full border border-line bg-canvas px-3 py-1 text-[length:calc(11.5px*var(--pf-text,1))] text-dim">
+        <div className="flex min-w-0 flex-1 items-center gap-1.5 rounded-full border border-line bg-canvas px-3 py-1 text-[length:calc(11.5px*var(--cs-text,1))] text-dim">
           <Globe size={12} strokeWidth={1.8} className="shrink-0 text-subtle" />
           <span data-testid="mb-url" className="min-w-0 truncate font-mono">
             {props.url ? hostOf(props.url) : "about:blank"}
@@ -303,8 +303,8 @@ const PAGE_SIZES = [
   { label: "Tablet", w: 768, h: 1024 },
   { label: "Phone", w: 390, h: 844 },
 ] as const;
-const SIZE_KEY = "pf.microbrowser.size";
-const RECENT_KEY = "pf.microbrowser.recent";
+const SIZE_KEY = "cs.microbrowser.size";
+const RECENT_KEY = "cs.microbrowser.recent";
 
 function readRecent(): string[] {
   try {
@@ -326,7 +326,7 @@ function readSize(): { w: number; h: number } {
 }
 
 /** The command panel: shown or hidden, and how tall. */
-const COMMANDS_KEY = "pf.microbrowser.commands";
+const COMMANDS_KEY = "cs.microbrowser.commands";
 const COMMANDS_MIN = 80;
 
 function readCommands(): { hidden: boolean; height: number } {
@@ -365,16 +365,16 @@ function StepList({ steps, testid = "mb-steps" }: { steps: LiveStep[]; testid?: 
     <ol data-testid={testid} className="flex flex-col">
       {steps.map((s) => (
         <li key={s.index} data-state={s.state} className="flex flex-col gap-0.5 border-b border-line px-1 py-1.5 last:border-0">
-          <div className="flex items-center gap-2 text-[length:calc(12px*var(--pf-text,1))]">
+          <div className="flex items-center gap-2 text-[length:calc(12px*var(--cs-text,1))]">
             <StepIcon state={s.state} />
             <span className={`shrink-0 font-medium ${s.state === "pending" ? "text-subtle" : "text-fg"}`}>{s.command}</span>
-            <span className="min-w-0 flex-1 truncate font-mono text-[length:calc(11px*var(--pf-text,1))] text-subtle" title={s.target}>
+            <span className="min-w-0 flex-1 truncate font-mono text-[length:calc(11px*var(--cs-text,1))] text-subtle" title={s.target}>
               {s.target}
               {s.value ? ` · ${s.value}` : ""}
             </span>
-            {s.ms !== undefined && <span className="shrink-0 text-[length:calc(10.5px*var(--pf-text,1))] text-subtle tabular-nums">{s.ms} ms</span>}
+            {s.ms !== undefined && <span className="shrink-0 text-[length:calc(10.5px*var(--cs-text,1))] text-subtle tabular-nums">{s.ms} ms</span>}
           </div>
-          {s.error && <p className="pl-[22px] text-[length:calc(11.5px*var(--pf-text,1))] leading-snug text-danger">{s.error}</p>}
+          {s.error && <p className="pl-[22px] text-[length:calc(11.5px*var(--cs-text,1))] leading-snug text-danger">{s.error}</p>}
         </li>
       ))}
     </ol>
@@ -384,7 +384,7 @@ function StepList({ steps, testid = "mb-steps" }: { steps: LiveStep[]; testid?: 
 /** The shared browser's tabs: pick one, close one, or open another. */
 function TabStrip(props: { tabs: BrowserTab[]; act: Act; onNew: () => void }): React.JSX.Element {
   return (
-    <div role="tablist" data-testid="mb-tabs" className="flex min-w-0 items-center gap-1 overflow-x-auto overflow-y-hidden pf-no-scrollbar">
+    <div role="tablist" data-testid="mb-tabs" className="flex min-w-0 items-center gap-1 overflow-x-auto overflow-y-hidden cs-no-scrollbar">
       {props.tabs.map((t, i) => (
         <div
           key={t.id}
@@ -393,7 +393,7 @@ function TabStrip(props: { tabs: BrowserTab[]; act: Act; onNew: () => void }): R
           data-testid={`mb-tab-${i}`}
           title={t.url || "New tab"}
           onClick={() => !t.active && void props.act({ action: "tab_switch", id: t.id })}
-          className={`group flex h-7 max-w-44 min-w-20 shrink-0 cursor-default items-center gap-1 rounded-md pr-0.5 pl-2.5 text-[length:calc(11.5px*var(--pf-text,1))] ${
+          className={`group flex h-7 max-w-44 min-w-20 shrink-0 cursor-default items-center gap-1 rounded-md pr-0.5 pl-2.5 text-[length:calc(11.5px*var(--cs-text,1))] ${
             t.active ? "bg-canvas text-fg ring-1 ring-line" : "text-dim hover:bg-raised hover:text-fg"
           }`}
         >
@@ -452,7 +452,7 @@ function RunSteps({ runs }: { runs: LiveRun[] }): React.JSX.Element {
         const status = !r.done ? "Running" : r.passed ? "Passed" : "Failed";
         return (
           <div key={r.run_id} className="flex flex-col gap-1">
-            <div className="flex items-center gap-2 text-[length:calc(11.5px*var(--pf-text,1))]">
+            <div className="flex items-center gap-2 text-[length:calc(11.5px*var(--cs-text,1))]">
               <span className="min-w-0 flex-1 truncate font-medium text-fg" title={r.name}>
                 {r.name}
               </span>
@@ -461,7 +461,7 @@ function RunSteps({ runs }: { runs: LiveRun[] }): React.JSX.Element {
               </span>
               <span
                 data-testid="mb-run-status"
-                className={`shrink-0 rounded px-1.5 py-0.5 text-[length:calc(10.5px*var(--pf-text,1))] font-semibold ${
+                className={`shrink-0 rounded px-1.5 py-0.5 text-[length:calc(10.5px*var(--cs-text,1))] font-semibold ${
                   !r.done ? "bg-accent-soft text-accent" : r.passed ? "bg-ok/15 text-ok" : "bg-danger-soft text-danger"
                 }`}
               >
@@ -701,7 +701,7 @@ function BrowserScreen(props: {
         {ripple && (
           <span
             key={ripple.key}
-            className="pf-tap pointer-events-none absolute size-8 rounded-full bg-accent/40 ring-2 ring-accent"
+            className="cs-tap pointer-events-none absolute size-8 rounded-full bg-accent/40 ring-2 ring-accent"
             style={{ left: `${ripple.x * 100}%`, top: `${ripple.y * 100}%` }}
             onAnimationEnd={() => setRipple(null)}
           />
@@ -772,7 +772,7 @@ function BrowserScreen(props: {
             sink.current?.focus();
             setTypeHere(false);
           }}
-          className="absolute bottom-3 left-1/2 flex -translate-x-1/2 items-center gap-2 rounded-full bg-ink px-4 py-2.5 text-[length:calc(14px*var(--pf-text,1))] font-medium text-ink-fg shadow-pop"
+          className="absolute bottom-3 left-1/2 flex -translate-x-1/2 items-center gap-2 rounded-full bg-ink px-4 py-2.5 text-[length:calc(14px*var(--cs-text,1))] font-medium text-ink-fg shadow-pop"
         >
           <Keyboard size={16} strokeWidth={2} />
           Tap to type
@@ -784,7 +784,7 @@ function BrowserScreen(props: {
           data-testid="mb-zoom-reset"
           onPointerDown={(e) => e.stopPropagation()}
           onClick={() => setZoom({ s: 1, tx: 0, ty: 0 })}
-          className="absolute top-2 right-2 rounded-full bg-[#0f1211]/80 px-2.5 py-1 text-[length:calc(11px*var(--pf-text,1))] font-medium text-white"
+          className="absolute top-2 right-2 rounded-full bg-[#0f1211]/80 px-2.5 py-1 text-[length:calc(11px*var(--cs-text,1))] font-medium text-white"
         >
           {zoom.s.toFixed(1)}× · Reset
         </button>
@@ -988,9 +988,9 @@ function BrowseView(props: { source: RunSource; suggestUrl: string; phone: boole
         autoCorrect="off"
         spellCheck={false}
         placeholder="Enter a web address"
-        className={`min-w-0 flex-1 rounded-lg border border-line bg-canvas px-2.5 font-mono outline-none focus:border-line-strong ${props.phone ? "h-10 text-[length:calc(14px*var(--pf-text,1))]" : "h-8 text-[length:calc(12px*var(--pf-text,1))]"}`}
+        className={`min-w-0 flex-1 rounded-lg border border-line bg-canvas px-2.5 font-mono outline-none focus:border-line-strong ${props.phone ? "h-10 text-[length:calc(14px*var(--cs-text,1))]" : "h-8 text-[length:calc(12px*var(--cs-text,1))]"}`}
       />
-      <button type="submit" data-testid="mb-go" className="h-8 shrink-0 rounded-lg bg-ink px-3 text-[length:calc(12px*var(--pf-text,1))] font-medium text-ink-fg">
+      <button type="submit" data-testid="mb-go" className="h-8 shrink-0 rounded-lg bg-ink px-3 text-[length:calc(12px*var(--cs-text,1))] font-medium text-ink-fg">
         {open ? "Go" : "Open"}
       </button>
     </form>
@@ -1006,7 +1006,7 @@ function BrowseView(props: { source: RunSource; suggestUrl: string; phone: boole
           aria-label="Open keyboard"
           disabled={!open}
           onClick={() => keyboard.current?.focus()}
-          className="flex h-8 shrink-0 items-center gap-1.5 rounded-md bg-raised px-2.5 text-[length:calc(12.5px*var(--pf-text,1))] font-medium text-fg active:opacity-80 disabled:opacity-40"
+          className="flex h-8 shrink-0 items-center gap-1.5 rounded-md bg-raised px-2.5 text-[length:calc(12.5px*var(--cs-text,1))] font-medium text-fg active:opacity-80 disabled:opacity-40"
         >
           <Keyboard size={15} strokeWidth={2} />
           Keyboard
@@ -1026,9 +1026,9 @@ function BrowseView(props: { source: RunSource; suggestUrl: string; phone: boole
           title="Stop recording"
           aria-label="Stop recording"
           onClick={() => capture("record_stop")}
-          className="flex h-8 shrink-0 items-center gap-1.5 rounded-md bg-danger-soft px-2 text-[length:calc(11.5px*var(--pf-text,1))] font-medium text-danger tabular-nums"
+          className="flex h-8 shrink-0 items-center gap-1.5 rounded-md bg-danger-soft px-2 text-[length:calc(11.5px*var(--cs-text,1))] font-medium text-danger tabular-nums"
         >
-          <span className="size-2 rounded-full bg-danger pf-pulse" />
+          <span className="size-2 rounded-full bg-danger cs-pulse" />
           {clock(recording)}
           <Square size={11} strokeWidth={2.5} className="fill-current" />
         </button>
@@ -1094,7 +1094,7 @@ function BrowseView(props: { source: RunSource; suggestUrl: string; phone: boole
     <div ref={body} className="flex min-h-0 flex-1 flex-col">
     <div className="flex shrink-0 flex-col gap-2 px-3 pt-3 pb-2">
       {toolbar}
-      {error && <p className="rounded-lg bg-danger-soft px-3 py-2 text-[length:calc(12px*var(--pf-text,1))] text-danger">{error}</p>}
+      {error && <p className="rounded-lg bg-danger-soft px-3 py-2 text-[length:calc(12px*var(--cs-text,1))] text-danger">{error}</p>}
       {notice}
       {tabs}
     </div>
@@ -1109,7 +1109,7 @@ function BrowseView(props: { source: RunSource; suggestUrl: string; phone: boole
           ) : (
             <div className="flex flex-col items-center gap-2.5">
               <Globe size={26} strokeWidth={1.4} className="text-subtle" />
-              <p className="max-w-[260px] text-[length:calc(12.5px*var(--pf-text,1))] leading-snug text-dim">
+              <p className="max-w-[260px] text-[length:calc(12.5px*var(--cs-text,1))] leading-snug text-dim">
                 Open a site and use it like any browser. Claude's tests run here too, and your clicks and typing are recorded as steps.
               </p>
               {quick.length > 0 && (
@@ -1120,7 +1120,7 @@ function BrowseView(props: { source: RunSource; suggestUrl: string; phone: boole
                       type="button"
                       onClick={() => visit(u)}
                       title={u}
-                      className="max-w-[200px] truncate rounded-full border border-line bg-surface px-2.5 py-1 font-mono text-[length:calc(11px*var(--pf-text,1))] text-dim hover:border-line-strong hover:text-fg"
+                      className="max-w-[200px] truncate rounded-full border border-line bg-surface px-2.5 py-1 font-mono text-[length:calc(11px*var(--cs-text,1))] text-dim hover:border-line-strong hover:text-fg"
                     >
                       {hostOf(u)}
                     </button>
@@ -1135,7 +1135,7 @@ function BrowseView(props: { source: RunSource; suggestUrl: string; phone: boole
           (watched?.frame && (
             <div data-testid="mb-run-view" className="absolute inset-0">
               <img data-testid="mb-run-frame" src={watched.frame} alt={`${watched.name}, as it runs`} className="absolute inset-0 size-full object-contain" />
-              <span className="absolute bottom-2 left-2 flex items-center gap-1.5 rounded-full bg-[#0f1211]/80 py-1 pr-1 pl-2.5 text-[length:calc(11px*var(--pf-text,1))] font-medium text-white">
+              <span className="absolute bottom-2 left-2 flex items-center gap-1.5 rounded-full bg-[#0f1211]/80 py-1 pr-1 pl-2.5 text-[length:calc(11px*var(--cs-text,1))] font-medium text-white">
                 {watched.done ? "Test browser · last page" : "Test browser · watch only"}
                 {watched.done && (
                   <button
@@ -1155,7 +1155,7 @@ function BrowseView(props: { source: RunSource; suggestUrl: string; phone: boole
       </Device>
     </div>
     {open && (
-      <div className="flex shrink-0 items-center gap-2 px-3 pt-2 text-[length:calc(11.5px*var(--pf-text,1))] text-subtle">
+      <div className="flex shrink-0 items-center gap-2 px-3 pt-2 text-[length:calc(11.5px*var(--cs-text,1))] text-subtle">
         {tools}
         <span className="min-w-0 flex-1" />
         <select
@@ -1167,7 +1167,7 @@ function BrowseView(props: { source: RunSource; suggestUrl: string; phone: boole
             const [w, h] = e.target.value.split("x").map(Number);
             if (w && h) pickSize(w, h);
           }}
-          className="shrink-0 rounded-md border border-line bg-canvas px-1.5 py-0.5 text-[length:calc(11.5px*var(--pf-text,1))] text-dim outline-none hover:text-fg"
+          className="shrink-0 rounded-md border border-line bg-canvas px-1.5 py-0.5 text-[length:calc(11.5px*var(--cs-text,1))] text-dim outline-none hover:text-fg"
         >
           {!current && <option value="">{state?.viewport ? `${state.viewport[0]}×${state.viewport[1]}` : "Size"}</option>}
           {PAGE_SIZES.map((p) => (
@@ -1185,7 +1185,7 @@ function BrowseView(props: { source: RunSource; suggestUrl: string; phone: boole
       data-testid="mb-commands-bar"
       onPointerDown={dragCommands}
       title={commands.hidden ? undefined : "Drag to resize"}
-      className={`mt-2 flex h-8 shrink-0 items-center gap-2 border-t border-line px-3 text-[length:calc(11.5px*var(--pf-text,1))] ${commands.hidden ? "" : "cursor-row-resize"}`}
+      className={`mt-2 flex h-8 shrink-0 items-center gap-2 border-t border-line px-3 text-[length:calc(11.5px*var(--cs-text,1))] ${commands.hidden ? "" : "cursor-row-resize"}`}
     >
       <span className="font-medium text-fg">Commands</span>
       {commandCount > 0 && <span className="text-subtle tabular-nums">{commandCount}</span>}
@@ -1205,11 +1205,11 @@ function BrowseView(props: { source: RunSource; suggestUrl: string; phone: boole
     <div data-testid="mb-commands" style={{ height: commands.height }} className="flex shrink-0 flex-col gap-3 overflow-y-auto px-3 pb-2.5">
       {props.runs.length > 0 && <RunSteps runs={props.runs} />}
       {props.runs.length === 0 && steps.length === 0 && (
-        <p className="text-[length:calc(11.5px*var(--pf-text,1))] leading-snug text-subtle">The commands of a test show here as it runs; so do the steps you record by using the page.</p>
+        <p className="text-[length:calc(11.5px*var(--cs-text,1))] leading-snug text-subtle">The commands of a test show here as it runs; so do the steps you record by using the page.</p>
       )}
       {steps.length > 0 && (
         <div className="flex flex-col gap-1.5">
-          <div className="flex items-center gap-2 text-[length:calc(11.5px*var(--pf-text,1))]">
+          <div className="flex items-center gap-2 text-[length:calc(11.5px*var(--cs-text,1))]">
             <span className="font-medium text-fg">Recorded steps</span>
             <span className="text-subtle">{steps.length}</span>
             <span className="flex-1" />
@@ -1220,7 +1220,7 @@ function BrowseView(props: { source: RunSource; suggestUrl: string; phone: boole
               Save as test
             </button>
           </div>
-          {state?.saved && <p className="break-all text-[length:calc(11px*var(--pf-text,1))] text-ok">Saved to {state.saved}</p>}
+          {state?.saved && <p className="break-all text-[length:calc(11px*var(--cs-text,1))] text-ok">Saved to {state.saved}</p>}
           <StepList steps={steps.map((st, index) => ({ index, ...st, state: "ok" as const }))} />
         </div>
       )}
@@ -1273,7 +1273,7 @@ function FullscreenBrowser(props: {
       <div data-tauri-drag-region className="flex shrink-0 items-center gap-3 border-b border-line bg-surface py-1.5 pr-3 pl-20">
         <div className="min-w-0 flex-1">{props.toolbar}</div>
         {props.steps > 0 && (
-          <button type="button" onClick={props.onSave} title={props.saved ? `Saved to ${props.saved}` : "Save the recorded steps as a test"} className="shrink-0 rounded-md px-2 py-1 text-[length:calc(11.5px*var(--pf-text,1))] font-medium text-dim hover:bg-raised hover:text-fg">
+          <button type="button" onClick={props.onSave} title={props.saved ? `Saved to ${props.saved}` : "Save the recorded steps as a test"} className="shrink-0 rounded-md px-2 py-1 text-[length:calc(11.5px*var(--cs-text,1))] font-medium text-dim hover:bg-raised hover:text-fg">
             {props.saved ? "Saved" : `Save ${props.steps} steps as test`}
           </button>
         )}
@@ -1295,7 +1295,7 @@ function RunBadge({ runs }: { runs: LiveRun[] }): React.JSX.Element | null {
     <span
       data-testid="mb-title-status"
       title={run.name}
-      className={`ml-1 flex min-w-0 items-center gap-1.5 truncate rounded-full px-2 py-0.5 text-[length:calc(11px*var(--pf-text,1))] font-medium ${
+      className={`ml-1 flex min-w-0 items-center gap-1.5 truncate rounded-full px-2 py-0.5 text-[length:calc(11px*var(--cs-text,1))] font-medium ${
         run.passed ? "bg-ok/15 text-ok" : "bg-danger-soft text-danger"
       }`}
     >
@@ -1341,7 +1341,7 @@ export function Microbrowser(props: {
         title={props.onMinimize ? "Drag to move · double-click to minimize" : undefined}
         className={`flex h-10 shrink-0 items-center gap-1 border-b border-line px-2 ${props.mode === "pip" ? "cursor-grab active:cursor-grabbing" : ""}`}
       >
-        <span className="pl-1.5 text-[length:calc(12.5px*var(--pf-text,1))] font-semibold">Microbrowser</span>
+        <span className="pl-1.5 text-[length:calc(12.5px*var(--cs-text,1))] font-semibold">Microbrowser</span>
         <RunBadge runs={props.runs ?? []} />
         <span className="flex-1" />
         {props.onMinimize && (
@@ -1387,8 +1387,8 @@ export function MicrobrowserWindow(): React.JSX.Element {
 
 /** Where picture in picture sits: its gap to the right and bottom of the area it floats over, and its size. */
 type PipBox = { right: number; bottom: number; width: number; height: number };
-const PIP_KEY = "pf.microbrowser.pip";
-const MIN_KEY = "pf.microbrowser.minimized";
+const PIP_KEY = "cs.microbrowser.pip";
+const MIN_KEY = "cs.microbrowser.minimized";
 
 /** Whether the floating window was minimized last time. */
 export function readMinimized(): boolean {

@@ -20,7 +20,7 @@
                 },
                 {
                     "command": "executeScript",
-                    "target": "['pf.microbrowser.pip','pf.microbrowser.minimized','pf.microbrowser.commands','pf.microbrowser.size'].forEach((k)=>localStorage.removeItem(k));return 1;",
+                    "target": "['cs.microbrowser.pip','cs.microbrowser.minimized','cs.microbrowser.commands','cs.microbrowser.size'].forEach((k)=>localStorage.removeItem(k));return 1;",
                     "value": "",
                     "comment": ""
                 },
@@ -313,7 +313,7 @@
                 },
                 {
                     "command": "executeScript",
-                    "target": "['pf.microbrowser.pip','pf.microbrowser.minimized','pf.microbrowser.commands','pf.microbrowser.size'].forEach((k)=>localStorage.removeItem(k));return 1;",
+                    "target": "['cs.microbrowser.pip','cs.microbrowser.minimized','cs.microbrowser.commands','cs.microbrowser.size'].forEach((k)=>localStorage.removeItem(k));return 1;",
                     "value": "",
                     "comment": ""
                 },
@@ -558,7 +558,7 @@
                 },
                 {
                     "command": "executeScript",
-                    "target": "['pf.microbrowser.pip','pf.microbrowser.minimized','pf.microbrowser.commands','pf.microbrowser.size'].forEach((k)=>localStorage.removeItem(k));return 1;",
+                    "target": "['cs.microbrowser.pip','cs.microbrowser.minimized','cs.microbrowser.commands','cs.microbrowser.size'].forEach((k)=>localStorage.removeItem(k));return 1;",
                     "value": "",
                     "comment": ""
                 },

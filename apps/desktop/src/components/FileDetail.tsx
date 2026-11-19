@@ -215,11 +215,11 @@ export function FileDetail(props: {
           </button>
         )}
         <span className={`min-w-0 flex-1 ${props.onBack ? "" : "pl-1.5"}`} title={view?.path ?? path}>
-          <span className={`flex items-center gap-1.5 font-semibold ${phone ? "text-[length:calc(15.5px*var(--pf-text,1))]" : "text-[length:calc(13px*var(--pf-text,1))]"}`}>
+          <span className={`flex items-center gap-1.5 font-semibold ${phone ? "text-[length:calc(15.5px*var(--cs-text,1))]" : "text-[length:calc(13px*var(--cs-text,1))]"}`}>
             <span className="truncate">{shown.name}</span>
             {dirty && <span data-testid="file-dirty" aria-label="Unsaved changes" className="size-2 shrink-0 rounded-full bg-accent" />}
           </span>
-          {shown.dir && <span className={`block truncate text-subtle ${phone ? "text-[length:calc(12.5px*var(--pf-text,1))]" : "text-[length:calc(11px*var(--pf-text,1))]"}`}>{shown.dir}</span>}
+          {shown.dir && <span className={`block truncate text-subtle ${phone ? "text-[length:calc(12.5px*var(--cs-text,1))]" : "text-[length:calc(11px*var(--cs-text,1))]"}`}>{shown.dir}</span>}
         </span>
         {textual && !readonly && (
           <button
@@ -229,7 +229,7 @@ export function FileDetail(props: {
             onClick={() => void save()}
             title={phone ? undefined : "Save (⌘S)"}
             className={`rounded-lg bg-ink font-medium text-ink-fg hover:opacity-90 disabled:bg-raised disabled:text-subtle ${
-              phone ? "px-4 py-2 text-[length:calc(15px*var(--pf-text,1))]" : "px-2.5 py-1 text-[length:calc(12.5px*var(--pf-text,1))]"
+              phone ? "px-4 py-2 text-[length:calc(15px*var(--cs-text,1))]" : "px-2.5 py-1 text-[length:calc(12.5px*var(--cs-text,1))]"
             }`}
           >
             {busy ? "Saving…" : "Save"}
@@ -262,7 +262,7 @@ export function FileDetail(props: {
                 lastTab = id;
                 setTab(id);
               }}
-              className={`font-medium ${phone ? "flex-1 rounded-lg py-2.5 text-[length:calc(15px*var(--pf-text,1))]" : "rounded-md px-2.5 py-1 text-[length:calc(12.5px*var(--pf-text,1))]"} ${
+              className={`font-medium ${phone ? "flex-1 rounded-lg py-2.5 text-[length:calc(15px*var(--cs-text,1))]" : "rounded-md px-2.5 py-1 text-[length:calc(12.5px*var(--cs-text,1))]"} ${
                 tab === id ? (phone ? "bg-surface text-fg shadow-card" : "bg-raised text-fg") : "text-dim hover:text-fg"
               }`}
             >
@@ -286,16 +286,16 @@ export function FileDetail(props: {
         />
       )}
       {readonly && tab === "edit" && (
-        <p data-testid="file-readonly" className={`shrink-0 border-b border-line bg-canvas px-4 py-1.5 text-subtle ${phone ? "text-[length:calc(13.5px*var(--pf-text,1))]" : "text-[length:calc(12px*var(--pf-text,1))]"}`}>
+        <p data-testid="file-readonly" className={`shrink-0 border-b border-line bg-canvas px-4 py-1.5 text-subtle ${phone ? "text-[length:calc(13.5px*var(--cs-text,1))]" : "text-[length:calc(12px*var(--cs-text,1))]"}`}>
           {readonly}
         </p>
       )}
 
       <div className={`min-h-0 flex-1 ${tab === "edit" ? "overflow-hidden" : "overflow-auto"}`}>
-        {!view && !error && <p className="px-4 py-6 text-center text-[length:calc(13px*var(--pf-text,1))] text-subtle">Loading…</p>}
-        {error && <p className="px-4 py-3 text-[length:calc(12.5px*var(--pf-text,1))] text-danger">{error}</p>}
+        {!view && !error && <p className="px-4 py-6 text-center text-[length:calc(13px*var(--cs-text,1))] text-subtle">Loading…</p>}
+        {error && <p className="px-4 py-3 text-[length:calc(12.5px*var(--cs-text,1))] text-danger">{error}</p>}
         {view && tab === "edit" && textual && (
-          <Suspense fallback={<p className="px-4 py-6 text-center text-[length:calc(13px*var(--pf-text,1))] text-subtle">Loading…</p>}>
+          <Suspense fallback={<p className="px-4 py-6 text-center text-[length:calc(13px*var(--cs-text,1))] text-subtle">Loading…</p>}>
           <FileEditor
             key={`${path}#${generation}`}
             text={text}
@@ -340,9 +340,9 @@ function ConflictBar(props: {
         : conflict === "stale-draft"
           ? "You have unsaved edits from before, and the file has changed on disk since."
           : "The file changed on disk while you were editing (Claude may have edited it).";
-  const button = `rounded-md font-medium ${phone ? "px-3 py-2 text-[length:calc(14px*var(--pf-text,1))]" : "px-2 py-0.5 text-[length:calc(12px*var(--pf-text,1))]"}`;
+  const button = `rounded-md font-medium ${phone ? "px-3 py-2 text-[length:calc(14px*var(--cs-text,1))]" : "px-2 py-0.5 text-[length:calc(12px*var(--cs-text,1))]"}`;
   return (
-    <div data-testid="file-conflict" data-conflict={conflict} className={`shrink-0 border-b border-line bg-warn-soft px-3 py-2 text-fg ${phone ? "text-[length:calc(14px*var(--pf-text,1))]" : "text-[length:calc(12.5px*var(--pf-text,1))]"}`}>
+    <div data-testid="file-conflict" data-conflict={conflict} className={`shrink-0 border-b border-line bg-warn-soft px-3 py-2 text-fg ${phone ? "text-[length:calc(14px*var(--cs-text,1))]" : "text-[length:calc(12.5px*var(--cs-text,1))]"}`}>
       <p>{message}</p>
       <div className="mt-1.5 flex flex-wrap gap-1.5">
         <button type="button" data-testid="conflict-overwrite" onClick={props.onOverwrite} className={`${button} bg-ink text-ink-fg`}>
@@ -360,7 +360,7 @@ function ConflictBar(props: {
 }
 
 function Truncated(): React.JSX.Element {
-  return <p className="border-t border-line px-4 py-2 text-[length:calc(12px*var(--pf-text,1))] text-subtle">Cut short: the rest is on your Mac.</p>;
+  return <p className="border-t border-line px-4 py-2 text-[length:calc(12px*var(--cs-text,1))] text-subtle">Cut short: the rest is on your Mac.</p>;
 }
 
 function Rendered({ view, text, phone }: { view: FileView; text: string | null; phone: boolean }): React.JSX.Element {
@@ -368,7 +368,7 @@ function Rendered({ view, text, phone }: { view: FileView; text: string | null; 
   switch (c.kind) {
     case "markdown":
       return (
-        <div data-testid="file-markdown" className={`px-5 py-4 text-fg ${phone ? "text-[length:calc(15.5px*var(--pf-text,1))]" : "text-[length:calc(14px*var(--pf-text,1))]"}`}>
+        <div data-testid="file-markdown" className={`px-5 py-4 text-fg ${phone ? "text-[length:calc(15.5px*var(--cs-text,1))]" : "text-[length:calc(14px*var(--cs-text,1))]"}`}>
           <Markdown text={text ?? c.text} />
           {c.truncated && <Truncated />}
         </div>
@@ -392,7 +392,7 @@ function Rendered({ view, text, phone }: { view: FileView; text: string | null; 
 
 function Note({ children }: { children: React.ReactNode }): React.JSX.Element {
   return (
-    <div className="flex flex-col items-center gap-2 px-6 py-10 text-center text-[length:calc(13px*var(--pf-text,1))] text-subtle">
+    <div className="flex flex-col items-center gap-2 px-6 py-10 text-center text-[length:calc(13px*var(--cs-text,1))] text-subtle">
       <FileText size={22} strokeWidth={1.6} />
       {children}
     </div>
@@ -441,14 +441,14 @@ function DiffView({ diff, phone }: { diff: NonNullable<FileView["diff"]>; phone:
   const kinds = useMemo(() => classify(lines), [lines]);
   return (
     <div data-testid="file-diff">
-      <p className={`border-b border-line px-4 py-2 text-subtle ${phone ? "text-[length:calc(13.5px*var(--pf-text,1))]" : "text-[length:calc(12px*var(--pf-text,1))]"}`}>
+      <p className={`border-b border-line px-4 py-2 text-subtle ${phone ? "text-[length:calc(13.5px*var(--cs-text,1))]" : "text-[length:calc(12px*var(--cs-text,1))]"}`}>
         {diff.source === "uncommitted"
           ? "Uncommitted changes"
           : diff.source === "committed"
             ? "Committed during this session"
             : "Committed during this session, then uncommitted changes"}
       </p>
-      <div className={`min-w-max py-1 font-mono leading-[1.6] ${phone ? "text-[length:calc(13.5px*var(--pf-text,1))]" : "text-[length:calc(12px*var(--pf-text,1))]"}`}>
+      <div className={`min-w-max py-1 font-mono leading-[1.6] ${phone ? "text-[length:calc(13.5px*var(--cs-text,1))]" : "text-[length:calc(12px*var(--cs-text,1))]"}`}>
         {lines.map((line, i) => (
           <div key={i} data-line={kinds[i]} className={`whitespace-pre ${LINE_CLASS[kinds[i]]}`}>
             {line || " "}

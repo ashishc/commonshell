@@ -16,7 +16,7 @@ native binary, no runtime to install.
   long conversations compact at 300k tokens instead of near 1M, the skill list
   sent with every request is kept short, and long command output goes to a file
   instead of the context. Your own Claude settings win. The title bar shows the
-  tokens saved; `pf agent off save_tokens` turns it off. On this project's own
+  tokens saved; `cs agent off save_tokens` turns it off. On this project's own
   Mac, 90% of cache writes over two weeks were rebuilds after a break.
 - **Fewer repeated failures.** When something works, fails or is decided, it is
   saved with its date and reason, and recalled the next time a session opens on
@@ -43,7 +43,7 @@ Xcode and the Android SDK on the build machine.
 
 ```
 crates/
-  pf-core/              library: everything except UI and networking
+  cs-core/              library: everything except UI and networking
     src/model.rs        goals -> tasks -> subtasks, statuses, attempts
     src/graph.rs        hierarchy + dependency validation (cycle check over leaf tasks)
     src/store.rs        SQLite store, next-task selection, completion rules
@@ -53,15 +53,15 @@ crates/
     src/embed.rs        all-MiniLM-L6-v2 embeddings, compiled into the binary
     src/webtest/        WebDriver client, .side runner, test generation, visual check
     src/replica.rs      Automerge document mirroring the synced tables
-    src/api.rs          JSON command API shared by the desktop app and `pf serve`
-  pf-sync/              iroh transport: pairing, sync sessions, device registry
-  pf-session/           agent tabs: runs `claude` in a PTY or as stream-json chat
-  pf-remote/            the phone link: session commands and events over iroh, web push
-  pf-web/               the phone web app's link (WebAssembly): pairing and sessions
-  pf-memory/            learning memory: ledger, Graphiti MCP client, recall, write-back,
+    src/api.rs          JSON command API shared by the desktop app and `cs serve`
+  cs-sync/              iroh transport: pairing, sync sessions, device registry
+  cs-session/           agent tabs: runs `claude` in a PTY or as stream-json chat
+  cs-remote/            the phone link: session commands and events over iroh, web push
+  cs-web/               the phone web app's link (WebAssembly): pairing and sessions
+  cs-memory/            learning memory: ledger, Graphiti MCP client, recall, write-back,
     src/sync/           team episode log in R2: push, pull, snapshots (via Worker URLs)
-  pf-library/           team library: walk + index files, push/sync/read via the Worker, search
-  pf-cli/               the `pf` binary (CLI, MCP server, `pf serve`, `pf memory`)
+  cs-library/           team library: walk + index files, push/sync/read via the Worker, search
+  cs-cli/               the `cs` binary (CLI, MCP server, `cs serve`, `cs memory`)
 memory/                 Docker Compose stack, Graphiti config, .env.example, hook wrapper
   worker/               Cloudflare Worker that issues scoped presigned URLs
 apps/desktop/           Tauri 2 app; React + Tailwind UI in src/, Rust shell in src-tauri/
@@ -71,14 +71,14 @@ specs/                  specs handed to the local model (see docs/local-llm.md)
 
 ## Install (macOS)
 
-`Commonshell.app` is the whole product: the app binary is also the `pf`
-command-line tool. `Contents/Resources/bin/pf` is a small launcher that runs
-the app binary in CLI mode (`<app binary> pf ...`), and the app points Claude's
+`Commonshell.app` is the whole product: the app binary is also the `cs`
+command-line tool. `Contents/Resources/bin/cs` is a small launcher that runs
+the app binary in CLI mode (`<app binary> cs ...`), and the app points Claude's
 hooks, MCP servers and web tests at it, so nothing else needs installing for
-them. To use `pf` in a terminal, link the launcher onto your PATH:
+them. To use `cs` in a terminal, link the launcher onto your PATH:
 
 ```
-ln -s "/Applications/Commonshell.app/Contents/Resources/bin/pf" ~/.local/bin/pf
+ln -s "/Applications/Commonshell.app/Contents/Resources/bin/cs" ~/.local/bin/cs
 ```
 
 Claude Code is not bundled: install it with Anthropic's installer and sign in
@@ -86,14 +86,14 @@ with your own account. Web tests need Google Chrome; the learning-memory graph
 needs Docker (without it, memory works from the local ledger only). Settings →
 Setup checks all of this on the Mac it runs on (macOS 13 or later, as Claude
 Code requires), installs Claude Code with Anthropic's installer on request,
-links `pf` into `~/.local/bin`, and links to Chrome and Docker.
+links `cs` into `~/.local/bin`, and links to Chrome and Docker.
 
 ## Install (Linux)
 
 Commonshell runs on Linux (x86_64 and aarch64; Ubuntu 22.04 or later, or any
 distribution with WebKitGTK 4.1). Install the `.deb`
 (`sudo apt install ./Commonshell_<version>_<arch>.deb`), or make the AppImage
-executable and run it. The `pf` launcher is `/usr/lib/Commonshell/bin/pf` in
+executable and run it. The `cs` launcher is `/usr/lib/Commonshell/bin/cs` in
 the `.deb` (link it onto your PATH as on the Mac, or use Settings → Setup).
 The tray icon (an AppIndicator) brings the window back after you close it.
 
@@ -115,33 +115,33 @@ What differs from the Mac:
 ## Usage
 
 ```
-pf add "Add dark mode to settings" --plan
-pf next -n 3
-pf start <id>
-pf done <id> --result pass --notes "toggle persists"
-pf done <id> --result fail --notes "flicker on load"
-pf block <id> / pf unblock <id> / pf cancel <id>
-pf list [--all]
-pf show <id>
-pf feedback <id> up|down
+cs add "Add dark mode to settings" --plan
+cs next -n 3
+cs start <id>
+cs done <id> --result pass --notes "toggle persists"
+cs done <id> --result fail --notes "flicker on load"
+cs block <id> / cs unblock <id> / cs cancel <id>
+cs list [--all]
+cs show <id>
+cs feedback <id> up|down
 
-pf learn "when writing SQL migrations, always add a down migration" [--scope repo:myapp]
-pf patterns inbox | list | edit | approve | reject | delete | search
-pf reflect                       # reflect on episodes that haven't been yet
-pf episodes
+cs learn "when writing SQL migrations, always add a down migration" [--scope repo:myapp]
+cs patterns inbox | list | edit | approve | reject | delete | search
+cs reflect                       # reflect on episodes that haven't been yet
+cs episodes
 
-pf test https://localhost:3000 "checkout shows the total"   # generate, run, save a .side test
-pf test --side tests/commonshell/checkout.side               # re-run a saved test
-pf runs [id]
+cs test https://localhost:3000 "checkout shows the total"   # generate, run, save a .side test
+cs test --side tests/commonshell/checkout.side               # re-run a saved test
+cs runs [id]
 
-pf sync pair                     # show a QR code / pairing code, wait for the other device
-pf sync join <code>              # pair with a device showing a code
-pf sync now | devices | revoke <id> | listen
+cs sync pair                     # show a QR code / pairing code, wait for the other device
+cs sync join <code>              # pair with a device showing a code
+cs sync now | devices | revoke <id> | listen
 
-pf auth set-key | clear-key | status
-pf llm                           # backends, routing, token usage
-pf mcp                           # MCP server on stdio, for coding agents
-pf serve [--static apps/desktop/dist]   # the app UI in a browser, on 127.0.0.1
+cs auth set-key | clear-key | status
+cs llm                           # backends, routing, token usage
+cs mcp                           # MCP server on stdio, for coding agents
+cs serve [--static apps/desktop/dist]   # the app UI in a browser, on 127.0.0.1
 ```
 
 ## Agent sessions (desktop app)
@@ -163,7 +163,7 @@ the tab opens.
   Switching mode restarts each running tab with `--resume <session id>`, so the
   conversation carries over; chat history is rebuilt from Claude Code's own
   transcript (`~/.claude/projects/*/<id>.jsonl`).
-- Tabs, titles and settings are kept in `~/.pathfinder/sessions.json`. After a
+- Tabs, titles and settings are kept in `~/.commonshell/sessions.json`. After a
   restart, tabs come back and resume their conversation when first shown.
 - `claude` is looked up on your login shell's PATH (apps started from Finder
   don't get it otherwise), or set its path in Settings.
@@ -189,7 +189,7 @@ the tab opens.
 - **Notifications** are sent only when a session is blocked waiting for you (a
   question or a permission prompt), or when you asked Claude to tell you about
   something ("tell me when the build is done"): Claude then calls the
-  `notify_user` tool or runs `pf notify "<message>"`. They go only to you: this
+  `notify_user` tool or runs `cs notify "<message>"`. They go only to you: this
   Mac when Commonshell isn't the focused window, and the phones paired with it
   when the app isn't on screen and you're not at the Mac. Requests are accepted
   only from sessions running in this Commonshell, over its owner-only socket, and
@@ -197,7 +197,7 @@ the tab opens.
   recently in the background; Android stops apps in the background after a
   while, and then they wait until you open it.
 
-Chat items are plain JSON (`crates/pf-session/src/chat.rs`) with sequence numbers,
+Chat items are plain JSON (`crates/cs-session/src/chat.rs`) with sequence numbers,
 so a phone can later show chat mode by relaying them from the desktop over sync.
 
 ## Learning memory
@@ -220,18 +220,18 @@ session end ─── SessionEnd hook ───▶ background: summarise transcr
 ### Set up (one machine)
 
 1. Install Docker (Docker Desktop, or `brew install colima docker docker-compose && colima start`).
-2. `pf memory up` — writes `~/.pathfinder/memory/` (compose file, Graphiti config,
+2. `cs memory up` — writes `~/.commonshell/memory/` (compose file, Graphiti config,
    `.env` from `memory/.env.example`) and starts FalkorDB + Graphiti MCP.
-3. Edit `~/.pathfinder/memory/.env`: `PF_TEAM_ID`, `PF_USER_ID`, and your LLM
+3. Edit `~/.commonshell/memory/.env`: `CS_TEAM_ID`, `CS_USER_ID`, and your LLM
    (`LLM_PROVIDER`, `LLM_MODEL`, `LLM_API_KEY`; default a Haiku-class model) and
    embedder key. No keys at all: use the Ollama block in the file.
-4. `pf memory up` again to apply the settings, then `pf memory status`.
-5. For team sync, set `PF_MEMORY_WORKER_URL` and `PF_MEMORY_TOKEN` from your team
+4. `cs memory up` again to apply the settings, then `cs memory status`.
+5. For team sync, set `CS_MEMORY_WORKER_URL` and `CS_MEMORY_TOKEN` from your team
    admin (deploying the Worker: `memory/worker/README.md`). Without them,
    everything works locally and team episodes wait in the outbox.
 6. In the app, press **▶**. Outside the app, use this repo's `.mcp.json` and
-   `.claude/settings.json` (put `pf` on your PATH or set `PF_BIN`), or run
-   `pf memory claude-config` for the arguments to pass to `claude`.
+   `.claude/settings.json` (put `cs` on your PATH or set `CS_BIN`), or run
+   `cs memory claude-config` for the arguments to pass to `claude`.
 
 Sessions reach the graph only through Commonshell's MCP server (`memory_search`,
 `memory_record`), not through a Graphiti MCP server of their own: that keeps
@@ -244,7 +244,7 @@ and its write and delete tools out of reach. Digests list each fact once.
 |---|---|---|
 | Graph | its own FalkorDB graph (`group_id=private`) | its own graph (`group_id=team`) |
 | Leaves the machine | never | as an append-only log in R2 |
-| Written by | `memory_record`, `pf memory record`, end-of-session summaries | only an explicit `space: team` |
+| Written by | `memory_record`, `cs memory record`, end-of-session summaries | only an explicit `space: team` |
 
 Session summaries are always private; promoting a learning to the team is a
 deliberate act. Uploads are built from a query that selects `team` episodes
@@ -262,18 +262,18 @@ the team prefix, write only under your own user prefix.
   skips episodes whose UUID is already in the ledger.
 - Push uploads the session's team episodes as one object at session end.
 - Every network call has a timeout and one retry; on failure the work stays
-  queued in `~/.pathfinder/memory/ledger.db` / `outbox/` and resumes next time.
-  Hooks return immediately; the network work runs in a detached `pf memory worker`.
-- `pf memory sync` runs it all now; `pf memory graph --space team` lists graph
+  queued in `~/.commonshell/memory/ledger.db` / `outbox/` and resumes next time.
+  Hooks return immediately; the network work runs in a detached `cs memory worker`.
+- `cs memory sync` runs it all now; `cs memory graph --space team` lists graph
   episodes with a duplicate check.
 
 ### A new team member
 
-Set up steps 1–5, then start a session (or `pf memory sync`). On a machine that
+Set up steps 1–5, then start a session (or `cs memory sync`). On a machine that
 has never synced, the pull downloads the newest snapshot (one object with every
 team episode and the list of batches it covers), then only the batches newer
 than it. Snapshots are written at session end when the newest one is older than
-`PF_MEMORY_SNAPSHOT_DAYS` (default 7); `pf memory snapshot` writes one now.
+`CS_MEMORY_SNAPSHOT_DAYS` (default 7); `cs memory snapshot` writes one now.
 
 ### Pick what agent sessions do
 
@@ -291,19 +291,19 @@ default:
 | `goals` | Goals, tasks and patterns tools |
 | `web_tests` | `run_web_test` and the microbrowser note |
 
-`pf agent` lists them; `pf agent off goals web_tests` and `pf agent on goals`
-change them. They're saved as `PF_AGENT_<FEATURE>=on|off` in the memory `.env`,
+`cs agent` lists them; `cs agent off goals web_tests` and `cs agent on goals`
+change them. They're saved as `CS_AGENT_<FEATURE>=on|off` in the memory `.env`,
 and the environment overrides the file for one launch
-(`PF_AGENT_RECALL=off ...`). Hooks and tool calls check them each time they
+(`CS_AGENT_RECALL=off ...`). Hooks and tool calls check them each time they
 run, so a change applies to open sessions at once; the tool list and session
 note follow from the next session.
 
 ## Team and team library
 
-**Settings → Team** (or `pf team …`) holds everything team-related: team ID,
+**Settings → Team** (or `cs team …`) holds everything team-related: team ID,
 your ID, the team's Worker URL and your member token, and the LLM settings.
-They are written to `~/.pathfinder/memory/.env`; keys and tokens are never shown
-again, only whether they are set. Admins add and remove members there (`pf team
+They are written to `~/.commonshell/memory/.env`; keys and tokens are never shown
+again, only whether they are set. Admins add and remove members there (`cs team
 add-member <id> [--admin]` / `remove-member`); a new member's token is shown
 once, to send them privately. Deploying the Worker: `memory/worker/README.md`.
 
@@ -311,11 +311,11 @@ The **team library** is where the team keeps files, folders and whole codebases
 for each other and for Claude:
 
 ```
-pf library add ~/code/payments --title "Payments service"   # honours .gitignore
-pf library search "where do we refund a charge"              # meaning and text, no download
-pf library read payments src/refund.rs --lines 1:80          # downloads that one file, then cached
-pf library pull payments ~/tmp/payments [--subdir src]       # whole collection or a folder
-pf library sync | list | remove <id>
+cs library add ~/code/payments --title "Payments service"   # honours .gitignore
+cs library search "where do we refund a charge"              # meaning and text, no download
+cs library read payments src/refund.rs --lines 1:80          # downloads that one file, then cached
+cs library pull payments ~/tmp/payments [--subdir src]       # whole collection or a folder
+cs library sync | list | remove <id>
 ```
 
 - Adding indexes every text file locally (chunked, embedded with the built-in
@@ -324,19 +324,19 @@ pf library sync | list | remove <id>
   ten collections or ten people is stored once.
 - Each collection version is a manifest under the uploader's prefix; the
   newest one wins, and removing a collection uploads a tombstone version.
-- Syncing (at session start, in the background, or `pf library sync`) pulls
+- Syncing (at session start, in the background, or `cs library sync`) pulls
   manifests and indexes only, so search works straight away; file contents
   stay in R2 until something reads them, are checked against their sha256 and
-  cached in `~/.pathfinder/library/`.
+  cached in `~/.commonshell/library/`.
 - Claude uses the same library through `library_search`, `library_read` and
   `library_list` in Commonshell agent sessions.
 - Offline, additions stay queued and upload on the next sync.
 
 ## Token usage
 
-Commonshell saves tokens in every Claude tab unless you turn it off (`pf agent
+Commonshell saves tokens in every Claude tab unless you turn it off (`cs agent
 off save_tokens`, or Settings → Memory). The settings are in
-`crates/pf-memory/src/stack.rs` (`TOKEN_SETTINGS`); any you set yourself in
+`crates/cs-memory/src/stack.rs` (`TOKEN_SETTINGS`); any you set yourself in
 `~/.claude/settings.json` are left as you set them. The savings shown in the
 title bar and under Memory → Usage come from two places: caches kept warm
 across a 5–60 minute break, measured from Claude's own usage records in input
@@ -345,7 +345,7 @@ are subtracted), counted only where Claude would otherwise cache for 5 minutes
 (API key, Bedrock, Vertex); and web lookups answered from memory, estimated at
 1,500 tokens each.
 
-`pf usage` shows where a project's Claude Code tokens go, from the session logs
+`cs usage` shows where a project's Claude Code tokens go, from the session logs
 in `~/.claude/projects/` (run it in the project, or pass `--project DIR`; `--all`
 for every project, `--days N`, `--session ID`, `--json`).
 
@@ -362,7 +362,7 @@ for every project, `--days N`, `--session ID`, `--json`).
 
 ## LLM routing
 
-`llm.mode` in `~/.pathfinder/config.toml`:
+`llm.mode` in `~/.commonshell/config.toml`:
 
 - `hybrid` (default): each purpose (plan, reflect, classify, ...) has a starting
   preference. Output that is not valid JSON, does not match the schema, or fails
@@ -385,7 +385,7 @@ claude_fast_model = "claude-haiku-5-5"
 ## Web tests
 
 Tests are Selenium IDE `.side` files, so they open in the Selenium IDE extension
-and run on anything that speaks W3C WebDriver. By default `pf test` downloads a
+and run on anything that speaks W3C WebDriver. By default `cs test` downloads a
 matching chromedriver and runs headless Chrome. To use Selenium Grid, Appium
 (mobile apps) or safaridriver instead:
 
@@ -395,7 +395,7 @@ webdriver_url = "http://127.0.0.1:4723"
 capabilities = { platformName = "iOS", "appium:automationName" = "XCUITest", "appium:app" = "/path/My.app" }
 ```
 
-Commonshell runs `.side` files with its own executor (`crates/pf-core/src/webtest/runner.rs`),
+Commonshell runs `.side` files with its own executor (`crates/cs-core/src/webtest/runner.rs`),
 not Selenium IDE's runner. Each step reports its own error, `verify*` failures
 don't stop the run, and lookups and assertions retry until `test.timeout_secs`.
 
@@ -408,9 +408,9 @@ without it the test runs in the phone's browser (mobile web).
 ```sh
 npm install -g appium && appium driver install uiautomator2   # or xcuitest
 appium --address 127.0.0.1                                    # listens on :4723
-pf test --side shop.side --appium http://127.0.0.1:4723 --platform android --app build/shop.apk
-pf test --side shop.side --appium http://127.0.0.1:4723 --platform ios --device "iPhone 17" --app build/Shop.app
-pf test --side shop.side --appium http://127.0.0.1:4723 --platform android   # Chrome on the phone
+cs test --side shop.side --appium http://127.0.0.1:4723 --platform android --app build/shop.apk
+cs test --side shop.side --appium http://127.0.0.1:4723 --platform ios --device "iPhone 17" --app build/Shop.app
+cs test --side shop.side --appium http://127.0.0.1:4723 --platform android   # Chrome on the phone
 ```
 
 `--app` is a path or URL to an `.apk`, `.app`, `.ipa` or `.zip`, or the id of an
@@ -453,22 +453,22 @@ What runs where:
 | `select`, `submit`, `mouseOver`, `setWindowSize`, `runScript`, `executeAsyncScript`, titles, selected values/labels | no (the step fails with a clear error) | yes |
 | console errors, failed requests, final URL and title | not collected | collected |
 
-The tests in `crates/pf-core/tests/appium.rs` run against a real emulator:
-`PF_APPIUM_URL=http://127.0.0.1:4723 cargo test -p pf-core --test appium -- --ignored --test-threads=1`.
+The tests in `crates/cs-core/tests/appium.rs` run against a real emulator:
+`CS_APPIUM_URL=http://127.0.0.1:4723 cargo test -p cs-core --test appium -- --ignored --test-threads=1`.
 
 ## Sync
 
 Devices sync directly with each other over [iroh](https://iroh.computer) (QUIC,
 encrypted end to end, authenticated by device keys). No server stores your data.
 
-- **Pairing**: one device shows a code (`pf sync pair`, or Devices → Show pairing
+- **Pairing**: one device shows a code (`cs sync pair`, or Devices → Show pairing
   code in the app). The other enters it. The code holds the first device's
   address and a one-time token, valid for 10 minutes.
 - **What syncs**: goals, tasks, attempts, patterns, episodes and test run results.
   Not synced: LLM call logs, the API key, the device key, screenshots.
 - **Conflicts**: data is merged as an Automerge document, field by field. SQLite is
   rebuilt from it after every sync, including the vector search indexes.
-- **Revoking** a device (`pf sync revoke`, or Remove in the app) reaches the other
+- **Revoking** a device (`cs sync revoke`, or Remove in the app) reaches the other
   devices on their next sync; all of them then refuse it. It keeps the data it
   already had.
 - **Reachability**: by default devices use public relay and address-lookup servers
@@ -482,7 +482,7 @@ device_name = "Work laptop"
 relay = true
 ```
 
-The desktop app and `pf serve` sync with paired devices every minute while open.
+The desktop app and `cs serve` sync with paired devices every minute while open.
 
 ## Phone web app
 
@@ -510,13 +510,13 @@ talking to your Mac over the same encrypted link:
 Build it with `npm run pwa:build` in `apps/desktop` (needs the
 `wasm32-unknown-unknown` Rust target, `wasm-bindgen-cli` at the version in
 `Cargo.lock`, and a clang that targets WebAssembly; the Android NDK's works,
-see `scripts/build-pf-web.sh`). `npm run pwa:dev` serves it on
+see `scripts/build-cs-web.sh`). `npm run pwa:dev` serves it on
 `127.0.0.1:1440` while you work on it, and `scripts/test-pwa.sh` tests it end
 to end against a stand-in Mac.
 
 ## Data
 
-Everything lives in `~/.pathfinder/` (override with `PATHFINDER_HOME`); on phones,
+Everything lives in `~/.commonshell/` (override with `COMMONSHELL_HOME`); on phones,
 in the app sandbox. The Mac app counts anonymous usage (how often it opens, learnings recorded and
 recalled, research reused, browser tests passed, and panels opened) and sends the counts to
 Analite every five minutes. It never counts prompts, code, file, project or session names, or
@@ -525,15 +525,15 @@ off. The phone web app counts page loads and a few taps the same way, with no co
 Anthropic API key is read from
 `ANTHROPIC_API_KEY` or the OS keychain, is never written to disk or logged, and
 is never synced. Learning memory keeps its ledger, outbox and settings in
-`~/.pathfinder/memory/`; only `team` episodes are uploaded, to your team's R2
+`~/.commonshell/memory/`; only `team` episodes are uploaded, to your team's R2
 bucket.
 
 ## Development
 
 ```
 cargo test                                  # unit + end-to-end tests (needs Chrome)
-cargo test -p pf-session --test real_claude -- --ignored   # drives the real claude CLI
-cargo build --release                       # target/release/pf
+cargo test -p cs-session --test real_claude -- --ignored   # drives the real claude CLI
+cargo build --release                       # target/release/cs
 cd apps/desktop && npm install && npm run build && npx tauri build
 ```
 
@@ -545,15 +545,15 @@ for the machine's architecture into `target/release/bundle/{deb,appimage}`
 ```
 sudo apt-get install libwebkit2gtk-4.1-dev build-essential curl wget file \
   libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev bubblewrap
-cargo test -p pf-core -p pf-session -p pf-sync -p pf-remote -p pf-memory -p pf-team -p pf-library -p pf-cli
+cargo test -p cs-core -p cs-session -p cs-sync -p cs-remote -p cs-memory -p cs-team -p cs-library -p cs-cli
 scripts/release-linux.sh
 ```
 
 **Live UI while you work on Commonshell in Commonshell.** Build the everyday app
-without the embedded UI: `cargo build -p pf-desktop`, then run
-`target/debug/pf-desktop`. It loads its UI from this checkout's Vite dev server
+without the embedded UI: `cargo build -p cs-desktop`, then run
+`target/debug/cs-desktop`. It loads its UI from this checkout's Vite dev server
 on `127.0.0.1:1420`, starting it if it isn't running (and stopping it on quit;
-its log is `dev-ui.log` in Commonshell's data folder, `~/.pathfinder`). UI edits
+its log is `dev-ui.log` in Commonshell's data folder, `~/.commonshell`). UI edits
 then show up at once with no restart, so open sessions keep running. Rust
 changes still need a rebuild and a restart. `npx tauri build` builds embed the
 UI and never do this.

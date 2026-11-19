@@ -96,12 +96,12 @@ export function PhonePairing(props: {
 
   return (
     <section className="flex flex-col gap-2">
-      <h3 className="px-1 text-[length:calc(11px*var(--pf-text,1))] font-semibold tracking-[0.08em] text-subtle uppercase">Phone</h3>
+      <h3 className="px-1 text-[length:calc(11px*var(--cs-text,1))] font-semibold tracking-[0.08em] text-subtle uppercase">Phone</h3>
       <div className="divide-y divide-line rounded-xl border border-line bg-surface">
         <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 px-4 py-3">
           <div className="min-w-0">
-            <p className="text-[length:calc(13px*var(--pf-text,1))] font-medium text-fg">Continue sessions from your phone</p>
-            <p className="mt-0.5 max-w-md text-[length:calc(12px*var(--pf-text,1))] text-dim">
+            <p className="text-[length:calc(13px*var(--cs-text,1))] font-medium text-fg">Continue sessions from your phone</p>
+            <p className="mt-0.5 max-w-md text-[length:calc(12px*var(--cs-text,1))] text-dim">
               In your phone's browser, on iPhone or Android: no app store. It connects straight to this Mac, end-to-end
               encrypted, from any network. No account or server.
             </p>
@@ -112,7 +112,7 @@ export function PhonePairing(props: {
               data-testid="pair-phone"
               onClick={() => void pair()}
               disabled={busy}
-              className="flex items-center gap-1.5 rounded-lg bg-ink px-3 py-1.5 text-[length:calc(12.5px*var(--pf-text,1))] font-medium text-ink-fg hover:opacity-90 disabled:opacity-50"
+              className="flex items-center gap-1.5 rounded-lg bg-ink px-3 py-1.5 text-[length:calc(12.5px*var(--cs-text,1))] font-medium text-ink-fg hover:opacity-90 disabled:opacity-50"
             >
               <Smartphone size={14} strokeWidth={1.9} /> {busy ? "Preparing…" : "Pair a phone"}
             </button>
@@ -128,10 +128,10 @@ export function PhonePairing(props: {
           className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 px-4 py-3"
         >
           <div className="min-w-0">
-            <label htmlFor="phone-web" className="block text-[length:calc(13px*var(--pf-text,1))] font-medium text-fg">
+            <label htmlFor="phone-web" className="block text-[length:calc(13px*var(--cs-text,1))] font-medium text-fg">
               Web app address
             </label>
-            <p className="mt-0.5 text-[length:calc(12px*var(--pf-text,1))] text-dim">Where the phone app is hosted. The pairing code links here.</p>
+            <p className="mt-0.5 text-[length:calc(12px*var(--cs-text,1))] text-dim">Where the phone app is hosted. The pairing code links here.</p>
           </div>
           <div className="flex gap-2">
             <input
@@ -139,13 +139,13 @@ export function PhonePairing(props: {
               data-testid="phone-web"
               value={web}
               onChange={(e) => setWeb(e.target.value)}
-              className="w-64 max-w-full rounded-lg border border-line bg-canvas px-2.5 py-1.5 font-mono text-[length:calc(12.5px*var(--pf-text,1))] text-fg outline-none focus:border-accent"
+              className="w-64 max-w-full rounded-lg border border-line bg-canvas px-2.5 py-1.5 font-mono text-[length:calc(12.5px*var(--cs-text,1))] text-fg outline-none focus:border-accent"
             />
             {web.trim() !== props.webUrl && (
               <button
                 type="submit"
                 data-testid="phone-web-save"
-                className="rounded-lg bg-ink px-3 py-1.5 text-[length:calc(12.5px*var(--pf-text,1))] font-medium text-ink-fg hover:opacity-90"
+                className="rounded-lg bg-ink px-3 py-1.5 text-[length:calc(12.5px*var(--cs-text,1))] font-medium text-ink-fg hover:opacity-90"
               >
                 Save
               </button>
@@ -161,8 +161,8 @@ export function PhonePairing(props: {
               dangerouslySetInnerHTML={{ __html: invite.svg }}
             />
             <div className="flex min-w-0 flex-1 flex-col gap-2">
-              <p className="text-[length:calc(13px*var(--pf-text,1))] font-medium text-fg">Scan this with your phone's camera</p>
-              <ol data-testid="pair-steps" className="list-decimal space-y-1 pl-4 text-[length:calc(12.5px*var(--pf-text,1))] text-dim">
+              <p className="text-[length:calc(13px*var(--cs-text,1))] font-medium text-fg">Scan this with your phone's camera</p>
+              <ol data-testid="pair-steps" className="list-decimal space-y-1 pl-4 text-[length:calc(12.5px*var(--cs-text,1))] text-dim">
                 <li>
                   <span className="text-fg">Android:</span> open the link the camera shows. Commonshell opens in the
                   browser and pairs; then choose Install app (or Add to Home screen).
@@ -180,15 +180,15 @@ export function PhonePairing(props: {
                   setCopied(true);
                   setTimeout(() => setCopied(false), 2000);
                 }}
-                className="flex items-center gap-1.5 self-start rounded-lg bg-raised px-2.5 py-1 text-[length:calc(12.5px*var(--pf-text,1))] font-medium text-fg hover:opacity-90"
+                className="flex items-center gap-1.5 self-start rounded-lg bg-raised px-2.5 py-1 text-[length:calc(12.5px*var(--cs-text,1))] font-medium text-fg hover:opacity-90"
               >
                 {copied ? <Check size={13} /> : <Copy size={13} />} {copied ? "Copied" : "Copy pairing code"}
               </button>
-              <p className="flex items-center gap-1.5 text-[length:calc(12px*var(--pf-text,1))] text-subtle">
-                <span className="size-1.5 rounded-full bg-accent pf-pulse" /> Waiting for your phone · works once, for 10
+              <p className="flex items-center gap-1.5 text-[length:calc(12px*var(--cs-text,1))] text-subtle">
+                <span className="size-1.5 rounded-full bg-accent cs-pulse" /> Waiting for your phone · works once, for 10
                 minutes
               </p>
-              <p className="text-[length:calc(12px*var(--pf-text,1))] text-subtle">
+              <p className="text-[length:calc(12px*var(--cs-text,1))] text-subtle">
                 Phone says the code was already used or expired? Get a new one.
               </p>
               <div className="flex gap-2">
@@ -197,7 +197,7 @@ export function PhonePairing(props: {
                   data-testid="pair-new-code"
                   onClick={() => void pair()}
                   disabled={busy}
-                  className="flex items-center gap-1.5 rounded-lg bg-raised px-2.5 py-1 text-[length:calc(12.5px*var(--pf-text,1))] font-medium text-fg hover:opacity-90 disabled:opacity-50"
+                  className="flex items-center gap-1.5 rounded-lg bg-raised px-2.5 py-1 text-[length:calc(12.5px*var(--cs-text,1))] font-medium text-fg hover:opacity-90 disabled:opacity-50"
                 >
                   <RefreshCw size={13} className={busy ? "animate-spin" : undefined} /> {busy ? "Preparing…" : "New code"}
                 </button>
@@ -205,7 +205,7 @@ export function PhonePairing(props: {
                   type="button"
                   data-testid="pair-cancel"
                   onClick={() => setInvite(null)}
-                  className="rounded-lg px-2.5 py-1 text-[length:calc(12.5px*var(--pf-text,1))] font-medium text-dim hover:bg-raised hover:text-fg"
+                  className="rounded-lg px-2.5 py-1 text-[length:calc(12.5px*var(--cs-text,1))] font-medium text-dim hover:bg-raised hover:text-fg"
                 >
                   Cancel
                 </button>
@@ -216,10 +216,10 @@ export function PhonePairing(props: {
 
         <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 px-4 py-3">
           <div className="min-w-0">
-            <label htmlFor="keep-awake" className="block text-[length:calc(13px*var(--pf-text,1))] font-medium text-fg">
+            <label htmlFor="keep-awake" className="block text-[length:calc(13px*var(--cs-text,1))] font-medium text-fg">
               Keep this Mac awake while plugged in
             </label>
-            <p className="mt-0.5 max-w-md text-[length:calc(12px*var(--pf-text,1))] text-dim">
+            <p className="mt-0.5 max-w-md text-[length:calc(12px*var(--cs-text,1))] text-dim">
               A sleeping Mac can't answer your phone. The screen still turns off; on battery the Mac sleeps as usual. On
               the same Wi-Fi, your phone can also wake a sleeping Mac.
             </p>
@@ -250,7 +250,7 @@ export function PhonePairing(props: {
         />
 
         {justPaired && (
-          <p className="flex items-center gap-2 px-4 py-2.5 text-[length:calc(12.5px*var(--pf-text,1))] text-ok">
+          <p className="flex items-center gap-2 px-4 py-2.5 text-[length:calc(12.5px*var(--cs-text,1))] text-ok">
             <Check size={14} strokeWidth={2.2} /> Paired with {justPaired}. Your sessions are now on your phone.
           </p>
         )}
@@ -259,8 +259,8 @@ export function PhonePairing(props: {
           <div key={d.id} data-testid="paired-device" className="flex items-center gap-3 px-4 py-2.5">
             <Smartphone size={15} strokeWidth={1.8} className="shrink-0 text-dim" />
             <div className="min-w-0 flex-1">
-              <p className="truncate text-[length:calc(13px*var(--pf-text,1))] text-fg">{d.name}</p>
-              <p className="text-[length:calc(11.5px*var(--pf-text,1))] text-subtle">
+              <p className="truncate text-[length:calc(13px*var(--cs-text,1))] text-fg">{d.name}</p>
+              <p className="text-[length:calc(11.5px*var(--cs-text,1))] text-subtle">
                 Paired {timeAgo(Date.parse(d.added_at) / 1000) || "recently"}
               </p>
             </div>
@@ -269,14 +269,14 @@ export function PhonePairing(props: {
               aria-label={`Remove ${d.name}`}
               title="Remove this device. It can no longer reach your sessions."
               onClick={() => void remove(d)}
-              className="flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-[length:calc(12px*var(--pf-text,1))] font-medium text-dim hover:bg-danger-soft hover:text-danger"
+              className="flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-[length:calc(12px*var(--cs-text,1))] font-medium text-dim hover:bg-danger-soft hover:text-danger"
             >
               <Trash2 size={13} strokeWidth={1.8} /> Remove
             </button>
           </div>
         ))}
 
-        {error && <p className="px-4 py-2.5 text-[length:calc(12.5px*var(--pf-text,1))] text-danger">{error}</p>}
+        {error && <p className="px-4 py-2.5 text-[length:calc(12.5px*var(--cs-text,1))] text-danger">{error}</p>}
       </div>
     </section>
   );
@@ -286,10 +286,10 @@ function SwitchRow(props: { id: string; label: string; hint: string; on: boolean
   return (
     <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 px-4 py-3">
       <div className="min-w-0">
-        <label htmlFor={props.id} className="block text-[length:calc(13px*var(--pf-text,1))] font-medium text-fg">
+        <label htmlFor={props.id} className="block text-[length:calc(13px*var(--cs-text,1))] font-medium text-fg">
           {props.label}
         </label>
-        <p className="mt-0.5 max-w-md text-[length:calc(12px*var(--pf-text,1))] text-dim">{props.hint}</p>
+        <p className="mt-0.5 max-w-md text-[length:calc(12px*var(--cs-text,1))] text-dim">{props.hint}</p>
       </div>
       <button
         id={props.id}

@@ -1,5 +1,5 @@
 [workspace]
-members = ["crates/pf-core", "crates/pf-cli", "apps/desktop/src-tauri", "crates/pf-sync", "crates/pf-session", "crates/pf-remote", "crates/pf-memory", "crates/pf-library", "crates/pf-team", "crates/pf-web"]
+members = ["crates/cs-core", "crates/cs-cli", "apps/desktop/src-tauri", "crates/cs-sync", "crates/cs-session", "crates/cs-remote", "crates/cs-memory", "crates/cs-library", "crates/cs-team", "crates/cs-web"]
 resolver = "3"
 
 [workspace.package]
@@ -35,7 +35,7 @@ opt-level = 3
 [profile.dev.package.tokenizers]
 opt-level = 3
 
-# The phone web app's link (crates/pf-web, scripts/build-pf-web.sh): small
+# The phone web app's link (crates/cs-web, scripts/build-cs-web.sh): small
 # over fast, since every phone downloads it.
 [profile.wasm]
 inherits = "release"

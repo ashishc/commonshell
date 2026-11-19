@@ -86,7 +86,7 @@ export function PatternInbox(props: { onChanged?: () => void }): React.JSX.Eleme
 
       {/* Pending Patterns Section */}
       <section className="mb-8">
-        <h2 className="text-[length:calc(1.25rem*var(--pf-text,1))] leading-[calc(1.75rem*var(--pf-text,1))] font-bold mb-2 flex items-center">
+        <h2 className="text-[length:calc(1.25rem*var(--cs-text,1))] leading-[calc(1.75rem*var(--cs-text,1))] font-bold mb-2 flex items-center">
           Pattern inbox
           <span className="ml-2 text-zinc-500 dark:text-zinc-400">
             ({pendingPatterns.length})
@@ -139,7 +139,7 @@ export function PatternInbox(props: { onChanged?: () => void }): React.JSX.Eleme
                   <p data-testid="pattern-guidance">
                     {p.guidance}
                   </p>
-                  <p className="text-zinc-500 dark:text-zinc-400 text-[length:calc(0.875rem*var(--pf-text,1))] leading-[calc(1.25rem*var(--pf-text,1))] mt-2">
+                  <p className="text-zinc-500 dark:text-zinc-400 text-[length:calc(0.875rem*var(--cs-text,1))] leading-[calc(1.25rem*var(--cs-text,1))] mt-2">
                     {[
                       p.scope !== 'global' ? `${p.scope}: ${p.scope_value}` : null,
                       `${Math.round(p.confidence * 100)}% confidence`,
@@ -182,7 +182,7 @@ export function PatternInbox(props: { onChanged?: () => void }): React.JSX.Eleme
 
       {/* Approved Patterns Section */}
       <section>
-        <h2 className="text-[length:calc(1.25rem*var(--pf-text,1))] leading-[calc(1.75rem*var(--pf-text,1))] font-bold mb-2 flex items-center">
+        <h2 className="text-[length:calc(1.25rem*var(--cs-text,1))] leading-[calc(1.75rem*var(--cs-text,1))] font-bold mb-2 flex items-center">
           Approved
           <span className="ml-2 text-zinc-500 dark:text-zinc-400">
             ({approvedPatterns.length})
@@ -203,7 +203,7 @@ export function PatternInbox(props: { onChanged?: () => void }): React.JSX.Eleme
                 data-testid="pattern-delete"
                 aria-label="Delete pattern"
                 onClick={() => handleDelete(p.id)}
-                className="min-h-12 shrink-0 rounded-lg border border-red-500 px-3 text-[length:calc(0.875rem*var(--pf-text,1))] leading-[calc(1.25rem*var(--pf-text,1))] text-red-600 hover:bg-red-50 dark:hover:bg-red-950"
+                className="min-h-12 shrink-0 rounded-lg border border-red-500 px-3 text-[length:calc(0.875rem*var(--cs-text,1))] leading-[calc(1.25rem*var(--cs-text,1))] text-red-600 hover:bg-red-50 dark:hover:bg-red-950"
               >
                 Delete
               </button>

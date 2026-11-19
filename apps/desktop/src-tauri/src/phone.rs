@@ -1,5 +1,5 @@
 //! The phone app: no agents run here. Session commands from the UI go to the
-//! paired Mac over the peer-to-peer link (`pf_remote`), and its chat events
+//! paired Mac over the peer-to-peer link (`cs_remote`), and its chat events
 //! come back as the same `session` events the desktop window gets. Connecting
 //! wakes the Mac when it sleeps and the phone is on its network, tells the UI
 //! when Commonshell simply isn't open on the Mac, and keeps retrying until the
@@ -12,9 +12,9 @@ use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
 use anyhow::{Context, Result, anyhow};
-use pf_remote::RemoteClient;
-use pf_remote::wake::{self, Reach};
-use pf_sync::{Invite, Node};
+use cs_remote::RemoteClient;
+use cs_remote::wake::{self, Reach};
+use cs_sync::{Invite, Node};
 use serde_json::{Value, json};
 use tauri::{AppHandle, Emitter, Manager};
 use tokio::sync::Mutex;
@@ -42,7 +42,7 @@ pub struct Phone {
 }
 
 pub fn init(app: &tauri::App) -> Result<()> {
-    let dir = pf_core::config::data_dir()?;
+    let dir = cs_core::config::data_dir()?;
     let selected = std::fs::read_to_string(dir.join(SELECTED_FILE))
         .ok()
         .map(|s| s.trim().to_string())

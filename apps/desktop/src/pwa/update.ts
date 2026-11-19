@@ -8,7 +8,7 @@ declare const __PWA_BUILD__: string | undefined;
 
 const RUNNING = typeof __PWA_BUILD__ === "string" ? __PWA_BUILD__ : null;
 /** The build this tab already reloaded for, so a stale CDN copy can't cause a reload loop. */
-const TRIED = "pf.pwa.reloaded-for";
+const TRIED = "cs.pwa.reloaded-for";
 
 export async function checkForUpdate(): Promise<boolean> {
   if (!RUNNING) return false; // development server
@@ -28,7 +28,7 @@ export async function checkForUpdate(): Promise<boolean> {
 /** A screen's code (a lazy chunk) is gone: a new build replaced it while this
  * one was open. Reload into the new build instead of showing the error, once
  * per page load so a missing file can't loop. */
-const CHUNK = "pf.pwa.chunk-reload";
+const CHUNK = "cs.pwa.chunk-reload";
 function reloadForMissingChunk(event: Event): void {
   if (!RUNNING) return;
   if (sessionStorage.getItem(CHUNK) === RUNNING) return; // already tried: let the error show

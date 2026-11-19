@@ -12,9 +12,9 @@ export interface SetupStatus {
   kiro?: { found: boolean; path?: string; version?: string | null; signed_in?: boolean };
   chrome: { found: boolean; path?: string | null };
   docker: { found: boolean; path?: string; running: boolean };
-  /** `off`: turned off with `pf agent off memory_graph`; learnings stay local. */
+  /** `off`: turned off with `cs agent off memory_graph`; learnings stay local. */
   memory_graph: { up: boolean; off?: boolean; url?: string };
-  pf: { launcher: string; bundled: boolean; on_path: boolean };
+  cs: { launcher: string; bundled: boolean; on_path: boolean };
 }
 
 async function invoke<T>(cmd: string, args: Record<string, unknown> = {}): Promise<T> {
@@ -26,8 +26,8 @@ export const setup = {
   status: (claudePath: string | null) => invoke<SetupStatus>("setup_status", { claudePath }),
   /** Runs Anthropic's Claude Code installer; resolves with its last lines of output. */
   installClaude: () => invoke<string>("setup_install_claude"),
-  /** Links ~/.local/bin/pf to the pf launcher inside the app. */
-  linkPf: () => invoke<{ link: string; dir_on_path: boolean }>("setup_link_pf"),
+  /** Links ~/.local/bin/cs to the cs launcher inside the app. */
+  linkPf: () => invoke<{ link: string; dir_on_path: boolean }>("setup_link_cs"),
 };
 
 export async function openUrl(url: string): Promise<void> {

@@ -1,0 +1,1235 @@
+//! Commonshell's own Selenium IDE executor: runs the commands of a .side
+//! test against any W3C WebDriver session (chromedriver, safaridriver,
+//! Selenium Grid, Appium), one step at a time, with a clear error per step.
+//!
+//! The same commands run in a desktop or mobile web page and, through Appium,
+//! in a native app (`Mode::Native`), where a few page-only commands don't
+//! apply and locators mean native ones (see `locator_in`).
+
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
+
+use anyhow::{Context, Result, anyhow, bail};
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+
+use super::side::{SideCommand, SideTest};
+use super::webdriver::{Element, Session, is_transient};
+
+/// Commands this runner understands. Unknown commands fail their step.
+pub const SUPPORTED: &[&str] = &[
+    "open",
+    "click",
+    "clickAt",
+    "doubleClick",
+    "doubleClickAt",
+    "type",
+    "sendKeys",
+    "select",
+    "check",
+    "uncheck",
+    "submit",
+    "pause",
+    "setWindowSize",
+    "mouseOver",
+    "executeScript",
+    "runScript",
+    "store",
+    "storeText",
+    "storeValue",
+    "storeTitle",
+    "storeAttribute",
+    "echo",
+    "assert",
+    "assertText",
+    "verifyText",
+    "assertNotText",
+    "verifyNotText",
+    "assertTitle",
+    "verifyTitle",
+    "assertElementPresent",
+    "verifyElementPresent",
+    "assertElementNotPresent",
+    "verifyElementNotPresent",
+    "assertValue",
+    "verifyValue",
+    "assertChecked",
+    "verifyChecked",
+    "assertNotChecked",
+    "verifyNotChecked",
+    "assertEditable",
+    "verifyEditable",
+    "assertNotEditable",
+    "verifyNotEditable",
+    "assertSelectedValue",
+    "verifySelectedValue",
+    "assertNotSelectedValue",
+    "verifyNotSelectedValue",
+    "assertSelectedLabel",
+    "verifySelectedLabel",
+    "verify",
+    "storeXpathCount",
+    "executeAsyncScript",
+    "waitForElementPresent",
+    "waitForElementNotPresent",
+    "waitForElementVisible",
+    "waitForElementNotVisible",
+    "waitForElementEditable",
+    "waitForElementNotEditable",
+    "waitForText",
+    // Extensions for touch UIs and phones (not in Selenium IDE).
+    // swipe*/scroll*: target = element to start on (empty: the screen's
+    // middle); value = distance in px or "N%" of the screen (default 150 px
+    // on an element, half the screen otherwise). The finger moves in the
+    // swipe direction; scrollDown moves it up, so content below comes into view.
+    "tap",
+    "swipeRight",
+    "swipeLeft",
+    "swipeUp",
+    "swipeDown",
+    "scrollDown",
+    "scrollUp",
+    "back",
+    "hideKeyboard",
+];
+
+/// Commands that need a web page (DOM, JavaScript, a browser window), so
+/// they don't apply in a native app.
+pub const WEB_ONLY: &[&str] = &[
+    "submit",
+    "select",
+    "setWindowSize",
+    "mouseOver",
+    "runScript",
+    "executeAsyncScript",
+    "storeTitle",
+    "assertTitle",
+    "verifyTitle",
+    "assertSelectedValue",
+    "verifySelectedValue",
+    "assertNotSelectedValue",
+    "verifyNotSelectedValue",
+    "assertSelectedLabel",
+    "verifySelectedLabel",
+];
+
+/// What the session is driving.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Mode {
+    /// A web page: desktop browsers, and mobile browsers through Appium.
+    #[default]
+    Web,
+    /// A native app through Appium (UiAutomator2 or XCUITest).
+    Native,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct StepResult {
+    pub index: usize,
+    pub command: String,
+    pub target: String,
+    pub value: String,
+    pub ok: bool,
+    pub error: Option<String>,
+    pub ms: u64,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct RunOutcome {
+    pub steps: Vec<StepResult>,
+    pub passed: bool,
+    pub console_errors: Vec<String>,
+    pub network_failures: Vec<String>,
+    pub screenshots: Vec<PathBuf>,
+    pub final_url: String,
+    pub title: String,
+    /// Output of `echo` commands.
+    pub log: Vec<String>,
+}
+
+impl RunOutcome {
+    pub fn first_failure(&self) -> Option<&StepResult> {
+        self.steps.iter().find(|s| !s.ok)
+    }
+}
+
+pub struct Runner<'a> {
+    wd: &'a Session,
+    /// Live watcher and this run's id (see `Live`).
+    live: Option<(super::Live, String)>,
+    last_frame: std::sync::Mutex<Option<Instant>>,
+    base_url: String,
+    /// Per-lookup implicit wait.
+    timeout: Duration,
+    shots: PathBuf,
+    vars: HashMap<String, Value>,
+    out: RunOutcome,
+    context: Mode,
+}
+
+/// Map a Selenium IDE locator to a W3C strategy, in a web page.
+pub fn locator(target: &str) -> (&'static str, String) {
+    locator_in(target, Mode::Web)
+}
+
+/// Map a locator to a W3C (or Appium) strategy. Appium's own strategies work
+/// with their names as prefixes: `accessibility id=`, `-android uiautomator=`,
+/// `-ios predicate string=`, `-ios class chain=`, or the shorter
+/// `accessibilityId=`, `uiautomator=`, `predicate=`, `classChain=`.
+/// In a native app `id=` is the native id (Android resource-id, iOS name),
+/// `name=` the element's name, `class=` its class, and a bare word an
+/// accessibility id; in a page they're CSS as in Selenium IDE.
+pub fn locator_in(target: &str, ctx: Mode) -> (&'static str, String) {
+    let attr = |name: &str, v: &str| format!("[{name}=\"{}\"]", v.replace('\\', "\\\\").replace('"', "\\\""));
+    let native = ctx == Mode::Native;
+    let t = target.trim();
+    if let Some((kind, v)) = t.split_once('=') {
+        let v = v.to_string();
+        match kind {
+            "css" => return ("css selector", v),
+            "xpath" => return ("xpath", v),
+            "id" if native => return ("id", v),
+            "id" => return ("css selector", attr("id", &v)),
+            "name" if native => return ("name", v),
+            "name" => return ("css selector", attr("name", &v)),
+            "class" | "className" if native => return ("class name", v),
+            "linkText" | "link" => return ("link text", v),
+            "partialLinkText" => return ("partial link text", v),
+            "accessibility id" | "accessibilityId" => return ("accessibility id", v),
+            "-android uiautomator" | "uiautomator" => return ("-android uiautomator", v),
+            "-ios predicate string" | "predicate" => return ("-ios predicate string", v),
+            "-ios class chain" | "classChain" => return ("-ios class chain", v),
+            _ => {}
+        }
+    }
+    if t.starts_with("//") || t.starts_with("(//") {
+        ("xpath", t.to_string())
+    } else if native {
+        ("accessibility id", t.to_string())
+    } else if t.starts_with('#') || t.starts_with('.') || t.starts_with('[') {
+        ("css selector", t.to_string())
+    } else {
+        ("css selector", attr("id", t))
+    }
+}
+
+/// Split `mobile: swipeGesture {"direction": "up"}` (an Appium extension
+/// command run through executeScript) into the script and its arguments.
+pub fn script_args(target: &str) -> Result<(String, Vec<Value>)> {
+    let t = target.trim();
+    if !t.starts_with("mobile:") {
+        return Ok((target.to_string(), vec![]));
+    }
+    match t.find('{') {
+        Some(i) => {
+            let args: Value = serde_json::from_str(&t[i..])
+                .with_context(|| format!("the arguments of {:?} must be a JSON object", t[..i].trim()))?;
+            Ok((t[..i].trim().to_string(), vec![args]))
+        }
+        None => Ok((t.to_string(), vec![])),
+    }
+}
+
+/// A swipe distance: `"200"` px, `"40%"` of the screen, or the default.
+fn distance(value: &str, span: Option<i64>, default: i64) -> Result<i64> {
+    let v = value.trim();
+    if v.is_empty() {
+        return Ok(default);
+    }
+    if let Some(pct) = v.strip_suffix('%') {
+        let pct: f64 = pct.trim().parse().with_context(|| format!("bad distance {value:?}"))?;
+        let span = span.context("a % distance needs the screen size")?;
+        return Ok((span as f64 * pct / 100.0).round() as i64);
+    }
+    v.parse().with_context(|| format!("distance must be pixels or N%, got {value:?}"))
+}
+
+/// The finger's direction for a swipe or scroll command.
+fn finger_direction(command: &str) -> Option<(i64, i64)> {
+    Some(match command {
+        "swipeRight" => (1, 0),
+        "swipeLeft" => (-1, 0),
+        "swipeUp" | "scrollDown" => (0, -1),
+        "swipeDown" | "scrollUp" => (0, 1),
+        _ => return None,
+    })
+}
+
+/// Replace `${KEY_*}` names with WebDriver key codes.
+pub fn special_keys(s: &str) -> String {
+    const KEYS: [(&str, char); 16] = [
+        ("${KEY_ENTER}", '\u{E007}'),
+        ("${KEY_TAB}", '\u{E004}'),
+        ("${KEY_ESC}", '\u{E00C}'),
+        ("${KEY_ESCAPE}", '\u{E00C}'),
+        ("${KEY_BACKSPACE}", '\u{E003}'),
+        ("${KEY_DELETE}", '\u{E017}'),
+        ("${KEY_UP}", '\u{E013}'),
+        ("${KEY_DOWN}", '\u{E015}'),
+        ("${KEY_LEFT}", '\u{E012}'),
+        ("${KEY_RIGHT}", '\u{E014}'),
+        ("${KEY_HOME}", '\u{E011}'),
+        ("${KEY_END}", '\u{E010}'),
+        ("${KEY_PAGE_UP}", '\u{E00E}'),
+        ("${KEY_PGUP}", '\u{E00E}'),
+        ("${KEY_PAGE_DOWN}", '\u{E00F}'),
+        ("${KEY_PGDN}", '\u{E00F}'),
+    ];
+    KEYS.iter().fold(s.to_string(), |acc, (name, c)| acc.replace(name, &c.to_string()))
+}
+
+/// Resolve an `open` target like Selenium IDE: absolute URLs as-is, `/path`
+/// against the base URL's origin, anything else against the base URL.
+pub fn resolve_url(base: &str, target: &str) -> String {
+    if target.contains("://") || target.starts_with("about:") || target.starts_with("data:") {
+        return target.to_string();
+    }
+    let base = base.trim_end_matches('/');
+    if target.starts_with('/') {
+        let after_scheme = base.find("://").map_or(0, |i| i + 3);
+        let origin_end = base[after_scheme..].find('/').map_or(base.len(), |i| after_scheme + i);
+        format!("{}{target}", &base[..origin_end])
+    } else if target.is_empty() {
+        base.to_string()
+    } else {
+        format!("{base}/{target}")
+    }
+}
+
+/// Chrome logs failed loads as "<url> - Failed to load resource: the server
+/// responded with a status of 503 (...)"; turn that into "503 <url>".
+fn failed_resource(msg: &str) -> Option<String> {
+    let (url, rest) = msg.split_once(" - Failed to load resource: ")?;
+    let status = rest.split("status of ").nth(1)?.split_whitespace().next()?;
+    Some(format!("{status} {}", url.trim()))
+}
+
+fn normalize_ws(s: &str) -> String {
+    s.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+/// Collects console errors and failed requests when the driver has no log endpoint.
+const CAPTURE_SCRIPT: &str = "if (!window.__cs) { window.__cs = []; \
+    window.addEventListener('error', e => window.__cs.push(String(e.message))); \
+    const ce = console.error; console.error = (...a) => { window.__cs.push(a.map(String).join(' ')); ce.apply(console, a); }; }";
+
+/// Resources (including fetch/XHR) that finished with an HTTP error status.
+const NETWORK_SCRIPT: &str = "return performance.getEntriesByType('resource').concat(performance.getEntriesByType('navigation')) \
+    .filter(e => e.responseStatus >= 400).map(e => e.responseStatus + ' ' + e.name);";
+
+impl<'a> Runner<'a> {
+    pub fn new(wd: &'a Session, base_url: &str, timeout: Duration, shots: &Path) -> Self {
+        Self {
+            wd,
+            base_url: base_url.trim_end_matches('/').to_string(),
+            timeout,
+            shots: shots.to_path_buf(),
+            vars: HashMap::new(),
+            out: RunOutcome::default(),
+            live: None,
+            last_frame: std::sync::Mutex::new(None),
+            context: Mode::Web,
+        }
+    }
+
+    /// Drive a native app (Appium) rather than a web page.
+    pub fn in_context(mut self, context: Mode) -> Self {
+        self.context = context;
+        self
+    }
+
+    fn native(&self) -> bool {
+        self.context == Mode::Native
+    }
+
+    /// Report progress to a watcher as the run goes.
+    pub fn with_live(mut self, live: Option<super::Live>, run_id: &str) -> Self {
+        self.live = live.map(|l| (l, run_id.to_string()));
+        self
+    }
+
+    fn emit(&self, mut event: Value) {
+        if let Some((live, run_id)) = &self.live {
+            event["run_id"] = Value::String(run_id.clone());
+            (live.0)(event);
+        }
+    }
+
+    /// Send what the page looks like now, at most every `min_gap`.
+    async fn frame(&self, min_gap: Duration) {
+        if self.live.is_none() {
+            return;
+        }
+        {
+            let mut last = self.last_frame.lock().unwrap_or_else(|e| e.into_inner());
+            if last.is_some_and(|t| t.elapsed() < min_gap) {
+                return;
+            }
+            *last = Some(Instant::now());
+        }
+        if let Ok(png) = self.wd.screenshot().await {
+            use base64::Engine;
+            let url = self.wd.current_url().await.unwrap_or_default();
+            self.emit(serde_json::json!({
+                "type": "frame",
+                "url": url,
+                "png": base64::engine::general_purpose::STANDARD.encode(png),
+            }));
+        }
+    }
+
+    pub async fn run(mut self, test: &SideTest) -> Result<RunOutcome> {
+        std::fs::create_dir_all(&self.shots)?;
+        self.emit(serde_json::json!({
+            "type": "run_start",
+            "name": test.name,
+            "base_url": self.base_url,
+            "steps": test.commands.iter().enumerate()
+                .filter(|(_, c)| !c.command.trim().is_empty() && !c.command.starts_with("//"))
+                .map(|(i, c)| serde_json::json!({"index": i, "command": c.command, "target": c.target, "value": c.value}))
+                .collect::<Vec<_>>(),
+        }));
+        let mut failed_hard = false;
+        for (index, cmd) in test.commands.iter().enumerate() {
+            if cmd.command.trim().is_empty() || cmd.command.starts_with("//") {
+                continue;
+            }
+            self.emit(serde_json::json!({"type": "step", "index": index, "state": "running"}));
+            let started = Instant::now();
+            let result = self.step(cmd).await;
+            let ms = started.elapsed().as_millis() as u64;
+            let ok = result.is_ok();
+            self.emit(serde_json::json!({
+                "type": "step",
+                "index": index,
+                "state": if ok { "ok" } else { "fail" },
+                "error": result.as_ref().err().map(|e| format!("{e:#}")),
+                "ms": ms,
+            }));
+            self.frame(Duration::ZERO).await;
+            self.out.steps.push(StepResult {
+                index,
+                command: cmd.command.clone(),
+                target: cmd.target.clone(),
+                value: cmd.value.clone(),
+                ok,
+                error: result.err().map(|e| format!("{e:#}")),
+                ms,
+            });
+            if !ok {
+                if self.out.steps.iter().filter(|s| !s.ok).count() == 1 {
+                    self.shot(&format!("step-{index}-failed")).await;
+                }
+                // verify* failures are soft: record and continue.
+                if !cmd.command.starts_with("verify") {
+                    failed_hard = true;
+                    break;
+                }
+            }
+        }
+        self.shot("final").await;
+        // A native app has no console, URL or title.
+        if !self.native() {
+            self.collect_diagnostics().await;
+            self.out.final_url = self.wd.current_url().await.unwrap_or_default();
+            self.out.title = self.wd.title().await.unwrap_or_default();
+        }
+        self.out.passed = !failed_hard && self.out.steps.iter().all(|s| s.ok);
+        self.emit(serde_json::json!({
+            "type": "run_end",
+            "passed": self.out.passed,
+            "final_url": self.out.final_url,
+            "title": self.out.title,
+        }));
+        Ok(self.out)
+    }
+
+    async fn shot(&mut self, name: &str) {
+        if let Ok(png) = self.wd.screenshot().await {
+            let path = self.shots.join(format!("{name}.png"));
+            if std::fs::write(&path, png).is_ok() {
+                self.out.screenshots.push(path);
+            }
+        }
+    }
+
+    async fn collect_diagnostics(&mut self) {
+        for entry in self.wd.browser_log().await {
+            if entry["level"] == "SEVERE" {
+                let msg = entry["message"].as_str().unwrap_or_default().to_string();
+                // Browsers request /favicon.ico on their own; a missing one is noise.
+                if msg.contains("/favicon.ico") {
+                    continue;
+                }
+                if let Some(failure) = failed_resource(&msg) {
+                    if !self.out.network_failures.contains(&failure) {
+                        self.out.network_failures.push(failure);
+                    }
+                } else if !self.out.console_errors.contains(&msg) {
+                    self.out.console_errors.push(msg);
+                }
+            }
+        }
+        if let Ok(Value::Array(errs)) = self.wd.execute("return window.__cs || [];", vec![]).await {
+            for e in errs.iter().filter_map(Value::as_str) {
+                if !self.out.console_errors.iter().any(|c| c.contains(e)) {
+                    self.out.console_errors.push(e.to_string());
+                }
+            }
+        }
+        if let Ok(Value::Array(fails)) = self.wd.execute(NETWORK_SCRIPT, vec![]).await {
+            for f in fails.iter().filter_map(Value::as_str) {
+                if !self.out.network_failures.iter().any(|n| n == f) {
+                    self.out.network_failures.push(f.to_string());
+                }
+            }
+        }
+    }
+
+    fn subst(&self, s: &str) -> String {
+        let mut out = s.to_string();
+        for (k, v) in &self.vars {
+            let text = match v {
+                Value::String(s) => s.clone(),
+                other => other.to_string(),
+            };
+            out = out.replace(&format!("${{{k}}}"), &text);
+        }
+        out
+    }
+
+    fn resolve_url(&self, target: &str) -> String {
+        resolve_url(&self.base_url, target)
+    }
+
+    /// Find an element, trying the primary locator then recorded alternatives,
+    /// retrying until the implicit wait runs out.
+    async fn find(&self, cmd: &SideCommand, target: &str) -> Result<Element> {
+        let mut locators = vec![target.to_string()];
+        locators.extend(cmd.targets.iter().map(|(l, _)| self.subst(l)).filter(|l| l != target));
+        let deadline = Instant::now() + self.timeout;
+        loop {
+            let mut last = None;
+            for l in &locators {
+                let (using, value) = locator_in(l, self.context);
+                match self.wd.find(using, &value).await {
+                    Ok(el) => return Ok(el),
+                    Err(e) if is_transient(&e) => last = Some(e),
+                    Err(e) => return Err(e).with_context(|| format!("invalid locator {l:?}")),
+                }
+            }
+            if Instant::now() >= deadline {
+                return Err(last.unwrap_or_else(|| anyhow!("not found")))
+                    .with_context(|| format!("element {target:?} not found"));
+            }
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+    }
+
+    /// Find then act, retrying transient failures (overlays, re-renders) until the wait runs out.
+    async fn with_element<T, F, Fut>(&self, cmd: &SideCommand, target: &str, act: F) -> Result<T>
+    where
+        F: Fn(Element) -> Fut,
+        Fut: std::future::Future<Output = Result<T>>,
+    {
+        let deadline = Instant::now() + self.timeout;
+        loop {
+            let el = self.find(cmd, target).await?;
+            match act(el).await {
+                Err(e) if is_transient(&e) && Instant::now() < deadline => {
+                    tokio::time::sleep(Duration::from_millis(100)).await;
+                }
+                other => return other,
+            }
+        }
+    }
+
+    /// Poll `check` until it returns true or `limit` passes.
+    async fn wait_until<F, Fut>(&self, limit: Duration, what: &str, check: F) -> Result<()>
+    where
+        F: Fn() -> Fut,
+        Fut: std::future::Future<Output = Result<bool>>,
+    {
+        let deadline = Instant::now() + limit;
+        loop {
+            match check().await {
+                Ok(true) => return Ok(()),
+                Ok(false) => {}
+                Err(e) if is_transient(&e) => {}
+                Err(e) => return Err(e),
+            }
+            if Instant::now() >= deadline {
+                bail!("timed out after {} ms waiting for {what}", limit.as_millis());
+            }
+            // While waiting, let a watcher see the page change.
+            self.frame(Duration::from_millis(700)).await;
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+    }
+
+    /// Assertions retry until the implicit wait runs out, so content that is
+    /// still loading doesn't fail a test that would pass a moment later.
+    async fn eventually<F, Fut>(&self, check: F) -> Result<()>
+    where
+        F: Fn() -> Fut,
+        Fut: std::future::Future<Output = Result<()>>,
+    {
+        let deadline = Instant::now() + self.timeout;
+        loop {
+            match check().await {
+                Ok(()) => return Ok(()),
+                Err(e) if Instant::now() >= deadline => return Err(e),
+                Err(_) => tokio::time::sleep(Duration::from_millis(100)).await,
+            }
+        }
+    }
+
+    fn wait_limit(&self, value: &str) -> Duration {
+        value.trim().parse::<u64>().map(Duration::from_millis).unwrap_or(Duration::from_secs(15))
+    }
+
+    async fn exists(&self, target: &str) -> Result<bool> {
+        let (using, value) = locator_in(target, self.context);
+        Ok(!self.wd.find_all(using, &value).await?.is_empty())
+    }
+
+    /// Checkbox or switch state: `selected` in a page; in a native app
+    /// Android's `checked` attribute or an iOS switch's value.
+    async fn is_checked(wd: &Session, native: bool, el: &Element) -> Result<bool> {
+        if native {
+            for attr in ["checked", "value"] {
+                if let Ok(Some(v)) = wd.attribute(el, attr).await
+                    && matches!(v.as_str(), "true" | "false" | "1" | "0")
+                {
+                    return Ok(v == "true" || v == "1");
+                }
+            }
+        }
+        wd.is_selected(el).await
+    }
+
+    /// A field's value: the `value` property in a page, the text (Android)
+    /// or `value` attribute (iOS) in a native app.
+    async fn value_of(wd: &Session, native: bool, el: &Element) -> Result<String> {
+        if native {
+            if let Ok(Some(v)) = wd.attribute(el, "value").await {
+                return Ok(v);
+            }
+            return wd.text(el).await;
+        }
+        let v = wd.property(el, "value").await?;
+        Ok(match v {
+            Value::String(s) => s,
+            Value::Null => String::new(),
+            o => o.to_string(),
+        })
+    }
+
+    async fn is_editable(wd: &Session, native: bool, el: &Element) -> Result<bool> {
+        let enabled = wd.is_enabled(el).await?;
+        // Native elements have no readonly attribute; enabled is all there is.
+        Ok(enabled && (native || wd.attribute(el, "readonly").await?.is_none()))
+    }
+
+    /// The screen (native) or viewport (page) size, for swipes.
+    async fn viewport(&self) -> Result<(i64, i64)> {
+        if self.native() {
+            return self.wd.window_size().await;
+        }
+        let v = self.wd.execute("return [window.innerWidth, window.innerHeight];", vec![]).await?;
+        let n = |i: usize| v[i].as_i64().context("could not read the viewport size");
+        Ok((n(0)?, n(1)?))
+    }
+
+    async fn swipe(&self, cmd: &SideCommand, target: &str, value: &str, (fx, fy): (i64, i64)) -> Result<()> {
+        let wd = self.wd;
+        if target.trim().is_empty() {
+            let (w, h) = self.viewport().await?;
+            let span = if fx != 0 { w } else { h };
+            let d = distance(value, Some(span), span / 2)?;
+            // Centered on the middle of the screen.
+            let (x, y) = (w / 2 - fx * d / 2, h / 2 - fy * d / 2);
+            return wd.drag(json!("viewport"), x, y, fx * d, fy * d).await;
+        }
+        let span = if value.trim().ends_with('%') {
+            let (w, h) = self.viewport().await?;
+            Some(if fx != 0 { w } else { h })
+        } else {
+            None
+        };
+        let d = distance(value, span, 150)?;
+        self.with_element(cmd, target, |el| async move {
+            wd.drag(Session::element_arg(&el), 0, 0, fx * d, fy * d).await
+        })
+        .await
+    }
+
+    async fn step(&mut self, cmd: &SideCommand) -> Result<()> {
+        let target = self.subst(&cmd.target);
+        let value = self.subst(&cmd.value);
+        let wd = self.wd;
+        let name = cmd.command.as_str();
+        let ctx = self.context;
+        let native = self.native();
+        if self.native() && WEB_ONLY.contains(&name) {
+            bail!("{name} needs a web page and doesn't work in a native app");
+        }
+        match name {
+            "open" if self.native() => {
+                // In an app, `open` follows a deep link (myapp://cart); empty does nothing.
+                if !target.trim().is_empty() {
+                    wd.goto(&target).await?;
+                }
+            }
+            "open" => {
+                wd.goto(&self.resolve_url(&target)).await?;
+                self.collect_diagnostics().await;
+                wd.execute(CAPTURE_SCRIPT, vec![]).await?;
+            }
+            "click" | "clickAt" | "tap" => {
+                self.with_element(cmd, &target, |el| async move { wd.click(&el).await }).await?
+            }
+            "doubleClick" | "doubleClickAt" => {
+                self.with_element(cmd, &target, |el| async move { wd.pointer(&el, true).await }).await?
+            }
+            "mouseOver" => self.with_element(cmd, &target, |el| async move { wd.pointer(&el, false).await }).await?,
+            "swipeRight" | "swipeLeft" | "swipeUp" | "swipeDown" | "scrollDown" | "scrollUp" => {
+                let dir = finger_direction(name).context("no direction")?;
+                self.swipe(cmd, &target, &value, dir).await?
+            }
+            "back" => wd.back().await?,
+            "hideKeyboard" => wd.hide_keyboard().await?,
+            "type" => {
+                let text = special_keys(&value);
+                self.with_element(cmd, &target, |el| {
+                    let text = text.clone();
+                    async move {
+                        wd.clear(&el).await?;
+                        wd.send_keys(&el, &text).await
+                    }
+                })
+                .await?
+            }
+            "sendKeys" => {
+                let text = special_keys(&value);
+                self.with_element(cmd, &target, |el| {
+                    let text = text.clone();
+                    async move { wd.send_keys(&el, &text).await }
+                })
+                .await?
+            }
+            "select" => {
+                let (using, sel) = match value.split_once('=') {
+                    Some(("label", l)) => {
+                        ("xpath", format!(".//option[normalize-space(.)='{}']", l.replace('\'', "\\'")))
+                    }
+                    Some(("value", v)) => ("css selector", format!("option[value=\"{v}\"]")),
+                    Some(("index", i)) => {
+                        ("css selector", format!("option:nth-of-type({})", i.parse::<usize>().unwrap_or(0) + 1))
+                    }
+                    _ => ("xpath", format!(".//option[normalize-space(.)='{value}']")),
+                };
+                self.with_element(cmd, &target, |el| {
+                    let sel = sel.clone();
+                    async move {
+                        let opt = wd.find_in(&el, using, &sel).await?;
+                        wd.click(&opt).await
+                    }
+                })
+                .await?
+            }
+            "check" | "uncheck" => {
+                let want = name == "check";
+                self.with_element(cmd, &target, |el| async move {
+                    if Self::is_checked(wd, native, &el).await? != want {
+                        wd.click(&el).await?;
+                    }
+                    Ok(())
+                })
+                .await?
+            }
+            "submit" => {
+                self.with_element(cmd, &target, |el| async move {
+                    wd.execute("(arguments[0].form || arguments[0]).requestSubmit()", vec![Session::element_arg(&el)])
+                        .await
+                        .map(|_| ())
+                })
+                .await?
+            }
+            "pause" => tokio::time::sleep(Duration::from_millis(target.trim().parse().unwrap_or(1000))).await,
+            "setWindowSize" => {
+                let (w, h) = target.split_once('x').context("setWindowSize target must look like 1280x800")?;
+                wd.set_window_size(w.trim().parse()?, h.trim().parse()?).await?;
+            }
+            "executeScript" | "runScript" => {
+                if self.native() && !target.trim().starts_with("mobile:") {
+                    bail!("{name} needs a web page; in a native app only Appium's `mobile: ...` commands run");
+                }
+                let (script, args) = script_args(&target)?;
+                let result = wd.execute(&script, args).await?;
+                if !value.is_empty() {
+                    self.vars.insert(value, result);
+                }
+            }
+            "executeAsyncScript" => {
+                let result = wd.execute_async(&target, vec![]).await?;
+                if !value.is_empty() {
+                    self.vars.insert(value, result);
+                }
+            }
+            "storeXpathCount" => {
+                let n = wd.find_all("xpath", target.strip_prefix("xpath=").unwrap_or(&target)).await?.len();
+                self.vars.insert(value, json!(n));
+            }
+            "store" => {
+                self.vars.insert(value, Value::String(target));
+            }
+            "storeText" => {
+                let t = self.with_element(cmd, &target, |el| async move { wd.text(&el).await }).await?;
+                self.vars.insert(value, Value::String(t));
+            }
+            "storeValue" => {
+                let v =
+                    self.with_element(cmd, &target, |el| async move { Self::value_of(wd, native, &el).await }).await?;
+                self.vars.insert(value, Value::String(v));
+            }
+            "storeAttribute" => {
+                let (loc, attr) = target.rsplit_once('@').context("storeAttribute target must be locator@attribute")?;
+                let attr = attr.to_string();
+                let v = self
+                    .with_element(cmd, loc, |el| {
+                        let attr = attr.clone();
+                        async move { wd.attribute(&el, &attr).await }
+                    })
+                    .await?;
+                self.vars.insert(value, v.map(Value::String).unwrap_or(Value::Null));
+            }
+            "storeTitle" => {
+                let t = wd.title().await?;
+                self.vars.insert(value, Value::String(t));
+            }
+            "echo" => self.out.log.push(target),
+            "assert" | "verify" => {
+                let actual = self.vars.get(&target).map(|v| match v {
+                    Value::String(s) => s.clone(),
+                    o => o.to_string(),
+                });
+                if actual.as_deref() != Some(value.as_str()) {
+                    bail!("variable {target} is {actual:?}, expected {value:?}");
+                }
+            }
+            "assertText" | "verifyText" | "assertNotText" | "verifyNotText" => {
+                let expect_equal = !name.contains("Not");
+                let want = normalize_ws(&value);
+                self.eventually(|| async {
+                    let actual =
+                        normalize_ws(&self.with_element(cmd, &target, |el| async move { wd.text(&el).await }).await?);
+                    if (actual == want) != expect_equal {
+                        let rel = if expect_equal { "expected" } else { "expected anything but" };
+                        bail!("text of {target} is {actual:?}, {rel} {value:?}");
+                    }
+                    Ok(())
+                })
+                .await?
+            }
+            "waitForText" => {
+                let limit = Duration::from_secs(15);
+                let want = normalize_ws(&value);
+                self.wait_until(limit, &format!("{target} to have text {value:?}"), || {
+                    let (target, want) = (target.clone(), want.clone());
+                    async move {
+                        let (using, v) = locator_in(&target, ctx);
+                        let el = wd.find(using, &v).await?;
+                        Ok(normalize_ws(&wd.text(&el).await?) == want)
+                    }
+                })
+                .await?
+            }
+            "assertTitle" | "verifyTitle" => {
+                self.eventually(|| async {
+                    let t = wd.title().await?;
+                    if normalize_ws(&t) != normalize_ws(&target) {
+                        bail!("title is {t:?}, expected {target:?}");
+                    }
+                    Ok(())
+                })
+                .await?
+            }
+            "assertElementPresent" | "verifyElementPresent" => {
+                self.find(cmd, &target).await?;
+            }
+            "assertElementNotPresent" | "verifyElementNotPresent" => {
+                self.eventually(|| async {
+                    if self.exists(&target).await? {
+                        bail!("element {target:?} is present");
+                    }
+                    Ok(())
+                })
+                .await?
+            }
+            "assertValue" | "verifyValue" => {
+                self.eventually(|| async {
+                    let actual = self
+                        .with_element(cmd, &target, |el| async move { Self::value_of(wd, native, &el).await })
+                        .await?;
+                    if actual != value {
+                        bail!("value of {target} is {actual:?}, expected {value:?}");
+                    }
+                    Ok(())
+                })
+                .await?
+            }
+            "assertSelectedValue" | "verifySelectedValue" | "assertNotSelectedValue" | "verifyNotSelectedValue"
+            | "assertSelectedLabel" | "verifySelectedLabel" => {
+                let expect_equal = !name.contains("Not");
+                let what = if name.ends_with("Label") { "label" } else { "value" };
+                // The chosen <option>'s value or visible text.
+                let script = if what == "label" {
+                    "const o = arguments[0].selectedOptions[0]; return o ? o.text : null;"
+                } else {
+                    "return arguments[0].value;"
+                };
+                self.eventually(|| async {
+                    let got = self
+                        .with_element(cmd, &target, |el| async move {
+                            wd.execute(script, vec![Session::element_arg(&el)]).await
+                        })
+                        .await?;
+                    let actual = got.as_str().map(normalize_ws);
+                    if (actual.as_deref() == Some(normalize_ws(&value).as_str())) != expect_equal {
+                        let rel = if expect_equal { "expected" } else { "expected anything but" };
+                        bail!("selected {what} of {target} is {actual:?}, {rel} {value:?}");
+                    }
+                    Ok(())
+                })
+                .await?
+            }
+            "assertChecked" | "verifyChecked" | "assertNotChecked" | "verifyNotChecked" => {
+                let want = !name.contains("Not");
+                self.eventually(|| async {
+                    let got = self
+                        .with_element(cmd, &target, |el| async move { Self::is_checked(wd, native, &el).await })
+                        .await?;
+                    if got != want {
+                        bail!("{target} is {}checked", if got { "" } else { "not " });
+                    }
+                    Ok(())
+                })
+                .await?
+            }
+            "assertEditable" | "verifyEditable" | "assertNotEditable" | "verifyNotEditable" => {
+                let want = !name.contains("Not");
+                let editable = self
+                    .with_element(cmd, &target, |el| async move { Self::is_editable(wd, native, &el).await })
+                    .await?;
+                if editable != want {
+                    bail!("{target} is {}editable", if editable { "" } else { "not " });
+                }
+            }
+            "waitForElementPresent" => {
+                let limit = self.wait_limit(&value);
+                self.wait_until(limit, &format!("{target} to be present"), || self.exists(&target)).await?
+            }
+            "waitForElementNotPresent" => {
+                let limit = self.wait_limit(&value);
+                self.wait_until(limit, &format!("{target} to disappear"), || async { Ok(!self.exists(&target).await?) })
+                    .await?
+            }
+            "waitForElementVisible" | "waitForElementNotVisible" | "waitForElementEditable"
+            | "waitForElementNotEditable" => {
+                let limit = self.wait_limit(&value);
+                let state = match name {
+                    "waitForElementVisible" => "visible",
+                    "waitForElementNotVisible" => "hidden",
+                    "waitForElementEditable" => "editable",
+                    _ => "not editable",
+                };
+                self.wait_until(limit, &format!("{target} to be {state}"), || {
+                    let target = target.clone();
+                    async move {
+                        let (using, v) = locator_in(&target, ctx);
+                        let found = wd.find_all(using, &v).await?;
+                        let Some(el) = found.first() else {
+                            // Gone counts as hidden, but not as "not editable".
+                            return Ok(name == "waitForElementNotVisible");
+                        };
+                        Ok(match name {
+                            "waitForElementVisible" => wd.is_displayed(el).await?,
+                            "waitForElementNotVisible" => !wd.is_displayed(el).await?,
+                            "waitForElementEditable" => Self::is_editable(wd, native, el).await?,
+                            _ => !Self::is_editable(wd, native, el).await?,
+                        })
+                    }
+                })
+                .await?
+            }
+            other => bail!("unsupported command {other:?} (supported: {})", SUPPORTED.join(", ")),
+        }
+        Ok(())
+    }
+}
+
+/// Short human-readable description of a step, for summaries.
+pub fn describe_step(s: &StepResult) -> String {
+    let mut d = s.command.clone();
+    if !s.target.is_empty() {
+        d.push_str(&format!(" {}", s.target));
+    }
+    if !s.value.is_empty() {
+        d.push_str(&format!(" {:?}", s.value));
+    }
+    d
+}
+
+pub fn to_json(o: &RunOutcome) -> Value {
+    json!(o)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn maps_locators() {
+        assert_eq!(locator("css=#a > b"), ("css selector", "#a > b".into()));
+        assert_eq!(locator("xpath=//div[@id='x']"), ("xpath", "//div[@id='x']".into()));
+        assert_eq!(locator("id=total"), ("css selector", "[id=\"total\"]".into()));
+        assert_eq!(locator("name=q\"x"), ("css selector", "[name=\"q\\\"x\"]".into()));
+        assert_eq!(locator("linkText=Sign in"), ("link text", "Sign in".into()));
+        assert_eq!(locator("//button"), ("xpath", "//button".into()));
+        assert_eq!(locator("#cart"), ("css selector", "#cart".into()));
+        assert_eq!(locator("checkout"), ("css selector", "[id=\"checkout\"]".into()));
+        assert_eq!(locator("accessibility id=Login"), ("accessibility id", "Login".into()));
+        // An "=" inside a CSS attribute selector is not a prefix.
+        assert_eq!(locator("css=a[href='/x']"), ("css selector", "a[href='/x']".into()));
+    }
+
+    #[test]
+    fn resolves_urls_like_selenium_ide() {
+        assert_eq!(resolve_url("http://h:1/shop", "/cart"), "http://h:1/cart");
+        assert_eq!(resolve_url("http://h:1/shop/", "cart"), "http://h:1/shop/cart");
+        assert_eq!(resolve_url("http://h:1", "/"), "http://h:1/");
+        assert_eq!(resolve_url("http://h:1/shop", ""), "http://h:1/shop");
+        assert_eq!(resolve_url("http://h:1/shop", "https://x.test/a"), "https://x.test/a");
+    }
+
+    #[test]
+    fn parses_failed_resource_logs() {
+        let m =
+            "http://h/api/x - Failed to load resource: the server responded with a status of 503 (Service Unavailable)";
+        assert_eq!(failed_resource(m).as_deref(), Some("503 http://h/api/x"));
+        assert_eq!(failed_resource("Uncaught TypeError: x"), None);
+    }
+
+    #[test]
+    fn substitutes_keys() {
+        assert_eq!(special_keys("hi${KEY_ENTER}"), "hi\u{E007}");
+        assert_eq!(special_keys("${KEY_HOME}${KEY_PAGE_DOWN}"), "\u{E011}\u{E00F}");
+    }
+
+    #[test]
+    fn maps_mobile_locators() {
+        fn n(t: &str) -> (&'static str, String) {
+            locator_in(t, Mode::Native)
+        }
+        assert_eq!(n("accessibility id=Login"), ("accessibility id", "Login".into()));
+        assert_eq!(n("accessibilityId=Login"), ("accessibility id", "Login".into()));
+        assert_eq!(n("Login"), ("accessibility id", "Login".into()), "a bare word is an accessibility id");
+        assert_eq!(n("id=com.shop:id/user"), ("id", "com.shop:id/user".into()));
+        assert_eq!(n("name=Done"), ("name", "Done".into()));
+        assert_eq!(n("class=android.widget.Button"), ("class name", "android.widget.Button".into()));
+        assert_eq!(n("//XCUIElementTypeButton"), ("xpath", "//XCUIElementTypeButton".into()));
+        assert_eq!(n("xpath=//*[@text='OK']"), ("xpath", "//*[@text='OK']".into()));
+        let ui = r#"new UiSelector().text("Wi‑Fi")"#;
+        assert_eq!(n(&format!("-android uiautomator={ui}")), ("-android uiautomator", ui.into()));
+        assert_eq!(n(&format!("uiautomator={ui}")), ("-android uiautomator", ui.into()));
+        // The predicate's own "==" stays in the value.
+        assert_eq!(n("-ios predicate string=label == 'OK'"), ("-ios predicate string", "label == 'OK'".into()));
+        assert_eq!(n("predicate=name BEGINSWITH 'Cell'"), ("-ios predicate string", "name BEGINSWITH 'Cell'".into()));
+        let chain = ("-ios class chain", "**/XCUIElementTypeCell[1]".to_string());
+        assert_eq!(n("-ios class chain=**/XCUIElementTypeCell[1]"), chain);
+        assert_eq!(n("classChain=**/XCUIElementTypeCell[1]"), chain);
+        // In a page, id= and bare words stay CSS, as in Selenium IDE.
+        assert_eq!(locator("id=user"), ("css selector", "[id=\"user\"]".into()));
+        assert_eq!(locator("class=x"), ("css selector", "[id=\"class=x\"]".into()));
+    }
+
+    #[test]
+    fn parses_mobile_scripts_and_distances() {
+        assert_eq!(script_args("return 1").unwrap(), ("return 1".to_string(), vec![]));
+        assert_eq!(script_args("mobile: hideKeyboard").unwrap(), ("mobile: hideKeyboard".to_string(), vec![]));
+        assert_eq!(
+            script_args(r#"mobile: swipeGesture {"direction": "up", "percent": 0.5}"#).unwrap(),
+            ("mobile: swipeGesture".to_string(), vec![json!({"direction": "up", "percent": 0.5})])
+        );
+        assert!(script_args("mobile: swipeGesture {nope").is_err());
+        assert_eq!(distance("", Some(800), 400).unwrap(), 400);
+        assert_eq!(distance("120", None, 150).unwrap(), 120);
+        assert_eq!(distance("25%", Some(800), 0).unwrap(), 200);
+        assert!(distance("far", None, 0).is_err());
+        assert_eq!(finger_direction("scrollDown"), Some((0, -1)), "scrolling down pushes content up");
+        assert_eq!(finger_direction("swipeRight"), Some((1, 0)));
+    }
+
+    #[test]
+    fn drags_end_exactly_where_asked() {
+        let a = super::super::webdriver::drag_actions(json!("viewport"), 200, 600, 3, -401);
+        let moves = a["actions"][0]["actions"].as_array().unwrap();
+        let (dx, dy) = moves.iter().skip(2).filter(|m| m["type"] == "pointerMove").fold((0, 0), |(x, y), m| {
+            (x + m["x"].as_i64().unwrap(), y + m["y"].as_i64().unwrap())
+        });
+        assert_eq!((dx, dy), (3, -401));
+        assert_eq!(a["actions"][0]["parameters"]["pointerType"], "touch");
+    }
+
+    use super::super::fake_webdriver::FakeWebDriver;
+    use super::super::side::SideTest;
+
+    fn test_of(commands: &[(&str, &str, &str)]) -> SideTest {
+        SideTest {
+            name: "t".into(),
+            commands: commands.iter().map(|(c, t, v)| SideCommand::new(c, t, v)).collect(),
+            ..Default::default()
+        }
+    }
+
+    async fn run_on(fake: &FakeWebDriver, mode: Mode, commands: &[(&str, &str, &str)]) -> RunOutcome {
+        let shots = tempfile::tempdir().unwrap();
+        let wd = Session::attach(&fake.url, "s1").unwrap();
+        Runner::new(&wd, "http://shop.test", Duration::from_millis(300), shots.path())
+            .in_context(mode)
+            .run(&test_of(commands))
+            .await
+            .unwrap()
+    }
+
+    #[tokio::test]
+    async fn runs_a_native_app_test_through_appium() {
+        let fake = FakeWebDriver::start(|method, path, body| match (method, path) {
+            ("GET", "/element/e1/text") => Some(json!("Welcome, bob")),
+            ("GET", "/element/e1/attribute/checked") => Some(json!("false")),
+            ("POST", "/element") if body["value"] == "Missing" => {
+                Some(json!({"error": "no such element", "message": "nothing"}))
+            }
+            _ => None,
+        });
+        let out = run_on(
+            &fake,
+            Mode::Native,
+            &[
+                ("open", "", ""),
+                ("tap", "Login", ""),
+                ("type", "id=com.shop:id/user", "bob"),
+                ("hideKeyboard", "", ""),
+                ("check", "accessibilityId=Remember me", ""),
+                ("swipeUp", "", ""),
+                ("scrollDown", "id=list", "100"),
+                ("executeScript", r#"mobile: scrollGesture {"direction": "down"}"#, ""),
+                ("back", "", ""),
+                ("assertText", "-android uiautomator=new UiSelector().index(0)", "Welcome, bob"),
+                ("verifyElementPresent", "Missing", ""),
+                ("assertTitle", "Shop", ""),
+                ("click", "never reached", ""),
+            ],
+        )
+        .await;
+        let failed: Vec<_> =
+            out.steps.iter().filter(|s| !s.ok).map(|s| (s.command.as_str(), s.error.clone())).collect();
+        assert_eq!(failed.len(), 2, "{failed:?}");
+        assert_eq!(failed[0].0, "verifyElementPresent", "soft failure, the run goes on");
+        assert!(failed[0].1.as_deref().unwrap().contains("element \"Missing\" not found"), "{failed:?}");
+        assert_eq!(failed[1].0, "assertTitle");
+        assert_eq!(failed[1].1.as_deref(), Some("assertTitle needs a web page and doesn't work in a native app"));
+        assert_eq!(out.steps.len(), 12, "stops at the hard failure");
+        assert!(!out.passed);
+
+        let finds: Vec<(String, String)> = fake
+            .bodies("POST", "/element")
+            .iter()
+            .map(|b| (b["using"].as_str().unwrap().into(), b["value"].as_str().unwrap().into()))
+            .collect();
+        assert_eq!(finds[0], ("accessibility id".into(), "Login".into()));
+        assert_eq!(finds[1], ("id".into(), "com.shop:id/user".into()));
+        assert_eq!(finds[2], ("accessibility id".into(), "Remember me".into()));
+        assert!(finds.contains(&("-android uiautomator".into(), "new UiSelector().index(0)".into())));
+        assert_eq!(fake.bodies("POST", "/element/e1/value"), vec![json!({"text": "bob"})]);
+        // Unchecked (Android's checked attribute), so check taps it.
+        assert_eq!(fake.bodies("POST", "/element/e1/click").len(), 2);
+        assert_eq!(fake.bodies("POST", "/back").len(), 1);
+        assert!(fake.bodies("POST", "/url").is_empty(), "an empty open does nothing in an app");
+
+        let scripts: Vec<Value> = fake.bodies("POST", "/execute/sync");
+        assert_eq!(scripts[0], json!({"script": "mobile: hideKeyboard", "args": [{}]}));
+        assert_eq!(scripts[1], json!({"script": "mobile: scrollGesture", "args": [{"direction": "down"}]}));
+        assert_eq!(scripts.len(), 2, "no page scripts (console capture, diagnostics) in an app");
+
+        // swipeUp on the 400×800 screen: from (200, 600) up by half the screen.
+        let actions = fake.bodies("POST", "/actions");
+        let swipe = &actions[0]["actions"][0]["actions"];
+        assert_eq!(swipe[0]["origin"], "viewport");
+        assert_eq!((swipe[0]["x"].as_i64(), swipe[0]["y"].as_i64()), (Some(200), Some(600)));
+        let dy: i64 = swipe.as_array().unwrap()[2..10].iter().map(|m| m["y"].as_i64().unwrap()).sum();
+        assert_eq!(dy, -400);
+        // scrollDown on an element: starts on it, finger moves up 100 px.
+        let scroll = &actions[1]["actions"][0]["actions"];
+        assert_eq!(scroll[0]["origin"], json!({ELEMENT: "e1"}));
+        let dy: i64 = scroll.as_array().unwrap()[2..10].iter().map(|m| m["y"].as_i64().unwrap()).sum();
+        assert_eq!(dy, -100);
+        assert!(out.final_url.is_empty() && out.title.is_empty());
+    }
+
+    const ELEMENT: &str = "element-6066-11e4-a52e-4f735466cecf";
+
+    #[tokio::test]
+    async fn runs_web_commands_and_reports_each_step() {
+        let fake = FakeWebDriver::start(|method, path, body| match (method, path) {
+            ("POST", "/execute/sync") if body["script"].as_str().unwrap().contains("selectedOptions") => {
+                Some(json!("Large"))
+            }
+            ("POST", "/execute/sync") if body["script"] == "return arguments[0].value;" => Some(json!("l")),
+            ("POST", "/execute/sync") if body["script"].as_str().unwrap().contains("innerWidth") => {
+                Some(json!([390, 844]))
+            }
+            ("POST", "/elements") if body["value"] == "//li" => Some(json!([{ELEMENT: "a"}, {ELEMENT: "b"}])),
+            ("GET", "/element/e1/enabled") => Some(json!(true)),
+            ("GET", "/element/e1/property/value") => Some(json!("bob")),
+            _ => None,
+        });
+        let out = run_on(
+            &fake,
+            Mode::Web,
+            &[
+                ("open", "/cart", ""),
+                ("select", "id=size", "label=Large"),
+                ("assertSelectedLabel", "id=size", "Large"),
+                ("assertSelectedValue", "id=size", "l"),
+                ("verifyNotSelectedValue", "id=size", "l"),
+                ("storeXpathCount", "xpath=//li", "n"),
+                ("verify", "n", "2"),
+                ("storeValue", "id=user", "who"),
+                ("assert", "who", "bob"),
+                ("assertEditable", "id=user", ""),
+                ("verifyNotEditable", "id=user", ""),
+                ("swipeUp", "", "50%"),
+                ("frobnicate", "", ""),
+            ],
+        )
+        .await;
+        let errors: Vec<_> =
+            out.steps.iter().filter_map(|s| s.error.as_deref().map(|e| (s.command.as_str(), e))).collect();
+        assert_eq!(errors.len(), 3, "{errors:?}");
+        let want = "selected value of id=size is Some(\"l\"), expected anything but \"l\"";
+        assert_eq!(errors[0], ("verifyNotSelectedValue", want));
+        assert_eq!(errors[1], ("verifyNotEditable", "id=user is editable"));
+        assert!(errors[2].1.starts_with("unsupported command \"frobnicate\" (supported: open, click"));
+        // The verify* failure was soft; the assert* one stopped the run.
+        assert_eq!(out.steps.len(), 13, "verify* failures are soft");
+
+        assert_eq!(fake.bodies("POST", "/url"), vec![json!({"url": "http://shop.test/cart"})]);
+        let option = fake.bodies("POST", "/element/e1/element");
+        assert_eq!(option, vec![json!({"using": "xpath", "value": ".//option[normalize-space(.)='Large']"})]);
+        // A page swipe is sized from the viewport, not the window.
+        assert!(fake.bodies("GET", "/window/rect").is_empty());
+    }
+}

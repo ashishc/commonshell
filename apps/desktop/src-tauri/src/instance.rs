@@ -1,6 +1,6 @@
 //! One app per data folder. Two copies sharing the data folder fight over its
 //! `live.sock`: the second removes and rebinds it, then quits, and the first is
-//! left listening on nothing, so `pf test --shared-browser` and notifications
+//! left listening on nothing, so `cs test --shared-browser` and notifications
 //! stop working (it happened at login after a reboot). The first copy holds a
 //! lock on `app.lock` in the data folder for as long as it runs; a second copy
 //! asks it to show its window and exits before touching anything.

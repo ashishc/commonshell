@@ -1,4 +1,4 @@
-# Pathfinder learning memory: the local stack, one per machine.
+# Commonshell learning memory: the local stack, one per machine.
 #
 #   FalkorDB      graph database (no host port: only Graphiti talks to it)
 #   graphiti-mcp  Graphiti temporal knowledge graph, as an MCP server on
@@ -7,8 +7,8 @@
 # The MCP server has NO authentication. Its port is bound to 127.0.0.1 only;
 # never change that binding or expose the port beyond this machine.
 #
-# Usually started by `pf memory up` (or the ▶ button in the app), which copies
-# this file to ~/.pathfinder/memory/ and passes --env-file ~/.pathfinder/memory/.env.
+# Usually started by `cs memory up` (or the ▶ button in the app), which copies
+# this file to ~/.commonshell/memory/ and passes --env-file ~/.commonshell/memory/.env.
 # By hand:  docker compose --env-file ../.env up -d --wait
 
 services:

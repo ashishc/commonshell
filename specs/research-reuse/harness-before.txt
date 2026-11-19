@@ -1,4 +1,4 @@
-Context tokens = input + cache_creation + cache_read (output not counted). A miss reads under half its context from cache; cold = first request of a transcript; idle = after a pause over 5 minutes. skip = lookups Pathfinder answered from earlier research; deny = other hook refusals; retry = the same call made again after either. req/p counts main-thread requests per typed prompt. summ = Pathfinder's own summary calls (logged since this report existed).
+Context tokens = input + cache_creation + cache_read (output not counted). A miss reads under half its context from cache; cold = first request of a transcript; idle = after a pause over 5 minutes. skip = lookups Commonshell answered from earlier research; deny = other hook refusals; retry = the same call made again after either. req/p counts main-thread requests per typed prompt. summ = Commonshell's own summary calls (logged since this report existed).
 
                                          reqs prmpt  req/p   context   cache misses  cold  idle  skip  deny retry summ summ tok
 TOTAL                                      47    15    2.7     0.93M   79.0%      6     4     0     1     1     1    0    0.00M

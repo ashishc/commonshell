@@ -55,7 +55,7 @@ function StatusDot(props: { status?: SessionInfo["status"]; linkState: LinkState
   if (props.linkState !== "connected") return <span className="size-1.5 shrink-0 rounded-full bg-subtle" aria-hidden="true" />;
   const cls =
     props.status === "busy"
-      ? "bg-accent pf-pulse"
+      ? "bg-accent cs-pulse"
       : props.status === "waiting"
         ? "bg-accent ring-2 ring-accent/30"
         : props.status === "ready"
@@ -96,12 +96,12 @@ async function phoneCall<T>(name: string, args: Record<string, unknown> = {}): P
   return invoke<T>("session", { name, args });
 }
 
-const ACTIVE_KEY = "pf.phone.active";
-const TAB_KEY = "pf.phone.tab";
-const APP_KEY = "pf.phone.app";
-const VIEW_KEY = "pf.phone.view";
-const STATUS_KEY = "pf.phone.status";
-const LIST_KEY = "pf.phone.list";
+const ACTIVE_KEY = "cs.phone.active";
+const TAB_KEY = "cs.phone.tab";
+const APP_KEY = "cs.phone.app";
+const VIEW_KEY = "cs.phone.view";
+const STATUS_KEY = "cs.phone.status";
+const LIST_KEY = "cs.phone.list";
 
 /** Android stops the app in the background and may end it; on the next start
  * the last screen is shown from these at once, then brought up to date. */
@@ -122,7 +122,7 @@ function writeJson(key: string, value: unknown): void {
   }
 }
 
-const NOTIFY_ASKED_KEY = "pf.phone.notify-asked";
+const NOTIFY_ASKED_KEY = "cs.phone.notify-asked";
 
 async function askToNotify(): Promise<void> {
   try {
@@ -203,7 +203,7 @@ export function PhoneApp(): React.JSX.Element {
       {status === null && !error && <Centered>Starting…</Centered>}
       {status === null && error && <Centered>{error}</Centered>}
       {status !== null && error && (
-        <p data-testid="phone-error" className="border-b border-line px-4 py-2 text-[length:calc(13px*var(--pf-text,1))] text-danger">
+        <p data-testid="phone-error" className="border-b border-line px-4 py-2 text-[length:calc(13px*var(--cs-text,1))] text-danger">
           {error}
         </p>
       )}
@@ -247,7 +247,7 @@ export function PhoneApp(): React.JSX.Element {
 }
 
 function Centered({ children }: { children: React.ReactNode }): React.JSX.Element {
-  return <div className="flex flex-1 items-center justify-center px-6 text-center text-[length:calc(14px*var(--pf-text,1))] text-dim">{children}</div>;
+  return <div className="flex flex-1 items-center justify-center px-6 text-center text-[length:calc(14px*var(--cs-text,1))] text-dim">{children}</div>;
 }
 
 function PairScreen(props: { onPaired: () => void; notice: string | null; onCancel?: () => void }): React.JSX.Element {
@@ -258,7 +258,7 @@ function PairScreen(props: { onPaired: () => void; notice: string | null; onCanc
   /** A code from the camera link on iPhone Safari, kept unused for the home-screen app. */
   const [kept, setKept] = useState<string | null>(() => {
     try {
-      return sessionStorage.getItem("pf.phone.pairCode");
+      return sessionStorage.getItem("cs.phone.pairCode");
     } catch {
       return null;
     }
@@ -266,7 +266,7 @@ function PairScreen(props: { onPaired: () => void; notice: string | null; onCanc
   const [copied, setCopied] = useState(false);
   const forget = () => {
     try {
-      sessionStorage.removeItem("pf.phone.pairCode");
+      sessionStorage.removeItem("cs.phone.pairCode");
     } catch {
       /* storage unavailable */
     }
@@ -290,13 +290,13 @@ function PairScreen(props: { onPaired: () => void; notice: string | null; onCanc
   return (
     <div className="flex flex-1 flex-col justify-center gap-7 overflow-y-auto px-6 pb-[max(24px,env(safe-area-inset-bottom))]">
       {props.notice && (
-        <p className="rounded-xl bg-accent-soft px-4 py-3 text-[length:calc(13.5px*var(--pf-text,1))] leading-relaxed text-fg">{props.notice}</p>
+        <p className="rounded-xl bg-accent-soft px-4 py-3 text-[length:calc(13.5px*var(--cs-text,1))] leading-relaxed text-fg">{props.notice}</p>
       )}
       <div className="flex flex-col items-start gap-4">
         <Logo size={52} />
         <div>
-          <h1 className="text-[length:calc(24px*var(--pf-text,1))] font-semibold tracking-tight">Pair with your Mac</h1>
-          <p className="mt-1.5 text-[length:calc(14.5px*var(--pf-text,1))] leading-relaxed text-dim">
+          <h1 className="text-[length:calc(24px*var(--cs-text,1))] font-semibold tracking-tight">Pair with your Mac</h1>
+          <p className="mt-1.5 text-[length:calc(14.5px*var(--cs-text,1))] leading-relaxed text-dim">
             Continue your Claude sessions from your phone. The connection goes straight to your Mac, encrypted, from any
             network.
           </p>
@@ -304,10 +304,10 @@ function PairScreen(props: { onPaired: () => void; notice: string | null; onCanc
       </div>
       {kept && (
         <div data-testid="pair-kept" className="flex flex-col gap-3 rounded-xl border border-line bg-canvas px-4 py-3.5">
-          <p className="text-[length:calc(14.5px*var(--pf-text,1))] font-medium text-fg">
+          <p className="text-[length:calc(14.5px*var(--cs-text,1))] font-medium text-fg">
             Your code is ready. Add Commonshell to your Home Screen first
           </p>
-          <ol className="list-decimal space-y-1 pl-5 text-[length:calc(13.5px*var(--pf-text,1))] text-dim">
+          <ol className="list-decimal space-y-1 pl-5 text-[length:calc(13.5px*var(--cs-text,1))] text-dim">
             <li>Tap Copy code.</li>
             <li>Tap Share → Add to Home Screen.</li>
             <li>Open Commonshell from your Home Screen and paste the code there.</li>
@@ -317,7 +317,7 @@ function PairScreen(props: { onPaired: () => void; notice: string | null; onCanc
               type="button"
               data-testid="pair-kept-copy"
               onClick={() => void navigator.clipboard.writeText(kept).then(() => setCopied(true))}
-              className="rounded-lg bg-ink px-3 py-1.5 text-[length:calc(13.5px*var(--pf-text,1))] font-medium text-ink-fg"
+              className="rounded-lg bg-ink px-3 py-1.5 text-[length:calc(13.5px*var(--cs-text,1))] font-medium text-ink-fg"
             >
               {copied ? "Copied" : "Copy code"}
             </button>
@@ -326,19 +326,19 @@ function PairScreen(props: { onPaired: () => void; notice: string | null; onCanc
               data-testid="pair-kept-here"
               disabled={busy}
               onClick={() => void pair(kept)}
-              className="rounded-lg border border-line-strong px-3 py-1.5 text-[length:calc(13.5px*var(--pf-text,1))] font-medium text-fg disabled:opacity-40"
+              className="rounded-lg border border-line-strong px-3 py-1.5 text-[length:calc(13.5px*var(--cs-text,1))] font-medium text-fg disabled:opacity-40"
             >
               Use it in Safari instead
             </button>
           </div>
         </div>
       )}
-      <ol data-testid="pair-steps" className="list-decimal space-y-1.5 pl-5 text-[length:calc(14px*var(--pf-text,1))] text-dim">
+      <ol data-testid="pair-steps" className="list-decimal space-y-1.5 pl-5 text-[length:calc(14px*var(--cs-text,1))] text-dim">
         <li>On your Mac, open Commonshell → Settings → Phone and click Pair a phone.</li>
         <li>On this phone, open the Camera app and point it at the code on your Mac.</li>
         <li>Tap the link the camera shows. Commonshell opens here, paired.</li>
       </ol>
-      <details data-testid="pair-paste" className="text-[length:calc(13px*var(--pf-text,1))] text-dim">
+      <details data-testid="pair-paste" className="text-[length:calc(13px*var(--cs-text,1))] text-dim">
         <summary className="cursor-default py-1">Paste the code instead</summary>
         <div className="mt-2 flex flex-col gap-2">
           <textarea
@@ -346,8 +346,8 @@ function PairScreen(props: { onPaired: () => void; notice: string | null; onCanc
             value={code}
             onChange={(e) => setCode(e.target.value)}
             rows={3}
-            placeholder="pf1.…"
-            className="rounded-lg border border-line bg-canvas px-3 py-2 font-mono text-[length:calc(12px*var(--pf-text,1))] text-fg outline-none focus:border-accent"
+            placeholder="cs1.…"
+            className="rounded-lg border border-line bg-canvas px-3 py-2 font-mono text-[length:calc(12px*var(--cs-text,1))] text-fg outline-none focus:border-accent"
           />
           <button
             type="button"
@@ -360,9 +360,9 @@ function PairScreen(props: { onPaired: () => void; notice: string | null; onCanc
           </button>
         </div>
       </details>
-      {error && <p className="text-[length:calc(13px*var(--pf-text,1))] text-danger">{error}</p>}
+      {error && <p className="text-[length:calc(13px*var(--cs-text,1))] text-danger">{error}</p>}
       {props.onCancel && (
-        <button type="button" onClick={props.onCancel} className="self-start text-[length:calc(13.5px*var(--pf-text,1))] font-medium text-dim">
+        <button type="button" onClick={props.onCancel} className="self-start text-[length:calc(13.5px*var(--cs-text,1))] font-medium text-dim">
           Back to sessions
         </button>
       )}
@@ -690,10 +690,10 @@ function PhoneSessions(props: {
           className="flex min-w-0 flex-1 flex-col items-start rounded-xl py-1 pr-2 text-left active:opacity-70"
         >
           <span className="flex max-w-full items-center gap-1.5">
-            <span className="truncate text-[length:calc(16px*var(--pf-text,1))] font-semibold tracking-tight">{active?.title ?? "Sessions"}</span>
+            <span className="truncate text-[length:calc(16px*var(--cs-text,1))] font-semibold tracking-tight">{active?.title ?? "Sessions"}</span>
             <ChevronDown size={15} strokeWidth={2} className="shrink-0 text-subtle" />
           </span>
-          <span className="flex min-w-0 items-center gap-1.5 text-[length:calc(12px*var(--pf-text,1))] text-dim">
+          <span className="flex min-w-0 items-center gap-1.5 text-[length:calc(12px*var(--cs-text,1))] text-dim">
             <StatusDot status={active?.status} linkState={link.state} />
             <span className="truncate">{describe(link, macName).short}</span>
           </span>
@@ -711,9 +711,9 @@ function PhoneSessions(props: {
           onClick={() => {
             setTab("browser");
           }}
-          className="flex items-center gap-2.5 border-b border-line bg-accent-soft px-4 py-2.5 text-left text-[length:calc(13px*var(--pf-text,1))]"
+          className="flex items-center gap-2.5 border-b border-line bg-accent-soft px-4 py-2.5 text-left text-[length:calc(13px*var(--cs-text,1))]"
         >
-          <span className="size-2 shrink-0 rounded-full bg-accent pf-pulse" />
+          <span className="size-2 shrink-0 rounded-full bg-accent cs-pulse" />
           <span className="min-w-0 flex-1 truncate">
             Running test <span className="font-medium">{testStarted}</span>
           </span>
@@ -722,7 +722,7 @@ function PhoneSessions(props: {
       )}
 
       {notice && (
-        <div className="flex items-center gap-2 border-b border-line bg-canvas px-4 py-2 text-[length:calc(13px*var(--pf-text,1))] text-dim">
+        <div className="flex items-center gap-2 border-b border-line bg-canvas px-4 py-2 text-[length:calc(13px*var(--cs-text,1))] text-dim">
           <span className="min-w-0 flex-1">{notice}</span>
           <button type="button" aria-label="Dismiss" onClick={() => setNotice(null)} className="grid size-7 place-items-center rounded-md active:bg-raised">
             <X size={14} strokeWidth={2} />
@@ -731,7 +731,7 @@ function PhoneSessions(props: {
       )}
 
       {/* While the link is down, the link banner says why; raw errors would repeat it. */}
-      {error && link.state === "connected" && <p className="border-b border-line px-4 py-2 text-[length:calc(13px*var(--pf-text,1))] text-danger">{error}</p>}
+      {error && link.state === "connected" && <p className="border-b border-line px-4 py-2 text-[length:calc(13px*var(--cs-text,1))] text-danger">{error}</p>}
 
       {tab === "session" && active && (
         <div className="shrink-0 border-b border-line bg-canvas px-4 py-2">
@@ -752,7 +752,7 @@ function PhoneSessions(props: {
                   aria-checked={on}
                   data-testid={`phone-view-${id}`}
                   onClick={() => setView(id)}
-                  className={`relative flex flex-1 items-center justify-center gap-1.5 rounded-lg py-1.5 text-[length:calc(13px*var(--pf-text,1))] font-medium transition-colors ${
+                  className={`relative flex flex-1 items-center justify-center gap-1.5 rounded-lg py-1.5 text-[length:calc(13px*var(--cs-text,1))] font-medium transition-colors ${
                     on ? "bg-surface text-fg shadow-sm" : "text-dim"
                   }`}
                 >
@@ -800,8 +800,8 @@ function PhoneSessions(props: {
           <ChatView key={active.id} session={active} refresh={epoch} cached />
         ) : activeId ? (
           <Centered>
-            <span className="flex items-center gap-2.5 text-[length:calc(14px*var(--pf-text,1))] text-dim">
-              <span className="size-2 rounded-full bg-accent pf-pulse" aria-hidden="true" />
+            <span className="flex items-center gap-2.5 text-[length:calc(14px*var(--cs-text,1))] text-dim">
+              <span className="size-2 rounded-full bg-accent cs-pulse" aria-hidden="true" />
               Opening this session on your Mac…
             </span>
           </Centered>
@@ -856,12 +856,12 @@ function PhoneSessions(props: {
                 }`}
               >
                 <Icon size={20} strokeWidth={on ? 2.1 : 1.8} />
-                {id === "browser" && running && <span aria-label="A test is running" className="absolute top-0 right-2 size-2 rounded-full bg-accent pf-pulse ring-2 ring-surface" />}
+                {id === "browser" && running && <span aria-label="A test is running" className="absolute top-0 right-2 size-2 rounded-full bg-accent cs-pulse ring-2 ring-surface" />}
                 {id === "session" && liveCount > 0 && (
                   <span
                     data-testid="phone-session-count"
                     aria-label={`${liveCount} active ${liveCount === 1 ? "session" : "sessions"}`}
-                    className="absolute -top-1 right-0 grid min-w-4 place-items-center rounded-full bg-accent px-1 text-[length:calc(10px*var(--pf-text,1))] leading-4 font-semibold text-ink-fg tabular-nums ring-2 ring-surface"
+                    className="absolute -top-1 right-0 grid min-w-4 place-items-center rounded-full bg-accent px-1 text-[length:calc(10px*var(--cs-text,1))] leading-4 font-semibold text-ink-fg tabular-nums ring-2 ring-surface"
                   >
                     {liveCount}
                   </span>
@@ -869,7 +869,7 @@ function PhoneSessions(props: {
               </span>
               {/* The tabs share the width: the label grows with the text size up to 13px, then stays, so it never spills. */}
               <span
-                className={`max-w-full truncate text-[length:min(calc(11px*var(--pf-text,1)),13px)] leading-none ${on ? "font-semibold text-fg" : "font-medium text-subtle"}`}
+                className={`max-w-full truncate text-[length:min(calc(11px*var(--cs-text,1)),13px)] leading-none ${on ? "font-semibold text-fg" : "font-medium text-subtle"}`}
               >
                 {label}
               </span>
@@ -966,7 +966,7 @@ function SessionPicker(props: {
         <div className="mx-auto mt-2 h-1 w-10 shrink-0 rounded-full bg-line" aria-hidden="true" />
         <div className="flex items-start justify-between gap-3 px-5 pt-3 pb-3">
           <div className="flex min-w-0 flex-col gap-2">
-            <h2 className="text-[length:calc(20px*var(--pf-text,1))] font-semibold tracking-tight">Sessions</h2>
+            <h2 className="text-[length:calc(20px*var(--cs-text,1))] font-semibold tracking-tight">Sessions</h2>
             <SavingsChip />
           </div>
           <IconButton label="Close" onClick={props.onClose}>
@@ -993,7 +993,7 @@ function SessionPicker(props: {
                 aria-selected={which === id}
                 data-testid={`sessions-tab-${id}`}
                 onClick={() => setWhich(id)}
-                className={`flex-1 rounded-lg px-3 py-2 text-[length:calc(13.5px*var(--pf-text,1))] font-medium transition-colors ${
+                className={`flex-1 rounded-lg px-3 py-2 text-[length:calc(13.5px*var(--cs-text,1))] font-medium transition-colors ${
                   which === id ? "bg-surface text-fg shadow-sm" : "text-dim"
                 }`}
               >
@@ -1003,9 +1003,9 @@ function SessionPicker(props: {
           </div>
         </div>
         <div role="tabpanel" className="min-h-0 flex-1 overflow-y-auto px-3 pb-2">
-          {entries === null && <p className="px-3 py-6 text-center text-[length:calc(13px*var(--pf-text,1))] text-subtle">Loading…</p>}
+          {entries === null && <p className="px-3 py-6 text-center text-[length:calc(13px*var(--cs-text,1))] text-subtle">Loading…</p>}
           {entries !== null && shown.length === 0 && (
-            <p className="px-3 py-8 text-center text-[length:calc(13px*var(--pf-text,1))] leading-relaxed text-subtle">
+            <p className="px-3 py-8 text-center text-[length:calc(13px*var(--cs-text,1))] leading-relaxed text-subtle">
               {which === "active"
                 ? "Nothing is open on your Mac. Start a session, or open one from History."
                 : "No earlier sessions yet. Sessions you close appear here, ready to reopen."}
@@ -1024,7 +1024,7 @@ function SessionPicker(props: {
           <button
             type="button"
             onClick={props.onNew}
-            className="flex items-center justify-center gap-2 rounded-2xl bg-ink py-3.5 text-[length:calc(15px*var(--pf-text,1))] font-semibold text-ink-fg active:opacity-90"
+            className="flex items-center justify-center gap-2 rounded-2xl bg-ink py-3.5 text-[length:calc(15px*var(--cs-text,1))] font-semibold text-ink-fg active:opacity-90"
           >
             <Plus size={18} strokeWidth={2.2} /> New session
           </button>
@@ -1038,7 +1038,7 @@ function SessionPicker(props: {
 function MacSwitcher(props: { macs: Mac[]; current: string | null; onSwitch: (id: string) => void }): React.JSX.Element {
   return (
     <div data-testid="mac-switcher" className="w-full">
-      <p className="pb-1.5 text-[length:calc(11.5px*var(--pf-text,1))] font-medium tracking-wide text-subtle uppercase">Mac</p>
+      <p className="pb-1.5 text-[length:calc(11.5px*var(--cs-text,1))] font-medium tracking-wide text-subtle uppercase">Mac</p>
       <div className="flex flex-col overflow-hidden rounded-xl border border-line">
         {props.macs.map((m) => {
           const on = m.id === props.current;
@@ -1049,7 +1049,7 @@ function MacSwitcher(props: { macs: Mac[]; current: string | null; onSwitch: (id
               data-testid="mac-option"
               aria-pressed={on}
               onClick={() => !on && props.onSwitch(m.id)}
-              className="flex items-center gap-2.5 border-b border-line px-3 py-2.5 text-left text-[length:calc(14.5px*var(--pf-text,1))] last:border-b-0 active:bg-raised"
+              className="flex items-center gap-2.5 border-b border-line px-3 py-2.5 text-left text-[length:calc(14.5px*var(--cs-text,1))] last:border-b-0 active:bg-raised"
             >
               <Laptop size={16} strokeWidth={1.8} className={on ? "text-accent" : "text-subtle"} />
               <span className={`min-w-0 flex-1 truncate ${on ? "font-semibold" : ""}`}>{m.name}</span>
@@ -1063,7 +1063,7 @@ function MacSwitcher(props: { macs: Mac[]; current: string | null; onSwitch: (id
 }
 
 function LinkIcon({ state }: { state: LinkState }): React.JSX.Element {
-  if (state === "connecting" || state === "waking") return <span className="size-2 shrink-0 rounded-full bg-accent pf-pulse" />;
+  if (state === "connecting" || state === "waking") return <span className="size-2 shrink-0 rounded-full bg-accent cs-pulse" />;
   return state === "app_closed" ? (
     <AppWindow size={16} strokeWidth={1.8} className="shrink-0 text-accent" />
   ) : (
@@ -1076,7 +1076,7 @@ function LinkBanner({ link, macName, onRetry }: { link: Link; macName: string; o
   const d = describe(link, macName);
   const settled = link.state === "app_closed" || link.state === "offline";
   return (
-    <div data-testid="link-banner" className="flex items-center gap-2.5 border-b border-line bg-accent-soft px-4 py-2.5 text-[length:calc(13px*var(--pf-text,1))] text-fg">
+    <div data-testid="link-banner" className="flex items-center gap-2.5 border-b border-line bg-accent-soft px-4 py-2.5 text-[length:calc(13px*var(--cs-text,1))] text-fg">
       <LinkIcon state={link.state} />
       <span className="min-w-0 flex-1">{d.title}</span>
       {settled && (
@@ -1104,27 +1104,27 @@ function LinkScreen(props: {
         {link.state === "app_closed" ? (
           <AppWindow size={28} strokeWidth={1.6} className="text-accent" />
         ) : link.state === "waking" ? (
-          <span className="size-3 rounded-full bg-accent pf-pulse" />
+          <span className="size-3 rounded-full bg-accent cs-pulse" />
         ) : (
           <Laptop size={28} strokeWidth={1.6} className="text-accent" />
         )}
       </div>
       <div>
-        <p className="text-[length:calc(18px*var(--pf-text,1))] font-semibold text-balance">{d.title}</p>
-        <p className="mt-1.5 text-[length:calc(14px*var(--pf-text,1))] leading-relaxed text-dim">{d.detail}</p>
+        <p className="text-[length:calc(18px*var(--cs-text,1))] font-semibold text-balance">{d.title}</p>
+        <p className="mt-1.5 text-[length:calc(14px*var(--cs-text,1))] leading-relaxed text-dim">{d.detail}</p>
       </div>
       {link.state !== "waking" && (
-        <button type="button" onClick={onRetry} className="flex items-center gap-2 rounded-xl border border-line-strong px-4 py-2.5 text-[length:calc(14px*var(--pf-text,1))] font-medium">
+        <button type="button" onClick={onRetry} className="flex items-center gap-2 rounded-xl border border-line-strong px-4 py-2.5 text-[length:calc(14px*var(--cs-text,1))] font-medium">
           <RotateCw size={15} strokeWidth={2} /> Try now
         </button>
       )}
       {link.state !== "waking" && (
-        <p className="flex items-center gap-1.5 text-[length:calc(12px*var(--pf-text,1))] text-subtle">
-          <span className="size-1.5 rounded-full bg-subtle pf-pulse" /> Checking again every few seconds
+        <p className="flex items-center gap-1.5 text-[length:calc(12px*var(--cs-text,1))] text-subtle">
+          <span className="size-1.5 rounded-full bg-subtle cs-pulse" /> Checking again every few seconds
         </p>
       )}
       {(link.state === "offline" || link.state === "app_closed") && (
-        <button type="button" onClick={props.onPairAgain} className="text-[length:calc(13px*var(--pf-text,1))] font-medium text-dim underline underline-offset-2">
+        <button type="button" onClick={props.onPairAgain} className="text-[length:calc(13px*var(--cs-text,1))] font-medium text-dim underline underline-offset-2">
           Commonshell is open but this won't connect? Pair again
         </button>
       )}
@@ -1152,7 +1152,7 @@ function SessionActions(props: {
       >
         {props.step === "menu" && (
           <>
-            <p className="truncate px-3 pt-1 pb-2 text-[length:calc(13px*var(--pf-text,1))] text-subtle">{props.title}</p>
+            <p className="truncate px-3 pt-1 pb-2 text-[length:calc(13px*var(--cs-text,1))] text-subtle">{props.title}</p>
             <SheetButton icon={<Pencil size={18} strokeWidth={1.8} />} label="Rename" testid="action-rename" onClick={() => props.onStep("rename")} />
             <SheetButton
               icon={<XCircle size={18} strokeWidth={1.8} />}
@@ -1172,7 +1172,7 @@ function SessionActions(props: {
             }}
             className="flex flex-col gap-3 p-2"
           >
-            <label htmlFor="rename-session" className="text-[length:calc(15px*var(--pf-text,1))] font-semibold">
+            <label htmlFor="rename-session" className="text-[length:calc(15px*var(--cs-text,1))] font-semibold">
               Rename session
             </label>
             <input
@@ -1183,18 +1183,18 @@ function SessionActions(props: {
               onChange={(e) => setName(e.target.value)}
               onFocus={(e) => e.target.select()}
               maxLength={80}
-              className="rounded-xl border border-line bg-canvas px-3.5 py-3 text-[length:calc(15px*var(--pf-text,1))] text-fg outline-none focus:border-accent"
+              className="rounded-xl border border-line bg-canvas px-3.5 py-3 text-[length:calc(15px*var(--cs-text,1))] text-fg outline-none focus:border-accent"
             />
-            <p className="text-[length:calc(12.5px*var(--pf-text,1))] text-dim">Your name stays; automatic naming won't change it.</p>
+            <p className="text-[length:calc(12.5px*var(--cs-text,1))] text-dim">Your name stays; automatic naming won't change it.</p>
             <div className="flex gap-2">
-              <button type="button" onClick={props.onCancel} className="flex-1 rounded-xl border border-line-strong py-3 text-[length:calc(15px*var(--pf-text,1))] font-medium">
+              <button type="button" onClick={props.onCancel} className="flex-1 rounded-xl border border-line-strong py-3 text-[length:calc(15px*var(--cs-text,1))] font-medium">
                 Cancel
               </button>
               <button
                 type="submit"
                 data-testid="rename-save"
                 disabled={!name.trim()}
-                className="flex-1 rounded-xl bg-ink py-3 text-[length:calc(15px*var(--pf-text,1))] font-medium text-ink-fg disabled:opacity-40"
+                className="flex-1 rounded-xl bg-ink py-3 text-[length:calc(15px*var(--cs-text,1))] font-medium text-ink-fg disabled:opacity-40"
               >
                 Save
               </button>
@@ -1203,19 +1203,19 @@ function SessionActions(props: {
         )}
         {props.step === "close" && (
           <div className="flex flex-col gap-3 p-2">
-            <p className="text-[length:calc(15px*var(--pf-text,1))] font-semibold">Close “{props.title}”?</p>
-            <p className="text-[length:calc(13.5px*var(--pf-text,1))] leading-relaxed text-dim">
+            <p className="text-[length:calc(15px*var(--cs-text,1))] font-semibold">Close “{props.title}”?</p>
+            <p className="text-[length:calc(13.5px*var(--cs-text,1))] leading-relaxed text-dim">
               Claude stops in this session on your Mac. You can reopen it from Sessions; the conversation is kept.
             </p>
             <div className="flex gap-2">
-              <button type="button" onClick={props.onCancel} className="flex-1 rounded-xl border border-line-strong py-3 text-[length:calc(15px*var(--pf-text,1))] font-medium">
+              <button type="button" onClick={props.onCancel} className="flex-1 rounded-xl border border-line-strong py-3 text-[length:calc(15px*var(--cs-text,1))] font-medium">
                 Cancel
               </button>
               <button
                 type="button"
                 data-testid="close-confirm"
                 onClick={props.onClose}
-                className="flex-1 rounded-xl bg-danger py-3 text-[length:calc(15px*var(--pf-text,1))] font-medium text-white"
+                className="flex-1 rounded-xl bg-danger py-3 text-[length:calc(15px*var(--cs-text,1))] font-medium text-white"
               >
                 Close session
               </button>
@@ -1240,7 +1240,7 @@ function SheetButton(props: {
       type="button"
       data-testid={props.testid}
       onClick={props.onClick}
-      className={`flex items-center gap-3 rounded-xl px-3 py-3.5 text-left text-[length:calc(15px*var(--pf-text,1))] font-medium active:bg-raised ${
+      className={`flex items-center gap-3 rounded-xl px-3 py-3.5 text-left text-[length:calc(15px*var(--cs-text,1))] font-medium active:bg-raised ${
         props.danger ? "text-danger" : props.muted ? "justify-center text-dim" : "text-fg"
       }`}
     >

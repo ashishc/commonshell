@@ -7,7 +7,7 @@
 //   (it shows the session already). Tapping one opens its session.
 
 // v2: v1 could hold the page under an asset's name (see below).
-const CACHE = "pathfinder-v2";
+const CACHE = "commonshell-v2";
 
 self.addEventListener("install", (event) => {
   event.waitUntil(caches.open(CACHE).then((c) => c.addAll(["/", "/manifest.webmanifest", "/icon-192.png"])));

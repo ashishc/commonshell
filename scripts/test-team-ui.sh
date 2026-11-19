@@ -2,14 +2,14 @@
 # End-to-end test of the Team panel (apps/desktop/tests/team.side) in a real
 # browser, with two throwaway teammates on this machine (relays off):
 #   Alice drives the panel (tests/harness/team.html, served by the Vite dev
-#   server on 127.0.0.1:1420, its calls going to `pf team api` through
-#   tests/harness/team-bridge.mjs); Bob is the `pf` CLI. Then Carol, on a
+#   server on 127.0.0.1:1420, its calls going to `cs team api` through
+#   tests/harness/team-bridge.mjs); Bob is the `cs` CLI. Then Carol, on a
 #   fresh profile, restores the team from Alice's encrypted backup.
 # Needs the dev UI running (the app's dev build starts it, or `npx vite` in
-# apps/desktop). PF: the pf binary (default target/debug/pf).
+# apps/desktop). CS: the cs binary (default target/debug/cs).
 set -eu
 root="$(cd "$(dirname "$0")/.." && pwd)"
-PF="${PF:-$root/target/debug/pf}"
+CS="${CS:-$root/target/debug/cs}"
 tmp="$(mktemp -d)"
 alice="$tmp/alice" bob="$tmp/bob" carol="$tmp/carol" drive="$tmp/drive" src="$tmp/src"
 for d in "$alice" "$bob" "$carol"; do
@@ -23,18 +23,18 @@ export GRAPHITI_MCP_URL=http://127.0.0.1:9/mcp
 pids=""
 trap 'kill $pids 2>/dev/null; wait 2>/dev/null; rm -rf "$tmp"' EXIT
 
-# Wait until a background `pf team listen` is online (its log says so).
+# Wait until a background `cs team listen` is online (its log says so).
 online() { for _ in $(seq 1 60); do grep -q "^Listening" "$1" 2>/dev/null && return 0; sleep 0.5; done; echo "not online: $1" >&2; exit 1; }
-# As one teammate: `as alice pf ...`.
-as() { who="$1"; shift; PATHFINDER_HOME="$tmp/$who" PF_MEMORY_HOME="$tmp/$who/memory" "$@"; }
+# As one teammate: `as alice cs ...`.
+as() { who="$1"; shift; COMMONSHELL_HOME="$tmp/$who" CS_MEMORY_HOME="$tmp/$who/memory" "$@"; }
 # The same in the background, as its own process (so killing $! stops it): `bg log alice cmd...`.
 bg() {
   log="$1" who="$2"; shift 2
-  (export PATHFINDER_HOME="$tmp/$who" PF_MEMORY_HOME="$tmp/$who/memory"; exec "$@") > "$log" 2>&1 &
+  (export COMMONSHELL_HOME="$tmp/$who" CS_MEMORY_HOME="$tmp/$who/memory"; exec "$@") > "$log" 2>&1 &
   pids="$pids $!"
 }
 bridge() {
-  bg "$tmp/bridge-$1.log" "$1" env PF_BIN="$PF" node "$root/apps/desktop/tests/harness/team-bridge.mjs"
+  bg "$tmp/bridge-$1.log" "$1" env CS_BIN="$CS" node "$root/apps/desktop/tests/harness/team-bridge.mjs"
   bridge_pid=$!
   for _ in $(seq 1 20); do grep -q "team bridge on" "$tmp/bridge-$1.log" 2>/dev/null && return 0; sleep 0.25; done
   echo "bridge didn't start" >&2; exit 1
@@ -55,9 +55,9 @@ pids="$pids $!"
 for _ in $(seq 1 20); do lsof -iTCP:4892 -sTCP:LISTEN -t >/dev/null 2>&1 && break; sleep 0.25; done
 
 side="$root/apps/desktop/tests/team.side"
-run() { "$PF" test --side "$1" --test "$2" --shared-browser --no-visual --no-reflect; }
+run() { "$CS" test --side "$1" --test "$2" --shared-browser --no-visual --no-reflect; }
 # The library test adds this folder; the backup test backs up to this one.
-sed -e "s#/tmp/pf-ui-src#$src#" -e "s#/tmp/pf-ui-backup#$drive#" "$side" > "$tmp/team.side"
+sed -e "s#/tmp/cs-ui-src#$src#" -e "s#/tmp/cs-ui-backup#$drive#" "$side" > "$tmp/team.side"
 side="$tmp/team.side"
 
 bridge alice
@@ -67,20 +67,20 @@ link="$(cat "$tmp/handed")"
 run "$side" "team: library add, list and search"
 
 # Bob joins with the link the panel made (Alice online), and shares a learning.
-bg "$tmp/alice-listen.log" alice "$PF" team listen --every 3600
+bg "$tmp/alice-listen.log" alice "$CS" team listen --every 3600
 listen=$!
 online "$tmp/alice-listen.log"
-as bob "$PF" team join "$link" --as Bob
+as bob "$CS" team join "$link" --as Bob
 # Joining brought the library along: Bob reads a file, fetched from Alice.
-as bob "$PF" library read payments retry.rs | grep -q "fn retry_webhook"
+as bob "$CS" library read payments retry.rs | grep -q "fn retry_webhook"
 kill $listen
 # A learning Alice gets when she presses Sync now in the panel.
-as bob "$PF" memory record --space team --kind failed --why "the sandbox blocks port 443" \
+as bob "$CS" memory record --space team --kind failed --why "the sandbox blocks port 443" \
   --instead "use the local mirror" "npm install inside the build sandbox" > /dev/null
-bg "$tmp/bob-listen.log" bob "$PF" team listen --every 3600
+bg "$tmp/bob-listen.log" bob "$CS" team listen --every 3600
 online "$tmp/bob-listen.log"
 run "$side" "team: teammate joined, roles, sync and remove"
-as alice "$PF" memory episodes | grep -q "Bob .*npm install inside the build sandbox"
+as alice "$CS" memory episodes | grep -q "Bob .*npm install inside the build sandbox"
 run "$side" "team: backup on, and the recovery key"
 key="$(cat "$tmp/handed")"
 
@@ -90,5 +90,5 @@ bridge carol
 sed -e "s#__DIR__#$drive#" -e "s#__KEY__#$key#" \
   "$root/apps/desktop/tests/team-restore.template.side" > "$tmp/restore.side"
 run "$tmp/restore.side" "team: restore on a new Mac"
-as carol "$PF" memory episodes | grep -q "npm install inside the build sandbox"
+as carol "$CS" memory episodes | grep -q "npm install inside the build sandbox"
 echo "team UI: all passed"

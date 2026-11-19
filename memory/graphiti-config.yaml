@@ -1,5 +1,5 @@
-# Graphiti MCP server config for Pathfinder learning memory. Values come from
-# the environment set in docker-compose.yml (which reads ~/.pathfinder/memory/.env).
+# Graphiti MCP server config for Commonshell learning memory. Values come from
+# the environment set in docker-compose.yml (which reads ~/.commonshell/memory/.env).
 
 server:
   transport: "http"
@@ -63,7 +63,7 @@ database:
 graphiti:
   # Two spaces, one graph each: "private" (default) and "team".
   group_id: ${GRAPHITI_GROUP_ID:private}
-  user_id: pathfinder
+  user_id: commonshell
   entity_types:
     - name: "Procedure"
       description: "An approach, command sequence or way of doing something, and whether it worked"

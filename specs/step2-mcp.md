@@ -1,14 +1,14 @@
-# Spec: `pf mcp` — MCP server over stdio
+# Spec: `cs mcp` — MCP server over stdio
 
-Write `crates/pf-cli/src/mcp.rs`. It implements a Model Context Protocol server
+Write `crates/cs-cli/src/mcp.rs`. It implements a Model Context Protocol server
 (JSON-RPC 2.0, one JSON message per line on stdin/stdout) so coding agents can
-drive Pathfinder. Do not use an MCP SDK crate; implement the protocol by hand
+drive Commonshell. Do not use an MCP SDK crate; implement the protocol by hand
 with `serde_json::Value`. No new dependencies.
 
 ## Available APIs (already exist, do not reimplement)
 
 ```rust
-// pf_core::store
+// cs_core::store
 impl Store {
     pub fn open_in_memory() -> Result<Store>;
     pub fn create_goal(&mut self, title: &str, description: &str) -> Result<Goal>;
@@ -22,22 +22,22 @@ impl Store {
 }
 pub struct Completion { pub task: Task, pub attempt_number: i64, pub parent_closed: Option<String>, pub goal_closed: bool }
 
-// pf_core::model — Goal, Task are Serialize. TaskStatus and Outcome implement FromStr
+// cs_core::model — Goal, Task are Serialize. TaskStatus and Outcome implement FromStr
 // ("todo","in_progress","blocked","done","cancelled" / "pass","fail") and Display.
 
-// pf_core::planner
+// cs_core::planner
 pub async fn plan_goal(store: &mut Store, router: &Router, patterns: &dyn PatternSource,
                        goal_id: &str, replace: bool) -> Result<PlanResult>;
 pub struct PlanResult { pub tasks: Vec<Task>, pub backend: BackendKind, pub model: String,
                         pub escalations: Vec<(BackendKind, String)>, pub patterns_used: usize }
 pub struct NoPatterns; // implements PatternSource
 
-// pf_core::llm
+// cs_core::llm
 impl BackendKind { pub fn as_str(self) -> &'static str } // "local" | "claude"
 impl Router { pub fn new(mode: LlmMode, local: Option<Backend>, claude: Option<Backend>) -> Router }
 pub enum Backend { Ollama(..), Claude(..), Mock(MockBackend) }
 impl MockBackend { pub fn new(replies: impl IntoIterator<Item = Result<Value, String>>) -> Self }
-// pf_core::config::LlmMode { Hybrid, Local, Claude }
+// cs_core::config::LlmMode { Hybrid, Local, Claude }
 ```
 
 ## Public API to write
@@ -65,7 +65,7 @@ impl McpServer {
 ## Methods
 
 - `initialize`: result `{"protocolVersion": P, "capabilities": {"tools": {"listChanged": false}},
-  "serverInfo": {"name": "pathfinder", "version": env!("CARGO_PKG_VERSION")},
+  "serverInfo": {"name": "commonshell", "version": env!("CARGO_PKG_VERSION")},
   "instructions": "<one short paragraph: call get_next_task to find work, complete_task to report results>"}`.
   P = the client's `params.protocolVersion` if it is one of `"2025-06-18"`, `"2025-03-26"`,
   `"2024-11-05"`, otherwise `"2025-06-18"`.
@@ -107,7 +107,7 @@ A valid mock plan reply:
 `{"tasks":[{"key":"a","title":"Do a","description":"","parent":"","depends_on":[],"acceptance_criteria":["a ok"],"estimate_minutes":10},
            {"key":"b","title":"Do b","description":"","parent":"","depends_on":["a"],"acceptance_criteria":["b ok"],"estimate_minutes":10}]}`
 
-1. `initialize` echoes a supported protocolVersion, falls back for an unknown one, and reports serverInfo.name "pathfinder".
+1. `initialize` echoes a supported protocolVersion, falls back for an unknown one, and reports serverInfo.name "commonshell".
 2. A notification (`{"jsonrpc":"2.0","method":"notifications/initialized"}`) returns None; a blank line returns None.
 3. `tools/list` returns exactly the 7 tool names above.
 4. Full flow: create_goal with plan=true -> 2 tasks, backend "local"; get_next_task returns "Do a"; complete_task pass on it -> next is "Do b"; complete_task pass on b -> goal_closed true.

@@ -1,11 +1,11 @@
-# Spec: ▶ Pathfinder agent button in the title bar
+# Spec: ▶ Commonshell agent button in the title bar
 
 File to write: `apps/desktop/src/components/TitleBar.tsx` (return the COMPLETE file).
 
 The title bar currently has, right after the tab list, a **+** button
 (`testid="session-new"`) and a folder button (`testid="session-new-folder"`,
 `FolderOpen` icon) that opens `FolderPrompt`. Replace the folder button with a
-**play button** that starts a Pathfinder agent session (Claude with learning
+**play button** that starts a Commonshell agent session (Claude with learning
 memory). Remove the folder feature from this component entirely.
 
 ## Changes, exactly
@@ -19,17 +19,17 @@ memory). Remove the folder feature from this component entirely.
    ```tsx
    <ToolbarButton
      testid="agent-start"
-     label="Start Pathfinder agent"
+     label="Start Commonshell agent"
      hint="Claude with learning memory"
      onClick={props.onAgent}
      icon={<Play size={14} strokeWidth={2} className="fill-current" />}
    />
    ```
 5. Tabs of agent sessions (`s.agent === true`) show a small marker right after the status dot:
-   `<Sparkles size={11} strokeWidth={2} className="shrink-0 text-accent" aria-label="Pathfinder agent" />`
-   rendered only when `s.agent` is true. Also append ` · Pathfinder agent` to the tab's
+   `<Sparkles size={11} strokeWidth={2} className="shrink-0 text-accent" aria-label="Commonshell agent" />`
+   rendered only when `s.agent` is true. Also append ` · Commonshell agent` to the tab's
    `title` attribute when `s.agent` is true (before the status text is fine:
-   ``title={`${prettyPath(s.cwd)}${s.agent ? " · Pathfinder agent" : ""} · ${STATUS_LABEL[s.status]}${...}`}``).
+   ``title={`${prettyPath(s.cwd)}${s.agent ? " · Commonshell agent" : ""} · ${STATUS_LABEL[s.status]}${...}`}``).
 6. Everything else (STATUS_DOT, STATUS_LABEL, ToolbarButton, RenameInput, the header layout,
    classes, test ids) stays byte-for-byte the same.
 

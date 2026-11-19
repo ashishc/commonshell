@@ -13,7 +13,7 @@ export function SavingsChip(): React.JSX.Element | null {
     <span
       data-testid="session-counter"
       title={`Active today ${clock(active)} · about ${tokens(saved)} tokens saved today (an estimate)`}
-      className="inline-flex shrink-0 items-center gap-2.5 rounded-full border border-line bg-surface px-2.5 py-1 text-[length:calc(11.5px*var(--pf-text,1))] font-medium text-dim tabular-nums"
+      className="inline-flex shrink-0 items-center gap-2.5 rounded-full border border-line bg-surface px-2.5 py-1 text-[length:calc(11.5px*var(--cs-text,1))] font-medium text-dim tabular-nums"
     >
       <span data-testid="session-counter-active" className="inline-flex items-center gap-1">
         <Clock size={12} strokeWidth={2} aria-hidden="true" />
@@ -42,7 +42,7 @@ export function TokensSavedButton(props: { onClick: () => void }): React.JSX.Ele
       data-testid="tokens-saved"
       onClick={props.onClick}
       title={`About ${tokens(total)} tokens saved so far, ${tokens(today)} today: ${savedDetail(data.total)}. The total is net: it subtracts days when the longer cache cost more to write than it saved, so it can be lower than today's. Click for the details.`}
-      className="hidden h-7 shrink-0 items-center gap-1.5 rounded-md px-2 text-[length:calc(12.5px*var(--pf-text,1))] font-medium text-ok tabular-nums transition-colors hover:bg-raised min-[1000px]:flex"
+      className="hidden h-7 shrink-0 items-center gap-1.5 rounded-md px-2 text-[length:calc(12.5px*var(--cs-text,1))] font-medium text-ok tabular-nums transition-colors hover:bg-raised min-[1000px]:flex"
     >
       <Coins size={14} strokeWidth={1.8} aria-hidden="true" />
       {tokens(total)} saved all time
