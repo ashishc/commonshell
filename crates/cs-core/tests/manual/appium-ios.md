@@ -2,7 +2,7 @@
 
 Setup: an iPhone 17 Pro simulator (iOS 26.5) booted, Appium 4 + XCUITest driver on
 127.0.0.1:4799. Run with
-`pf test --side <file> --appium http://127.0.0.1:4799 --platform ios --device "iPhone 17 Pro" [--app com.apple.Preferences]`.
+`cs test --side <file> --appium http://127.0.0.1:4799 --platform ios --device "iPhone 17 Pro" [--app com.apple.Preferences]`.
 The first session builds WebDriverAgent and can take several minutes.
 
 ## A. Native app: Settings (--app com.apple.Preferences)

@@ -2,9 +2,9 @@
 
 Setup: AVD `oa_test` (Android 16) booted, Appium 4 + UiAutomator2 on 127.0.0.1:4799
 (`ANDROID_HOME=~/Library/Android/sdk`). Run with
-`pf test --side <file> --appium http://127.0.0.1:4799 --platform android [--app com.android.settings]`.
+`cs test --side <file> --appium http://127.0.0.1:4799 --platform android [--app com.android.settings]`.
 Cases A and B (Settings navigation, search typing, scrolling, back, hideKeyboard, Chrome
-type/tap/scroll) are the ignored tests in crates/pf-core/tests/appium.rs.
+type/tap/scroll) are the ignored tests in crates/cs-core/tests/appium.rs.
 
 ## C. Native switch (--app com.android.settings)
 
