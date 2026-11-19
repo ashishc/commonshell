@@ -116,6 +116,10 @@ pub enum MemoryAction {
     Hook {
         #[arg(value_enum)]
         event: HookEvent,
+        /// Print context as plain text (Kiro adds a hook's output to the
+        /// context as it is) instead of Claude Code's JSON.
+        #[arg(long)]
+        plain: bool,
     },
     /// The background job started by the hooks
     #[command(hide = true)]
@@ -382,7 +386,7 @@ fn run_blocking(action: MemoryAction) -> Result<()> {
                 hooks::log(&cfg, &format!("summary {session} failed: {e:#}"));
             }
         }
-        MemoryAction::Hook { event } => hook(&cfg, event),
+        MemoryAction::Hook { event, plain } => hook(&cfg, event, plain),
         MemoryAction::Worker { phase } => {
             let result = hooks::run_worker(&cfg, phase.into());
             // Team library: upload what is queued; at session start also pull
@@ -427,7 +431,7 @@ fn library_step(pull: bool) -> Result<String> {
 
 /// Hooks never fail the session: errors go to the memory log and the hook
 /// exits 0 with no output.
-fn hook(cfg: &Config, event: HookEvent) {
+fn hook(cfg: &Config, event: HookEvent, plain: bool) {
     let mut raw = String::new();
     let _ = std::io::stdin().read_to_string(&mut raw);
     if std::env::var_os(hooks::HOOKS_OFF).is_some() {
@@ -464,7 +468,11 @@ fn hook(cfg: &Config, event: HookEvent) {
         }
         return;
     }
-    let input: HookInput = serde_json::from_str(&raw).unwrap_or_default();
+    let mut input: HookInput = serde_json::from_str(&raw).unwrap_or_default();
+    // Kiro hands a Prompt Submit hook the prompt in USER_PROMPT.
+    if input.prompt.is_none() {
+        input.prompt = std::env::var("USER_PROMPT").ok().filter(|p| !p.trim().is_empty());
+    }
     let result = match event {
         HookEvent::SessionStart => hooks::session_start(cfg, &input, &pf_bin()),
         HookEvent::Prompt => hooks::prompt_submit(cfg, &input),
@@ -473,10 +481,22 @@ fn hook(cfg: &Config, event: HookEvent) {
         HookEvent::Permission | HookEvent::Research => Ok(None),
     };
     match result {
+        Ok(Some(out)) if plain => {
+            if let Some(text) = plain_context(&out) {
+                println!("{text}");
+            }
+        }
         Ok(Some(out)) => println!("{out}"),
         Ok(None) => {}
         Err(e) => hooks::log(cfg, &format!("hook error: {e:#}")),
     }
+}
+
+/// The context in a Claude Code hook reply, as plain text (empty: nothing).
+fn plain_context(reply: &str) -> Option<String> {
+    let v: serde_json::Value = serde_json::from_str(reply).ok()?;
+    let text = v["hookSpecificOutput"]["additionalContext"].as_str()?.trim();
+    (!text.is_empty()).then(|| text.to_string())
 }
 
 fn status(cfg: &Config) -> Result<()> {
@@ -519,4 +539,15 @@ fn status(cfg: &Config) -> Result<()> {
         bail!("LLM_API_KEY is not set in {}", cfg.env_file.display());
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn plain_context_is_the_text_claude_would_get() {
+        let reply = serde_json::json!({"hookSpecificOutput": {"hookEventName": "SessionStart", "additionalContext": " - learned X\n"}}).to_string();
+        assert_eq!(super::plain_context(&reply).as_deref(), Some("- learned X"));
+        assert_eq!(super::plain_context(r#"{"hookSpecificOutput":{"additionalContext":"  "}}"#), None);
+        assert_eq!(super::plain_context("not json"), None);
+    }
 }

@@ -24,6 +24,13 @@ fn pf_bin() -> PathBuf {
 
 /// Write the agent session config and register it with the session manager.
 pub fn brief_agent(manager: &Manager) {
+    // Settings that save tokens, for Claude tabs that aren't agent sessions
+    // (agent sessions get them in their own settings file, below).
+    match Config::load().and_then(|c| stack::token_settings_file(&c)) {
+        Ok(Some(file)) => manager.set_plain_args(vec!["--settings".into(), file.display().to_string()]),
+        Ok(None) => manager.set_plain_args(Vec::new()),
+        Err(e) => eprintln!("token settings not written: {e:#}"),
+    }
     let cfg = match Config::load() {
         Ok(c) => c,
         Err(e) => return eprintln!("learning memory is off: {e:#}"),
@@ -155,10 +162,38 @@ fn usage_now() -> anyhow::Result<serde_json::Value> {
     let answered = reuse.answers + reuse.skips;
     v["total"]["answered"] = serde_json::json!(answered);
     v["total"]["saved_est_tokens"] = serde_json::json!(answered * pf_memory::tokens::LOOKUP_TOKENS);
+    add_cache_savings(&mut v, &projects);
     if let Ok(mut last) = USAGE_LAST.lock() {
         *last = Some((std::time::Instant::now(), v.clone()));
     }
     Ok(v)
+}
+
+/// The tokens Commonshell's longer cache saved in its own Claude tabs, added
+/// to the dashboard's "saved" counts (`cache_saved_tokens`, `warm_hits`).
+/// Counted only where Claude Code would otherwise cache for 5 minutes (API
+/// key, Bedrock, Vertex): on a Claude subscription it caches for an hour anyway.
+fn add_cache_savings(v: &mut serde_json::Value, projects: &Path) {
+    let short = stack::short_cache_by_default();
+    v["total"]["short_cache_default"] = serde_json::json!(short);
+    let ids = pf_core::config::data_dir().map(|d| pf_session::claude_tab_ids(&d)).unwrap_or_default();
+    let (by_day, total) = if short && !ids.is_empty() {
+        pf_memory::tokens::cache_savings(projects, &ids)
+    } else {
+        Default::default()
+    };
+    let today = by_day
+        .get(&pf_memory::tokens::local_day(chrono::Utc::now()))
+        .copied()
+        .unwrap_or_default();
+    for (key, c) in [("today", today), ("total", total)] {
+        let saved = c.saved();
+        let lookups = v[key]["saved_est_tokens"].as_u64().unwrap_or(0);
+        v[key]["lookup_saved_tokens"] = serde_json::json!(lookups);
+        v[key]["cache_saved_tokens"] = serde_json::json!(saved);
+        v[key]["warm_hits"] = serde_json::json!(c.warm_hits);
+        v[key]["saved_est_tokens"] = serde_json::json!(lookups + saved);
+    }
 }
 
 /// The memory settings the app can change, with their current values.

@@ -25,11 +25,11 @@ export interface SessionInfo {
   shell: boolean;
   /** Its own git worktree, when it has one: its own branch and folder. */
   worktree?: { repo: string; path: string; branch: string; base: string };
-  /** Terminal mode: the menu Claude Code is showing (answer with `sessions.answer`). */
+  /** The menu waiting on an answer (with `sessions.answer`): Claude Code's in terminal mode, or "trust this folder?" before a chat starts. */
   prompt?: TerminalPrompt;
 }
 
-export type GradingMode = "shadow" | "careful" | "balanced" | "autonomous";
+export type GradingMode = "shadow" | "careful" | "balanced" | "autonomous" | "yolo";
 
 export interface GradeStats {
   answered: number;
@@ -138,9 +138,13 @@ export type ChatItem =
       decision: Decision | null;
     };
 
-/** A rule Claude Code suggests for "allow for this session" (passed back as is). */
+/** A rule Claude Code suggests for "allow for this session" (passed back as is),
+ * or one of an ACP agent's answer options (`kind` allow_always, …). */
 export type PermissionSuggestion = {
-  type: string;
+  type?: string;
+  kind?: string;
+  name?: string;
+  optionId?: string;
   mode?: string;
   destination?: string;
   rules?: { toolName?: string; ruleContent?: string }[];

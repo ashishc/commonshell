@@ -36,10 +36,14 @@ pub enum Feature {
     /// Web tests in the microbrowser (`run_web_test` and the session note), and
     /// browsers paired through the Commonshell extension (`remote_browser`).
     WebTests,
+    /// Claude Code settings that cut tokens in every Claude tab: a cache that
+    /// survives breaks, earlier compaction, a short skill list, long command
+    /// output kept in a file (`stack::TOKEN_SETTINGS`).
+    SaveTokens,
 }
 
 impl Feature {
-    pub const ALL: [Feature; 8] = [
+    pub const ALL: [Feature; 9] = [
         Feature::Recall,
         Feature::PromptRecall,
         Feature::Writeback,
@@ -48,6 +52,7 @@ impl Feature {
         Feature::Library,
         Feature::Goals,
         Feature::WebTests,
+        Feature::SaveTokens,
     ];
 
     pub fn name(self) -> &'static str {
@@ -60,6 +65,7 @@ impl Feature {
             Feature::Library => "library",
             Feature::Goals => "goals",
             Feature::WebTests => "web_tests",
+            Feature::SaveTokens => "save_tokens",
         }
     }
 
@@ -75,6 +81,9 @@ impl Feature {
             Feature::Library => "Let Claude search and read the team library",
             Feature::Goals => "Goals, tasks and patterns tools",
             Feature::WebTests => "Web tests in the microbrowser",
+            Feature::SaveTokens => {
+                "Save tokens in every Claude tab: keep the cache warm across breaks, compact long conversations early, shorten the skill list"
+            }
         }
     }
 

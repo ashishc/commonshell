@@ -69,11 +69,12 @@ export function AboutPanel(): React.JSX.Element {
             )}
           </div>
           <p data-testid="about-value" className={`${body} font-medium text-fg`}>
-            A coding agent that remembers what worked on your project.
+            A coding agent that remembers what worked on your project, and spends fewer tokens doing it.
           </p>
           <p className={`${body} text-dim`}>
-            It runs Claude Code in tabs on your Mac, records what worked, what failed and why on each project, and gives
-            that back to the next session. Everything stays on your Mac.
+            It runs Claude Code and Kiro in tabs on your Mac, records what worked, what failed and why on each project,
+            and gives that back to the next session. Every tab starts with settings that cut tokens. Everything stays on
+            your Mac.
           </p>
         </div>
       </header>

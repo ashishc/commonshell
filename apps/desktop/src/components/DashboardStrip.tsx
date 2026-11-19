@@ -2,7 +2,7 @@ import { Clock, Coins } from "lucide-react";
 import { useEffect, useState } from "react";
 import { loadUsage, type Usage } from "../knowledge";
 import { onSessionEvent, sessionsAvailable } from "../sessions";
-import { tokens } from "./UsagePanel";
+import { savedDetail, tokens } from "./UsagePanel";
 
 // The desktop dashboard's two numbers: the tokens Commonshell saved today, and
 // the active time today, which ticks while a session is working. The usage
@@ -92,7 +92,7 @@ export function DashboardStrip(): React.JSX.Element | null {
     <div data-testid="dashboard-strip" className="grid grid-cols-2 gap-3">
       <div
         data-testid="dashboard-saved"
-        title="An estimate: each web lookup answered from memory counts as one search that didn't run, at about 1,500 tokens of results."
+        title="Caches kept warm across a break are measured from Claude's own usage records, in input tokens' worth (a cache read costs a tenth of an input token, a rebuild 1.25). Each web lookup answered from memory counts as one search that didn't run, at about 1,500 tokens."
         className="flex flex-col gap-1 rounded-xl border border-line bg-surface px-3.5 py-3"
       >
         <span className="flex items-center gap-1.5 text-[length:calc(12px*var(--pf-text,1))] font-medium text-dim">
@@ -102,7 +102,7 @@ export function DashboardStrip(): React.JSX.Element | null {
           {tokens(saved)}
         </span>
         <span className="text-[length:calc(11.5px*var(--pf-text,1))] leading-snug text-subtle">
-          estimate · {today.skipped.toLocaleString()} {today.skipped === 1 ? "lookup" : "lookups"} answered from memory · {tokens(data.total.saved_est_tokens)} all time
+          {savedDetail(today)} · {tokens(data.total.saved_est_tokens)} all time
         </span>
       </div>
       <div data-testid="dashboard-active" className="flex flex-col gap-1 rounded-xl border border-line bg-surface px-3.5 py-3">

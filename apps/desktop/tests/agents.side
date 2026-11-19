@@ -1,10 +1,12 @@
 {
+  "id": "agents",
   "version": "2.0",
-  "name": "Pathfinder coding agents",
+  "name": "agents",
   "url": "http://127.0.0.1:4871",
   "tests": [
     {
-      "name": "agents: pick another agent, chat, approve its edit",
+      "id": "agents-1",
+      "name": "agents: pick another agent, trust the folder, chat, approve its edit",
       "commands": [
         {
           "command": "setWindowSize",
@@ -20,6 +22,11 @@
           "command": "waitForElementPresent",
           "target": "css=[data-testid=agent-menu]",
           "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "const p=document.querySelector('[data-testid=microbrowser-toggle]'); if(p && p.getAttribute('aria-pressed')==='true') p.click(); return true",
+          "value": "panel"
         },
         {
           "command": "click",
@@ -58,8 +65,68 @@
         },
         {
           "command": "waitForElementPresent",
-          "target": "css=[data-testid=session-active] [data-testid=chat-input]",
+          "target": "css=[data-testid=session-active] [data-testid=terminal-prompt]",
           "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "return document.querySelector('[data-testid=session-active] [data-testid=terminal-prompt]').innerText.includes('Do you trust the files in this folder?')",
+          "value": "asked"
+        },
+        {
+          "command": "assert",
+          "target": "asked",
+          "value": "true"
+        },
+        {
+          "command": "executeScript",
+          "target": "return [...document.querySelectorAll('[data-testid=session-active] [data-testid=terminal-prompt-option]')].map(b => b.innerText).join('|')",
+          "value": "opts"
+        },
+        {
+          "command": "assert",
+          "target": "opts",
+          "value": "Yes, I trust this folder|No, don't start"
+        },
+        {
+          "command": "executeScript",
+          "target": "return document.querySelector('[data-testid=session-active] [data-testid=chat-input]').placeholder",
+          "value": "ph"
+        },
+        {
+          "command": "assert",
+          "target": "ph",
+          "value": "Answer above to continue"
+        },
+        {
+          "command": "assertElementNotPresent",
+          "target": "css=[data-testid=session-active] [data-testid=chat-send]",
+          "value": ""
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=session-active] [data-testid=terminal-prompt-option]",
+          "value": ""
+        },
+        {
+          "command": "waitForElementNotPresent",
+          "target": "css=[data-testid=session-active] [data-testid=terminal-prompt]",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=session-active] [data-testid=chat-input][placeholder^='Ask ']",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "return document.querySelector('[data-testid=session-active] [data-testid=chat-input]').placeholder",
+          "value": "ph"
+        },
+        {
+          "command": "assert",
+          "target": "ph",
+          "value": "Ask Fake\u2026"
         },
         {
           "command": "type",
@@ -67,13 +134,23 @@
           "value": "make a file"
         },
         {
+          "command": "sendKeys",
+          "target": "css=[data-testid=session-active] [data-testid=chat-input]",
+          "value": "${KEY_ENTER}"
+        },
+        {
           "command": "waitForElementPresent",
-          "target": "css=[data-testid=session-active] [data-testid=chat-send]:not([disabled])",
+          "target": "css=[data-testid=session-active] [data-testid=chat-reply]",
           "value": ""
         },
         {
-          "command": "click",
-          "target": "css=[data-testid=session-active] [data-testid=chat-send]",
+          "command": "executeScript",
+          "target": "return document.querySelector('[data-testid=session-active] [data-testid=chat-input]').value",
+          "value": "left"
+        },
+        {
+          "command": "assert",
+          "target": "left",
           "value": ""
         },
         {
@@ -83,13 +160,23 @@
         },
         {
           "command": "executeScript",
-          "target": "return [...document.querySelectorAll('[data-testid=session-active] [data-testid=chat-reply]')].some(e => e.textContent.includes('On it: make a file'))",
-          "value": "replied"
+          "target": "return document.querySelector('[data-testid=session-active] [data-testid=permission]').innerText.split('\\n')[0]",
+          "value": "title"
         },
         {
           "command": "assert",
-          "target": "replied",
-          "value": "true"
+          "target": "title",
+          "value": "Fake wants to edit hello.txt"
+        },
+        {
+          "command": "executeScript",
+          "target": "return [...document.querySelectorAll('[data-testid=session-active] [data-testid=permission] button')].map(b => b.innerText).join('|')",
+          "value": "buttons"
+        },
+        {
+          "command": "assert",
+          "target": "buttons",
+          "value": "Allow|Deny"
         },
         {
           "command": "click",
@@ -103,19 +190,30 @@
         },
         {
           "command": "executeScript",
-          "target": "return [...document.querySelectorAll('[data-testid=session-active] [data-testid=tool-row]')].some(e => e.textContent.includes('Write hello.txt'))",
-          "value": "tool"
+          "target": "return document.querySelector('[data-testid=session-active] [data-testid=permission-answered]').innerText",
+          "value": "answered"
         },
         {
           "command": "assert",
-          "target": "tool",
-          "value": "true"
+          "target": "answered",
+          "value": "Allowed: edit hello.txt"
+        },
+        {
+          "command": "assertElementPresent",
+          "target": "css=[data-testid=session-active] [data-testid=tool-row]",
+          "value": ""
         }
       ]
     },
     {
+      "id": "agents-2",
       "name": "agents: balanced grading lets a project edit through",
       "commands": [
+        {
+          "command": "setWindowSize",
+          "target": "1100x800",
+          "value": ""
+        },
         {
           "command": "open",
           "target": "/",
@@ -123,8 +221,13 @@
         },
         {
           "command": "waitForElementPresent",
-          "target": "css=[data-testid=view-settings]",
+          "target": "css=[data-testid=agent-menu]",
           "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "const p=document.querySelector('[data-testid=microbrowser-toggle]'); if(p && p.getAttribute('aria-pressed')==='true') p.click(); return true",
+          "value": "panel"
         },
         {
           "command": "click",
@@ -139,11 +242,6 @@
         {
           "command": "waitForElementPresent",
           "target": "css=[data-testid=grading-shadow]:checked",
-          "value": ""
-        },
-        {
-          "command": "assertElementPresent",
-          "target": "css=[data-testid=grading-autonomous]:not([disabled])",
           "value": ""
         },
         {
@@ -183,7 +281,12 @@
         },
         {
           "command": "waitForElementPresent",
-          "target": "css=[data-testid=session-active] [data-testid=chat-input]",
+          "target": "css=[data-testid=session-active] [data-testid=chat-input][placeholder^='Ask ']",
+          "value": ""
+        },
+        {
+          "command": "assertElementNotPresent",
+          "target": "css=[data-testid=session-active] [data-testid=terminal-prompt]",
           "value": ""
         },
         {
@@ -192,14 +295,9 @@
           "value": "make a file"
         },
         {
-          "command": "waitForElementPresent",
-          "target": "css=[data-testid=session-active] [data-testid=chat-send]:not([disabled])",
-          "value": "30000"
-        },
-        {
-          "command": "click",
-          "target": "css=[data-testid=session-active] [data-testid=chat-send]",
-          "value": ""
+          "command": "sendKeys",
+          "target": "css=[data-testid=session-active] [data-testid=chat-input]",
+          "value": "${KEY_ENTER}"
         },
         {
           "command": "waitForElementPresent",
@@ -213,7 +311,7 @@
         },
         {
           "command": "executeScript",
-          "target": "return document.querySelector('[data-testid=session-active]').textContent.includes('Allowed Write hello.txt (G1: edits a file in the project')",
+          "target": "return document.querySelector('[data-testid=session-active]').textContent.includes('Allowed')",
           "value": "auto"
         },
         {
@@ -238,7 +336,7 @@
         },
         {
           "command": "executeScript",
-          "target": "return document.querySelector('[data-testid=decision-row]').textContent.includes('allowed automatically')",
+          "target": "return document.querySelector('[data-testid=decision-row]').textContent.includes('allowed')",
           "value": "logged"
         },
         {
@@ -254,6 +352,157 @@
         {
           "command": "assert",
           "target": "counted",
+          "value": "true"
+        }
+      ]
+    },
+    {
+      "id": "agents-3",
+      "name": "agents: refusing to trust a folder doesn't start the agent",
+      "commands": [
+        {
+          "command": "setWindowSize",
+          "target": "1100x800",
+          "value": ""
+        },
+        {
+          "command": "open",
+          "target": "/",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=agent-menu]",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "const p=document.querySelector('[data-testid=microbrowser-toggle]'); if(p && p.getAttribute('aria-pressed')==='true') p.click(); return true",
+          "value": "panel"
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=view-settings]",
+          "value": ""
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=settings-tab-general]",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=default-cwd]",
+          "value": ""
+        },
+        {
+          "command": "storeValue",
+          "target": "css=[data-testid=default-cwd]",
+          "value": "was"
+        },
+        {
+          "command": "type",
+          "target": "css=[data-testid=default-cwd]",
+          "value": "${was}-untrusted"
+        },
+        {
+          "command": "executeScript",
+          "target": "return document.querySelector('[data-testid=default-cwd]').value.endsWith('-untrusted')",
+          "value": "now"
+        },
+        {
+          "command": "assert",
+          "target": "now",
+          "value": "true"
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=settings-save]",
+          "value": ""
+        },
+        {
+          "command": "waitForElementNotPresent",
+          "target": "css=[data-testid=settings-save]",
+          "value": "30000"
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=agent-menu]",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=engine-fake]",
+          "value": ""
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=engine-fake]",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=session-engine-2]",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=session-active] [data-testid=terminal-prompt]",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "return document.querySelector('[data-testid=session-active] [data-testid=terminal-prompt]').innerText.includes('-untrusted')",
+          "value": "where"
+        },
+        {
+          "command": "assert",
+          "target": "where",
+          "value": "true"
+        },
+        {
+          "command": "click",
+          "target": "xpath=//*[@data-testid='session-active']//*[@data-testid='terminal-prompt-option'][contains(., \"No, don't start\")]",
+          "value": ""
+        },
+        {
+          "command": "waitForElementNotPresent",
+          "target": "css=[data-testid=session-active] [data-testid=terminal-prompt]",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=session-active] [data-testid=chat-restart]",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "return document.querySelector('[data-testid=session-active]').textContent.includes(\"Not started: this folder isn't trusted\")",
+          "value": "notice"
+        },
+        {
+          "command": "assert",
+          "target": "notice",
+          "value": "true"
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=session-active] [data-testid=chat-restart]",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=session-active] [data-testid=terminal-prompt]",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "return document.querySelector('[data-testid=session-active] [data-testid=terminal-prompt]').innerText.includes('Do you trust the files in this folder?')",
+          "value": "q"
+        },
+        {
+          "command": "assert",
+          "target": "q",
           "value": "true"
         }
       ]

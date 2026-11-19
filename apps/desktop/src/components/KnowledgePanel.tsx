@@ -36,8 +36,18 @@ function day(iso?: string | null): string {
 }
 
 /** Settings → Knowledge: what the agents learned, and the token use behind it. */
+/** Which view the panel opens on next (the title bar's "saved" opens Usage). */
+let openOn: "learnings" | "usage" = "learnings";
+export function openKnowledgeOn(view: "learnings" | "usage"): void {
+  openOn = view;
+}
+
 export function KnowledgePanel(props: { onTeams?: () => void }): React.JSX.Element {
-  const [view, setView] = useState<"learnings" | "usage">("learnings");
+  const [view, setView] = useState<"learnings" | "usage">(() => {
+    const next = openOn;
+    openOn = "learnings";
+    return next;
+  });
   return (
     <div className="flex flex-col gap-6">
       <div role="radiogroup" aria-label="Knowledge view" className="flex w-fit gap-1 rounded-lg bg-raised p-0.5">
@@ -517,7 +527,7 @@ function Graph({ data }: { data: Knowledge }): React.JSX.Element {
         <div
           role="radiogroup"
           aria-label="Show lessons"
-          className="flex min-w-0 flex-1 gap-0.5 overflow-x-auto rounded-lg bg-raised p-0.5 [scrollbar-width:none]"
+          className="flex min-w-0 flex-1 gap-0.5 overflow-x-auto rounded-lg bg-raised p-0.5 pf-no-scrollbar"
         >
           {filters
             .filter((f) => f.id === "all" || counts[f.id] > 0)

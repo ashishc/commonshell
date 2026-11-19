@@ -112,7 +112,7 @@ function Setup(props: { claudePath: string | null }): React.JSX.Element {
     );
   }
 
-  const { macos, claude, chrome, docker, memory_graph: graph, pf } = status;
+  const { macos, claude, kiro, chrome, docker, memory_graph: graph, pf } = status;
   const memory: [Level, string] = graph.up
     ? ["ok", "Running"]
     : graph.off
@@ -161,6 +161,23 @@ function Setup(props: { claudePath: string | null }): React.JSX.Element {
             </button>
           )}
         </div>
+      </Row>
+
+      <Row
+        label="Kiro CLI"
+        hint={
+          !kiro?.found
+            ? "Optional: tabs can run Kiro instead of Claude Code. Install it from kiro.dev."
+            : kiro.signed_in
+              ? kiro.path
+              : "Sign in once in a terminal: kiro-cli login"
+        }
+      >
+        <Badge
+          id="kiro"
+          level={kiro?.found ? (kiro.signed_in ? "ok" : "missing") : "optional"}
+          label={!kiro?.found ? "Not installed" : kiro.signed_in ? kiro.version || "Installed" : "Not signed in"}
+        />
       </Row>
 
       <Row label="Google Chrome" hint="For web tests.">

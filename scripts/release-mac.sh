@@ -3,7 +3,11 @@
 # Developer ID in the login keychain, notarize and staple it, wrap it in a disk image
 # (hdiutil, no Finder scripting), then sign, notarize and staple that too.
 #   scripts/release-mac.sh            build and check; nothing is uploaded
-#   scripts/release-mac.sh --upload   also upload to the R2 bucket behind dl.commonshell.com
+#   scripts/release-mac.sh --upload   also upload to the R2 bucket behind dl.commonshell.com:
+#                                     the disk image, and the signed update installed apps
+#                                     download (updates/latest.json; see tauri.conf.json)
+# NOTES: what changed, shown in the app's update prompt. Never reuse a version number:
+# installed apps only update to a higher one.
 # Needs a "Developer ID Application" certificate in the keychain and notarytool
 # credentials saved as the keychain profile commonshell-notary (NOTARY_PROFILE to change).
 set -eu
@@ -15,9 +19,21 @@ UPLOAD=no
 [ "${1:-}" = "--upload" ] && UPLOAD=yes
 export PATH="$HOME/.cargo/bin:$PATH"
 # The auto-update package is signed with the updater key (its public half is in tauri.conf.json).
-if [ -z "${TAURI_SIGNING_PRIVATE_KEY:-}" ] && [ -f "$HOME/.tauri/pathfinder-updater.key" ]; then
-  export TAURI_SIGNING_PRIVATE_KEY="$HOME/.tauri/pathfinder-updater.key"
-  export TAURI_SIGNING_PRIVATE_KEY_PASSWORD="${TAURI_SIGNING_PRIVATE_KEY_PASSWORD:-}"
+# (The key made before the rename is still called pathfinder-updater.key.)
+if [ -z "${TAURI_SIGNING_PRIVATE_KEY:-}" ]; then
+  for key in "$HOME/.tauri/commonshell-updater.key" "$HOME/.tauri/pathfinder-updater.key"; do
+    if [ -f "$key" ]; then
+      # The key itself, not its path: Tauri reads this variable as the key's text.
+      TAURI_SIGNING_PRIVATE_KEY=$(cat "$key")
+      export TAURI_SIGNING_PRIVATE_KEY
+      export TAURI_SIGNING_PRIVATE_KEY_PASSWORD="${TAURI_SIGNING_PRIVATE_KEY_PASSWORD:-}"
+      break
+    fi
+  done
+fi
+if [ "$UPLOAD" = yes ] && [ -z "${TAURI_SIGNING_PRIVATE_KEY:-}" ]; then
+  echo "No updater key (TAURI_SIGNING_PRIVATE_KEY, or ~/.tauri/commonshell-updater.key): installed apps couldn't verify the update." >&2
+  exit 1
 fi
 
 IDENTITY=$(security find-identity -v -p codesigning | sed -n 's/.*"\(Developer ID Application: [^"]*\)".*/\1/p' | head -n 1)
@@ -84,9 +100,36 @@ SHA=$(shasum -a 256 "$DMG" | awk '{print $1}')
 echo "Installer: $DMG"
 echo "SHA-256:   $SHA"
 
+# 7. The update installed apps download: the notarized, stapled app (not the archive
+# tauri build made before signing), signed with the updater key, and the latest.json
+# that names it. One universal archive serves both Mac architectures.
+UPD="$OUT/updates"
+TARBALL="Commonshell_${VERSION}_universal.app.tar.gz"
+rm -rf "$UPD" && mkdir -p "$UPD"
+if [ -n "${TAURI_SIGNING_PRIVATE_KEY:-}" ]; then
+  (cd "$(dirname "$APP")" && COPYFILE_DISABLE=1 tar -czf "$WORK/$TARBALL" "$(basename "$APP")")
+  (cd "$ROOT/apps/desktop" && npx tauri signer sign --app-version "$VERSION" "$WORK/$TARBALL" >/dev/null)
+  node "$ROOT/scripts/update-manifest.mjs" --version "$VERSION" --base-url https://dl.commonshell.com/updates \
+    --notes "${NOTES:-}" --arm "$WORK/$TARBALL" --intel "$WORK/$TARBALL" --out "$UPD"
+else
+  echo "No updater key: skipping the update archive (installed apps won't see this release)."
+fi
+
 if [ "$UPLOAD" = yes ]; then
   KEY="mac/Commonshell_${VERSION}_universal.dmg"
   (cd "$WORK" && "$ROOT/memory/worker/node_modules/.bin/wrangler" r2 object put "$BUCKET/$KEY" \
     --file "$DMG" --content-type application/x-apple-diskimage --remote)
   echo "Uploaded: https://dl.commonshell.com/$KEY"
+  # The archive first, then the manifest that points to it, so no app sees a
+  # manifest before its archive exists. The manifest is checked every few hours:
+  # it must not be cached for long.
+  (cd "$WORK" && "$ROOT/memory/worker/node_modules/.bin/wrangler" r2 object put "$BUCKET/updates/$TARBALL" \
+    --file "$UPD/$TARBALL" --content-type application/gzip --remote)
+  (cd "$WORK" && "$ROOT/memory/worker/node_modules/.bin/wrangler" r2 object put "$BUCKET/updates/latest.json" \
+    --file "$UPD/latest.json" --content-type application/json --cache-control "no-cache, max-age=0" --remote)
+  # Apps from 0.1.0 ask updates.commonshell.com/pathfinder/latest.json: the same
+  # manifest there reaches them once that host serves this bucket too.
+  (cd "$WORK" && "$ROOT/memory/worker/node_modules/.bin/wrangler" r2 object put "$BUCKET/pathfinder/latest.json" \
+    --file "$UPD/latest.json" --content-type application/json --cache-control "no-cache, max-age=0" --remote)
+  echo "Update:   https://dl.commonshell.com/updates/latest.json ($VERSION)"
 fi

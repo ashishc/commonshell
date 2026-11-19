@@ -281,6 +281,98 @@ fn transcripts(dir: &Path, out: &mut Vec<PathBuf>) {
     }
 }
 
+/// What Commonshell's longer cache saved in one Claude conversation, by day.
+#[derive(Debug, Default, Clone, Copy, PartialEq)]
+pub struct CacheSaving {
+    /// Requests that read their cache after a break of 5 to 60 minutes: with
+    /// the 5-minute cache they would have written all of it again.
+    pub warm_hits: u64,
+    pub warm_tokens: u64,
+    /// Tokens written to the one-hour cache (it costs more to write).
+    pub write_1h: u64,
+}
+
+impl CacheSaving {
+    /// The saving in input tokens' worth (the prices are multiples of the input
+    /// price: a 5-minute cache write is 1.25x, a one-hour write 2x, a read 0.1x).
+    /// Each warm hit read its context instead of writing it again; every
+    /// one-hour write cost 0.75x more than a 5-minute one. Never below 0.
+    pub fn saved(&self) -> u64 {
+        let gain = self.warm_tokens as f64 * (1.25 - 0.10);
+        let cost = self.write_1h as f64 * (2.0 - 1.25);
+        (gain - cost).max(0.0).round() as u64
+    }
+
+    fn add(&mut self, o: &CacheSaving) {
+        self.warm_hits += o.warm_hits;
+        self.warm_tokens += o.warm_tokens;
+        self.write_1h += o.write_1h;
+    }
+}
+
+/// Longest break after which a one-hour cache can still be read.
+const HOUR_SECS: i64 = 60 * 60;
+
+/// [`CacheSaving`] for one transcript, by local day.
+pub fn cache_saving(jsonl: &str) -> BTreeMap<String, CacheSaving> {
+    let mut days: BTreeMap<String, CacheSaving> = BTreeMap::new();
+    let mut seen: HashSet<String> = HashSet::new();
+    let mut last_at: Option<chrono::DateTime<chrono::Utc>> = None;
+    for raw in jsonl.lines() {
+        let Ok(v) = serde_json::from_str::<Value>(raw) else { continue };
+        if v["type"] != "assistant" {
+            continue;
+        }
+        let u = &v["message"]["usage"];
+        let req = v["requestId"].as_str().or(v["message"]["id"].as_str()).unwrap_or_default();
+        if req.is_empty() || u.is_null() || !seen.insert(req.to_string()) {
+            continue;
+        }
+        let at = v["timestamp"]
+            .as_str()
+            .and_then(|t| chrono::DateTime::parse_from_rfc3339(t).ok())
+            .map(|t| t.with_timezone(&chrono::Utc));
+        let day = at.map(local_day).unwrap_or_else(|| "unknown".into());
+        let (input, write, read) = usage_tokens(u);
+        let d = days.entry(day).or_default();
+        d.write_1h += u["cache_creation"]["ephemeral_1h_input_tokens"].as_u64().unwrap_or(0);
+        if let (Some(a), Some(b)) = (last_at, at) {
+            let gap = (b - a).num_seconds();
+            if gap > IDLE_SECS && gap <= HOUR_SECS && read * 2 >= input + write + read && read > 0 {
+                d.warm_hits += 1;
+                d.warm_tokens += read;
+            }
+        }
+        if at.is_some() {
+            last_at = at;
+        }
+    }
+    days
+}
+
+/// [`cache_saving`] over the transcripts of the sessions in `ids` (file name
+/// `<id>.jsonl` anywhere under `projects`): by day, and in total.
+pub fn cache_savings(projects: &Path, ids: &HashSet<String>) -> (BTreeMap<String, CacheSaving>, CacheSaving) {
+    let mut files = Vec::new();
+    transcripts(projects, &mut files);
+    let mut by_day: BTreeMap<String, CacheSaving> = BTreeMap::new();
+    let mut total = CacheSaving::default();
+    for f in files {
+        // Subagents' own transcripts sit in `<id>/subagents/`: they rarely
+        // pause, and their cache lifetime is their own.
+        let stem = f.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+        if !ids.contains(&stem) {
+            continue;
+        }
+        let Ok(text) = std::fs::read_to_string(&f) else { continue };
+        for (day, c) in cache_saving(&text) {
+            by_day.entry(day).or_default().add(&c);
+            total.add(&c);
+        }
+    }
+    (by_day, total)
+}
+
 /// Every transcript under `projects`, plus the summaries logged in `usage`.
 pub fn report(projects: &Path, usage: &Path) -> Report {
     report_where(projects, &[usage], |_| true)
@@ -473,6 +565,36 @@ mod tests {
         assert_eq!((d.skipped, d.retried), (1, 1));
         assert_eq!(d.context, 9002 + 9102 + 9151 + 9201);
         assert!((d.per_prompt() - 4.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn cache_kept_warm_across_a_break_counts_as_saved() {
+        let line = |id: &str, at: &str, write: u64, read: u64, w1h: u64| {
+            serde_json::json!({"type": "assistant", "requestId": id, "timestamp": at, "message": {"usage": {
+                "input_tokens": 2, "cache_creation_input_tokens": write, "cache_read_input_tokens": read,
+                "cache_creation": {"ephemeral_1h_input_tokens": w1h, "ephemeral_5m_input_tokens": 0}}}})
+            .to_string()
+        };
+        let t = [
+            line("a", "2026-11-17T10:00:00Z", 100_000, 0, 100_000),
+            // 20 minutes later, read from the cache: kept warm.
+            line("b", "2026-11-17T10:20:00Z", 1_000, 100_000, 1_000),
+            // A minute later: an ordinary hit, not a break.
+            line("c", "2026-11-17T10:21:00Z", 500, 101_000, 500),
+            // Two hours later: rebuilt (even an hour-long cache is gone).
+            line("d", "2026-11-17T12:21:00Z", 101_500, 0, 101_500),
+            line("d", "2026-11-17T12:21:00Z", 101_500, 0, 101_500),
+        ]
+        .join("\n");
+        let total = cache_saving(&t).into_values().fold(CacheSaving::default(), |mut a, c| {
+            a.add(&c);
+            a
+        });
+        assert_eq!((total.warm_hits, total.warm_tokens, total.write_1h), (1, 100_000, 203_000));
+        // 100k read instead of rewritten saves 115k; the dearer writes cost 152,250.
+        assert_eq!(total.saved(), 0, "never below zero");
+        let warm = CacheSaving { warm_hits: 3, warm_tokens: 900_000, write_1h: 200_000 };
+        assert_eq!(warm.saved(), 1_035_000 - 150_000);
     }
 
     #[test]

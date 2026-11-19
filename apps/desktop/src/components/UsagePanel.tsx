@@ -110,8 +110,8 @@ export function UsagePanel(): React.JSX.Element {
           testid="usage-saved"
           icon={<Zap size={15} />}
           value={`≈ ${tokens(t.saved_est_tokens)}`}
-          label="Tokens saved by reuse"
-          detail={`estimate: ${t.answered.toLocaleString()} lookups answered from memory`}
+          label="Tokens saved"
+          detail={savedDetail(t)}
         />
         <Stat
           testid="usage-retried"
@@ -344,4 +344,13 @@ function TabsTable(props: { rows: Usage["tabs"] }): React.JSX.Element {
       </table>
     </div>
   );
+}
+
+/** What the saved count is made of: caches kept warm (measured) and lookups answered from memory (estimated). */
+export function savedDetail(t: Tally): string {
+  const parts: string[] = [];
+  if (t.warm_hits) parts.push(`${t.warm_hits.toLocaleString()} ${t.warm_hits === 1 ? "cache" : "caches"} kept warm across a break`);
+  const answered = t.answered ?? t.skipped;
+  if (answered) parts.push(`${answered.toLocaleString()} ${answered === 1 ? "lookup" : "lookups"} answered from memory`);
+  return parts.length ? parts.join(" · ") : "caches kept warm across breaks, and lookups answered from memory";
 }

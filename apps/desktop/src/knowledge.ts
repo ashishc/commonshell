@@ -105,8 +105,16 @@ export interface Tally {
   summary_tokens: number;
   /** Seconds the agents were active (see `pf_memory::tokens`). */
   active_secs: number;
-  /** An estimate: lookups answered from memory, times the average search result. */
+  /** Tokens saved: lookups answered from memory plus caches kept warm across a break. */
   saved_est_tokens: number;
+  /** Lookups answered from memory, times the average search result (an estimate). */
+  lookup_saved_tokens?: number;
+  /** Input tokens' worth saved by keeping caches warm across breaks (measured). */
+  cache_saved_tokens?: number;
+  /** Requests that read their cache after a 5–60 minute break instead of rebuilding it. */
+  warm_hits?: number;
+  /** Whether Claude Code caches for only 5 minutes here by default (else nothing is counted). */
+  short_cache_default?: boolean;
 }
 
 export interface Usage {

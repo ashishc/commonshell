@@ -35,7 +35,7 @@
     "updater": {
       "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEJFQzRFRkU1QkU3QTdDRDQKUldUVWZIcSs1ZS9FdnFKQ0FqeDlJK0c1TGU4UVhDSHEvdkkzWTR5ZjZWV2hlYUJxTFR5M29tRUQK",
       "endpoints": [
-        "https://updates.commonshell.com/pathfinder/latest.json"
+        "https://dl.commonshell.com/updates/latest.json"
       ]
     }
   },

@@ -127,13 +127,13 @@ impl McpServer {
                         json!({
                             "content": [
                                 {"type": "image", "data": image["data"], "mimeType": image["mimeType"]},
-                                {"type": "text", "text": serde_json::to_string_pretty(&value).unwrap_or_default()},
+                                {"type": "text", "text": serde_json::to_string(&value).unwrap_or_default()},
                             ],
                             "isError": false,
                         })
                     }
                     Ok(value) => json!({
-                        "content": [{"type": "text", "text": serde_json::to_string_pretty(&value).unwrap_or_default()}],
+                        "content": [{"type": "text", "text": serde_json::to_string(&value).unwrap_or_default()}],
                         "structuredContent": value,
                         "isError": false,
                     }),
@@ -707,7 +707,7 @@ fn tools() -> Vec<Value> {
         tool(
             "run_web_test",
             "Test a web page in headless Chrome. Give url + verify to have a Selenium IDE test written and run \
-             (saved to tests/pathfinder/ when it passes), or side_path to run an existing .side file. Captures \
+             (saved to tests/commonshell/ when it passes), or side_path to run an existing .side file. Captures \
              screenshots, console errors and failed requests; with a Claude key, also checks the screenshots. \
              Results feed the learning loop; with task_id the task is completed as pass/fail.",
             json!({

@@ -214,7 +214,7 @@ otherwise: questions and permission prompts notify them by themselves."
     manager.set_note(Some(format!(
         "Commonshell microbrowser: the user watches web integration tests run live in Commonshell, in a desktop browser. \
 When asked to write, run or fix integration tests for a web app, write Selenium IDE .side files (JSON, \"version\": \"2.0\", \
-with \"url\" and \"tests\": [{{\"name\", \"commands\": [{{\"command\", \"target\", \"value\"}}]}}]) under tests/pathfinder/ \
+with \"url\" and \"tests\": [{{\"name\", \"commands\": [{{\"command\", \"target\", \"value\"}}]}}]) under tests/commonshell/ \
 in the project, then run `{pf} test --side <file> --shared-browser --no-visual --no-reflect` (add --test <name> to run one test); \
 `{pf} runs` lists past runs. \
 Always add --shared-browser: your .side file then runs in the browser shown in Commonshell (opened for you on the \

@@ -851,7 +851,7 @@ mod tests {
     /// A sign-in form inside a frame from another origin, the way Apple's is: a tap on
     /// its field must offer the keyboard, and typed text must reach that field. Drives a
     /// real Chrome in a throwaway data folder (not the shared browser). Needs Chrome and
-    /// tests/pathfinder/fixtures/iframe-login served as http://127.0.0.1:4320 and
+    /// tests/commonshell/fixtures/iframe-login served as http://127.0.0.1:4320 and
     /// http://localhost:4321 (see the README there).
     #[tokio::test(flavor = "multi_thread")]
     #[ignore]

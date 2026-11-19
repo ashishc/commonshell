@@ -1,6 +1,6 @@
 #!/bin/sh
 # The phone app reloads itself into a newer deploy (src/pwa/update.ts): builds
-# it, serves dist-pwa on 127.0.0.1:1441, and runs tests/pathfinder/pwa-update.side.
+# it, serves dist-pwa on 127.0.0.1:1441, and runs tests/commonshell/pwa-update.side.
 # A helper on 127.0.0.1:8798 stands in for a deploy by rewriting version.json.
 # The build is redone at the end, so dist-pwa is left as built.
 set -eu
@@ -22,4 +22,4 @@ http.server.HTTPServer(('127.0.0.1', 8798), H).serve_forever()" "$root/apps/desk
 deploy=$!
 trap 'kill $web $deploy 2>/dev/null; (cd apps/desktop && npm run pwa:build >/dev/null)' EXIT
 sleep 1
-"$PF" test --side tests/pathfinder/pwa-update.side --no-visual --no-reflect
+"$PF" test --side tests/commonshell/pwa-update.side --no-visual --no-reflect

@@ -204,6 +204,13 @@ function readDraft(id: string): string {
 /** How many chat items a long conversation draws at first, and adds with each "Show earlier". */
 const CHAT_WINDOW = 150;
 
+/** What a tab's agent is called: Claude unless it runs another engine. */
+const ENGINE_NAMES: Record<string, string> = { kiro: "Kiro", codex: "Codex", opencode: "OpenCode", antigravity: "Antigravity" };
+function agentName(engine?: string | null): string {
+  if (!engine || engine === "claude") return "Claude";
+  return ENGINE_NAMES[engine] ?? engine.charAt(0).toUpperCase() + engine.slice(1);
+}
+
 function ChatViewImpl({
   session,
   refresh = 0,
@@ -214,6 +221,8 @@ function ChatViewImpl({
   cached?: boolean;
 }): React.JSX.Element {
   const [initial] = useState(() => (cached ? readCache(session.id) : null));
+  // The agent this tab runs, by name: Claude, or another engine (Kiro, Codex, …).
+  const agent = agentName(session.engine);
   const [items, setItems] = useState<ChatItem[]>(initial?.items ?? []);
   // Long conversations draw only their latest part; "Show earlier" adds more.
   const [shown, setShown] = useState(CHAT_WINDOW);
@@ -329,7 +338,7 @@ function ChatViewImpl({
     const el = inputRef.current;
     if (!el) return;
     el.style.height = "auto";
-    el.style.height = `${Math.min(el.scrollHeight, 220)}px`;
+    el.style.height = `${Math.min(el.scrollHeight, 208)}px`;
   }, [draft]);
 
   const results = useMemo(() => {
@@ -391,12 +400,12 @@ function ChatViewImpl({
           const el = e.currentTarget;
           pinned.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
         }}
-        className="min-h-0 flex-1 overflow-y-auto"
+        className="pf-no-scrollbar min-h-0 flex-1 overflow-y-auto"
       >
         <div className="mx-auto flex max-w-3xl flex-col gap-4 px-6 pt-6 pb-8">
           {loaded && items.length === 0 && (
             <div className="flex flex-col items-center gap-2 pt-[12vh] text-center">
-              <p className="text-[length:calc(15px*var(--pf-text,1))] font-medium text-fg">What should Claude work on?</p>
+              <p className="text-[length:calc(15px*var(--pf-text,1))] font-medium text-fg">What should {agent} work on?</p>
               <p className="flex items-center gap-1.5 text-[length:calc(12.5px*var(--pf-text,1))] text-subtle">
                 <FolderOpen size={13} strokeWidth={1.8} /> {prettyPath(session.cwd)}
               </p>
@@ -446,7 +455,7 @@ function ChatViewImpl({
                 // A failed turn is not shown in chat: the footer is for finished turns only.
                 return item.is_error ? null : <TurnFooter key={index} item={item} />;
               case "permission":
-                return <PermissionCard key={index} sessionId={session.id} cwd={session.cwd} item={item} />;
+                return <PermissionCard key={index} sessionId={session.id} cwd={session.cwd} item={item} agent={agent} />;
               case "notice":
                 return (
                   <div
@@ -469,7 +478,7 @@ function ChatViewImpl({
                   <span key={i} className="pf-dot size-1.5 rounded-full bg-accent" style={{ animationDelay: `${i * 0.15}s` }} />
                 ))}
               </span>
-              Claude is working
+              {agent} is working
             </div>
           )}
         </div>
@@ -484,7 +493,7 @@ function ChatViewImpl({
           )}
           {session.status === "exited" ? (
             <div className="flex items-center justify-between rounded-2xl border border-line bg-canvas px-4 py-3">
-              <span className="text-[length:calc(13px*var(--pf-text,1))] text-dim">Claude stopped in this session.</span>
+              <span className="text-[length:calc(13px*var(--pf-text,1))] text-dim">{agent} stopped in this session.</span>
               <button
                 data-testid="chat-restart"
                 type="button"
@@ -515,12 +524,12 @@ function ChatViewImpl({
                 onChange={(e) => setDraft(e.target.value)}
                 placeholder={
                   session.status === "starting"
-                    ? "Starting Claude…"
+                    ? `Starting ${agent}…`
                     : waiting
                       ? "Answer above to continue"
                       : busy
                         ? "Say something new…"
-                        : "Ask Claude…"
+                        : `Ask ${agent}…`
                 }
                 onKeyDown={(e) => {
                   if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
@@ -528,7 +537,7 @@ function ChatViewImpl({
                     void submit();
                   }
                 }}
-                className="block max-h-40 min-w-0 flex-1 resize-none bg-transparent px-4 py-3 text-[length:calc(14px*var(--pf-text,1))] leading-relaxed outline-none [field-sizing:content] placeholder:text-subtle md:w-full md:pt-3 md:pb-1"
+                className="block max-h-52 min-w-0 flex-1 resize-none bg-transparent px-4 py-3 text-[length:calc(14px*var(--pf-text,1))] leading-relaxed outline-none [field-sizing:content] placeholder:text-subtle md:min-h-[calc(3lh+1rem)] md:w-full md:pt-3 md:pb-1"
               />
               <div className="flex shrink-0 items-center gap-2 pr-2 pb-2 md:px-3 md:pb-2.5">
                 <span className="hidden min-w-0 items-center gap-1.5 truncate text-[length:calc(11.5px*var(--pf-text,1))] text-subtle md:flex">
@@ -543,7 +552,7 @@ function ChatViewImpl({
                     data-testid="chat-stop"
                     type="button"
                     aria-label="Stop"
-                    title="Stop Claude"
+                    title={`Stop ${agent}`}
                     onClick={() => void stop()}
                     className="grid size-8 shrink-0 place-items-center rounded-full bg-ink text-ink-fg transition-opacity hover:opacity-90"
                   >

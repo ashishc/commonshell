@@ -55,7 +55,7 @@ export function TasksApp(): React.JSX.Element {
         )}
       </header>
 
-      <main className="flex-1 overflow-y-auto px-4 pb-28">
+      <main className="pf-no-scrollbar flex-1 overflow-y-auto px-4 pb-28">
         <div className="mx-auto flex w-full max-w-xl flex-col gap-4">
           {tab === "today" && (
             <>

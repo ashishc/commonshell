@@ -14,7 +14,7 @@ pub fn client(timeout: Duration) -> Result<reqwest::blocking::Client> {
     Ok(reqwest::blocking::Client::builder()
         .connect_timeout(timeout.min(Duration::from_secs(4)))
         .timeout(timeout)
-        .user_agent(concat!("pathfinder-memory/", env!("CARGO_PKG_VERSION")))
+        .user_agent(concat!("commonshell-memory/", env!("CARGO_PKG_VERSION")))
         .build()?)
 }
 

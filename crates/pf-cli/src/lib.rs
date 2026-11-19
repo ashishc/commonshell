@@ -140,7 +140,7 @@ enum Command {
         /// Don't save a passing generated test
         #[arg(long, conflicts_with = "save_to")]
         no_save: bool,
-        /// Where to save a passing generated test (default: <repo>/tests/pathfinder/)
+        /// Where to save a passing generated test (default: <repo>/tests/commonshell/)
         #[arg(long)]
         save_to: Option<PathBuf>,
         /// Show the browser window

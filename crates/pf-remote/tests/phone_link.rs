@@ -69,6 +69,8 @@ async fn desktop(dir: &Path) -> Desktop {
         let _ = fanout.send(e);
     });
     let manager = Manager::open(dir.join("sessions"), sink).unwrap();
+    // Chat sessions here start in folders under `dir`: trust it, or they wait for the question.
+    manager.trust_folder(&dir.to_string_lossy()).unwrap();
     manager
         .set_settings(Settings {
             mode: pf_session::Mode::Chat,

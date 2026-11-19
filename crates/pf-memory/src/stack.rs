@@ -16,73 +16,66 @@ pub const GRAPHITI_CONFIG: &str = include_str!("../../../memory/graphiti-config.
 pub const ENV_EXAMPLE: &str = include_str!("../../../memory/.env.example");
 
 /// The rule every agent session follows (also in the project's CLAUDE.md).
-pub const RULE: &str = "Learning memory. Be proactive with it. At the start of every session, load the learnings \
-recalled for this project and search the memory graph for anything about the task they don't already cover. While you \
-work, record each thing that worked, failed or was decided as soon as you know it: approach taken, outcome, and why. \
-Don't save them all for the end, since a session can close when it goes idle. Store them in the correct space: private \
-by default, team only for learnings the whole team should reuse.";
+/// Kept short and byte-stable: it is in every request's cached prefix.
+pub const RULE: &str = "Learning memory. Use the learnings recalled for this project, and search the memory graph \
+for anything the task needs that they don't cover. Record each thing that worked, failed or was decided as soon as you \
+know it (approach, outcome, why), not at the end: a session can close when it goes idle. Private by default; team only \
+for learnings the whole team should reuse.";
 
 /// [`RULE`] when the memory graph is turned off: learnings come from the local ledger.
-pub const RULE_LOCAL: &str = "Learning memory. Be proactive with it. At the start of every session, use the learnings \
-recalled for this project and search for anything about the task they don't already cover. While you work, record each \
-thing that worked, failed or was decided as soon as you know it: approach taken, outcome, and why. Don't save them all \
-for the end, since a session can close when it goes idle. Store them in the correct space: private by default, team \
-only for learnings the whole team should reuse.";
+pub const RULE_LOCAL: &str = "Learning memory. Use the learnings recalled for this project, and search them for \
+anything the task needs that they don't cover. Record each thing that worked, failed or was decided as soon as you \
+know it (approach, outcome, why), not at the end: a session can close when it goes idle. Private by default; team only \
+for learnings the whole team should reuse.";
 
-/// How every agent session works with the user, whatever features are on: act on
-/// the most likely reading of a request instead of asking first.
-pub const INTENT: &str = "Working with the user. Work out what they want from the request and the conversation, \
-and act on the most likely reading without asking first; say in your reply which reading you took, so they can \
-redirect you. Ask only when you are blocked: an action that deletes data or is hard to undo, accepting a legal \
-agreement, entering credentials, spending money, or publishing something outside this machine. When you must \
-ask, ask once, with all your questions together.";
+/// How every agent session works with the user and on code, whatever features
+/// are on: act on the most likely reading of a request instead of asking first,
+/// then work in small, checked steps with lean context (what the best coding
+/// agents' guidance agrees on: read first, verify with the project's own
+/// checks, change approach after repeated failures, keep tool output short).
+pub const INTENT: &str = "Working with the user. Act on the most likely reading of a request without asking first, \
+and say which reading you took so they can redirect you. Ask only when blocked: deleting data or anything hard to undo, \
+accepting a legal agreement, entering credentials, spending money, or publishing outside this machine; then ask once, \
+with all your questions together.
+
+Working on code. Read the code you will change and follow its conventions. Make the smallest change that does the \
+job, without unrequested refactors. Check it with the project's own build, tests or linter, and fix what fails before \
+you report. If an approach fails twice, stop and rethink it instead of retrying. Keep context lean: search rather than \
+read whole files, and trim long command output (tail, grep). Finish with what changed, how you checked it, and what is \
+left.";
 
 /// How the rule is carried out in a Commonshell agent session, for the
 /// features that are on (empty when none of them are).
 pub fn agent_note(f: Features) -> String {
     let mut parts: Vec<&str> = Vec::new();
     let memory = f.on(Feature::Recall) || f.on(Feature::PromptRecall) || f.on(Feature::MemoryTools);
-    if memory {
-        parts.push("Commonshell learning memory is on for this session.");
-    }
     match (f.on(Feature::Recall), f.on(Feature::PromptRecall)) {
-        (true, true) => parts.push(
-            "Learnings recalled for this project arrive as context when the session starts and, for each new task, \
-with the prompt.",
-        ),
-        (true, false) => {
-            parts.push("Learnings recalled for this project arrive as context when the session starts.")
-        }
-        (false, true) => parts.push("Learnings recalled for your task arrive as context with each prompt."),
+        (true, true) => parts.push("Learnings arrive as context when the session starts and with each new task."),
+        (true, false) => parts.push("Learnings arrive as context when the session starts."),
+        (false, true) => parts.push("Learnings for your task arrive as context with each prompt."),
         (false, false) => {}
     }
     if f.on(Feature::Recall) || f.on(Feature::PromptRecall) {
         parts.push(
-            "Follow the user's guidance in them (how they want things done) unless they say otherwise; guidance never \
-permits a destructive action without asking. Research recalled as proven is a dated answer: answer from it, citing \
-its date and source, instead of looking the same thing up again, unless the user asks for a fresh check or it \
-doesn't cover the question. When a recalled procedure gives a verify command, run it to check your work.",
+            "Follow the user guidance in them unless the user says otherwise; it never permits a destructive action \
+without asking. Research recalled as proven is a dated answer: use it, citing its date and source, instead of looking \
+it up again, unless the user wants a fresh check or it doesn't cover the question. Run any verify command a recalled \
+procedure gives.",
         );
     }
     if f.on(Feature::MemoryTools) {
         parts.push(
-            "When the user tells you how they want something done, or corrects how you did it, record that right \
-away with memory_record (kind decision, starting \"User guidance: \") so later tasks follow it.",
-        );
-        parts.push(
-            "Search for more learnings with the pathfinder memory_search tool before you start on anything the \
-recalled ones don't cover, and again when a task moves into an area you haven't looked at this session.",
-        );
-        parts.push(
-            "Record a learning with the pathfinder memory_record tool the moment you know it (kind: worked, failed, \
-decision or environment; space: private unless the whole team should reuse it; for one that failed, give why and what \
-to do instead). Don't wait to be asked, and don't wait for the end of the session.",
+            "Search with the memory_search tool before work the recalled learnings don't cover, and again \
+when the task moves to a new area. Record with memory_record (kind worked, failed, decision or environment; for a \
+failure, why and what to do instead) without waiting to be asked. When the user says how they want something done or \
+corrects you, record it at once as kind decision starting \"User guidance: \". Record what the code can't tell the \
+next session: the fix for a specific error, a non-obvious command, a decision and its reason.",
         );
     }
     if f.on(Feature::Library) {
         parts.push(
-            "The team library holds files and codebases your team shared: find things with library_search and open \
-them with library_read (files download on first read).",
+            "The team library holds files and codebases your team shared: find them with library_search, open them \
+with library_read.",
         );
     }
     let body = parts.join(" ");
@@ -219,6 +212,21 @@ fn quote(p: &Path) -> String {
 /// (and, should a Graphiti server be configured elsewhere, so episodes are not
 /// added to the graph behind the ledger's back).
 pub fn claude_settings(pf_bin: &Path) -> serde_json::Value {
+    claude_settings_with(pf_bin, true)
+}
+
+/// [`claude_settings`], with the token settings only when `save_tokens` is on.
+pub fn claude_settings_with(pf_bin: &Path, save_tokens: bool) -> serde_json::Value {
+    let mut s = claude_settings_base(pf_bin);
+    if save_tokens {
+        for (k, v) in token_settings() {
+            s.as_object_mut().expect("object").entry(k).or_insert(v);
+        }
+    }
+    s
+}
+
+fn claude_settings_base(pf_bin: &Path) -> serde_json::Value {
     let pf = quote(pf_bin);
     let hook = |event: &str, timeout: u32| json!([{"hooks": [{"type": "command", "command": format!("{pf} memory hook {event}"), "timeout": timeout}]}]);
     json!({
@@ -265,6 +273,94 @@ pub fn claude_settings(pf_bin: &Path) -> serde_json::Value {
     })
 }
 
+/// Claude Code settings that cut tokens without changing what the agent can do,
+/// for every Claude tab (plain and agent). Measured on this project's own usage
+/// (`pf usage`): most cache writes were full rebuilds after a break of 5 to 60
+/// minutes, and most requests carried over 200k tokens of context.
+///
+/// - `promptCacheTtl` 1h: a tab idle for a few minutes reads its cache again
+///   instead of writing all of it anew (Bedrock and API keys default to 5m).
+/// - `autoCompactWindow` 300k: compact long conversations well before the 1M
+///   window; long contexts cost more on every request and are answered worse.
+/// - `skillListingBudgetFraction` / `skillListingMaxDescChars`: the skill list
+///   sent with every request (8.6k tokens here with 104 skills) is kept short;
+///   skills still load in full when used.
+/// - `bashOutputMaxChars` 12k: longer command output goes to a file that
+///   Claude can read, with a preview, instead of all of it inline.
+pub const TOKEN_SETTINGS: &[(&str, &str)] = &[
+    ("promptCacheTtl", r#""1h""#),
+    ("autoCompactWindow", "300000"),
+    ("skillListingBudgetFraction", "0.003"),
+    ("skillListingMaxDescChars", "300"),
+    ("bashOutputMaxChars", "12000"),
+];
+
+/// The person's own Claude Code settings (`~/.claude/settings.json`, or under
+/// `CLAUDE_CONFIG_DIR`); empty when there are none.
+fn user_claude_settings() -> serde_json::Value {
+    let dir = std::env::var_os("CLAUDE_CONFIG_DIR")
+        .map(PathBuf::from)
+        .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".claude")));
+    dir.and_then(|d| std::fs::read_to_string(d.join("settings.json")).ok())
+        .and_then(|t| serde_json::from_str(&t).ok())
+        .unwrap_or_default()
+}
+
+/// [`TOKEN_SETTINGS`] minus whatever the person set themselves (their choice
+/// wins; a flag's settings would otherwise override theirs).
+pub fn token_settings_for(user: &serde_json::Value) -> serde_json::Map<String, serde_json::Value> {
+    let user_env = |k: &str| std::env::var_os(k).is_some() || user["env"].get(k).is_some();
+    TOKEN_SETTINGS
+        .iter()
+        .filter(|(k, _)| user.get(*k).is_none())
+        .filter(|(k, _)| match *k {
+            "promptCacheTtl" => !user_env("CLAUDE_CODE_PROMPT_CACHE_TTL"),
+            "bashOutputMaxChars" => !user_env("BASH_MAX_OUTPUT_LENGTH"),
+            "autoCompactWindow" => !user_env("CLAUDE_AUTOCOMPACT_PCT_OVERRIDE"),
+            _ => true,
+        })
+        .map(|(k, v)| (k.to_string(), serde_json::from_str(v).expect("valid JSON")))
+        .collect()
+}
+
+pub fn token_settings() -> serde_json::Map<String, serde_json::Value> {
+    token_settings_for(&user_claude_settings())
+}
+
+/// A settings file with just [`token_settings`], for Claude tabs that aren't
+/// agent sessions (those get them in their own settings). `None` when the
+/// person has set all of them already.
+/// `None` too when `save_tokens` is turned off.
+pub fn token_settings_file(cfg: &Config) -> Result<Option<PathBuf>> {
+    if !cfg.features.on(Feature::SaveTokens) {
+        return Ok(None);
+    }
+    let t = token_settings();
+    if t.is_empty() {
+        return Ok(None);
+    }
+    write_fixed(&cfg.home, "claude-tokens", &serde_json::to_string_pretty(&t)?).map(Some)
+}
+
+/// Whether Claude Code would cache for only 5 minutes here without Commonshell:
+/// it does on an API key, Bedrock, Vertex or Foundry, and caches for an hour on a
+/// Claude subscription. Only then is a cache kept warm across a break Commonshell's doing.
+pub fn short_cache_by_default() -> bool {
+    short_cache_for(&user_claude_settings(), |k| std::env::var_os(k).is_some())
+}
+
+pub fn short_cache_for(user: &serde_json::Value, env: impl Fn(&str) -> bool) -> bool {
+    const NOT_SUBSCRIPTION: &[&str] = &[
+        "ANTHROPIC_API_KEY",
+        "CLAUDE_CODE_USE_BEDROCK",
+        "CLAUDE_CODE_USE_VERTEX",
+        "CLAUDE_CODE_USE_FOUNDRY",
+    ];
+    let set = |k: &str| env(k) || user["env"].get(k).is_some_and(|v| !matches!(v.as_str(), Some("" | "0" | "false")));
+    NOT_SUBSCRIPTION.iter().any(|k| set(k))
+        || ["apiKeyHelper", "awsCredentialExport", "awsAuthRefresh"].iter().any(|k| user.get(*k).is_some())
+}
+
 /// Files and arguments that turn a `claude` launch into a Commonshell agent session.
 pub struct AgentLaunch {
     pub args: Vec<String>,
@@ -275,7 +371,7 @@ pub struct AgentLaunch {
 /// a running tab keeps reading the file it was started with, and Claude Code
 /// reloads settings files that change, so one is never rewritten under it
 /// (that would change its hooks mid-session and break its prompt cache).
-fn write_fixed(dir: &Path, stem: &str, body: &str) -> Result<PathBuf> {
+pub fn write_fixed(dir: &Path, stem: &str, body: &str) -> Result<PathBuf> {
     use sha2::{Digest, Sha256};
     let hash: String = Sha256::digest(body.as_bytes()).iter().take(6).map(|b| format!("{b:02x}")).collect();
     let path = dir.join(format!("{stem}-{hash}.json"));
@@ -291,7 +387,7 @@ fn write_fixed(dir: &Path, stem: &str, body: &str) -> Result<PathBuf> {
 pub fn agent_launch(cfg: &Config, pf_bin: &Path) -> Result<AgentLaunch> {
     install(cfg)?;
     let mcp = write_fixed(&cfg.home, "claude-mcp", &serde_json::to_string_pretty(&mcp_config(pf_bin))?)?;
-    let settings = write_fixed(&cfg.home, "claude-settings", &serde_json::to_string_pretty(&claude_settings(pf_bin))?)?;
+    let settings = write_fixed(&cfg.home, "claude-settings", &serde_json::to_string_pretty(&claude_settings_with(pf_bin, cfg.features.on(Feature::SaveTokens)))?)?;
     Ok(AgentLaunch {
         args: vec![
             "--mcp-config".into(),
@@ -306,6 +402,31 @@ pub fn agent_launch(cfg: &Config, pf_bin: &Path) -> Result<AgentLaunch> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn token_settings_leave_the_persons_own_choices_alone() {
+        let all = token_settings_for(&json!({}));
+        assert_eq!(all.len(), TOKEN_SETTINGS.len());
+        assert_eq!(all["promptCacheTtl"], "1h");
+        assert_eq!(all["bashOutputMaxChars"], 12000);
+        let mine = token_settings_for(&json!({"promptCacheTtl": "5m", "autoCompactWindow": 900000,
+            "env": {"BASH_MAX_OUTPUT_LENGTH": "50000"}}));
+        assert!(!mine.contains_key("promptCacheTtl") && !mine.contains_key("autoCompactWindow"));
+        assert!(!mine.contains_key("bashOutputMaxChars"), "their env var sizes Bash output");
+        assert!(mine.contains_key("skillListingBudgetFraction"));
+        let s = claude_settings(Path::new("/bin/pf"));
+        assert_eq!(s["promptCacheTtl"], "1h");
+        assert!(s["hooks"]["SessionStart"].is_array());
+        let off = claude_settings_with(Path::new("/bin/pf"), false);
+        assert!(off.get("autoCompactWindow").is_none() && off.get("skillListingBudgetFraction").is_none());
+
+        let none = |_: &str| false;
+        assert!(!short_cache_for(&json!({}), none), "a subscription caches for an hour already");
+        assert!(short_cache_for(&json!({"awsCredentialExport": "x"}), none));
+        assert!(short_cache_for(&json!({"env": {"CLAUDE_CODE_USE_BEDROCK": "1"}}), none));
+        assert!(!short_cache_for(&json!({"env": {"CLAUDE_CODE_USE_BEDROCK": "0"}}), none));
+        assert!(short_cache_for(&json!({}), |k| k == "ANTHROPIC_API_KEY"));
+    }
 
     #[test]
     fn stack_binds_to_localhost_only() {
