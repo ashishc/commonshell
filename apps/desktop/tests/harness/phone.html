@@ -37,6 +37,26 @@
         { kind: "text", text: "I changed it in server/session.ts and the test passes now." },
         { kind: "notice", text: "Docs: (https://docs.example.com/cookies_(safari)) for details, and https://en.wikipedia.org/wiki/Foo_." },
       ];
+      // ?tools=1: a turn with several tool calls in a row (folded into one group),
+      // then a single call; &live=1 leaves the last group's call running (session busy).
+      if (q.has("tools")) {
+        const bash = (id, command) => ({ kind: "tool_use", id, name: "Bash", input: { command } });
+        const ok = (id, content) => ({ kind: "tool_result", tool_use_id: id, content, is_error: false });
+        items.push(
+          { kind: "user", text: "Run the tests and fix what fails." },
+          bash("t1", "npm ci"), ok("t1", "added 312 packages"),
+          bash("t2", "npm test"), { kind: "tool_result", tool_use_id: "t2", content: "1 failing", is_error: true },
+          { kind: "tool_use", id: "t3", name: "Read", input: { file_path: "/Users/me/app/server/session.ts" } }, ok("t3", "export …"),
+          bash("t4", "npm test -- session"), ok("t4", "all passed"),
+          { kind: "text", text: "Fixed: the cookie now sets Secure." },
+          { kind: "tool_use", id: "t5", name: "Edit", input: { file_path: "/Users/me/app/README.md" } }, ok("t5", "ok"),
+          { kind: "text", text: "Updated the README too." },
+        );
+        if (q.has("live")) {
+          session.status = "busy";
+          items.push(bash("t6", "git status"), ok("t6", "clean"), bash("t7", "npm run build"));
+        }
+      }
       // What the session touched (cs_session::files), newest first.
       const f = (display, git, did, exists = true) => ({
         path: "/Users/me/app/" + display, display, git, exists,
