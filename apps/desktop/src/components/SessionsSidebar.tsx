@@ -165,12 +165,12 @@ export function SessionsSidebar(props: {
               <span className="min-w-0 flex-1">
                 <span className="flex min-w-0 items-center gap-1.5">
                   {s.shell && <SquareTerminal size={12} strokeWidth={2} className="shrink-0 text-dim" aria-label="Shell" />}
-                  {s.agent && !s.engine && !s.shell && <Sparkles size={11} strokeWidth={2} className="shrink-0 text-accent" aria-label="Commonshell agent" />}
+                  {s.agent && !s.engine && !s.shell && <Sparkles size={11} strokeWidth={2} className="shrink-0 text-accent-ink" aria-label="Commonshell agent" />}
                   {s.engine && (
                     <span
                       data-testid={`sidebar-engine-${i}`}
                       aria-label={`Runs ${s.engine}`}
-                      className="shrink-0 rounded bg-accent-soft px-1 text-[length:calc(10px*var(--cs-text,1))] font-semibold tracking-wide text-accent uppercase"
+                      className="shrink-0 rounded bg-accent-soft px-1 text-[length:calc(10px*var(--cs-text,1))] font-semibold tracking-wide text-accent-ink uppercase"
                     >
                       {s.engine}
                     </span>
@@ -267,7 +267,7 @@ export function SessionsSidebar(props: {
                 <span className="flex min-w-0 items-center gap-1.5">
                   <Clock size={11} strokeWidth={1.8} className="shrink-0 text-subtle" />
                   {e.engine && (
-                    <span className="shrink-0 rounded bg-accent-soft px-1 text-[length:calc(10px*var(--cs-text,1))] font-semibold tracking-wide text-accent uppercase">{e.engine}</span>
+                    <span className="shrink-0 rounded bg-accent-soft px-1 text-[length:calc(10px*var(--cs-text,1))] font-semibold tracking-wide text-accent-ink uppercase">{e.engine}</span>
                   )}
                   <span className="min-w-0 flex-1 truncate text-[length:calc(12.5px*var(--cs-text,1))] text-fg">{e.title}</span>
                   <span className="shrink-0 text-[length:calc(10.5px*var(--cs-text,1))] text-subtle tabular-nums">{timeAgo(e.last_active)}</span>

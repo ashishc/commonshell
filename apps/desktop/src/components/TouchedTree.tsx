@@ -48,8 +48,8 @@ function badge(git: string | null, exists: boolean): { letter: string; className
   const c = git.trim()[0] ?? "M";
   if (c === "A") return { letter: "A", className: "text-ok", title: "Added" };
   if (c === "D") return { letter: "D", className: "text-danger", title: "Deleted" };
-  if (c === "R") return { letter: "R", className: "text-accent", title: "Renamed" };
-  return { letter: "M", className: "text-accent", title: "Modified" };
+  if (c === "R") return { letter: "R", className: "text-accent-ink", title: "Renamed" };
+  return { letter: "M", className: "text-accent-ink", title: "Modified" };
 }
 
 /** What the session did with a file, in words. */
@@ -242,7 +242,7 @@ function Row(props: {
         strokeWidth={2}
         className={`shrink-0 text-subtle transition-transform ${e.dir ? "" : "invisible"} ${props.open ? "rotate-90" : ""}`}
       />
-      <Icon size={phone ? 17 : 14} strokeWidth={1.7} className={`shrink-0 ${e.dir ? "text-accent" : "text-subtle"}`} />
+      <Icon size={phone ? 17 : 14} strokeWidth={1.7} className={`shrink-0 ${e.dir ? "text-accent-ink" : "text-subtle"}`} />
       <span className={`min-w-0 flex-1 truncate ${b?.letter === "D" ? "line-through" : ""} ${b ? b.className : "text-fg"}`}>{e.name}</span>
       {props.dirty && <span data-testid="tree-dirty" aria-label="Unsaved changes" className="size-1.5 shrink-0 rounded-full bg-accent" />}
       {e.dir && props.changed && <span aria-label="Has changes" className="size-1.5 shrink-0 rounded-full bg-accent/70" />}

@@ -243,7 +243,7 @@ function LearningsView(props: { onTeams?: () => void; phone?: boolean }): React.
               Share lessons with your team, peer to peer: a fix one person's agent found becomes everyone's.
             </p>
             {props.onTeams && (
-              <button type="button" data-testid="knowledge-to-teams" onClick={props.onTeams} className="self-start font-medium text-accent hover:underline">
+              <button type="button" data-testid="knowledge-to-teams" onClick={props.onTeams} className="self-start font-medium text-accent-ink hover:underline">
                 Set up team sharing →
               </button>
             )}
@@ -278,7 +278,7 @@ function Stat(props: { testid: string; icon: React.ReactNode; value: number; lab
 function Empty(): React.JSX.Element {
   return (
     <div data-testid="knowledge-empty" className="flex flex-col items-center gap-3 rounded-2xl border border-line bg-surface px-8 py-10 text-center">
-      <span className="grid size-12 place-items-center rounded-full bg-accent-soft text-accent">
+      <span className="grid size-12 place-items-center rounded-full bg-accent-soft text-accent-ink">
         <Lightbulb size={22} />
       </span>
       <h3 className="text-[length:calc(16px*var(--cs-text,1))] font-semibold">Your agents haven't learned anything yet</h3>
@@ -551,7 +551,7 @@ function Graph({ data, phone }: { data: Knowledge; phone?: boolean }): React.JSX
                   }`}
                 >
                   {f.label}
-                  <span className={`tabular-nums ${on ? "text-subtle" : "text-subtle/80"}`}>{counts[f.id]}</span>
+                  <span className="text-subtle tabular-nums">{counts[f.id]}</span>
                 </button>
               );
             })}

@@ -72,7 +72,7 @@ export function HistoryHitRow(props: { hit: HistoryHit; phone?: boolean; onOpen:
       <span className="flex min-w-0 items-baseline gap-2">
         <Clock size={phone ? 13 : 11} strokeWidth={1.8} className="shrink-0 self-center text-subtle" />
         {h.engine && (
-          <span className="shrink-0 self-center rounded bg-accent-soft px-1 text-[length:calc(10px*var(--cs-text,1))] font-semibold tracking-wide text-accent uppercase">{h.engine}</span>
+          <span className="shrink-0 self-center rounded bg-accent-soft px-1 text-[length:calc(10px*var(--cs-text,1))] font-semibold tracking-wide text-accent-ink uppercase">{h.engine}</span>
         )}
         <span className={`min-w-0 flex-1 truncate font-medium text-fg ${phone ? "text-[length:calc(14.5px*var(--cs-text,1))]" : "text-[length:calc(12.5px*var(--cs-text,1))]"}`}>{h.title}</span>
         <span data-testid="history-hit-date" className="shrink-0 text-[length:calc(11px*var(--cs-text,1))] text-subtle tabular-nums">

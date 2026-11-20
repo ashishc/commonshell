@@ -73,7 +73,7 @@ export function PhoneNewSession(props: {
         )}
 
         <div className="flex flex-col">
-          <Choice testid="phone-new-agent" icon={<Sparkles size={18} className="text-accent" />} title="Commonshell agent" detail="Claude that remembers this project" onClick={() => start({ kind: "agent" })} />
+          <Choice testid="phone-new-agent" icon={<Sparkles size={18} className="text-accent-ink" />} title="Commonshell agent" detail="Claude that remembers this project" onClick={() => start({ kind: "agent" })} />
           <Choice
             testid="phone-new-worktree"
             icon={<GitBranch size={18} />}

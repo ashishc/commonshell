@@ -870,7 +870,7 @@ function LibraryCard({ teams: mine, phone }: { teams: Team[]; phone?: boolean })
             </div>
             <p className="text-[length:calc(12px*var(--cs-text,1))] text-dim">
               {c.files} files · {formatBytes(c.bytes)} · by {c.author}
-              {c.pending && <span className="text-accent"> · not shared yet</span>}
+              {c.pending && <span className="text-accent-ink"> · not shared yet</span>}
             </p>
           </div>
 {!phone && (

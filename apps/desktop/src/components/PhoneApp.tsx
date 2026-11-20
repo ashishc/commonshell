@@ -1086,9 +1086,9 @@ function MacSwitcher(props: { macs: Mac[]; current: string | null; onSwitch: (id
               onClick={() => !on && props.onSwitch(m.id)}
               className="flex items-center gap-2.5 border-b border-line px-3 py-2.5 text-left text-[length:calc(14.5px*var(--cs-text,1))] last:border-b-0 active:bg-raised"
             >
-              <Laptop size={16} strokeWidth={1.8} className={on ? "text-accent" : "text-subtle"} />
+              <Laptop size={16} strokeWidth={1.8} className={on ? "text-accent-ink" : "text-subtle"} />
               <span className={`min-w-0 flex-1 truncate ${on ? "font-semibold" : ""}`}>{m.name}</span>
-              {on && <Check size={16} strokeWidth={2.2} className="text-accent" />}
+              {on && <Check size={16} strokeWidth={2.2} className="text-accent-ink" />}
             </button>
           );
         })}
@@ -1100,9 +1100,9 @@ function MacSwitcher(props: { macs: Mac[]; current: string | null; onSwitch: (id
 function LinkIcon({ state }: { state: LinkState }): React.JSX.Element {
   if (state === "connecting" || state === "waking") return <span className="size-2 shrink-0 rounded-full bg-accent cs-pulse" />;
   return state === "app_closed" ? (
-    <AppWindow size={16} strokeWidth={1.8} className="shrink-0 text-accent" />
+    <AppWindow size={16} strokeWidth={1.8} className="shrink-0 text-accent-ink" />
   ) : (
-    <Laptop size={16} strokeWidth={1.8} className="shrink-0 text-accent" />
+    <Laptop size={16} strokeWidth={1.8} className="shrink-0 text-accent-ink" />
   );
 }
 
@@ -1137,11 +1137,11 @@ function LinkScreen(props: {
     <div data-testid="link-screen" className="flex h-full flex-col items-center justify-center gap-4 px-8 text-center">
       <div className="grid size-16 place-items-center rounded-2xl bg-accent-soft">
         {link.state === "app_closed" ? (
-          <AppWindow size={28} strokeWidth={1.6} className="text-accent" />
+          <AppWindow size={28} strokeWidth={1.6} className="text-accent-ink" />
         ) : link.state === "waking" ? (
           <span className="size-3 rounded-full bg-accent cs-pulse" />
         ) : (
-          <Laptop size={28} strokeWidth={1.6} className="text-accent" />
+          <Laptop size={28} strokeWidth={1.6} className="text-accent-ink" />
         )}
       </div>
       <div>

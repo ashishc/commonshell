@@ -179,7 +179,7 @@ export function PermissionCard({
       className="flex flex-col gap-3 rounded-xl border border-accent/45 bg-accent-soft p-3.5"
     >
       <div className="flex items-center gap-2 text-[length:calc(13px*var(--cs-text,1))] font-medium text-fg">
-        <ShieldAlert size={16} strokeWidth={1.8} className="shrink-0 text-accent" />
+        <ShieldAlert size={16} strokeWidth={1.8} className="shrink-0 text-accent-ink" />
         <span className="min-w-0">
           {agent} wants to {action(item, cwd)}
         </span>
@@ -241,7 +241,7 @@ export function TerminalPromptCard({ sessionId, prompt }: { sessionId: string; p
   return (
     <div data-testid="terminal-prompt" role="alertdialog" aria-label={prompt.question} className="flex flex-col gap-3 rounded-xl border border-accent/45 bg-accent-soft p-3.5">
       <div className="flex items-start gap-2 text-[length:calc(13px*var(--cs-text,1))] font-medium text-fg">
-        <ShieldAlert size={16} strokeWidth={1.8} className="mt-px shrink-0 text-accent" />
+        <ShieldAlert size={16} strokeWidth={1.8} className="mt-px shrink-0 text-accent-ink" />
         <span className="min-w-0">{prompt.question}</span>
       </div>
       {prompt.detail.length > 0 && <Code>{prompt.detail.join("\n")}</Code>}

@@ -104,7 +104,7 @@ export function PhoneSchedule(props: { onOpenSettings: () => void }): React.JSX.
 
       {list?.length === 0 && (
         <div className="flex flex-col items-center gap-2 rounded-2xl border border-line bg-surface px-6 py-10 text-center">
-          <span className="grid size-11 place-items-center rounded-full bg-accent-soft text-accent">
+          <span className="grid size-11 place-items-center rounded-full bg-accent-soft text-accent-ink">
             <Clock size={20} />
           </span>
           <p className="text-[length:calc(15px*var(--cs-text,1))] font-medium">Nothing scheduled</p>

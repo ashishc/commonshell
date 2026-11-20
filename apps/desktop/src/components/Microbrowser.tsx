@@ -350,7 +350,7 @@ function saveLocal(key: string, value: unknown): void {
 function StepIcon({ state }: { state: StepState }): React.JSX.Element {
   switch (state) {
     case "running":
-      return <Loader2 size={14} strokeWidth={2} className="shrink-0 animate-spin text-accent" />;
+      return <Loader2 size={14} strokeWidth={2} className="shrink-0 animate-spin text-accent-ink" />;
     case "ok":
       return <Check size={14} strokeWidth={2.4} className="shrink-0 text-ok" />;
     case "fail":
@@ -462,7 +462,7 @@ function RunSteps({ runs }: { runs: LiveRun[] }): React.JSX.Element {
               <span
                 data-testid="mb-run-status"
                 className={`shrink-0 rounded px-1.5 py-0.5 text-[length:calc(10.5px*var(--cs-text,1))] font-semibold ${
-                  !r.done ? "bg-accent-soft text-accent" : r.passed ? "bg-ok/15 text-ok" : "bg-danger-soft text-danger"
+                  !r.done ? "bg-accent-soft text-accent-ink" : r.passed ? "bg-ok/15 text-ok" : "bg-danger-soft text-danger"
                 }`}
               >
                 {status}
