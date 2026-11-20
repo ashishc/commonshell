@@ -48,6 +48,8 @@ pub struct Report {
     pub stale: usize,
     pub topics: usize,
     pub research_dropped: usize,
+    /// Guidance retired because the user never said it (a background agent's report did).
+    pub unsaid: usize,
     /// Lessons that keep coming back: (topic, example learnings).
     pub suggestions: Vec<(String, Vec<String>)>,
 }
@@ -303,6 +305,7 @@ pub fn run(ledger: &Ledger) -> Result<Report> {
             params![id, dup_of.get(id), stale.get(id), topic_of.get(id)],
         )?;
     }
+    report.unsaid = retire_unsaid_guidance(ledger, &episodes, &sessions)?;
     // Old research is retired, not deleted: the log keeps what was known.
     for (r, _) in crate::research::current(ledger)? {
         if r.age_days() >= RESEARCH_KEEP_DAYS {
@@ -318,6 +321,84 @@ pub fn run(ledger: &Ledger) -> Result<Report> {
         }
     }
     Ok(report)
+}
+
+/// Guidance kept before prompts were cut down to what the user typed (see
+/// [`crate::guidance::typed`]) can be a sentence from a background agent's
+/// report. Each guidance learning is checked once against its session's Claude
+/// transcript: if its words are in a prompt but not in what the user typed
+/// there, it is retired (still in the log, never offered again). Learnings with
+/// no transcript, or that agents worded themselves, are left alone.
+fn retire_unsaid_guidance(
+    ledger: &Ledger,
+    episodes: &HashMap<String, Episode>,
+    sessions: &HashMap<String, String>,
+) -> Result<usize> {
+    let states = crate::learnlog::states(ledger)?;
+    let mut by_session: HashMap<&String, Vec<(&Episode, String)>> = HashMap::new();
+    for (id, e) in episodes {
+        let Some(sid) = sessions.get(id).filter(|_| e.text.starts_with(crate::guidance::PREFIX)) else {
+            continue;
+        };
+        if ledger.get_meta(&format!("said_checked:{id}"))?.is_some() {
+            continue;
+        }
+        let Some(learning) = crate::learnlog::learning_of_episode(ledger, id)? else { continue };
+        if states.get(&learning).is_some_and(|s| s.retired.is_some()) {
+            continue;
+        }
+        by_session.entry(sid).or_default().push((e, learning));
+    }
+    let mut retired = 0;
+    for (sid, items) in by_session {
+        let path = ledger
+            .conn()
+            .query_row("SELECT transcript FROM sessions WHERE id = ?1", [sid], |r| r.get::<_, Option<String>>(0))
+            .ok()
+            .flatten()
+            .map(std::path::PathBuf::from)
+            .filter(|p| p.is_file())
+            .or_else(|| crate::hooks::find_transcript(sid));
+        let Some(jsonl) = path.and_then(|p| std::fs::read_to_string(p).ok()) else { continue };
+        let prompts = user_prompts(&jsonl);
+        let squash = |t: &str| t.split_whitespace().collect::<Vec<_>>().join(" ");
+        let raw: Vec<String> = prompts.iter().map(|p| squash(p)).collect();
+        let typed: Vec<String> = prompts.iter().map(|p| squash(&crate::guidance::typed(p))).collect();
+        for (e, learning) in items {
+            let said = squash(e.text.strip_prefix(crate::guidance::PREFIX).unwrap_or_default());
+            if raw.iter().any(|p| p.contains(&said)) && !typed.iter().any(|p| p.contains(&said)) {
+                crate::learnlog::append(
+                    ledger,
+                    crate::learnlog::Scope::of_space(e.space),
+                    crate::learnlog::Body::Retired {
+                        learning,
+                        why: "not said by the user: it came from a background agent's report in the prompt".into(),
+                    },
+                )?;
+                retired += 1;
+            }
+            ledger.set_meta(&format!("said_checked:{}", e.uuid), "1")?;
+        }
+    }
+    Ok(retired)
+}
+
+/// The text of every user message in a Claude Code transcript (tool results aside).
+fn user_prompts(jsonl: &str) -> Vec<String> {
+    jsonl
+        .lines()
+        .filter(|l| l.contains("\"user\""))
+        .filter_map(|l| serde_json::from_str::<serde_json::Value>(l).ok())
+        .filter(|v| v["type"] == "user")
+        .filter_map(|v| match &v["message"]["content"] {
+            serde_json::Value::String(s) => Some(s.clone()),
+            serde_json::Value::Array(parts) => {
+                let t: Vec<&str> = parts.iter().filter(|p| p["type"] == "text").filter_map(|p| p["text"].as_str()).collect();
+                (!t.is_empty()).then(|| t.join("\n"))
+            }
+            _ => None,
+        })
+        .collect()
 }
 
 /// What upkeep found about each learning: (uuid → (duplicate of, why stale)).
@@ -337,6 +418,37 @@ mod tests {
     use super::*;
     use crate::ledger::Origin;
     use crate::{Kind, Space};
+
+    #[test]
+    fn guidance_from_a_background_agents_report_is_retired() {
+        let dir = tempfile::tempdir().unwrap();
+        let l = Ledger::open(&dir.path().join("l.db")).unwrap();
+        let transcript = dir.path().join("s1.jsonl");
+        let lines = [
+            serde_json::json!({"type": "user", "message": {"role": "user", "content": "Always write the manual test cases first."}}),
+            serde_json::json!({"type": "user", "message": {"role": "user", "content": "<task-notification>\n<result>**Updates:** the manifest has no Linux entry, so Linux updates never work yet;</result>\n</task-notification>"}}),
+            serde_json::json!({"type": "user", "message": {"role": "user", "content": [{"type": "tool_result", "content": "never mind"}]}}),
+        ];
+        std::fs::write(&transcript, lines.iter().map(|v| v.to_string()).collect::<Vec<_>>().join("\n")).unwrap();
+        l.queue_writeback("s1", transcript.to_str().unwrap(), dir.path().to_str().unwrap()).unwrap();
+        let add = |t: &str| {
+            let e = Episode::new("me", Space::Private, Kind::Decision, Some("app".into()), t);
+            l.insert(&e, Origin::Local, Some("s1")).unwrap();
+            e
+        };
+        let said = add("User guidance: Always write the manual test cases first.");
+        let unsaid = add("User guidance: Updates:** the manifest has no Linux entry, so Linux updates never work yet;");
+        let worded = add("User guidance (2026-11-19): test cases come before the .side file.");
+        let r = run(&l).unwrap();
+        assert_eq!(r.unsaid, 1);
+        let hits = search::search(&l, "linux updates manifest", None, Some("app"), 5).unwrap();
+        assert!(hits.iter().all(|h| h.episode.uuid != unsaid.uuid), "retired guidance is not offered");
+        let hits = search::search(&l, "manual test cases first", None, Some("app"), 5).unwrap();
+        assert!(hits.iter().any(|h| h.episode.uuid == said.uuid) && hits.iter().any(|h| h.episode.uuid == worded.uuid));
+        // Checked once: the next run doesn't read the transcript again.
+        std::fs::remove_file(&transcript).unwrap();
+        assert_eq!(run(&l).unwrap().unsaid, 0);
+    }
 
     #[test]
     fn paths_are_found_in_learnings() {

@@ -241,6 +241,15 @@ impl Ledger {
 
     /// Full-text matches for any of the query's words, best first (UUIDs).
     pub fn fts(&self, query: &str, limit: usize) -> Result<Vec<String>> {
+        self.fts_joined(query, " OR ", limit)
+    }
+
+    /// Learnings that contain every word of `query` (an exact name or ID, say).
+    pub fn fts_all(&self, query: &str, limit: usize) -> Result<Vec<String>> {
+        self.fts_joined(query, " AND ", limit)
+    }
+
+    fn fts_joined(&self, query: &str, join: &str, limit: usize) -> Result<Vec<String>> {
         let terms: Vec<String> = query
             .split(|c: char| !c.is_alphanumeric() && c != '_')
             .filter(|t| t.len() > 1)
@@ -252,7 +261,7 @@ impl Ledger {
         let mut stmt = self.conn.prepare(
             "SELECT uuid FROM episodes_fts WHERE episodes_fts MATCH ?1 ORDER BY bm25(episodes_fts) LIMIT ?2",
         )?;
-        let rows = stmt.query_map(params![terms.join(" OR "), limit as i64], |r| r.get(0))?;
+        let rows = stmt.query_map(params![terms.join(join), limit as i64], |r| r.get(0))?;
         Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
 
