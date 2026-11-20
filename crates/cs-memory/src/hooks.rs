@@ -56,7 +56,7 @@ impl HookInput {
     /// The project the hook works for. An agent that `cd`s into a folder
     /// outside any repository (`~/.commonshell/memory`, say) is still on the
     /// session's project, not on a project named after that folder.
-    fn project(&self) -> String {
+    pub(crate) fn project(&self) -> String {
         project_for(&self.cwd(), std::env::var_os("CLAUDE_PROJECT_DIR").as_deref().map(Path::new))
     }
 }
@@ -343,7 +343,7 @@ fn prompt_path(cfg: &Config, session_id: &str) -> PathBuf {
         .join(format!("{}.txt", crate::config::sanitize_id(session_id)))
 }
 
-fn save_prompt(cfg: &Config, session_id: &str, prompt: &str) {
+pub(crate) fn save_prompt(cfg: &Config, session_id: &str, prompt: &str) {
     let path = prompt_path(cfg, session_id);
     let r = path
         .parent()
@@ -386,6 +386,11 @@ pub fn turn_end(cfg: &Config, input: &HookInput, cs_bin: &Path) -> Result<()> {
     if let Some(since) = ledger.get_meta(&format!("prompt_at:{sid}"))? {
         match crate::grading::on_turn_end(&ledger, sid, &since, &crate::grading::last_turn(&text)) {
             Ok(g) if !g.is_empty() => log(cfg, &format!("graded {sid}: {} correct at turn end", g.len())),
+            Ok(_) => {}
+            Err(e) => log_err(cfg, "grading", &e),
+        }
+        match crate::hints::grade_hints(&ledger, sid, &since) {
+            Ok(g) if !g.is_empty() => log(cfg, &format!("graded {sid}: {} failure hint(s) correct (no repeat)", g.len())),
             Ok(_) => {}
             Err(e) => log_err(cfg, "grading", &e),
         }

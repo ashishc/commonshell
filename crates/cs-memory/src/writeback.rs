@@ -35,6 +35,10 @@ pub fn record(
     }
     let e = Episode::new(&cfg.user_id, space, kind, project, text).with_reason(reason);
     e.check_new()?;
+    // The same learning recorded again (to supersede one, say) is the one kept.
+    if let Some(kept) = same_recorded(ledger, &e)? {
+        return Ok(kept);
+    }
     // Shared learnings leave this machine: never one with a secret in it.
     if space == Space::Team
         && let Some(kind) = crate::secrets::find(&e.full_text())
@@ -48,6 +52,55 @@ pub fn record(
     ledger.insert(&e, Origin::Local, session_id)?;
     cs_core::telemetry::record(cs_core::telemetry::Event::LearningRecorded { kind: kind.as_str() });
     Ok(e)
+}
+
+/// An episode already kept with exactly the same kind, space, project and text.
+fn same_recorded(ledger: &Ledger, e: &Episode) -> Result<Option<Episode>> {
+    let kept = match &e.project {
+        Some(p) => ledger.recent_for_project(p, 500)?,
+        None => ledger.all(Some(e.space))?,
+    };
+    Ok(kept.into_iter().find(|k| {
+        k.kind == e.kind && k.space == e.space && k.project == e.project && k.full_text() == e.full_text()
+    }))
+}
+
+/// Learnings shown alongside a newly recorded one.
+pub const SIMILAR: usize = 3;
+
+/// Learnings already kept that are about the same thing as `e`, closest
+/// first, so the agent recording it can tell whether it replaces one.
+pub fn similar(ledger: &Ledger, e: &Episode, limit: usize) -> Result<Vec<crate::search::Hit>> {
+    let hits = crate::search::search(ledger, &e.full_text(), None, e.project.as_deref(), 10)?;
+    Ok(hits
+        .into_iter()
+        .filter(|h| h.episode.uuid != e.uuid && !h.older)
+        .filter(|h| h.relevance.is_some_and(|r| r >= cs_core::rerank::RELEVANT))
+        .take(limit)
+        .collect())
+}
+
+/// Mark the learning `old` (an episode ID) as replaced by `new`: search ranks it
+/// after `new`, and recall stops offering it.
+pub fn supersede(ledger: &Ledger, old: &str, new: &Episode, why: &str) -> Result<()> {
+    let Some(prev) = ledger.get(old)? else { bail!("no learning with id {old}") };
+    if prev.uuid == new.uuid {
+        return Ok(());
+    }
+    let from = crate::learnlog::learned_episode(ledger, &prev)?;
+    let to = crate::learnlog::learned_episode(ledger, new)?;
+    // Shared only when both are: a private learning stays this machine's business.
+    let scope = if prev.space == Space::Team && new.space == Space::Team {
+        crate::learnlog::Scope::Shared
+    } else {
+        crate::learnlog::Scope::Project
+    };
+    crate::learnlog::append(
+        ledger,
+        scope,
+        crate::learnlog::Body::SupersededBy { learning: from, by: to, why: why.to_string() },
+    )?;
+    Ok(())
 }
 
 const MAX_TRANSCRIPT: usize = 40_000;
@@ -395,6 +448,31 @@ fn clip(s: &str, n: usize) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_new_learning_shows_the_close_ones_and_can_replace_one() {
+        let dir = tempfile::tempdir().unwrap();
+        let cfg = Config::from_vars(dir.path().into(), dir.path().join(".env"), &Default::default());
+        let l = Ledger::open(&cfg.ledger_path()).unwrap();
+        let rec = |kind, text: &str| {
+            record(&cfg, &l, Space::Private, kind, Some("app".into()), text, Reason::new(None, None), None).unwrap()
+        };
+        let old = rec(Kind::Environment, "The phone web app is deployed with `wrangler pages deploy dist-pwa --project-name app`.");
+        rec(Kind::Worked, "Kiro tabs keep their conversation across restarts with --resume-id.");
+        let text = "The phone web app now deploys with `npm run deploy:pwa`; the old wrangler pages deploy command is gone.";
+        let new = rec(Kind::Environment, text);
+        let close: Vec<String> = similar(&l, &new, SIMILAR).unwrap().into_iter().map(|h| h.episode.uuid).collect();
+        assert_eq!(close, [old.uuid.clone()]);
+
+        // Recorded again to replace the old one: the same episode, not a copy.
+        let again = rec(Kind::Environment, text);
+        assert_eq!(again.uuid, new.uuid);
+        supersede(&l, &old.uuid, &again, "newer").unwrap();
+        let hits = crate::search::search(&l, "how do I deploy the phone web app", None, Some("app"), 5).unwrap();
+        assert_eq!(hits[0].episode.uuid, new.uuid);
+        assert!(hits.iter().find(|h| h.episode.uuid == old.uuid).is_none_or(|h| h.older));
+        assert!(similar(&l, &new, SIMILAR).unwrap().is_empty());
+    }
 
     #[test]
     fn work_is_summarised_once_it_adds_up_with_the_claude_login() {

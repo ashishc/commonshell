@@ -105,7 +105,7 @@ enum Section {
     Research,
 }
 
-fn clip(s: &str, n: usize) -> String {
+pub(crate) fn clip(s: &str, n: usize) -> String {
     let s = s.replace('\n', " ");
     if s.chars().count() <= n {
         s
@@ -229,8 +229,8 @@ pub fn digest_for(
         let learning = crate::learnlog::learning_of_episode(ledger, &e.uuid).ok().flatten();
         let st = learning.as_ref().and_then(|l| states.get(l));
         let level = st.map(|s| s.level(now)).unwrap_or(1);
-        // Graded wrong and not proven since, or retired: not recalled at all.
-        if level == 0 || st.is_some_and(|s| s.retired.is_some()) {
+        // Graded wrong and not proven since, retired or replaced: not recalled at all.
+        if level == 0 || st.is_some_and(|s| !s.current()) {
             continue;
         }
         let guidance = e.text.starts_with(crate::guidance::PREFIX);
