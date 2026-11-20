@@ -56,7 +56,7 @@ impl HookInput {
     /// The project the hook works for. An agent that `cd`s into a folder
     /// outside any repository (`~/.commonshell/memory`, say) is still on the
     /// session's project, not on a project named after that folder.
-    fn project(&self) -> String {
+    pub(crate) fn project(&self) -> String {
         project_for(&self.cwd(), std::env::var_os("CLAUDE_PROJECT_DIR").as_deref().map(Path::new))
     }
 }
@@ -230,19 +230,26 @@ pub fn prompt_submit(cfg: &Config, input: &HookInput) -> Result<Option<String>> 
     let prompt: String = full.chars().take(500).collect();
     save_prompt(cfg, sid, &prompt);
     let at_key = format!("prompt_at:{sid}");
-    if let Some(prev) = ledger.get_meta(&at_key)? {
-        match crate::grading::on_prompt(&ledger, sid, full, &prev) {
+    // Only the user's own words grade a turn or give guidance: a background
+    // agent's report arriving as a prompt says nothing about what was served,
+    // so those turns are graded at the user's next prompt instead.
+    let said = crate::guidance::typed(full);
+    let prev = ledger.get_meta(&at_key)?;
+    if !said.is_empty()
+        && let Some(prev) = &prev
+    {
+        match crate::grading::on_prompt(&ledger, sid, &said, prev) {
             Ok(g) if !g.is_empty() => log(cfg, &format!("graded {sid}: {g:?}")),
             Ok(_) => {}
             Err(e) => log_err(cfg, "grading", &e),
         }
     }
     // The turn starts now; the first one also covers what the session start served.
-    let turn_from = match (ledger.get_meta(&at_key)?, ledger.get_meta(&format!("started_at:{sid}"))?) {
-        (None, Some(start)) => start,
-        _ => stamp(),
-    };
-    ledger.set_meta(&at_key, &turn_from)?;
+    match (&prev, ledger.get_meta(&format!("started_at:{sid}"))?) {
+        (Some(_), _) if said.is_empty() => {}
+        (None, Some(start)) => ledger.set_meta(&at_key, &start)?,
+        _ => ledger.set_meta(&at_key, &stamp())?,
+    }
     let first = ledger.first_time(&format!("prompted:{sid}"))?;
     let mut seen = load_shown(cfg, sid);
     let mut parts: Vec<String> = Vec::new();
@@ -269,7 +276,7 @@ pub fn prompt_submit(cfg: &Config, input: &HookInput) -> Result<Option<String>> 
         }
     }
     if cfg.features.on(Feature::Writeback) {
-        match crate::guidance::capture(cfg, &ledger, &project, full, sid) {
+        match crate::guidance::capture(cfg, &ledger, &project, &said, sid) {
             Ok(c) if !c.added.is_empty() || !c.repeated.is_empty() => {
                 log(cfg, &format!("guidance {sid} project {project}: {} kept, {} confirmed", c.added.len(), c.repeated.len()));
                 // Not echoed back to the session that said it.
@@ -336,7 +343,7 @@ fn prompt_path(cfg: &Config, session_id: &str) -> PathBuf {
         .join(format!("{}.txt", crate::config::sanitize_id(session_id)))
 }
 
-fn save_prompt(cfg: &Config, session_id: &str, prompt: &str) {
+pub(crate) fn save_prompt(cfg: &Config, session_id: &str, prompt: &str) {
     let path = prompt_path(cfg, session_id);
     let r = path
         .parent()
@@ -379,6 +386,11 @@ pub fn turn_end(cfg: &Config, input: &HookInput, cs_bin: &Path) -> Result<()> {
     if let Some(since) = ledger.get_meta(&format!("prompt_at:{sid}"))? {
         match crate::grading::on_turn_end(&ledger, sid, &since, &crate::grading::last_turn(&text)) {
             Ok(g) if !g.is_empty() => log(cfg, &format!("graded {sid}: {} correct at turn end", g.len())),
+            Ok(_) => {}
+            Err(e) => log_err(cfg, "grading", &e),
+        }
+        match crate::hints::grade_hints(&ledger, sid, &since) {
+            Ok(g) if !g.is_empty() => log(cfg, &format!("graded {sid}: {} failure hint(s) correct (no repeat)", g.len())),
             Ok(_) => {}
             Err(e) => log_err(cfg, "grading", &e),
         }
@@ -546,9 +558,9 @@ pub fn run_worker(cfg: &Config, phase: Phase) -> Result<String> {
 
     // Upkeep: duplicates, stale learnings, topics, old research (no LLM).
     match crate::maintain::run(&ledger) {
-        Ok(r) if r.duplicates + r.stale + r.research_dropped > 0 => notes.push(format!(
-            "upkeep: {} duplicate(s), {} stale, {} old research dropped",
-            r.duplicates, r.stale, r.research_dropped
+        Ok(r) if r.duplicates + r.stale + r.research_dropped + r.unsaid > 0 => notes.push(format!(
+            "upkeep: {} duplicate(s), {} stale, {} old research dropped, {} guidance the user never said retired",
+            r.duplicates, r.stale, r.research_dropped, r.unsaid
         )),
         Ok(_) => {}
         Err(e) => notes.push(format!("upkeep: {e:#}")),
@@ -576,6 +588,19 @@ mod tests {
         let input = HookInput { session_id: "s".into(), prompt: Some("how do I notarize the app?".into()), cwd: Some("/x/app".into()), ..Default::default() };
         let out = prompt_submit(&cfg, &input).unwrap().unwrap();
         assert!(out.contains("could not be read") && out.contains("UserPromptSubmit"), "{out}");
+    }
+
+    #[test]
+    fn a_background_agents_report_is_never_kept_as_guidance() {
+        let dir = tempfile::tempdir().unwrap();
+        let cfg = Config::from_vars(dir.path().into(), dir.path().join(".env"), &Default::default());
+        let prompt = |p: &str| HookInput { session_id: "s".into(), prompt: Some(p.into()), cwd: Some("/x/app".into()), ..Default::default() };
+        let report = "<task-notification>\n<status>completed</status>\n<result>**Deploy order:** always deploy the phone app \
+before the Mac release, never after it.</result>\n</task-notification>";
+        prompt_submit(&cfg, &prompt(report)).unwrap();
+        prompt_submit(&cfg, &prompt("Always run cargo clippy before you commit.")).unwrap();
+        let kept: Vec<String> = Ledger::open(&cfg.ledger_path()).unwrap().all(None).unwrap().into_iter().map(|e| e.text).collect();
+        assert_eq!(kept, vec![format!("{}Always run cargo clippy before you commit.", crate::guidance::PREFIX)]);
     }
 
     #[test]

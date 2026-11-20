@@ -317,6 +317,12 @@ export const mocks: Record<string, (payload?: unknown) => unknown> = {
     if (name === "wake_info") return { addrs: [] };
     if (name === "microbrowser_replay") return { events: [] };
     if (name === "test_runs") return { runs: [] };
+    // The New menu's other agents (test-only data).
+    if (name === "engines") return { engines: [
+      { id: "claude", label: "Claude Code", installed: true },
+      { id: "kiro", label: "Kiro", installed: true },
+      { id: "codex", label: "Codex", installed: false },
+    ] };
     return {};
   },
   team: () => ({ collections: [], chunks: 0 }),

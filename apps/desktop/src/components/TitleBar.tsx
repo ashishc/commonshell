@@ -19,6 +19,7 @@ import { createPortal } from "react-dom";
 import { APPS, loadBrowserPin, loadPins, saveBrowserPin, savePins, type AppId } from "../apps";
 import { macWindow, prettyPath } from "../format";
 import { sessions, type EngineInfo, type SessionInfo, type SessionStatus } from "../sessions";
+import { saveNewDefault, useNewDefault, type NewDefault } from "../newDefault";
 import { Logo } from "./Logo";
 import { ScheduleDialog } from "./ScheduleDialog";
 import { TokensSavedButton } from "./SavingsChip";
@@ -92,6 +93,8 @@ export function TitleBar(props: {
 }): React.JSX.Element {
   const [editing, setEditing] = useState<string | null>(null);
   const [scheduling, setScheduling] = useState(false);
+  const defaultNew = useNewDefault();
+  const [engineLabels, setEngineLabels] = useState<Record<string, string>>({});
   const activeCwd = props.sessions.find((s) => s.id === props.activeId)?.cwd ?? "";
   const [pins, setPins] = useState<AppId[]>(loadPins);
   const [browserPinned, setBrowserPinned] = useState(loadBrowserPin);
@@ -300,7 +303,7 @@ export function TitleBar(props: {
             type="button"
             data-testid="session-new"
             aria-label="New session"
-            title="New session (⌘T)"
+            title={`New ${newLabel(defaultNew, engineLabels)} (⌘T)`}
             onClick={() => props.onNew()}
             className="flex h-7 items-center gap-1.5 rounded-l-md pr-2 pl-2 text-[length:calc(12.5px*var(--cs-text,1))] font-medium text-fg hover:bg-raised"
           >
@@ -310,7 +313,8 @@ export function TitleBar(props: {
           <span className="h-4 w-px bg-line" aria-hidden="true" />
           <AgentMenu
             onAgent={props.onAgent}
-            onPick={(id) => (id === "claude" ? props.onNew() : props.onEngine(id))}
+            onPick={(id) => (id === "claude" ? props.onAgent() : props.onEngine(id))}
+            onEngines={setEngineLabels}
             onShell={props.onShell}
             onWorktree={() => props.onWorktree(activeCwd || undefined)}
             onSchedule={() => setScheduling(true)}
@@ -322,9 +326,18 @@ export function TitleBar(props: {
   );
 }
 
+/** "Commonshell agent", "shell", or the agent's name: what New opens. */
+function newLabel(d: NewDefault, labels: Record<string, string>): string {
+  if (d === "agent") return "Commonshell agent";
+  if (d === "shell") return "shell";
+  const id = d.slice("engine:".length);
+  return `${labels[id] ?? id} session`;
+}
+
 /** The coding agents a new agent tab can run: Claude Code, Antigravity, OpenCode, Kiro, Codex, … */
 function AgentMenu(props: {
   onPick: (engine: string) => void;
+  onEngines: (labels: Record<string, string>) => void;
   onAgent: () => void;
   onShell: () => void;
   onWorktree: () => void;
@@ -340,9 +353,13 @@ function AgentMenu(props: {
     if (!open) return;
     sessions
       .engines()
-      .then(setEngines)
+      .then((list) => {
+        setEngines(list);
+        props.onEngines(Object.fromEntries(list.map((e) => [e.id, e.label])));
+      })
       .catch(() => setEngines([]));
   }, [open]);
+  const choice = useNewDefault();
 
   return (
     <div ref={ref} className="relative">
@@ -450,6 +467,30 @@ function AgentMenu(props: {
               {!e.installed && <span className="text-[length:calc(11px*var(--cs-text,1))]">not installed</span>}
             </button>
           ))}
+          <div className="my-1 h-px bg-line" />
+          <label className="flex flex-col gap-1 px-2 pt-1 pb-1.5 text-[length:calc(11.5px*var(--cs-text,1))] text-dim">
+            <span>New and ⌘T open</span>
+            <select
+              data-testid="new-default"
+              value={choice}
+              onChange={(e) => saveNewDefault(e.target.value as NewDefault)}
+              className="w-full rounded-md border border-line bg-canvas px-1.5 py-1 text-[length:calc(12.5px*var(--cs-text,1))] text-fg"
+            >
+              <option value="agent">Commonshell agent</option>
+              <option value="shell">Shell</option>
+              {engines
+                ?.filter((e) => e.id !== "claude" && (e.installed || choice === `engine:${e.id}`))
+                .map((e) => (
+                  <option key={e.id} value={`engine:${e.id}`}>
+                    {e.label}
+                  </option>
+                ))}
+              {/* Picked before, not listed now (still looking, or gone): keep it shown. */}
+              {choice.startsWith("engine:") && !engines?.some((e) => `engine:${e.id}` === choice) && (
+                <option value={choice}>{choice.slice("engine:".length)}</option>
+              )}
+            </select>
+          </label>
         </div>,
         document.body,
       )}

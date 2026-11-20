@@ -238,6 +238,10 @@ fn claude_settings_base(cs_bin: &Path) -> serde_json::Value {
             "Stop": hook("stop", 20),
             // Grading answers safe permission prompts in terminal tabs.
             "PermissionRequest": hook("permission", 5),
+            // A failed tool call gets the stored lessons about its error at once.
+            "PostToolUseFailure": hook("tool-failure", 10),
+            // Subagents see no prompt or session start: they get the task's learnings here.
+            "SubagentStart": hook("subagent-start", 15),
             // Earlier research is used instead of looking the same thing up again
             // (web search and fetch, curl/wget, web-fetch helper agents).
             "PreToolUse": [{"matcher": "WebSearch|WebFetch|Bash|Agent|Task", "hooks": [{"type": "command",

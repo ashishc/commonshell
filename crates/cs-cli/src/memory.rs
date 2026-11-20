@@ -38,6 +38,9 @@ pub enum MemoryAction {
         /// With --space team: which team, when you're in several
         #[arg(long)]
         team: Option<String>,
+        /// ID of a learning this one replaces (repeatable)
+        #[arg(long)]
+        supersedes: Vec<String>,
     },
     /// Search learnings (local: no network, no LLM)
     Search {
@@ -172,6 +175,10 @@ pub enum HookEvent {
     Research,
     /// `Stop`: keep the research the turn did.
     Stop,
+    /// `PostToolUseFailure`: the stored lessons about the error, right away.
+    ToolFailure,
+    /// `SubagentStart`: the session's learnings for the subagent's task.
+    SubagentStart,
 }
 
 pub async fn run(action: MemoryAction) -> Result<()> {
@@ -211,6 +218,7 @@ fn run_blocking(action: MemoryAction) -> Result<()> {
             why,
             instead,
             team,
+            supersedes,
         } => {
             let (team, sync) = crate::teams::team_for_learning(space.into(), team.as_deref())?;
             let ledger = Ledger::open(&cfg.ledger_path())?;
@@ -234,6 +242,18 @@ fn run_blocking(action: MemoryAction) -> Result<()> {
                 ledger.update(&e)?;
             }
             println!("Recorded {} episode {} ({sync})", e.space, e.uuid);
+            for old in &supersedes {
+                writeback::supersede(&ledger, old, &e, "replaced by a newer learning when it was recorded")?;
+                println!("It replaces {old}.");
+            }
+            let similar = writeback::similar(&ledger, &e, writeback::SIMILAR).unwrap_or_default();
+            let similar: Vec<_> = similar.into_iter().filter(|h| !supersedes.contains(&h.episode.uuid)).collect();
+            if !similar.is_empty() {
+                println!("Close to learnings already kept (if it replaces one, record it again with --supersedes <id>):");
+                for h in similar {
+                    println!("  {} [{}] {}", h.episode.uuid, h.episode.kind.as_str(), h.episode.full_text());
+                }
+            }
             match graphiti::ingest_pending(&cfg, &ledger) {
                 Ok(r) => println!(
                     "Sent {} episode(s) to the graph ({} confirmed, {} extracting).",
@@ -468,6 +488,31 @@ fn hook(cfg: &Config, event: HookEvent, plain: bool) {
         }
         return;
     }
+    if let HookEvent::ToolFailure | HookEvent::SubagentStart = event {
+        let value: serde_json::Value = serde_json::from_str(&raw).unwrap_or_default();
+        let input: HookInput = serde_json::from_value(value.clone()).unwrap_or_default();
+        let (name, result) = match event {
+            HookEvent::ToolFailure => (
+                "PostToolUseFailure",
+                Ledger::open(&cfg.ledger_path()).and_then(|l| cs_memory::hints::on_failure(cfg, &l, &input, &value)),
+            ),
+            _ => (
+                "SubagentStart",
+                Ledger::open(&cfg.ledger_path()).and_then(|l| {
+                    cs_memory::hints::on_subagent_start(cfg, &l, &input, value["agent_type"].as_str().unwrap_or("agent"))
+                }),
+            ),
+        };
+        match result {
+            Ok(Some(text)) => println!(
+                "{}",
+                serde_json::json!({"hookSpecificOutput": {"hookEventName": name, "additionalContext": text}})
+            ),
+            Ok(None) => {}
+            Err(e) => hooks::log(cfg, &format!("hook error ({name}): {e:#}")),
+        }
+        return;
+    }
     let mut input: HookInput = serde_json::from_str(&raw).unwrap_or_default();
     // Kiro hands a Prompt Submit hook the prompt in USER_PROMPT.
     if input.prompt.is_none() {
@@ -478,7 +523,7 @@ fn hook(cfg: &Config, event: HookEvent, plain: bool) {
         HookEvent::Prompt => hooks::prompt_submit(cfg, &input),
         HookEvent::SessionEnd => hooks::session_end(cfg, &input, &cs_bin()).map(|_| None),
         HookEvent::Stop => hooks::turn_end(cfg, &input, &cs_bin()).map(|_| None),
-        HookEvent::Permission | HookEvent::Research => Ok(None),
+        HookEvent::Permission | HookEvent::Research | HookEvent::ToolFailure | HookEvent::SubagentStart => Ok(None),
     };
     match result {
         Ok(Some(out)) if plain => {

@@ -11,6 +11,7 @@ import { SessionsPanel } from "../../src/components/SessionsPanel";
 import { PhoneApp } from "../../src/components/PhoneApp";
 import { ScheduleDialog } from "../../src/components/ScheduleDialog";
 import { TitleBar } from "../../src/components/TitleBar";
+import { newKind } from "../../src/newDefault";
 import { SessionsSidebar, useSidebar } from "../../src/components/SessionsSidebar";
 import { useState } from "react";
 import type { SessionInfo } from "../../src/sessions";
@@ -119,10 +120,14 @@ if (params.get("show") === "projects") {
         activeId="a"
         view="session"
         onSelect={noop}
-        onNew={noop}
-        onAgent={noop}
-        onEngine={noop}
-        onShell={noop}
+        onNew={() => {
+          // What App's create() starts for New: the kind picked in the New menu.
+          const k = newKind();
+          opened.push(`new:${k.engine ?? k.kind}`);
+        }}
+        onAgent={rec("new:agent")}
+        onEngine={(id) => opened.push(`new:${id}`)}
+        onShell={rec("new:shell")}
         onClose={noop}
         onRename={noop}
         onView={(v) => opened.push(v)}
