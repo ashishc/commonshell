@@ -143,11 +143,13 @@
           "value": ""
         },
         {
-          "id": "82f23e08-fe4a-40d4-893e-608bebce93cd",
-          "comment": "",
+          "command": "waitForElementNotPresent",
+          "target": "css=[data-testid=mode-switching]",
+          "value": "90000"
+        },
+        {
           "command": "click",
-          "target": "css=[data-testid=settings-save]",
-          "targets": [],
+          "target": "css=[data-testid=settings-close]",
           "value": ""
         },
         {
@@ -633,11 +635,13 @@
           "value": ""
         },
         {
-          "id": "a68a09e5-fe96-4212-93e6-e6962d6c7b5c",
-          "comment": "",
+          "command": "waitForElementNotPresent",
+          "target": "css=[data-testid=mode-switching]",
+          "value": "90000"
+        },
+        {
           "command": "click",
-          "target": "css=[data-testid=settings-save]",
-          "targets": [],
+          "target": "css=[data-testid=settings-close]",
           "value": ""
         },
         {

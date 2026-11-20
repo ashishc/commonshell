@@ -314,11 +314,17 @@ function SessionsShell(): React.JSX.Element {
     if (patch.theme) applyTheme(patch.theme); // show it now; saving only persists it
     const current = settingsRef.current;
     if (!current) return;
+    // A new mode restarts the open tabs: show it, and take the restarted list.
+    const switchingMode = patch.mode !== undefined && patch.mode !== current.mode;
+    if (switchingMode) setSwitching(true);
     try {
       const saved = await sessions.setSettings({ ...current, ...patch });
       setSettings(saved.settings);
+      if (switchingMode) setList(saved.sessions);
     } catch (e) {
       setError(String(e));
+    } finally {
+      if (switchingMode) setSwitching(false);
     }
   }, []);
 
@@ -384,7 +390,7 @@ function SessionsShell(): React.JSX.Element {
         </div>
       )}
       {switching && (
-        <div className="flex items-center gap-2 border-b border-line bg-accent-soft px-4 py-2 text-[length:calc(12.5px*var(--cs-text,1))] text-fg">
+        <div data-testid="mode-switching" className="flex items-center gap-2 border-b border-line bg-accent-soft px-4 py-2 text-[length:calc(12.5px*var(--cs-text,1))] text-fg">
           <span className="size-1.5 rounded-full bg-accent cs-pulse" /> Restarting open sessions in the new mode…
         </div>
       )}

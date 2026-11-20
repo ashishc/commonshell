@@ -107,14 +107,14 @@
           "value": ""
         },
         {
-          "command": "click",
-          "target": "css=[data-testid=settings-save]",
-          "value": ""
+          "command": "waitForElementNotPresent",
+          "target": "css=[data-testid=mode-switching]",
+          "value": "90000"
         },
         {
-          "command": "waitForElementNotPresent",
-          "target": "css=[data-testid=settings-save]",
-          "value": "60000"
+          "command": "click",
+          "target": "css=[data-testid=settings-close]",
+          "value": ""
         },
         {
           "command": "click",
@@ -227,14 +227,14 @@
           "value": ""
         },
         {
-          "command": "click",
-          "target": "css=[data-testid=settings-save]",
-          "value": ""
+          "command": "waitForElementNotPresent",
+          "target": "css=[data-testid=mode-switching]",
+          "value": "90000"
         },
         {
-          "command": "waitForElementNotPresent",
-          "target": "css=[data-testid=settings-save]",
-          "value": "60000"
+          "command": "click",
+          "target": "css=[data-testid=settings-close]",
+          "value": ""
         },
         {
           "command": "click",

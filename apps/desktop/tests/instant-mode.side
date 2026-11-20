@@ -1,0 +1,212 @@
+{
+  "version": "2.0",
+  "name": "instant mode",
+  "url": "http://127.0.0.1:4895",
+  "tests": [
+    {
+      "name": "MS-1..3: picking Terminal saves at once, no Save button",
+      "commands": [
+        {
+          "command": "setWindowSize",
+          "target": "1100x760",
+          "value": ""
+        },
+        {
+          "command": "open",
+          "target": "/",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=view-settings]",
+          "value": "15000"
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=view-settings]",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=mode-chat]",
+          "value": "5000"
+        },
+        {
+          "command": "assertElementPresent",
+          "target": "css=[data-testid=mode-chat]:checked",
+          "value": ""
+        },
+        {
+          "command": "assertText",
+          "target": "css=[data-testid=mode-hint]",
+          "value": "Switches at once: open tabs restart in the new mode, and their conversations carry over."
+        },
+        {
+          "command": "assertElementNotPresent",
+          "target": "css=[data-testid=settings-save]",
+          "value": ""
+        },
+        {
+          "command": "click",
+          "target": "css=label:has([data-testid=mode-terminal])",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=mode-terminal]:checked",
+          "value": "3000"
+        },
+        {
+          "command": "pause",
+          "target": "800",
+          "value": ""
+        },
+        {
+          "command": "assertElementNotPresent",
+          "target": "css=[data-testid=settings-save]",
+          "value": ""
+        },
+        {
+          "command": "open",
+          "target": "/",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=view-settings]",
+          "value": "15000"
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=view-settings]",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=mode-chat]",
+          "value": "5000"
+        },
+        {
+          "command": "assertElementPresent",
+          "target": "css=[data-testid=mode-terminal]:checked",
+          "value": ""
+        }
+      ]
+    },
+    {
+      "name": "MS-4..5: picking a mode saves only the mode; other changes still wait for Save",
+      "commands": [
+        {
+          "command": "setWindowSize",
+          "target": "1100x760",
+          "value": ""
+        },
+        {
+          "command": "open",
+          "target": "/",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=view-settings]",
+          "value": "15000"
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=view-settings]",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=mode-chat]",
+          "value": "5000"
+        },
+        {
+          "command": "click",
+          "target": "css=label:has([data-testid=mode-terminal])",
+          "value": ""
+        },
+        {
+          "command": "pause",
+          "target": "800",
+          "value": ""
+        },
+        {
+          "command": "storeAttribute",
+          "target": "css=#auto-titles@aria-checked",
+          "value": "before"
+        },
+        {
+          "command": "click",
+          "target": "css=#auto-titles",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=settings-save]",
+          "value": "3000"
+        },
+        {
+          "command": "click",
+          "target": "css=label:has([data-testid=mode-chat])",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=mode-chat]:checked",
+          "value": "3000"
+        },
+        {
+          "command": "pause",
+          "target": "800",
+          "value": ""
+        },
+        {
+          "command": "assertElementPresent",
+          "target": "css=[data-testid=settings-save]",
+          "value": ""
+        },
+        {
+          "command": "open",
+          "target": "/",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=view-settings]",
+          "value": "15000"
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=view-settings]",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=mode-chat]",
+          "value": "5000"
+        },
+        {
+          "command": "assertElementPresent",
+          "target": "css=[data-testid=mode-chat]:checked",
+          "value": ""
+        },
+        {
+          "command": "storeAttribute",
+          "target": "css=#auto-titles@aria-checked",
+          "value": "after"
+        },
+        {
+          "command": "assert",
+          "target": "after",
+          "value": "${before}"
+        },
+        {
+          "command": "assertElementNotPresent",
+          "target": "css=[data-testid=settings-save]",
+          "value": ""
+        }
+      ]
+    }
+  ]
+}
