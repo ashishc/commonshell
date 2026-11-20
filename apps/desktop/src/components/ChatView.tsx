@@ -68,7 +68,7 @@ function clip(text: string, max = CLIP): string {
 }
 
 /** A tool call and (once it arrives) its result, as one collapsible row. */
-function ToolRow(props: { use: ToolUse; result?: ToolResult; running: boolean; cwd: string }): React.JSX.Element {
+function ToolRow(props: { use: ToolUse; result?: ToolResult; running: boolean; cwd: string; step?: number }): React.JSX.Element {
   const { use, result, running } = props;
   const Icon = toolIcon(use.name);
   const preview = toolPreview(use.input, props.cwd);
@@ -77,6 +77,11 @@ function ToolRow(props: { use: ToolUse; result?: ToolResult; running: boolean; c
     <details data-testid="tool-row" className="group rounded-lg border border-line bg-surface text-[length:calc(12.5px*var(--cs-text,1))] open:bg-canvas/40">
       <summary className="flex cursor-default list-none items-center gap-2 px-2.5 py-1.5 select-none [&::-webkit-details-marker]:hidden">
         <ChevronRight size={13} strokeWidth={2} className="shrink-0 text-subtle transition-transform group-open:rotate-90" />
+        {props.step !== undefined && (
+          <span data-testid="tool-step" className="min-w-4 shrink-0 text-right font-mono text-[length:calc(11px*var(--cs-text,1))] text-subtle tabular-nums">
+            {props.step}
+          </span>
+        )}
         <Icon size={14} strokeWidth={1.8} className="shrink-0 text-dim" />
         <span className="shrink-0 font-medium text-fg">{use.name}</span>
         <span className="min-w-0 flex-1 truncate font-mono text-[length:calc(11.5px*var(--cs-text,1))] text-subtle">{preview}</span>
@@ -174,6 +179,9 @@ function ToolGroup(props: { uses: ToolUse[]; results: Map<string, ToolResult>; r
         ) : (
           <span className="flex-1" />
         )}
+        <span data-testid="tool-group-steps" className="shrink-0 text-subtle tabular-nums">
+          {live ? `step ${uses.indexOf(live) + 1} of ${uses.length}` : `${uses.length} steps`}
+        </span>
         {failed > 0 ? (
           <span data-testid="tool-group-failed" className="flex shrink-0 items-center gap-1 text-danger">
             <X size={13} strokeWidth={2.2} /> {failed} failed
@@ -185,8 +193,8 @@ function ToolGroup(props: { uses: ToolUse[]; results: Map<string, ToolResult>; r
         ) : null}
       </summary>
       <div className="flex flex-col gap-1.5 border-t border-line p-1.5">
-        {uses.map((u) => (
-          <ToolRow key={u.id} use={u} result={results.get(u.id)} running={running} cwd={props.cwd} />
+        {uses.map((u, i) => (
+          <ToolRow key={u.id} use={u} result={results.get(u.id)} running={running} cwd={props.cwd} step={i + 1} />
         ))}
       </div>
     </details>
