@@ -1,0 +1,97 @@
+{
+  "version": "2.0",
+  "name": "tool groups",
+  "url": "http://127.0.0.1:1420",
+  "tests": [
+    {
+      "name": "TG-1..5: calls in a row fold into one row; a failure shows; expanding shows each call",
+      "commands": [
+        {
+          "command": "setWindowSize",
+          "target": "390x844",
+          "value": ""
+        },
+        {
+          "command": "open",
+          "target": "/tests/harness/phone.html?tools=1",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=tool-group]",
+          "value": "15000"
+        },
+        {
+          "command": "executeScript",
+          "target": "const g=document.querySelectorAll('[data-testid=tool-group]'); if(g.length!==1) throw new Error('groups '+g.length); return true",
+          "value": ""
+        },
+        {
+          "command": "assertText",
+          "target": "css=[data-testid=tool-group-summary] > span.font-medium",
+          "value": "Ran 3 commands, read 1 file"
+        },
+        {
+          "command": "executeScript",
+          "target": "const v=[...document.querySelectorAll('[data-testid=tool-group] [data-testid=tool-row]')].filter(r=>r.checkVisibility()).length; if(v) throw new Error('visible inner rows '+v); return true",
+          "value": ""
+        },
+        {
+          "command": "assertText",
+          "target": "css=[data-testid=tool-group-failed]",
+          "value": "1 failed"
+        },
+        {
+          "command": "executeScript",
+          "target": "const all=[...document.querySelectorAll('[data-testid=tool-row]')].filter(r=>!r.closest('[data-testid=tool-group]')); if(all.length!==1||!all[0].textContent.includes('README.md')) throw new Error('single rows: '+all.map(r=>r.textContent).join('|')); return true",
+          "value": ""
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=tool-group-summary]",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "const r=[...document.querySelectorAll('[data-testid=tool-group] [data-testid=tool-row]')].filter(r=>r.checkVisibility()).map(r=>r.querySelector('summary').textContent); if(r.length!==4) throw new Error(r.join('|')); const want=['npm ci','npm test','server/session.ts','npm test -- session']; want.forEach((w,i)=>{if(!r[i].includes(w)) throw new Error(i+': '+r[i])}); return true",
+          "value": ""
+        },
+        {
+          "command": "click",
+          "target": "xpath=(//*[@data-testid='tool-group']//*[@data-testid='tool-row'])[2]/summary",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "const row=document.querySelectorAll('[data-testid=tool-group] [data-testid=tool-row]')[1]; if(!row.open||!row.innerText.includes('1 failing')) throw new Error(row.innerText); return true",
+          "value": ""
+        }
+      ]
+    },
+    {
+      "name": "TG-6: while working, the newest group shows the running call",
+      "commands": [
+        {
+          "command": "setWindowSize",
+          "target": "390x844",
+          "value": ""
+        },
+        {
+          "command": "open",
+          "target": "/tests/harness/phone.html?tools=1&live=1",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=tool-group-live]",
+          "value": "15000"
+        },
+        {
+          "command": "executeScript",
+          "target": "const g=[...document.querySelectorAll('[data-testid=tool-group]')]; if(g.length!==2) throw new Error('groups '+g.length); const last=g[1]; const s=last.querySelector('summary > span.font-medium').textContent; if(s!=='Ran 2 commands') throw new Error(s); const l=last.querySelector('[data-testid=tool-group-live]'); if(!l||!l.textContent.includes('npm run build')) throw new Error('live '+(l&&l.textContent)); if(!last.querySelector('[aria-label=Running]')) throw new Error('no dot'); if(g[0].querySelector('[data-testid=tool-group-live]')) throw new Error('first group live'); return true",
+          "value": ""
+        }
+      ]
+    }
+  ]
+}
