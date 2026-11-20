@@ -19,6 +19,11 @@ const K: f32 = 60.0;
 const CANDIDATES: usize = 50;
 /// Episodes at least this similar are about the same thing.
 const SAME_TOPIC: f32 = 0.82;
+/// Below this likeness to the query, a learning is unrelated and isn't returned
+/// unless it holds every word of the query. MiniLM puts terse but right answers
+/// as low as 0.21 (the 20-question test below) and unrelated best matches on
+/// real learnings up to 0.36, so this only drops what is plainly unrelated.
+const MIN_LIKENESS: f32 = 0.2;
 const EMBED_BATCH: usize = 32;
 
 #[derive(Debug, Clone)]
@@ -29,6 +34,11 @@ pub struct Hit {
     pub older: bool,
     /// Upkeep found it may be out of date, and why (`maintain`).
     pub stale: Option<String>,
+    /// How alike its meaning is to the query (cosine, MiniLM).
+    pub likeness: f32,
+    /// How well it answers the query, from the reranker (see
+    /// [`cs_core::rerank::RELEVANT`]); `None` when the reranker is unavailable.
+    pub relevance: Option<f32>,
 }
 
 /// Embed and index any episodes that aren't yet. Cheap when nothing is new.
@@ -77,12 +87,27 @@ pub fn search(
     for (rank, id) in ledger.fts(query, CANDIDATES)?.into_iter().enumerate() {
         *score.entry(id).or_default() += 1.0 / (K + rank as f32 + 1.0);
     }
+    // Ranking alone always fills `limit`; keep only what is like the query or
+    // holds all of its words, so an unrelated question finds nothing.
+    let likeness: HashMap<String, f32> = sem.iter().map(|(id, c)| ((*id).clone(), *c)).collect();
+    let mut related: std::collections::HashSet<String> =
+        sem.iter().take_while(|(_, c)| *c >= MIN_LIKENESS).map(|(id, _)| (*id).clone()).collect();
+    related.extend(ledger.fts_all(query, CANDIDATES)?);
+    score.retain(|id, _| related.contains(id));
 
     // Upkeep's findings: duplicates are hidden, stale ones flagged.
     let meta = crate::maintain::meta(ledger).unwrap_or_default();
+    let states = crate::learnlog::states(ledger).unwrap_or_default();
     let mut hits = Vec::new();
     for (id, s) in score {
         let Some(e) = ledger.get(&id)? else { continue };
+        // Retired learnings (not said by the user, say) are never offered;
+        // replaced ones rank as older.
+        let st = crate::learnlog::learning_of_episode(ledger, &id)?.and_then(|l| states.get(&l));
+        if st.is_some_and(|st| st.retired.is_some()) {
+            continue;
+        }
+        let replaced = st.is_some_and(|st| st.superseded_by.is_some());
         if space.is_some_and(|sp| sp != e.space) {
             continue;
         }
@@ -98,9 +123,11 @@ pub fn search(
         }
         hits.push(Hit {
             episode: e,
-            score: s,
-            older: false,
+            score: if replaced { s * 0.5 } else { s },
+            older: replaced,
             stale,
+            likeness: likeness.get(&id).copied().unwrap_or(0.0),
+            relevance: None,
         });
     }
 
@@ -120,7 +147,7 @@ pub fn search(
         })
     };
     for h in &mut hits {
-        if newer_same_topic(&h.episode) {
+        if !h.older && newer_same_topic(&h.episode) {
             h.older = true;
             h.score *= 0.5;
         }
@@ -130,8 +157,46 @@ pub fn search(
             .total_cmp(&a.score)
             .then_with(|| b.episode.created_at.cmp(&a.episode.created_at))
     });
+    rerank(query, &mut hits);
     hits.truncate(limit);
     Ok(hits)
+}
+
+/// The fused list's best this many are reranked; the rest keep their order after them.
+const RERANK_TOP: usize = 20;
+/// A learning a newer one on the same topic replaced ranks this much lower.
+const OLDER_PENALTY: f32 = 3.0;
+
+/// Reorder the best of `hits` by how well each answers `query` (a cross-encoder
+/// reads both together: right answer first 88–94% of the time on real prompts,
+/// against 74–76% for the fused list). Without the model, the order stays.
+fn rerank(query: &str, hits: &mut Vec<Hit>) {
+    let n = hits.len().min(RERANK_TOP);
+    if n == 0 {
+        return;
+    }
+    let texts: Vec<String> = hits[..n].iter().map(|h| h.episode.full_text()).collect();
+    let refs: Vec<&str> = texts.iter().map(String::as_str).collect();
+    let Ok(scores) = cs_core::rerank::score(query, &refs) else {
+        return;
+    };
+    for (h, s) in hits[..n].iter_mut().zip(scores) {
+        h.relevance = Some(s);
+    }
+    let key = |h: &Hit| h.relevance.map(|r| if h.older { r - OLDER_PENALTY } else { r });
+    hits[..n].sort_by(|a, b| key(b).unwrap_or(f32::MIN).total_cmp(&key(a).unwrap_or(f32::MIN)));
+}
+
+/// Stored failures and environment facts that explain `text` (an error, or a
+/// command about to run), best first: only those the reranker finds about it.
+pub fn known_failures(ledger: &Ledger, text: &str, project: Option<&str>, limit: usize) -> Result<Vec<Hit>> {
+    let hits = search(ledger, text, None, project, RERANK_TOP)?;
+    Ok(hits
+        .into_iter()
+        .filter(|h| matches!(h.episode.kind, crate::Kind::Failed | crate::Kind::Environment))
+        .filter(|h| !h.older && h.relevance.is_some_and(|r| r >= cs_core::rerank::RELEVANT))
+        .take(limit)
+        .collect())
 }
 
 #[cfg(test)]
@@ -236,6 +301,16 @@ mod tests {
         eprintln!("top-1 {top1}/20, top-3 {top3}/20");
         assert!(top3 >= 18, "top-3 recall {top3}/20");
         assert!(top1 >= 15, "top-1 recall {top1}/20");
+    }
+
+    #[test]
+    fn an_unrelated_question_finds_nothing() {
+        let (_d, l) = ledger();
+        add(&l, Kind::Worked, "app", "Run the core crate tests with cargo nextest, it is much faster", "2026-01-01T00:00:00Z");
+        add(&l, Kind::Decision, "app", "The phone app reaches the Mac only through the paired iroh endpoint", "2026-01-02T00:00:00Z");
+        assert!(search(&l, "chocolate cake recipe", None, Some("app"), 5).unwrap().is_empty());
+        // Every word present still finds it, however unlike the wording is.
+        assert_eq!(search(&l, "iroh endpoint", None, Some("app"), 5).unwrap().len(), 1);
     }
 
     #[test]

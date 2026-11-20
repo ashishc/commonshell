@@ -16,6 +16,7 @@ pub mod features;
 pub mod grading;
 pub mod graphiti;
 pub mod guidance;
+pub mod hints;
 pub mod hooks;
 pub mod ledger;
 pub mod knowledge;

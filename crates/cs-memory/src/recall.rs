@@ -39,6 +39,10 @@ pub struct Digest {
 const MAX_FACTS: usize = 8;
 const MAX_SHOWN_FACTS: usize = 10;
 const MAX_LOCAL: usize = 6;
+/// Recall is given unasked, so a task only gets learnings this alike to it.
+/// On 123 real learnings the right ones scored 0.40–0.71 against the user's
+/// prompts, while the best unrelated ones reached 0.36 at most.
+const RECALL_LIKENESS: f32 = 0.35;
 const FACTS_HEADER: &str = "Facts from the memory graph:";
 
 /// Query the graph for `query` within the recall budget.
@@ -101,7 +105,7 @@ enum Section {
     Research,
 }
 
-fn clip(s: &str, n: usize) -> String {
+pub(crate) fn clip(s: &str, n: usize) -> String {
     let s = s.replace('\n', " ");
     if s.chars().count() <= n {
         s
@@ -193,10 +197,21 @@ pub fn digest_for(
     if query.trim() != project {
         // Search needs the built-in model; without it, recent learnings still show.
         if let Ok(hits) = search::search(ledger, query, None, Some(project), MAX_LOCAL) {
-            candidates.extend(hits.into_iter().map(|h| (h.episode, h.older || h.stale.is_some())));
+            let task = scope == "task";
+            candidates.extend(
+                hits.into_iter()
+                    .filter(|h| !task || h.likeness >= RECALL_LIKENESS)
+                    .map(|h| (h.episode, h.older || h.stale.is_some())),
+            );
         }
     }
+    // At the start the newest learnings fill in; for a task only what matches
+    // it does, plus the user's standing guidance (it applies to every task).
+    let task = scope == "task" && query.trim() != project;
     for e in ledger.recent_for_project(project, MAX_LOCAL)? {
+        if task && !e.text.starts_with(crate::guidance::PREFIX) {
+            continue;
+        }
         if !candidates.iter().any(|(c, _)| c.uuid == e.uuid) {
             candidates.push((e, false));
         }
@@ -214,8 +229,8 @@ pub fn digest_for(
         let learning = crate::learnlog::learning_of_episode(ledger, &e.uuid).ok().flatten();
         let st = learning.as_ref().and_then(|l| states.get(l));
         let level = st.map(|s| s.level(now)).unwrap_or(1);
-        // Graded wrong and not proven since: not recalled at all.
-        if level == 0 {
+        // Graded wrong and not proven since, retired or replaced: not recalled at all.
+        if level == 0 || st.is_some_and(|s| !s.current()) {
             continue;
         }
         let guidance = e.text.starts_with(crate::guidance::PREFIX);

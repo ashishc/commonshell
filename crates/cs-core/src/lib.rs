@@ -5,6 +5,7 @@ pub mod bundled_skills;
 pub mod config;
 pub mod context;
 pub mod embed;
+pub mod rerank;
 pub mod graph;
 pub mod learn;
 pub mod legacy;

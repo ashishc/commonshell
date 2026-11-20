@@ -8,6 +8,7 @@ import {
   FileText,
   FolderOpen,
   Globe,
+  Layers,
   ListTodo,
   RotateCw,
   Search,
@@ -67,7 +68,7 @@ function clip(text: string, max = CLIP): string {
 }
 
 /** A tool call and (once it arrives) its result, as one collapsible row. */
-function ToolRow(props: { use: ToolUse; result?: ToolResult; running: boolean; cwd: string }): React.JSX.Element {
+function ToolRow(props: { use: ToolUse; result?: ToolResult; running: boolean; cwd: string; step?: number }): React.JSX.Element {
   const { use, result, running } = props;
   const Icon = toolIcon(use.name);
   const preview = toolPreview(use.input, props.cwd);
@@ -76,6 +77,11 @@ function ToolRow(props: { use: ToolUse; result?: ToolResult; running: boolean; c
     <details data-testid="tool-row" className="group rounded-lg border border-line bg-surface text-[length:calc(12.5px*var(--cs-text,1))] open:bg-canvas/40">
       <summary className="flex cursor-default list-none items-center gap-2 px-2.5 py-1.5 select-none [&::-webkit-details-marker]:hidden">
         <ChevronRight size={13} strokeWidth={2} className="shrink-0 text-subtle transition-transform group-open:rotate-90" />
+        {props.step !== undefined && (
+          <span data-testid="tool-step" className="min-w-4 shrink-0 text-right font-mono text-[length:calc(11px*var(--cs-text,1))] text-subtle tabular-nums">
+            {props.step}
+          </span>
+        )}
         <Icon size={14} strokeWidth={1.8} className="shrink-0 text-dim" />
         <span className="shrink-0 font-medium text-fg">{use.name}</span>
         <span className="min-w-0 flex-1 truncate font-mono text-[length:calc(11.5px*var(--cs-text,1))] text-subtle">{preview}</span>
@@ -113,6 +119,109 @@ function ToolRow(props: { use: ToolUse; result?: ToolResult; running: boolean; c
       </div>
     </details>
   );
+}
+
+/** What kind of work a call is, for a group's summary: Claude's tool names, or the ACP `_kind` (Kiro and others). */
+type Work = "command" | "read" | "edit" | "search" | "web" | "other";
+
+function workOf(use: ToolUse): Work {
+  const kind = typeof use.input === "object" && use.input !== null ? (use.input as Record<string, unknown>)._kind : undefined;
+  if (/^(Bash|BashOutput|KillShell)$/.test(use.name) || kind === "execute") return "command";
+  if (/^(Read|NotebookRead)$/.test(use.name) || kind === "read") return "read";
+  if (/^(Edit|MultiEdit|Write|NotebookEdit)$/.test(use.name) || kind === "edit" || kind === "delete" || kind === "move") return "edit";
+  if (/^(Grep|Glob|LS)$/.test(use.name) || kind === "search") return "search";
+  if (/^(WebFetch|WebSearch)$/.test(use.name) || kind === "fetch") return "web";
+  return "other";
+}
+
+const WORK_WORDS: Record<Work, (n: number) => string> = {
+  command: (n) => `ran ${n} ${n === 1 ? "command" : "commands"}`,
+  read: (n) => `read ${n} ${n === 1 ? "file" : "files"}`,
+  edit: (n) => `edited ${n} ${n === 1 ? "file" : "files"}`,
+  search: (n) => `searched ${n} ${n === 1 ? "time" : "times"}`,
+  web: (n) => `fetched ${n} ${n === 1 ? "page" : "pages"}`,
+  other: (n) => `used ${n} ${n === 1 ? "tool" : "tools"}`,
+};
+
+/** "Ran 4 commands, read 2 files": a group's calls by kind, in the order they first came. */
+function groupSummary(uses: ToolUse[]): string {
+  const counts = new Map<Work, number>();
+  for (const u of uses) counts.set(workOf(u), (counts.get(workOf(u)) ?? 0) + 1);
+  const text = [...counts].map(([w, n]) => WORK_WORDS[w](n)).join(", ");
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
+/**
+ * Several tool calls in a row, folded into one row so the chat isn't a wall of
+ * commands. Expanding it shows each call. While one is still running, the row
+ * shows it, so the work stays visible without expanding.
+ */
+function ToolGroup(props: { uses: ToolUse[]; results: Map<string, ToolResult>; running: boolean; cwd: string }): React.JSX.Element {
+  const { uses, results, running } = props;
+  const failed = uses.filter((u) => results.get(u.id)?.is_error).length;
+  const pending = uses.filter((u) => !results.has(u.id));
+  const live = running && pending.length > 0 ? pending[pending.length - 1] : null;
+  const LiveIcon = live ? toolIcon(live.name) : null;
+  return (
+    <details data-testid="tool-group" className="group/g rounded-lg border border-line bg-surface text-[length:calc(12.5px*var(--cs-text,1))]">
+      <summary
+        data-testid="tool-group-summary"
+        className="flex cursor-default list-none items-center gap-2 px-2.5 py-1.5 select-none [&::-webkit-details-marker]:hidden"
+      >
+        <ChevronRight size={13} strokeWidth={2} className="shrink-0 text-subtle transition-transform group-open/g:rotate-90" />
+        <Layers size={14} strokeWidth={1.8} className="shrink-0 text-dim" />
+        <span className="shrink-0 font-medium text-fg">{groupSummary(uses)}</span>
+        {live && LiveIcon ? (
+          <span data-testid="tool-group-live" className="flex min-w-0 flex-1 items-center gap-1.5 text-subtle">
+            <LiveIcon size={13} strokeWidth={1.8} className="shrink-0" />
+            <span className="min-w-0 truncate font-mono text-[length:calc(11.5px*var(--cs-text,1))]">{toolPreview(live.input, props.cwd) || live.name}</span>
+          </span>
+        ) : (
+          <span className="flex-1" />
+        )}
+        <span data-testid="tool-group-steps" className="shrink-0 text-subtle tabular-nums">
+          {live ? `step ${uses.indexOf(live) + 1} of ${uses.length}` : `${uses.length} steps`}
+        </span>
+        {failed > 0 ? (
+          <span data-testid="tool-group-failed" className="flex shrink-0 items-center gap-1 text-danger">
+            <X size={13} strokeWidth={2.2} /> {failed} failed
+          </span>
+        ) : live ? (
+          <span className="size-1.5 shrink-0 rounded-full bg-accent cs-pulse" aria-label="Running" />
+        ) : pending.length === 0 ? (
+          <Check size={14} strokeWidth={2.2} className="shrink-0 text-ok" aria-label="Done" />
+        ) : null}
+      </summary>
+      <div className="flex flex-col gap-1.5 border-t border-line p-1.5">
+        {uses.map((u, i) => (
+          <ToolRow key={u.id} use={u} result={results.get(u.id)} running={running} cwd={props.cwd} step={i + 1} />
+        ))}
+      </div>
+    </details>
+  );
+}
+
+type Block = { item: ChatItem; index: number } | { group: ToolUse[]; index: number };
+
+/** The items to draw: tool calls in a row (results in between don't count) become one group. */
+function blocks(items: ChatItem[], start: number): Block[] {
+  const out: Block[] = [];
+  let run: { uses: ToolUse[]; index: number } | null = null;
+  const flush = () => {
+    if (run) out.push(run.uses.length === 1 ? { item: run.uses[0], index: run.index } : { group: run.uses, index: run.index });
+    run = null;
+  };
+  items.slice(start).forEach((item, i) => {
+    if (item.kind === "tool_use") {
+      if (run) run.uses.push(item);
+      else run = { uses: [item], index: start + i };
+    } else if (item.kind !== "tool_result") {
+      flush();
+      out.push({ item, index: start + i });
+    }
+  });
+  flush();
+  return out;
 }
 
 function TurnFooter({ item }: { item: Extract<ChatItem, { kind: "done" }> }): React.JSX.Element {
@@ -429,8 +538,13 @@ function ChatViewImpl({
               {start > 0 ? `Show earlier (${start} more)` : "Show earlier"}
             </button>
           )}
-          {items.slice(start).map((item, i) => {
-            const index = start + i;
+          {blocks(items, start).map((block, b, all) => {
+            const index = block.index;
+            if ("group" in block) {
+              // Only the newest group can still be running; an older one left without results was stopped.
+              return <ToolGroup key={index} uses={block.group} results={results} running={busy && b === all.length - 1} cwd={session.cwd} />;
+            }
+            const item = block.item;
             switch (item.kind) {
               case "user":
                 return (
