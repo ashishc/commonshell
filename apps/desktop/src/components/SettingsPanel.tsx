@@ -344,7 +344,7 @@ export function SettingsPanel(props: {
                         data-testid={`mode-${value}`}
                         className="sr-only"
                       />
-                      <Icon size={18} strokeWidth={1.7} className={selected ? "text-accent" : "text-dim"} />
+                      <Icon size={18} strokeWidth={1.7} className={selected ? "text-accent-ink" : "text-dim"} />
                       <span className="min-w-0">
                         <span className="block text-[length:calc(13px*var(--cs-text,1))] font-medium text-fg">{title}</span>
                         <span className="mt-0.5 block text-[length:calc(12px*var(--cs-text,1))] leading-snug text-dim">{description}</span>

@@ -57,7 +57,7 @@ export function SessionRow(props: {
           {e.engine && (
             <span
               data-testid="history-engine"
-              className="shrink-0 self-center rounded bg-accent-soft px-1 text-[length:calc(10px*var(--cs-text,1))] font-semibold tracking-wide text-accent uppercase"
+              className="shrink-0 self-center rounded bg-accent-soft px-1 text-[length:calc(10px*var(--cs-text,1))] font-semibold tracking-wide text-accent-ink uppercase"
               aria-label={`Runs ${e.engine}`}
             >
               {e.engine}

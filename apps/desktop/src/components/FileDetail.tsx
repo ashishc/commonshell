@@ -430,7 +430,7 @@ function classify(lines: string[]): LineKind[] {
 const LINE_CLASS: Record<LineKind, string> = {
   section: "mt-2 border-y border-line bg-raised px-4 py-1 font-semibold text-fg",
   header: "px-4 text-subtle",
-  hunk: "bg-accent-soft px-4 text-accent",
+  hunk: "bg-accent-soft px-4 text-accent-ink",
   added: "bg-ok/12 px-4 text-fg",
   removed: "bg-danger-soft px-4 text-fg",
   context: "px-4 text-dim",

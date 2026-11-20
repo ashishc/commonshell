@@ -715,7 +715,7 @@ function Toggle(props: { phone: boolean; on: boolean; label: string; testid: str
       data-testid={props.testid}
       onClick={props.onClick}
       className={`grid shrink-0 place-items-center rounded-md ${props.phone ? "size-9" : "size-6"} ${
-        props.on ? "bg-accent-soft text-accent" : "text-subtle hover:text-fg"
+        props.on ? "bg-accent-soft text-accent-ink" : "text-subtle hover:text-fg"
       }`}
     >
       {props.children}

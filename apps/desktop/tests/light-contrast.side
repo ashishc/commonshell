@@ -1,0 +1,327 @@
+{
+  "version": "2.0",
+  "name": "light contrast",
+  "url": "http://127.0.0.1:1420",
+  "tests": [
+    {
+      "name": "LC-1",
+      "commands": [
+        {
+          "command": "setWindowSize",
+          "target": "1280x800",
+          "value": ""
+        },
+        {
+          "command": "open",
+          "target": "/tests/harness/knowledge.html?show=titlebar&busy=1",
+          "value": ""
+        },
+        {
+          "command": "pause",
+          "target": "2500",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "document.documentElement.setAttribute('data-theme','light');\nconst cv=document.createElement('canvas');cv.width=cv.height=1;const cx=cv.getContext('2d',{willReadFrequently:true});\nconst rgba=c=>{if(!c||c==='transparent'||c==='none')return null;cx.clearRect(0,0,1,1);cx.fillStyle='#000';cx.fillStyle=c;cx.fillRect(0,0,1,1);const d=cx.getImageData(0,0,1,1).data;return {r:d[0],g:d[1],b:d[2],a:d[3]/255}};\nconst lum=({r,g,b})=>{const f=n=>{n/=255;return n<=0.03928?n/12.92:((n+0.055)/1.055)**2.4};return 0.2126*f(r)+0.7152*f(g)+0.0722*f(b)};\nconst over=(t,b)=>({r:t.r*t.a+b.r*(1-t.a),g:t.g*t.a+b.g*(1-t.a),b:t.b*t.a+b.b*(1-t.a),a:1});\nconst bgOf=el=>{const L=[];for(let e=el;e;e=e.parentElement){const c=rgba(getComputedStyle(e).backgroundColor);if(c&&c.a>0){L.push(c);if(c.a>=1)break}}let base={r:255,g:255,b:255,a:1};for(let i=L.length-1;i>=0;i--)base=over(L[i],base);return base};\nconst hex=c=>'#'+[c.r,c.g,c.b].map(n=>Math.round(n).toString(16).padStart(2,'0')).join('');\nconst bad=[];\nfor(const el of document.querySelectorAll('body *')){\n  if(!el.checkVisibility({opacityProperty:true,visibilityProperty:true}))continue;\n  if(el.closest(':disabled,[aria-disabled=true]'))continue;\n  const own=[...el.childNodes].filter(n=>n.nodeType===3&&n.textContent.trim()).map(n=>n.textContent.trim()).join(' ');\n  const icon=el.tagName.toLowerCase()==='svg';\n  if(!own&&!icon)continue;\n  const s=getComputedStyle(el);\n  let fg=rgba(icon&&s.stroke!=='none'?s.stroke:s.color);if(!fg||fg.a===0)continue;\n  let op=1;for(let e=el;e;e=e.parentElement)op*=+getComputedStyle(e).opacity;\n  const bg=bgOf(el);fg=over({...fg,a:fg.a*op},bg);\n  const a=lum(fg),b=lum(bg),r=(Math.max(a,b)+0.05)/(Math.min(a,b)+0.05);\n  const px=parseFloat(s.fontSize),big=px>=24||(px>=18.66&&+s.fontWeight>=700);\n  if(r<(icon||big?3:4.5))bad.push(hex(fg)+' on '+hex(bg)+' '+r.toFixed(2)+' \"'+(own||el.closest('[data-testid]')?.dataset.testid||'icon').slice(0,30)+'\"');\n}\nif(bad.length)throw new Error(bad.length+' under the bar: '+[...new Set(bad)].slice(0,12).join('; '));\nreturn true;\n",
+          "value": ""
+        }
+      ]
+    },
+    {
+      "name": "LC-2",
+      "commands": [
+        {
+          "command": "setWindowSize",
+          "target": "1280x800",
+          "value": ""
+        },
+        {
+          "command": "open",
+          "target": "/tests/harness/knowledge.html?show=sidebar",
+          "value": ""
+        },
+        {
+          "command": "pause",
+          "target": "2500",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "document.documentElement.setAttribute('data-theme','light');\nconst cv=document.createElement('canvas');cv.width=cv.height=1;const cx=cv.getContext('2d',{willReadFrequently:true});\nconst rgba=c=>{if(!c||c==='transparent'||c==='none')return null;cx.clearRect(0,0,1,1);cx.fillStyle='#000';cx.fillStyle=c;cx.fillRect(0,0,1,1);const d=cx.getImageData(0,0,1,1).data;return {r:d[0],g:d[1],b:d[2],a:d[3]/255}};\nconst lum=({r,g,b})=>{const f=n=>{n/=255;return n<=0.03928?n/12.92:((n+0.055)/1.055)**2.4};return 0.2126*f(r)+0.7152*f(g)+0.0722*f(b)};\nconst over=(t,b)=>({r:t.r*t.a+b.r*(1-t.a),g:t.g*t.a+b.g*(1-t.a),b:t.b*t.a+b.b*(1-t.a),a:1});\nconst bgOf=el=>{const L=[];for(let e=el;e;e=e.parentElement){const c=rgba(getComputedStyle(e).backgroundColor);if(c&&c.a>0){L.push(c);if(c.a>=1)break}}let base={r:255,g:255,b:255,a:1};for(let i=L.length-1;i>=0;i--)base=over(L[i],base);return base};\nconst hex=c=>'#'+[c.r,c.g,c.b].map(n=>Math.round(n).toString(16).padStart(2,'0')).join('');\nconst bad=[];\nfor(const el of document.querySelectorAll('body *')){\n  if(!el.checkVisibility({opacityProperty:true,visibilityProperty:true}))continue;\n  if(el.closest(':disabled,[aria-disabled=true]'))continue;\n  const own=[...el.childNodes].filter(n=>n.nodeType===3&&n.textContent.trim()).map(n=>n.textContent.trim()).join(' ');\n  const icon=el.tagName.toLowerCase()==='svg';\n  if(!own&&!icon)continue;\n  const s=getComputedStyle(el);\n  let fg=rgba(icon&&s.stroke!=='none'?s.stroke:s.color);if(!fg||fg.a===0)continue;\n  let op=1;for(let e=el;e;e=e.parentElement)op*=+getComputedStyle(e).opacity;\n  const bg=bgOf(el);fg=over({...fg,a:fg.a*op},bg);\n  const a=lum(fg),b=lum(bg),r=(Math.max(a,b)+0.05)/(Math.min(a,b)+0.05);\n  const px=parseFloat(s.fontSize),big=px>=24||(px>=18.66&&+s.fontWeight>=700);\n  if(r<(icon||big?3:4.5))bad.push(hex(fg)+' on '+hex(bg)+' '+r.toFixed(2)+' \"'+(own||el.closest('[data-testid]')?.dataset.testid||'icon').slice(0,30)+'\"');\n}\nif(bad.length)throw new Error(bad.length+' under the bar: '+[...new Set(bad)].slice(0,12).join('; '));\nreturn true;\n",
+          "value": ""
+        }
+      ]
+    },
+    {
+      "name": "LC-3",
+      "commands": [
+        {
+          "command": "setWindowSize",
+          "target": "1280x800",
+          "value": ""
+        },
+        {
+          "command": "open",
+          "target": "/tests/harness/knowledge.html?show=projects",
+          "value": ""
+        },
+        {
+          "command": "pause",
+          "target": "2500",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "document.documentElement.setAttribute('data-theme','light');\nconst cv=document.createElement('canvas');cv.width=cv.height=1;const cx=cv.getContext('2d',{willReadFrequently:true});\nconst rgba=c=>{if(!c||c==='transparent'||c==='none')return null;cx.clearRect(0,0,1,1);cx.fillStyle='#000';cx.fillStyle=c;cx.fillRect(0,0,1,1);const d=cx.getImageData(0,0,1,1).data;return {r:d[0],g:d[1],b:d[2],a:d[3]/255}};\nconst lum=({r,g,b})=>{const f=n=>{n/=255;return n<=0.03928?n/12.92:((n+0.055)/1.055)**2.4};return 0.2126*f(r)+0.7152*f(g)+0.0722*f(b)};\nconst over=(t,b)=>({r:t.r*t.a+b.r*(1-t.a),g:t.g*t.a+b.g*(1-t.a),b:t.b*t.a+b.b*(1-t.a),a:1});\nconst bgOf=el=>{const L=[];for(let e=el;e;e=e.parentElement){const c=rgba(getComputedStyle(e).backgroundColor);if(c&&c.a>0){L.push(c);if(c.a>=1)break}}let base={r:255,g:255,b:255,a:1};for(let i=L.length-1;i>=0;i--)base=over(L[i],base);return base};\nconst hex=c=>'#'+[c.r,c.g,c.b].map(n=>Math.round(n).toString(16).padStart(2,'0')).join('');\nconst bad=[];\nfor(const el of document.querySelectorAll('body *')){\n  if(!el.checkVisibility({opacityProperty:true,visibilityProperty:true}))continue;\n  if(el.closest(':disabled,[aria-disabled=true]'))continue;\n  const own=[...el.childNodes].filter(n=>n.nodeType===3&&n.textContent.trim()).map(n=>n.textContent.trim()).join(' ');\n  const icon=el.tagName.toLowerCase()==='svg';\n  if(!own&&!icon)continue;\n  const s=getComputedStyle(el);\n  let fg=rgba(icon&&s.stroke!=='none'?s.stroke:s.color);if(!fg||fg.a===0)continue;\n  let op=1;for(let e=el;e;e=e.parentElement)op*=+getComputedStyle(e).opacity;\n  const bg=bgOf(el);fg=over({...fg,a:fg.a*op},bg);\n  const a=lum(fg),b=lum(bg),r=(Math.max(a,b)+0.05)/(Math.min(a,b)+0.05);\n  const px=parseFloat(s.fontSize),big=px>=24||(px>=18.66&&+s.fontWeight>=700);\n  if(r<(icon||big?3:4.5))bad.push(hex(fg)+' on '+hex(bg)+' '+r.toFixed(2)+' \"'+(own||el.closest('[data-testid]')?.dataset.testid||'icon').slice(0,30)+'\"');\n}\nif(bad.length)throw new Error(bad.length+' under the bar: '+[...new Set(bad)].slice(0,12).join('; '));\nreturn true;\n",
+          "value": ""
+        }
+      ]
+    },
+    {
+      "name": "LC-4",
+      "commands": [
+        {
+          "command": "setWindowSize",
+          "target": "1280x800",
+          "value": ""
+        },
+        {
+          "command": "open",
+          "target": "/tests/harness/knowledge.html?show=settings",
+          "value": ""
+        },
+        {
+          "command": "pause",
+          "target": "2500",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "document.documentElement.setAttribute('data-theme','light');\nconst cv=document.createElement('canvas');cv.width=cv.height=1;const cx=cv.getContext('2d',{willReadFrequently:true});\nconst rgba=c=>{if(!c||c==='transparent'||c==='none')return null;cx.clearRect(0,0,1,1);cx.fillStyle='#000';cx.fillStyle=c;cx.fillRect(0,0,1,1);const d=cx.getImageData(0,0,1,1).data;return {r:d[0],g:d[1],b:d[2],a:d[3]/255}};\nconst lum=({r,g,b})=>{const f=n=>{n/=255;return n<=0.03928?n/12.92:((n+0.055)/1.055)**2.4};return 0.2126*f(r)+0.7152*f(g)+0.0722*f(b)};\nconst over=(t,b)=>({r:t.r*t.a+b.r*(1-t.a),g:t.g*t.a+b.g*(1-t.a),b:t.b*t.a+b.b*(1-t.a),a:1});\nconst bgOf=el=>{const L=[];for(let e=el;e;e=e.parentElement){const c=rgba(getComputedStyle(e).backgroundColor);if(c&&c.a>0){L.push(c);if(c.a>=1)break}}let base={r:255,g:255,b:255,a:1};for(let i=L.length-1;i>=0;i--)base=over(L[i],base);return base};\nconst hex=c=>'#'+[c.r,c.g,c.b].map(n=>Math.round(n).toString(16).padStart(2,'0')).join('');\nconst bad=[];\nfor(const el of document.querySelectorAll('body *')){\n  if(!el.checkVisibility({opacityProperty:true,visibilityProperty:true}))continue;\n  if(el.closest(':disabled,[aria-disabled=true]'))continue;\n  const own=[...el.childNodes].filter(n=>n.nodeType===3&&n.textContent.trim()).map(n=>n.textContent.trim()).join(' ');\n  const icon=el.tagName.toLowerCase()==='svg';\n  if(!own&&!icon)continue;\n  const s=getComputedStyle(el);\n  let fg=rgba(icon&&s.stroke!=='none'?s.stroke:s.color);if(!fg||fg.a===0)continue;\n  let op=1;for(let e=el;e;e=e.parentElement)op*=+getComputedStyle(e).opacity;\n  const bg=bgOf(el);fg=over({...fg,a:fg.a*op},bg);\n  const a=lum(fg),b=lum(bg),r=(Math.max(a,b)+0.05)/(Math.min(a,b)+0.05);\n  const px=parseFloat(s.fontSize),big=px>=24||(px>=18.66&&+s.fontWeight>=700);\n  if(r<(icon||big?3:4.5))bad.push(hex(fg)+' on '+hex(bg)+' '+r.toFixed(2)+' \"'+(own||el.closest('[data-testid]')?.dataset.testid||'icon').slice(0,30)+'\"');\n}\nif(bad.length)throw new Error(bad.length+' under the bar: '+[...new Set(bad)].slice(0,12).join('; '));\nreturn true;\n",
+          "value": ""
+        }
+      ]
+    },
+    {
+      "name": "LC-5",
+      "commands": [
+        {
+          "command": "setWindowSize",
+          "target": "1280x800",
+          "value": ""
+        },
+        {
+          "command": "open",
+          "target": "/tests/harness/knowledge.html?show=sessions",
+          "value": ""
+        },
+        {
+          "command": "pause",
+          "target": "2500",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "document.documentElement.setAttribute('data-theme','light');\nconst cv=document.createElement('canvas');cv.width=cv.height=1;const cx=cv.getContext('2d',{willReadFrequently:true});\nconst rgba=c=>{if(!c||c==='transparent'||c==='none')return null;cx.clearRect(0,0,1,1);cx.fillStyle='#000';cx.fillStyle=c;cx.fillRect(0,0,1,1);const d=cx.getImageData(0,0,1,1).data;return {r:d[0],g:d[1],b:d[2],a:d[3]/255}};\nconst lum=({r,g,b})=>{const f=n=>{n/=255;return n<=0.03928?n/12.92:((n+0.055)/1.055)**2.4};return 0.2126*f(r)+0.7152*f(g)+0.0722*f(b)};\nconst over=(t,b)=>({r:t.r*t.a+b.r*(1-t.a),g:t.g*t.a+b.g*(1-t.a),b:t.b*t.a+b.b*(1-t.a),a:1});\nconst bgOf=el=>{const L=[];for(let e=el;e;e=e.parentElement){const c=rgba(getComputedStyle(e).backgroundColor);if(c&&c.a>0){L.push(c);if(c.a>=1)break}}let base={r:255,g:255,b:255,a:1};for(let i=L.length-1;i>=0;i--)base=over(L[i],base);return base};\nconst hex=c=>'#'+[c.r,c.g,c.b].map(n=>Math.round(n).toString(16).padStart(2,'0')).join('');\nconst bad=[];\nfor(const el of document.querySelectorAll('body *')){\n  if(!el.checkVisibility({opacityProperty:true,visibilityProperty:true}))continue;\n  if(el.closest(':disabled,[aria-disabled=true]'))continue;\n  const own=[...el.childNodes].filter(n=>n.nodeType===3&&n.textContent.trim()).map(n=>n.textContent.trim()).join(' ');\n  const icon=el.tagName.toLowerCase()==='svg';\n  if(!own&&!icon)continue;\n  const s=getComputedStyle(el);\n  let fg=rgba(icon&&s.stroke!=='none'?s.stroke:s.color);if(!fg||fg.a===0)continue;\n  let op=1;for(let e=el;e;e=e.parentElement)op*=+getComputedStyle(e).opacity;\n  const bg=bgOf(el);fg=over({...fg,a:fg.a*op},bg);\n  const a=lum(fg),b=lum(bg),r=(Math.max(a,b)+0.05)/(Math.min(a,b)+0.05);\n  const px=parseFloat(s.fontSize),big=px>=24||(px>=18.66&&+s.fontWeight>=700);\n  if(r<(icon||big?3:4.5))bad.push(hex(fg)+' on '+hex(bg)+' '+r.toFixed(2)+' \"'+(own||el.closest('[data-testid]')?.dataset.testid||'icon').slice(0,30)+'\"');\n}\nif(bad.length)throw new Error(bad.length+' under the bar: '+[...new Set(bad)].slice(0,12).join('; '));\nreturn true;\n",
+          "value": ""
+        },
+        {
+          "command": "setWindowSize",
+          "target": "1280x800",
+          "value": ""
+        },
+        {
+          "command": "open",
+          "target": "/tests/harness/knowledge.html?show=schedule",
+          "value": ""
+        },
+        {
+          "command": "pause",
+          "target": "2500",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "document.documentElement.setAttribute('data-theme','light');\nconst cv=document.createElement('canvas');cv.width=cv.height=1;const cx=cv.getContext('2d',{willReadFrequently:true});\nconst rgba=c=>{if(!c||c==='transparent'||c==='none')return null;cx.clearRect(0,0,1,1);cx.fillStyle='#000';cx.fillStyle=c;cx.fillRect(0,0,1,1);const d=cx.getImageData(0,0,1,1).data;return {r:d[0],g:d[1],b:d[2],a:d[3]/255}};\nconst lum=({r,g,b})=>{const f=n=>{n/=255;return n<=0.03928?n/12.92:((n+0.055)/1.055)**2.4};return 0.2126*f(r)+0.7152*f(g)+0.0722*f(b)};\nconst over=(t,b)=>({r:t.r*t.a+b.r*(1-t.a),g:t.g*t.a+b.g*(1-t.a),b:t.b*t.a+b.b*(1-t.a),a:1});\nconst bgOf=el=>{const L=[];for(let e=el;e;e=e.parentElement){const c=rgba(getComputedStyle(e).backgroundColor);if(c&&c.a>0){L.push(c);if(c.a>=1)break}}let base={r:255,g:255,b:255,a:1};for(let i=L.length-1;i>=0;i--)base=over(L[i],base);return base};\nconst hex=c=>'#'+[c.r,c.g,c.b].map(n=>Math.round(n).toString(16).padStart(2,'0')).join('');\nconst bad=[];\nfor(const el of document.querySelectorAll('body *')){\n  if(!el.checkVisibility({opacityProperty:true,visibilityProperty:true}))continue;\n  if(el.closest(':disabled,[aria-disabled=true]'))continue;\n  const own=[...el.childNodes].filter(n=>n.nodeType===3&&n.textContent.trim()).map(n=>n.textContent.trim()).join(' ');\n  const icon=el.tagName.toLowerCase()==='svg';\n  if(!own&&!icon)continue;\n  const s=getComputedStyle(el);\n  let fg=rgba(icon&&s.stroke!=='none'?s.stroke:s.color);if(!fg||fg.a===0)continue;\n  let op=1;for(let e=el;e;e=e.parentElement)op*=+getComputedStyle(e).opacity;\n  const bg=bgOf(el);fg=over({...fg,a:fg.a*op},bg);\n  const a=lum(fg),b=lum(bg),r=(Math.max(a,b)+0.05)/(Math.min(a,b)+0.05);\n  const px=parseFloat(s.fontSize),big=px>=24||(px>=18.66&&+s.fontWeight>=700);\n  if(r<(icon||big?3:4.5))bad.push(hex(fg)+' on '+hex(bg)+' '+r.toFixed(2)+' \"'+(own||el.closest('[data-testid]')?.dataset.testid||'icon').slice(0,30)+'\"');\n}\nif(bad.length)throw new Error(bad.length+' under the bar: '+[...new Set(bad)].slice(0,12).join('; '));\nreturn true;\n",
+          "value": ""
+        }
+      ]
+    },
+    {
+      "name": "LC-6",
+      "commands": [
+        {
+          "command": "setWindowSize",
+          "target": "1280x800",
+          "value": ""
+        },
+        {
+          "command": "open",
+          "target": "/tests/harness/knowledge.html?show=dashboard",
+          "value": ""
+        },
+        {
+          "command": "pause",
+          "target": "2500",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "document.documentElement.setAttribute('data-theme','light');\nconst cv=document.createElement('canvas');cv.width=cv.height=1;const cx=cv.getContext('2d',{willReadFrequently:true});\nconst rgba=c=>{if(!c||c==='transparent'||c==='none')return null;cx.clearRect(0,0,1,1);cx.fillStyle='#000';cx.fillStyle=c;cx.fillRect(0,0,1,1);const d=cx.getImageData(0,0,1,1).data;return {r:d[0],g:d[1],b:d[2],a:d[3]/255}};\nconst lum=({r,g,b})=>{const f=n=>{n/=255;return n<=0.03928?n/12.92:((n+0.055)/1.055)**2.4};return 0.2126*f(r)+0.7152*f(g)+0.0722*f(b)};\nconst over=(t,b)=>({r:t.r*t.a+b.r*(1-t.a),g:t.g*t.a+b.g*(1-t.a),b:t.b*t.a+b.b*(1-t.a),a:1});\nconst bgOf=el=>{const L=[];for(let e=el;e;e=e.parentElement){const c=rgba(getComputedStyle(e).backgroundColor);if(c&&c.a>0){L.push(c);if(c.a>=1)break}}let base={r:255,g:255,b:255,a:1};for(let i=L.length-1;i>=0;i--)base=over(L[i],base);return base};\nconst hex=c=>'#'+[c.r,c.g,c.b].map(n=>Math.round(n).toString(16).padStart(2,'0')).join('');\nconst bad=[];\nfor(const el of document.querySelectorAll('body *')){\n  if(!el.checkVisibility({opacityProperty:true,visibilityProperty:true}))continue;\n  if(el.closest(':disabled,[aria-disabled=true]'))continue;\n  const own=[...el.childNodes].filter(n=>n.nodeType===3&&n.textContent.trim()).map(n=>n.textContent.trim()).join(' ');\n  const icon=el.tagName.toLowerCase()==='svg';\n  if(!own&&!icon)continue;\n  const s=getComputedStyle(el);\n  let fg=rgba(icon&&s.stroke!=='none'?s.stroke:s.color);if(!fg||fg.a===0)continue;\n  let op=1;for(let e=el;e;e=e.parentElement)op*=+getComputedStyle(e).opacity;\n  const bg=bgOf(el);fg=over({...fg,a:fg.a*op},bg);\n  const a=lum(fg),b=lum(bg),r=(Math.max(a,b)+0.05)/(Math.min(a,b)+0.05);\n  const px=parseFloat(s.fontSize),big=px>=24||(px>=18.66&&+s.fontWeight>=700);\n  if(r<(icon||big?3:4.5))bad.push(hex(fg)+' on '+hex(bg)+' '+r.toFixed(2)+' \"'+(own||el.closest('[data-testid]')?.dataset.testid||'icon').slice(0,30)+'\"');\n}\nif(bad.length)throw new Error(bad.length+' under the bar: '+[...new Set(bad)].slice(0,12).join('; '));\nreturn true;\n",
+          "value": ""
+        },
+        {
+          "command": "setWindowSize",
+          "target": "1280x800",
+          "value": ""
+        },
+        {
+          "command": "open",
+          "target": "/tests/harness/knowledge.html",
+          "value": ""
+        },
+        {
+          "command": "pause",
+          "target": "2500",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "document.documentElement.setAttribute('data-theme','light');\nconst cv=document.createElement('canvas');cv.width=cv.height=1;const cx=cv.getContext('2d',{willReadFrequently:true});\nconst rgba=c=>{if(!c||c==='transparent'||c==='none')return null;cx.clearRect(0,0,1,1);cx.fillStyle='#000';cx.fillStyle=c;cx.fillRect(0,0,1,1);const d=cx.getImageData(0,0,1,1).data;return {r:d[0],g:d[1],b:d[2],a:d[3]/255}};\nconst lum=({r,g,b})=>{const f=n=>{n/=255;return n<=0.03928?n/12.92:((n+0.055)/1.055)**2.4};return 0.2126*f(r)+0.7152*f(g)+0.0722*f(b)};\nconst over=(t,b)=>({r:t.r*t.a+b.r*(1-t.a),g:t.g*t.a+b.g*(1-t.a),b:t.b*t.a+b.b*(1-t.a),a:1});\nconst bgOf=el=>{const L=[];for(let e=el;e;e=e.parentElement){const c=rgba(getComputedStyle(e).backgroundColor);if(c&&c.a>0){L.push(c);if(c.a>=1)break}}let base={r:255,g:255,b:255,a:1};for(let i=L.length-1;i>=0;i--)base=over(L[i],base);return base};\nconst hex=c=>'#'+[c.r,c.g,c.b].map(n=>Math.round(n).toString(16).padStart(2,'0')).join('');\nconst bad=[];\nfor(const el of document.querySelectorAll('body *')){\n  if(!el.checkVisibility({opacityProperty:true,visibilityProperty:true}))continue;\n  if(el.closest(':disabled,[aria-disabled=true]'))continue;\n  const own=[...el.childNodes].filter(n=>n.nodeType===3&&n.textContent.trim()).map(n=>n.textContent.trim()).join(' ');\n  const icon=el.tagName.toLowerCase()==='svg';\n  if(!own&&!icon)continue;\n  const s=getComputedStyle(el);\n  let fg=rgba(icon&&s.stroke!=='none'?s.stroke:s.color);if(!fg||fg.a===0)continue;\n  let op=1;for(let e=el;e;e=e.parentElement)op*=+getComputedStyle(e).opacity;\n  const bg=bgOf(el);fg=over({...fg,a:fg.a*op},bg);\n  const a=lum(fg),b=lum(bg),r=(Math.max(a,b)+0.05)/(Math.min(a,b)+0.05);\n  const px=parseFloat(s.fontSize),big=px>=24||(px>=18.66&&+s.fontWeight>=700);\n  if(r<(icon||big?3:4.5))bad.push(hex(fg)+' on '+hex(bg)+' '+r.toFixed(2)+' \"'+(own||el.closest('[data-testid]')?.dataset.testid||'icon').slice(0,30)+'\"');\n}\nif(bad.length)throw new Error(bad.length+' under the bar: '+[...new Set(bad)].slice(0,12).join('; '));\nreturn true;\n",
+          "value": ""
+        }
+      ]
+    },
+    {
+      "name": "LC-7",
+      "commands": [
+        {
+          "command": "setWindowSize",
+          "target": "390x844",
+          "value": ""
+        },
+        {
+          "command": "open",
+          "target": "/tests/harness/knowledge.html?show=phoneapp&tab=session&view=chat",
+          "value": ""
+        },
+        {
+          "command": "pause",
+          "target": "2500",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "document.documentElement.setAttribute('data-theme','light');\nconst cv=document.createElement('canvas');cv.width=cv.height=1;const cx=cv.getContext('2d',{willReadFrequently:true});\nconst rgba=c=>{if(!c||c==='transparent'||c==='none')return null;cx.clearRect(0,0,1,1);cx.fillStyle='#000';cx.fillStyle=c;cx.fillRect(0,0,1,1);const d=cx.getImageData(0,0,1,1).data;return {r:d[0],g:d[1],b:d[2],a:d[3]/255}};\nconst lum=({r,g,b})=>{const f=n=>{n/=255;return n<=0.03928?n/12.92:((n+0.055)/1.055)**2.4};return 0.2126*f(r)+0.7152*f(g)+0.0722*f(b)};\nconst over=(t,b)=>({r:t.r*t.a+b.r*(1-t.a),g:t.g*t.a+b.g*(1-t.a),b:t.b*t.a+b.b*(1-t.a),a:1});\nconst bgOf=el=>{const L=[];for(let e=el;e;e=e.parentElement){const c=rgba(getComputedStyle(e).backgroundColor);if(c&&c.a>0){L.push(c);if(c.a>=1)break}}let base={r:255,g:255,b:255,a:1};for(let i=L.length-1;i>=0;i--)base=over(L[i],base);return base};\nconst hex=c=>'#'+[c.r,c.g,c.b].map(n=>Math.round(n).toString(16).padStart(2,'0')).join('');\nconst bad=[];\nfor(const el of document.querySelectorAll('body *')){\n  if(!el.checkVisibility({opacityProperty:true,visibilityProperty:true}))continue;\n  if(el.closest(':disabled,[aria-disabled=true]'))continue;\n  const own=[...el.childNodes].filter(n=>n.nodeType===3&&n.textContent.trim()).map(n=>n.textContent.trim()).join(' ');\n  const icon=el.tagName.toLowerCase()==='svg';\n  if(!own&&!icon)continue;\n  const s=getComputedStyle(el);\n  let fg=rgba(icon&&s.stroke!=='none'?s.stroke:s.color);if(!fg||fg.a===0)continue;\n  let op=1;for(let e=el;e;e=e.parentElement)op*=+getComputedStyle(e).opacity;\n  const bg=bgOf(el);fg=over({...fg,a:fg.a*op},bg);\n  const a=lum(fg),b=lum(bg),r=(Math.max(a,b)+0.05)/(Math.min(a,b)+0.05);\n  const px=parseFloat(s.fontSize),big=px>=24||(px>=18.66&&+s.fontWeight>=700);\n  if(r<(icon||big?3:4.5))bad.push(hex(fg)+' on '+hex(bg)+' '+r.toFixed(2)+' \"'+(own||el.closest('[data-testid]')?.dataset.testid||'icon').slice(0,30)+'\"');\n}\nif(bad.length)throw new Error(bad.length+' under the bar: '+[...new Set(bad)].slice(0,12).join('; '));\nreturn true;\n",
+          "value": ""
+        },
+        {
+          "command": "setWindowSize",
+          "target": "390x844",
+          "value": ""
+        },
+        {
+          "command": "open",
+          "target": "/tests/harness/knowledge.html?show=phoneapp&tab=apps",
+          "value": ""
+        },
+        {
+          "command": "pause",
+          "target": "2500",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "document.documentElement.setAttribute('data-theme','light');\nconst cv=document.createElement('canvas');cv.width=cv.height=1;const cx=cv.getContext('2d',{willReadFrequently:true});\nconst rgba=c=>{if(!c||c==='transparent'||c==='none')return null;cx.clearRect(0,0,1,1);cx.fillStyle='#000';cx.fillStyle=c;cx.fillRect(0,0,1,1);const d=cx.getImageData(0,0,1,1).data;return {r:d[0],g:d[1],b:d[2],a:d[3]/255}};\nconst lum=({r,g,b})=>{const f=n=>{n/=255;return n<=0.03928?n/12.92:((n+0.055)/1.055)**2.4};return 0.2126*f(r)+0.7152*f(g)+0.0722*f(b)};\nconst over=(t,b)=>({r:t.r*t.a+b.r*(1-t.a),g:t.g*t.a+b.g*(1-t.a),b:t.b*t.a+b.b*(1-t.a),a:1});\nconst bgOf=el=>{const L=[];for(let e=el;e;e=e.parentElement){const c=rgba(getComputedStyle(e).backgroundColor);if(c&&c.a>0){L.push(c);if(c.a>=1)break}}let base={r:255,g:255,b:255,a:1};for(let i=L.length-1;i>=0;i--)base=over(L[i],base);return base};\nconst hex=c=>'#'+[c.r,c.g,c.b].map(n=>Math.round(n).toString(16).padStart(2,'0')).join('');\nconst bad=[];\nfor(const el of document.querySelectorAll('body *')){\n  if(!el.checkVisibility({opacityProperty:true,visibilityProperty:true}))continue;\n  if(el.closest(':disabled,[aria-disabled=true]'))continue;\n  const own=[...el.childNodes].filter(n=>n.nodeType===3&&n.textContent.trim()).map(n=>n.textContent.trim()).join(' ');\n  const icon=el.tagName.toLowerCase()==='svg';\n  if(!own&&!icon)continue;\n  const s=getComputedStyle(el);\n  let fg=rgba(icon&&s.stroke!=='none'?s.stroke:s.color);if(!fg||fg.a===0)continue;\n  let op=1;for(let e=el;e;e=e.parentElement)op*=+getComputedStyle(e).opacity;\n  const bg=bgOf(el);fg=over({...fg,a:fg.a*op},bg);\n  const a=lum(fg),b=lum(bg),r=(Math.max(a,b)+0.05)/(Math.min(a,b)+0.05);\n  const px=parseFloat(s.fontSize),big=px>=24||(px>=18.66&&+s.fontWeight>=700);\n  if(r<(icon||big?3:4.5))bad.push(hex(fg)+' on '+hex(bg)+' '+r.toFixed(2)+' \"'+(own||el.closest('[data-testid]')?.dataset.testid||'icon').slice(0,30)+'\"');\n}\nif(bad.length)throw new Error(bad.length+' under the bar: '+[...new Set(bad)].slice(0,12).join('; '));\nreturn true;\n",
+          "value": ""
+        },
+        {
+          "command": "setWindowSize",
+          "target": "390x844",
+          "value": ""
+        },
+        {
+          "command": "open",
+          "target": "/tests/harness/phone.html",
+          "value": ""
+        },
+        {
+          "command": "pause",
+          "target": "2500",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "document.documentElement.setAttribute('data-theme','light');\nconst cv=document.createElement('canvas');cv.width=cv.height=1;const cx=cv.getContext('2d',{willReadFrequently:true});\nconst rgba=c=>{if(!c||c==='transparent'||c==='none')return null;cx.clearRect(0,0,1,1);cx.fillStyle='#000';cx.fillStyle=c;cx.fillRect(0,0,1,1);const d=cx.getImageData(0,0,1,1).data;return {r:d[0],g:d[1],b:d[2],a:d[3]/255}};\nconst lum=({r,g,b})=>{const f=n=>{n/=255;return n<=0.03928?n/12.92:((n+0.055)/1.055)**2.4};return 0.2126*f(r)+0.7152*f(g)+0.0722*f(b)};\nconst over=(t,b)=>({r:t.r*t.a+b.r*(1-t.a),g:t.g*t.a+b.g*(1-t.a),b:t.b*t.a+b.b*(1-t.a),a:1});\nconst bgOf=el=>{const L=[];for(let e=el;e;e=e.parentElement){const c=rgba(getComputedStyle(e).backgroundColor);if(c&&c.a>0){L.push(c);if(c.a>=1)break}}let base={r:255,g:255,b:255,a:1};for(let i=L.length-1;i>=0;i--)base=over(L[i],base);return base};\nconst hex=c=>'#'+[c.r,c.g,c.b].map(n=>Math.round(n).toString(16).padStart(2,'0')).join('');\nconst bad=[];\nfor(const el of document.querySelectorAll('body *')){\n  if(!el.checkVisibility({opacityProperty:true,visibilityProperty:true}))continue;\n  if(el.closest(':disabled,[aria-disabled=true]'))continue;\n  const own=[...el.childNodes].filter(n=>n.nodeType===3&&n.textContent.trim()).map(n=>n.textContent.trim()).join(' ');\n  const icon=el.tagName.toLowerCase()==='svg';\n  if(!own&&!icon)continue;\n  const s=getComputedStyle(el);\n  let fg=rgba(icon&&s.stroke!=='none'?s.stroke:s.color);if(!fg||fg.a===0)continue;\n  let op=1;for(let e=el;e;e=e.parentElement)op*=+getComputedStyle(e).opacity;\n  const bg=bgOf(el);fg=over({...fg,a:fg.a*op},bg);\n  const a=lum(fg),b=lum(bg),r=(Math.max(a,b)+0.05)/(Math.min(a,b)+0.05);\n  const px=parseFloat(s.fontSize),big=px>=24||(px>=18.66&&+s.fontWeight>=700);\n  if(r<(icon||big?3:4.5))bad.push(hex(fg)+' on '+hex(bg)+' '+r.toFixed(2)+' \"'+(own||el.closest('[data-testid]')?.dataset.testid||'icon').slice(0,30)+'\"');\n}\nif(bad.length)throw new Error(bad.length+' under the bar: '+[...new Set(bad)].slice(0,12).join('; '));\nreturn true;\n",
+          "value": ""
+        }
+      ]
+    },
+    {
+      "name": "LC-8",
+      "commands": [
+        {
+          "command": "setWindowSize",
+          "target": "1280x800",
+          "value": ""
+        },
+        {
+          "command": "open",
+          "target": "/tests/harness/team.html",
+          "value": ""
+        },
+        {
+          "command": "pause",
+          "target": "2500",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "document.documentElement.setAttribute('data-theme','light');\nconst cv=document.createElement('canvas');cv.width=cv.height=1;const cx=cv.getContext('2d',{willReadFrequently:true});\nconst rgba=c=>{if(!c||c==='transparent'||c==='none')return null;cx.clearRect(0,0,1,1);cx.fillStyle='#000';cx.fillStyle=c;cx.fillRect(0,0,1,1);const d=cx.getImageData(0,0,1,1).data;return {r:d[0],g:d[1],b:d[2],a:d[3]/255}};\nconst lum=({r,g,b})=>{const f=n=>{n/=255;return n<=0.03928?n/12.92:((n+0.055)/1.055)**2.4};return 0.2126*f(r)+0.7152*f(g)+0.0722*f(b)};\nconst over=(t,b)=>({r:t.r*t.a+b.r*(1-t.a),g:t.g*t.a+b.g*(1-t.a),b:t.b*t.a+b.b*(1-t.a),a:1});\nconst bgOf=el=>{const L=[];for(let e=el;e;e=e.parentElement){const c=rgba(getComputedStyle(e).backgroundColor);if(c&&c.a>0){L.push(c);if(c.a>=1)break}}let base={r:255,g:255,b:255,a:1};for(let i=L.length-1;i>=0;i--)base=over(L[i],base);return base};\nconst hex=c=>'#'+[c.r,c.g,c.b].map(n=>Math.round(n).toString(16).padStart(2,'0')).join('');\nconst bad=[];\nfor(const el of document.querySelectorAll('body *')){\n  if(!el.checkVisibility({opacityProperty:true,visibilityProperty:true}))continue;\n  if(el.closest(':disabled,[aria-disabled=true]'))continue;\n  const own=[...el.childNodes].filter(n=>n.nodeType===3&&n.textContent.trim()).map(n=>n.textContent.trim()).join(' ');\n  const icon=el.tagName.toLowerCase()==='svg';\n  if(!own&&!icon)continue;\n  const s=getComputedStyle(el);\n  let fg=rgba(icon&&s.stroke!=='none'?s.stroke:s.color);if(!fg||fg.a===0)continue;\n  let op=1;for(let e=el;e;e=e.parentElement)op*=+getComputedStyle(e).opacity;\n  const bg=bgOf(el);fg=over({...fg,a:fg.a*op},bg);\n  const a=lum(fg),b=lum(bg),r=(Math.max(a,b)+0.05)/(Math.min(a,b)+0.05);\n  const px=parseFloat(s.fontSize),big=px>=24||(px>=18.66&&+s.fontWeight>=700);\n  if(r<(icon||big?3:4.5))bad.push(hex(fg)+' on '+hex(bg)+' '+r.toFixed(2)+' \"'+(own||el.closest('[data-testid]')?.dataset.testid||'icon').slice(0,30)+'\"');\n}\nif(bad.length)throw new Error(bad.length+' under the bar: '+[...new Set(bad)].slice(0,12).join('; '));\nreturn true;\n",
+          "value": ""
+        },
+        {
+          "command": "setWindowSize",
+          "target": "1280x800",
+          "value": ""
+        },
+        {
+          "command": "open",
+          "target": "/tests/harness/pairing.html",
+          "value": ""
+        },
+        {
+          "command": "pause",
+          "target": "2500",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "document.documentElement.setAttribute('data-theme','light');\nconst cv=document.createElement('canvas');cv.width=cv.height=1;const cx=cv.getContext('2d',{willReadFrequently:true});\nconst rgba=c=>{if(!c||c==='transparent'||c==='none')return null;cx.clearRect(0,0,1,1);cx.fillStyle='#000';cx.fillStyle=c;cx.fillRect(0,0,1,1);const d=cx.getImageData(0,0,1,1).data;return {r:d[0],g:d[1],b:d[2],a:d[3]/255}};\nconst lum=({r,g,b})=>{const f=n=>{n/=255;return n<=0.03928?n/12.92:((n+0.055)/1.055)**2.4};return 0.2126*f(r)+0.7152*f(g)+0.0722*f(b)};\nconst over=(t,b)=>({r:t.r*t.a+b.r*(1-t.a),g:t.g*t.a+b.g*(1-t.a),b:t.b*t.a+b.b*(1-t.a),a:1});\nconst bgOf=el=>{const L=[];for(let e=el;e;e=e.parentElement){const c=rgba(getComputedStyle(e).backgroundColor);if(c&&c.a>0){L.push(c);if(c.a>=1)break}}let base={r:255,g:255,b:255,a:1};for(let i=L.length-1;i>=0;i--)base=over(L[i],base);return base};\nconst hex=c=>'#'+[c.r,c.g,c.b].map(n=>Math.round(n).toString(16).padStart(2,'0')).join('');\nconst bad=[];\nfor(const el of document.querySelectorAll('body *')){\n  if(!el.checkVisibility({opacityProperty:true,visibilityProperty:true}))continue;\n  if(el.closest(':disabled,[aria-disabled=true]'))continue;\n  const own=[...el.childNodes].filter(n=>n.nodeType===3&&n.textContent.trim()).map(n=>n.textContent.trim()).join(' ');\n  const icon=el.tagName.toLowerCase()==='svg';\n  if(!own&&!icon)continue;\n  const s=getComputedStyle(el);\n  let fg=rgba(icon&&s.stroke!=='none'?s.stroke:s.color);if(!fg||fg.a===0)continue;\n  let op=1;for(let e=el;e;e=e.parentElement)op*=+getComputedStyle(e).opacity;\n  const bg=bgOf(el);fg=over({...fg,a:fg.a*op},bg);\n  const a=lum(fg),b=lum(bg),r=(Math.max(a,b)+0.05)/(Math.min(a,b)+0.05);\n  const px=parseFloat(s.fontSize),big=px>=24||(px>=18.66&&+s.fontWeight>=700);\n  if(r<(icon||big?3:4.5))bad.push(hex(fg)+' on '+hex(bg)+' '+r.toFixed(2)+' \"'+(own||el.closest('[data-testid]')?.dataset.testid||'icon').slice(0,30)+'\"');\n}\nif(bad.length)throw new Error(bad.length+' under the bar: '+[...new Set(bad)].slice(0,12).join('; '));\nreturn true;\n",
+          "value": ""
+        },
+        {
+          "command": "setWindowSize",
+          "target": "1280x800",
+          "value": ""
+        },
+        {
+          "command": "open",
+          "target": "/tests/harness/setup.html",
+          "value": ""
+        },
+        {
+          "command": "pause",
+          "target": "2500",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "document.documentElement.setAttribute('data-theme','light');\nconst cv=document.createElement('canvas');cv.width=cv.height=1;const cx=cv.getContext('2d',{willReadFrequently:true});\nconst rgba=c=>{if(!c||c==='transparent'||c==='none')return null;cx.clearRect(0,0,1,1);cx.fillStyle='#000';cx.fillStyle=c;cx.fillRect(0,0,1,1);const d=cx.getImageData(0,0,1,1).data;return {r:d[0],g:d[1],b:d[2],a:d[3]/255}};\nconst lum=({r,g,b})=>{const f=n=>{n/=255;return n<=0.03928?n/12.92:((n+0.055)/1.055)**2.4};return 0.2126*f(r)+0.7152*f(g)+0.0722*f(b)};\nconst over=(t,b)=>({r:t.r*t.a+b.r*(1-t.a),g:t.g*t.a+b.g*(1-t.a),b:t.b*t.a+b.b*(1-t.a),a:1});\nconst bgOf=el=>{const L=[];for(let e=el;e;e=e.parentElement){const c=rgba(getComputedStyle(e).backgroundColor);if(c&&c.a>0){L.push(c);if(c.a>=1)break}}let base={r:255,g:255,b:255,a:1};for(let i=L.length-1;i>=0;i--)base=over(L[i],base);return base};\nconst hex=c=>'#'+[c.r,c.g,c.b].map(n=>Math.round(n).toString(16).padStart(2,'0')).join('');\nconst bad=[];\nfor(const el of document.querySelectorAll('body *')){\n  if(!el.checkVisibility({opacityProperty:true,visibilityProperty:true}))continue;\n  if(el.closest(':disabled,[aria-disabled=true]'))continue;\n  const own=[...el.childNodes].filter(n=>n.nodeType===3&&n.textContent.trim()).map(n=>n.textContent.trim()).join(' ');\n  const icon=el.tagName.toLowerCase()==='svg';\n  if(!own&&!icon)continue;\n  const s=getComputedStyle(el);\n  let fg=rgba(icon&&s.stroke!=='none'?s.stroke:s.color);if(!fg||fg.a===0)continue;\n  let op=1;for(let e=el;e;e=e.parentElement)op*=+getComputedStyle(e).opacity;\n  const bg=bgOf(el);fg=over({...fg,a:fg.a*op},bg);\n  const a=lum(fg),b=lum(bg),r=(Math.max(a,b)+0.05)/(Math.min(a,b)+0.05);\n  const px=parseFloat(s.fontSize),big=px>=24||(px>=18.66&&+s.fontWeight>=700);\n  if(r<(icon||big?3:4.5))bad.push(hex(fg)+' on '+hex(bg)+' '+r.toFixed(2)+' \"'+(own||el.closest('[data-testid]')?.dataset.testid||'icon').slice(0,30)+'\"');\n}\nif(bad.length)throw new Error(bad.length+' under the bar: '+[...new Set(bad)].slice(0,12).join('; '));\nreturn true;\n",
+          "value": ""
+        }
+      ]
+    }
+  ]
+}

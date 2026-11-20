@@ -16,15 +16,16 @@
   --line: #e1e4e2;
   --line-strong: #cbd0cd;
   --fg: #141917;
-  --muted: #5b6460;
-  --subtle: #8b9490;
+  --muted: #4b5450;
+  --subtle: #656e6a;         /* 4.6:1 or more on every light background */
   --ink: #161c19;           /* primary buttons */
   --ink-fg: #ffffff;
   --accent: #b97f05;        /* trail gold, darkened for light backgrounds */
   --accent-fg: #1a1404;     /* text on a filled accent: white on gold is hard to read */
+  --accent-ink: #875d00;    /* gold as text or an icon: the fill gold is too light to read */
   --accent-soft: rgb(201 138 4 / 0.14);
-  --ok: #1c9463;
-  --danger: #cc4137;
+  --ok: #16784f;
+  --danger: #b3322a;
   --danger-soft: rgb(204 65 55 / 0.1);
   --warn-soft: rgb(201 138 4 / 0.12);
   --shadow: 0 1px 2px rgb(20 25 23 / 0.06), 0 4px 16px rgb(20 25 23 / 0.06);
@@ -55,6 +56,7 @@
   --ink: #e7ebe9;
   --ink-fg: #0d100f;
   --accent: #f0b232;
+  --accent-ink: #f0b232;
   --accent-fg: #1a1404;
   --accent-soft: rgb(240 178 50 / 0.14);
   --ok: #3cc489;
@@ -78,6 +80,7 @@
   --color-ink-fg: var(--ink-fg);
   --color-accent: var(--accent);
   --color-accent-fg: var(--accent-fg);
+  --color-accent-ink: var(--accent-ink);
   --color-accent-soft: var(--accent-soft);
   --color-ok: var(--ok);
   --color-danger: var(--danger);

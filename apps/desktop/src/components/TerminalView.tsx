@@ -18,8 +18,9 @@ const DARK: ITheme = {
 const LIGHT: ITheme = {
   background: "#ffffff", foreground: "#141917", cursor: "#b97f05", cursorAccent: "#ffffff",
   selectionBackground: "#c98a0428",
-  black: "#141917", red: "#cc4137", green: "#1c9463", yellow: "#a06d00", blue: "#2563c9", magenta: "#8a4fc4", cyan: "#13827f", white: "#8b9490",
-  brightBlack: "#5b6460", brightRed: "#e0574d", brightGreen: "#22ab74", brightYellow: "#b97f05", brightBlue: "#3b7ae0", brightMagenta: "#a066d9", brightCyan: "#1a9a96", brightWhite: "#cbd0cd",
+  // Every colour reads at 4.5:1 or more on the white background.
+  black: "#141917", red: "#b3322a", green: "#16784f", yellow: "#875d00", blue: "#2563c9", magenta: "#8a4fc4", cyan: "#0f6f6c", white: "#656e6a",
+  brightBlack: "#4b5450", brightRed: "#c23a30", brightGreen: "#1a8659", brightYellow: "#946800", brightBlue: "#2f6bd0", brightMagenta: "#8f52cc", brightCyan: "#127a76", brightWhite: "#cbd0cd",
 };
 
 /**

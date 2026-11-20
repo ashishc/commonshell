@@ -258,12 +258,12 @@ export function TitleBar(props: {
                     />
                   )}
                   {s.agent && !s.engine && (
-                    <Sparkles size={11} strokeWidth={2} className="shrink-0 text-accent" aria-label="Commonshell agent" />
+                    <Sparkles size={11} strokeWidth={2} className="shrink-0 text-accent-ink" aria-label="Commonshell agent" />
                   )}
                   {s.engine && (
                     <span
                       data-testid={`session-engine-${i}`}
-                      className="shrink-0 rounded bg-accent-soft px-1 text-[length:calc(10px*var(--cs-text,1))] font-semibold tracking-wide text-accent uppercase"
+                      className="shrink-0 rounded bg-accent-soft px-1 text-[length:calc(10px*var(--cs-text,1))] font-semibold tracking-wide text-accent-ink uppercase"
                       aria-label={`Runs ${s.engine}`}
                     >
                       {s.engine}
@@ -392,7 +392,7 @@ function AgentMenu(props: {
             }}
             className="flex w-full items-start gap-2.5 rounded-md px-2 py-2 text-left hover:bg-raised"
           >
-            <Sparkles size={14} strokeWidth={2} className="mt-0.5 shrink-0 text-accent" />
+            <Sparkles size={14} strokeWidth={2} className="mt-0.5 shrink-0 text-accent-ink" />
             <span className="min-w-0">
               <span className="block text-[length:calc(13px*var(--cs-text,1))] font-medium text-fg">Commonshell agent</span>
               <span className="block text-[length:calc(11.5px*var(--cs-text,1))] leading-snug text-dim">Claude that remembers this project</span>
@@ -599,7 +599,7 @@ function ToolsMenu(props: {
         onClick={() => setOpen((v) => !v)}
         className={`relative flex h-7 items-center gap-1.5 rounded-md px-2 text-[length:calc(12.5px*var(--cs-text,1))] transition-colors ${
           onTools.busy
-            ? "bg-accent-soft text-accent"
+            ? "bg-accent-soft text-accent-ink"
             : open || props.pressed || onTools.open
               ? "bg-raised text-fg"
               : "text-dim hover:bg-raised hover:text-fg"
@@ -745,7 +745,7 @@ function PinButton(props: { testid: string; label: string; pinned: boolean; onPi
       data-testid={props.testid}
       onClick={props.onPin}
       className={`m-1 grid size-7 shrink-0 place-items-center rounded-md transition-colors hover:bg-surface ${
-        props.pinned ? "text-accent" : "text-subtle opacity-60 group-hover:opacity-100 focus-visible:opacity-100"
+        props.pinned ? "text-accent-ink" : "text-subtle opacity-60 group-hover:opacity-100 focus-visible:opacity-100"
       }`}
     >
       <Pin size={14} strokeWidth={2} className={props.pinned ? "fill-current" : ""} />
@@ -782,7 +782,7 @@ function ToolbarButton(props: {
       className={`flex h-7 shrink-0 items-center gap-1.5 rounded-md text-[length:calc(12.5px*var(--cs-text,1))] transition-colors ${
         props.showLabel ? "px-2" : "w-7 justify-center"
       } ${
-        props.busy ? "bg-accent-soft text-accent" : props.pressed ? "bg-raised text-fg" : "text-dim hover:bg-raised hover:text-fg"
+        props.busy ? "bg-accent-soft text-accent-ink" : props.pressed ? "bg-raised text-fg" : "text-dim hover:bg-raised hover:text-fg"
       }`}
     >
       <span className="relative grid place-items-center">
@@ -801,7 +801,7 @@ function ToolbarButton(props: {
         <span
           data-testid={`${props.testid}-count`}
           aria-label={`${props.badge} active`}
-          className={`grid min-w-4 place-items-center rounded-full bg-accent-soft px-1 text-[length:calc(10.5px*var(--cs-text,1))] leading-4 font-semibold text-accent tabular-nums ${props.working ? "cs-working" : ""}`}
+          className={`grid min-w-4 place-items-center rounded-full bg-accent-soft px-1 text-[length:calc(10.5px*var(--cs-text,1))] leading-4 font-semibold text-accent-ink tabular-nums ${props.working ? "cs-working" : ""}`}
         >
           {props.badge}
         </span>
