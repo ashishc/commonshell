@@ -87,8 +87,12 @@ async fn pairs_as_session_only_and_continues_a_session() {
     let paired = phone.pair(&code, "Phone (web)").await.unwrap();
     assert_eq!(paired.name, "Studio");
     assert!(node.trust().is_trusted(&phone.id()).unwrap());
-    // A pairing code works once.
-    assert!(phone.pair(&code, "again").await.is_err());
+    // A pairing code pairs one device: the same phone asking again (a page
+    // that fetched the link twice) is fine, any other device is refused.
+    assert!(phone.pair(&code, "again").await.is_ok());
+    let other = Device::start_with(None, false).await.unwrap();
+    assert!(other.pair(&code, "Other phone").await.is_err());
+    assert!(!node.trust().is_trusted(&other.id()).unwrap());
     // The Mac never tries to sync with it.
     assert!(node.sync_all().await.unwrap().is_empty());
 
