@@ -27,6 +27,8 @@ export interface SessionInfo {
   worktree?: { repo: string; path: string; branch: string; base: string };
   /** The menu waiting on an answer (with `sessions.answer`): Claude Code's in terminal mode, or "trust this folder?" before a chat starts. */
   prompt?: TerminalPrompt;
+  /** A shell tab where the person started Claude Code or Kiro by hand: a phone shows its conversation as chat. */
+  cli_agent?: { engine: "claude" | "kiro" };
 }
 
 export type GradingMode = "shadow" | "careful" | "balanced" | "autonomous" | "yolo";

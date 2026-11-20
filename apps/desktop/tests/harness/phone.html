@@ -146,7 +146,10 @@
         chatLogCalls: 0,
         resumeCalls: 0,
         createCalls: [],
-        created: q.get("shell") ? [{ ...session, id: "sh1", title: "zsh", shell: true, mode: "terminal" }] : [],
+        // ?agent=claude|kiro: Claude or Kiro is already running in that shell.
+        created: q.get("shell")
+          ? [{ ...session, id: "sh1", title: "zsh", shell: true, mode: "terminal", ...(q.get("agent") ? { cli_agent: { engine: q.get("agent") } } : {}) }]
+          : [],
         settings: {
           mode: "chat", theme: "light", default_cwd: null, claude_path: null, model: null, permission_mode: null,
           auto_titles: true, keep_awake: false, open_at_login: false, permissions: "balanced", phone_web_url: null,
@@ -155,6 +158,23 @@
         emit(event, payload) {
           for (const l of listeners) if (l.event === event) callbacks.get(l.handler)?.({ event, id: l.id, payload });
         },
+        // Claude or Kiro started by hand in shell tab `id` (?shell=1 makes "sh1"):
+        // the Mac marks the tab and its chat log is that conversation.
+        cliChat: q.get("agent") ? { sh1: [{ kind: "user", text: "already running" }] } : {},
+        startAgent(id, engine, log) {
+          const s = fake.created.find((c) => c.id === id);
+          s.cli_agent = { engine };
+          fake.cliChat[id] = log;
+          fake.emit("session", { type: "sessions_changed" });
+          fake.emit("session", { type: "chat_reset", id });
+        },
+        stopAgent(id) {
+          const s = fake.created.find((c) => c.id === id);
+          delete s.cli_agent;
+          delete fake.cliChat[id];
+          fake.emit("session", { type: "sessions_changed" });
+        },
+        sent: [],
         chat(text) {
           const seq = (trimmed ? trimmed - 1 : 0) + items.length;
           const item = { kind: "text", text };
@@ -396,8 +416,14 @@
               made.unshift(abs);
               return { path: abs, conflict: false };
             }
+            // What the phone sent from its chat (fake.sent).
+            case "send":
+              fake.sent.push(structuredClone(args.args));
+              return {};
             case "chat_log": {
               fake.chatLogCalls++;
+              const id = args.args?.id;
+              if (fake.created.some((c) => c.id === id && c.shell)) return { items: structuredClone(fake.cliChat[id] ?? []) };
               const snapshot = structuredClone(items);
               await wait(fake.slow);
               if (!trimmed) return { items: snapshot };

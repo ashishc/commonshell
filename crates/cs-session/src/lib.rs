@@ -9,6 +9,7 @@
 pub mod acp;
 pub mod api;
 pub mod chat;
+pub mod cli;
 pub mod engines;
 pub mod files;
 pub mod grade;
@@ -179,6 +180,10 @@ pub struct SessionInfo {
     /// The git worktree it runs in, when it has its own (see [`worktree`]).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub worktree: Option<worktree::Worktree>,
+    /// A shell tab where the person started Claude Code or Kiro by hand:
+    /// which one, so a phone can show it as chat (see [`cli`]).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cli_agent: Option<cli::CliAgent>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -393,6 +398,16 @@ struct Session {
     screen: Screen,
     /// Lessons noticed in the last turn, offered with the next message (`observe`).
     lessons: Vec<String>,
+    /// The agent process found running in a shell tab (see `info.cli_agent`).
+    cli: Option<CliRun>,
+}
+
+/// Claude Code or Kiro, started by hand in a shell tab.
+#[derive(Debug, Clone)]
+struct CliRun {
+    pid: i32,
+    started: std::time::SystemTime,
+    cwd: PathBuf,
 }
 
 struct Inner {
@@ -462,6 +477,7 @@ impl Manager {
                     engine: s.engine,
                     engine_session: s.engine_session,
                     worktree: s.worktree,
+                    cli_agent: None,
                 })
             })
             .collect();
@@ -643,6 +659,7 @@ impl Manager {
                 engine,
                 engine_session: None,
                 worktree,
+                cli_agent: None,
             };
             inner.sessions.push(new_session(info.clone()));
             self.save(&inner);
@@ -854,6 +871,7 @@ impl Manager {
                 engine: r.engine,
                 engine_session: r.engine_session,
                 worktree: r.worktree,
+                cli_agent: None,
             };
             inner.sessions.push(new_session(info.clone()));
             self.save(&inner);
@@ -1029,19 +1047,31 @@ impl Manager {
         let sink = self.sink.clone();
         thread::spawn(move || {
             // Each tab's transcript and how long it was last time.
-            let mut transcripts: HashMap<String, (PathBuf, u64)> = HashMap::new();
+            let mut transcripts: HashMap<String, (cli::Convo, PathBuf, u64)> = HashMap::new();
+            let mut tick: u64 = 0;
             loop {
                 thread::sleep(Duration::from_millis(300));
                 let Some(inner) = weak.upgrade() else { return };
                 let mut events = Vec::new();
-                let running: Vec<String> = {
+                // Agents started by hand in shell tabs, every 1.5 s.
+                if tick % 5 == 0 {
+                    watch_cli(&inner, &mut events);
+                }
+                tick += 1;
+                let running: Vec<(String, cli::Convo)> = {
                     let mut inner = inner.lock().unwrap_or_else(|e| e.into_inner());
                     let mut running = Vec::new();
                     for s in inner.sessions.iter_mut() {
-                        if s.info.shell || !matches!(s.proc, Some(Proc::Pty { .. })) {
+                        if !matches!(s.proc, Some(Proc::Pty { .. })) {
                             continue;
                         }
-                        running.push(s.info.id.clone());
+                        // A shell's conversation is that of an agent started by hand in it.
+                        if let Some(c) = convo_of(&s.info) {
+                            running.push((s.info.id.clone(), c));
+                        }
+                        if s.info.shell {
+                            continue;
+                        }
                         let prompt = s.screen.prompt();
                         // Claude Code shows "esc to interrupt" while it works.
                         let status = if prompt.is_some() {
@@ -1071,14 +1101,15 @@ impl Manager {
                     running
                 };
                 drop(inner);
-                transcripts.retain(|id, _| running.contains(id));
-                for id in running {
-                    let known = transcripts.get(&id).map(|(p, _)| p.clone());
-                    let Some(path) = known.or_else(|| chat::transcript_path(&id)) else {
+                // Forget tabs that stopped, and ones whose conversation changed.
+                transcripts.retain(|id, (convo, _, _)| running.iter().any(|(i, c)| i == id && c == convo));
+                for (id, convo) in running {
+                    let known = transcripts.get(&id).map(|(_, p, _)| p.clone());
+                    let Some(path) = known.or_else(|| convo.path()) else {
                         continue;
                     };
                     let len = fs::metadata(&path).map(|m| m.len()).unwrap_or(0);
-                    let before = transcripts.insert(id.clone(), (path, len)).map(|(_, l)| l);
+                    let before = transcripts.insert(id.clone(), (convo, path, len)).map(|(_, _, l)| l);
                     if before.is_some_and(|b| b != len) {
                         events.push(SessionEvent::ChatReset { id });
                     }
@@ -1586,26 +1617,28 @@ impl Manager {
     /// The latest part of a conversation, reading at most `max_bytes` of the
     /// transcript. Returns the items and whether earlier ones were left out.
     pub fn chat_log_tail(&self, id: &str, max_bytes: u64) -> Result<(Vec<ChatItem>, bool)> {
-        let log = {
-            let mut inner = self.lock();
-            let s = inner.get(id)?;
-            let never_ran = s.log.is_empty() && s.info.status == Status::Stopped;
-            (s.info.mode == Mode::Chat && !never_ran).then(|| s.log.clone())
-        };
-        Ok(match log {
-            Some(items) => (items, false),
-            None => chat::load_history_tail(id, max_bytes).unwrap_or_default(),
+        Ok(match self.live_log(id)? {
+            (Some(items), _) => (items, false),
+            (None, convo) => convo.and_then(|c| c.load_tail(max_bytes)).unwrap_or_default(),
         })
     }
 
     pub fn chat_log(&self, id: &str) -> Result<Vec<ChatItem>> {
-        let log = {
-            let mut inner = self.lock();
-            let s = inner.get(id)?;
-            let never_ran = s.log.is_empty() && s.info.status == Status::Stopped;
-            (s.info.mode == Mode::Chat && !never_ran).then(|| s.log.clone())
-        };
-        Ok(log.unwrap_or_else(|| chat::load_history(id)))
+        Ok(match self.live_log(id)? {
+            (Some(items), _) => items,
+            (None, convo) => convo.map(|c| c.load()).unwrap_or_default(),
+        })
+    }
+
+    /// A chat-mode tab's own log, or else where its conversation is saved:
+    /// Claude Code's transcript, Kiro's chat, or the one an agent started by
+    /// hand in a shell writes.
+    fn live_log(&self, id: &str) -> Result<(Option<Vec<ChatItem>>, Option<cli::Convo>)> {
+        let mut inner = self.lock();
+        let s = inner.get(id)?;
+        let never_ran = s.log.is_empty() && s.info.status == Status::Stopped;
+        let live = !s.info.shell && s.info.mode == Mode::Chat && !never_ran;
+        Ok((live.then(|| s.log.clone()), convo_of(&s.info)))
     }
 
     /// The files this session read, edited, wrote or referred to, and the
@@ -2714,6 +2747,126 @@ impl Manager {
     }
 }
 
+/// Shell tabs: notice Claude Code or Kiro started (or quit) in them by hand,
+/// and find the conversation each one writes (see [`cli`]). One `ps` call
+/// covers every shell; the file lookups happen outside the lock.
+fn watch_cli(inner: &Mutex<Inner>, events: &mut Vec<SessionEvent>) {
+    let lock = || inner.lock().unwrap_or_else(|e| e.into_inner());
+    // Each shell's foreground process, its folder, and the agent seen there last time.
+    let (shells, gone): (Vec<(String, i32, String, Option<i32>)>, Vec<String>) = {
+        let inner = lock();
+        let mut shells = Vec::new();
+        let mut gone = Vec::new();
+        for s in inner.sessions.iter().filter(|s| s.info.shell) {
+            let leader = match &s.proc {
+                Some(Proc::Pty { master, .. }) => master.process_group_leader(),
+                _ => None,
+            };
+            match leader {
+                Some(pid) => shells.push((s.info.id.clone(), pid, s.info.cwd.clone(), s.cli.as_ref().map(|c| c.pid))),
+                None if s.cli.is_some() => gone.push(s.info.id.clone()),
+                None => {}
+            }
+        }
+        (shells, gone)
+    };
+    let mut changes: Vec<(String, Option<(cli::Engine, Option<String>, CliRun)>)> =
+        gone.into_iter().map(|id| (id, None)).collect();
+    if !shells.is_empty() {
+        let procs = cli::ps(&shells.iter().map(|(_, pid, _, _)| *pid).collect::<Vec<_>>());
+        // `ps` failed: change nothing rather than lose every agent.
+        if !procs.is_empty() {
+            for (id, pid, cwd, known) in shells {
+                let agent = procs.get(&pid).and_then(|p| {
+                    let args: Vec<&str> = p.args.iter().map(String::as_str).collect();
+                    cli::classify(&args).map(|(engine, session)| (engine, session, p.started))
+                });
+                match agent {
+                    Some(_) if known == Some(pid) => {}
+                    Some((engine, session, started)) => {
+                        let cwd = cli::proc_cwd(pid).unwrap_or_else(|| PathBuf::from(cwd));
+                        changes.push((id, Some((engine, session, CliRun { pid, started, cwd }))));
+                    }
+                    None if known.is_some() => changes.push((id, None)),
+                    None => {}
+                }
+            }
+        }
+    }
+    // Conversations still to find, and the ones other tabs have.
+    let (pending, taken): (Vec<(String, i32, cli::Engine, CliRun)>, Vec<String>) = {
+        let mut inner = lock();
+        let mut changed = false;
+        for (id, agent) in changes {
+            let Ok(s) = inner.get(&id) else { continue };
+            match agent {
+                Some((engine, session, run)) => {
+                    s.cli = Some(run);
+                    s.info.cli_agent = Some(cli::CliAgent { engine, session });
+                }
+                None => {
+                    s.cli = None;
+                    s.info.cli_agent = None;
+                }
+            }
+            changed = true;
+            events.push(SessionEvent::ChatReset { id });
+        }
+        if changed {
+            events.push(SessionEvent::SessionsChanged);
+        }
+        let mut taken = Vec::new();
+        for s in &inner.sessions {
+            taken.push(s.info.id.clone());
+            taken.extend(s.info.engine_session.clone());
+            taken.extend(s.info.cli_agent.as_ref().and_then(|a| a.session.clone()));
+        }
+        let pending = inner
+            .sessions
+            .iter()
+            .filter_map(|s| {
+                let a = s.info.cli_agent.as_ref().filter(|a| a.session.is_none())?;
+                let run = s.cli.clone()?;
+                Some((s.info.id.clone(), run.pid, a.engine, run))
+            })
+            .collect();
+        (pending, taken)
+    };
+    for (id, pid, engine, run) in pending {
+        let found = match engine {
+            cli::Engine::Claude => chat::projects_dir().and_then(|p| cli::find_claude(&p, &run.cwd, run.started, &taken)),
+            cli::Engine::Kiro => cli::kiro_root().and_then(|r| cli::find_kiro(&r, &run.cwd, run.started, &taken)),
+        };
+        let Some(found) = found else { continue };
+        let mut inner = lock();
+        let Ok(s) = inner.get(&id) else { continue };
+        if s.cli.as_ref().is_some_and(|c| c.pid == pid)
+            && let Some(a) = s.info.cli_agent.as_mut()
+        {
+            a.session = Some(found);
+            events.push(SessionEvent::ChatReset { id });
+        }
+    }
+}
+
+/// Where a tab's conversation is saved, for reading it as chat when the tab
+/// has no chat-mode log of its own (see [`Manager::chat_log`]).
+fn convo_of(info: &SessionInfo) -> Option<cli::Convo> {
+    if info.shell {
+        let agent = info.cli_agent.as_ref()?;
+        let id = agent.session.clone()?;
+        return Some(match agent.engine {
+            cli::Engine::Claude => cli::Convo::Claude(id),
+            cli::Engine::Kiro => cli::Convo::Kiro(id),
+        });
+    }
+    match info.engine.as_deref() {
+        Some("kiro") => info.engine_session.clone().map(cli::Convo::Kiro),
+        // Claude Code's session id is the tab's.
+        _ => Some(cli::Convo::Claude(info.id.clone())),
+    }
+}
+
 fn new_session(info: SessionInfo) -> Session {
     Session {
         info,
@@ -2725,6 +2878,7 @@ fn new_session(info: SessionInfo) -> Session {
         pty_total: 0,
         screen: Screen::new(30, 100),
         lessons: Vec::new(),
+        cli: None,
         size: PtySize {
             rows: 30,
             cols: 100,
@@ -2964,6 +3118,39 @@ mod acp_tests;
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn where_each_kind_of_tab_keeps_its_conversation() {
+        let info = |shell: bool, engine: Option<&str>, engine_session: Option<&str>| SessionInfo {
+            id: "tab1".into(),
+            title: String::new(),
+            title_source: TitleSource::Folder,
+            cwd: "/p".into(),
+            mode: Mode::Terminal,
+            status: Status::Ready,
+            agent: false,
+            shell,
+            engine: engine.map(str::to_string),
+            engine_session: engine_session.map(str::to_string),
+            prompt: None,
+            worktree: None,
+            cli_agent: None,
+        };
+        use cli::Convo;
+        assert_eq!(convo_of(&info(false, None, None)), Some(Convo::Claude("tab1".into())));
+        // A Kiro terminal tab reads Kiro's own saved chat, once its id is known.
+        assert_eq!(convo_of(&info(false, Some("kiro"), Some("sess_1"))), Some(Convo::Kiro("sess_1".into())));
+        assert_eq!(convo_of(&info(false, Some("kiro"), None)), None);
+        // A shell has one only while an agent started in it has one.
+        let mut shell = info(true, None, None);
+        assert_eq!(convo_of(&shell), None);
+        shell.cli_agent = Some(cli::CliAgent { engine: cli::Engine::Kiro, session: None });
+        assert_eq!(convo_of(&shell), None);
+        shell.cli_agent = Some(cli::CliAgent { engine: cli::Engine::Kiro, session: Some("sess_2".into()) });
+        assert_eq!(convo_of(&shell), Some(Convo::Kiro("sess_2".into())));
+        shell.cli_agent = Some(cli::CliAgent { engine: cli::Engine::Claude, session: Some("c1".into()) });
+        assert_eq!(convo_of(&shell), Some(Convo::Claude("c1".into())));
+    }
 
     fn manager(dir: &std::path::Path) -> (Manager, Arc<Mutex<Vec<SessionEvent>>>) {
         let events = Arc::new(Mutex::new(Vec::new()));
