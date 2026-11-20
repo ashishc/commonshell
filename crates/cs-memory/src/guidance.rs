@@ -82,6 +82,60 @@ pub fn permits_destructive(sentence: &str) -> bool {
         && !RESTRICTS.iter().any(|w| l.contains(w))
 }
 
+/// Blocks the agent's host puts into a "user" prompt that the user didn't type:
+/// a background agent's report, reminders, pasted documents, slash-command echo.
+const NOT_TYPED: &[&str] = &[
+    "task-notification",
+    "system-reminder",
+    "pasted_content",
+    "command-name",
+    "command-message",
+    "command-args",
+    "local-command-stdout",
+    "local-command-stderr",
+    "local-command-caveat",
+    "bash-input",
+    "bash-stdout",
+    "bash-stderr",
+    "user-prompt-submit-hook",
+];
+
+/// What the user typed in a prompt: `prompt` without the blocks in [`NOT_TYPED`]
+/// (a block left open runs to the end). Empty when none of it was typed.
+pub fn typed(prompt: &str) -> String {
+    let mut out = String::new();
+    let mut rest = prompt;
+    'scan: while !rest.is_empty() {
+        let mut first: Option<(usize, &str)> = None;
+        for tag in NOT_TYPED {
+            let open = format!("<{tag}");
+            let mut from = 0;
+            while let Some(i) = rest[from..].find(&open).map(|i| i + from) {
+                // `<tag>` or `<tag attr=…>`, not `<tagged>`.
+                let after = rest[i + open.len()..].chars().next();
+                if matches!(after, Some('>' | ' ' | '\n' | '/')) {
+                    if first.is_none_or(|(j, _)| i < j) {
+                        first = Some((i, tag));
+                    }
+                    break;
+                }
+                from = i + open.len();
+            }
+        }
+        let Some((i, tag)) = first else {
+            out.push_str(rest);
+            break 'scan;
+        };
+        out.push_str(&rest[..i]);
+        let close = format!("</{tag}>");
+        match rest[i..].find(&close) {
+            Some(j) => rest = &rest[i + j + close.len()..],
+            None => break 'scan,
+        }
+    }
+    out.trim().to_string()
+}
+
 /// Rule-like sentences in a prompt, trimmed, in order. A sentence that would
 /// permit a destructive action is never kept as guidance.
 pub fn extract(prompt: &str) -> Vec<String> {
@@ -179,7 +233,7 @@ pub struct Captured {
 /// the user saying it again confirms it (graded `correct`). New guidance is
 /// unconfirmed until then, or until a session applies it with no redirect.
 pub fn capture(cfg: &Config, ledger: &Ledger, project: &str, prompt: &str, session: &str) -> Result<Captured> {
-    let found = extract(prompt);
+    let found = extract(&typed(prompt));
     let mut out = Captured::default();
     if found.is_empty() {
         return Ok(out);
@@ -229,6 +283,23 @@ pub fn capture(cfg: &Config, ledger: &Ledger, project: &str, prompt: &str, sessi
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_what_the_user_typed_is_guidance() {
+        let report = "<task-notification>\n<task-id>a58</task-id>\n<status>completed</status>\n\
+<result>**Updates:** the update manifest has no Linux entry, so Linux updates never work yet.\n\
+/// Files panel: they are the session's files from now on.</result>\n</task-notification>";
+        assert_eq!(typed(report), "");
+        assert!(extract(&typed(report)).is_empty());
+        let mixed = format!("{report}\nAlways run cargo clippy before you commit.\n\
+<pasted_content id=\"x1\">Never use npm, always use pnpm.</pasted_content>\n\
+<system-reminder>You must always reply in French.</system-reminder>");
+        assert_eq!(extract(&typed(&mixed)), vec!["Always run cargo clippy before you commit."]);
+        // A tag that only starts like one of them is the user's text.
+        assert_eq!(typed("<task-notifications> always lint first"), "<task-notifications> always lint first");
+        // An unclosed block runs to the end.
+        assert_eq!(typed("Always lint. <system-reminder>never test"), "Always lint.");
+    }
 
     #[test]
     fn rules_are_kept_and_one_off_instructions_are_not() {

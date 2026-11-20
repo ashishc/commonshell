@@ -19,6 +19,11 @@ const K: f32 = 60.0;
 const CANDIDATES: usize = 50;
 /// Episodes at least this similar are about the same thing.
 const SAME_TOPIC: f32 = 0.82;
+/// Below this likeness to the query, a learning is unrelated and isn't returned
+/// unless it holds every word of the query. MiniLM puts terse but right answers
+/// as low as 0.21 (the 20-question test below) and unrelated best matches on
+/// real learnings up to 0.36, so this only drops what is plainly unrelated.
+const MIN_LIKENESS: f32 = 0.2;
 const EMBED_BATCH: usize = 32;
 
 #[derive(Debug, Clone)]
@@ -29,6 +34,8 @@ pub struct Hit {
     pub older: bool,
     /// Upkeep found it may be out of date, and why (`maintain`).
     pub stale: Option<String>,
+    /// How alike its meaning is to the query (cosine, MiniLM).
+    pub likeness: f32,
 }
 
 /// Embed and index any episodes that aren't yet. Cheap when nothing is new.
@@ -77,12 +84,27 @@ pub fn search(
     for (rank, id) in ledger.fts(query, CANDIDATES)?.into_iter().enumerate() {
         *score.entry(id).or_default() += 1.0 / (K + rank as f32 + 1.0);
     }
+    // Ranking alone always fills `limit`; keep only what is like the query or
+    // holds all of its words, so an unrelated question finds nothing.
+    let likeness: HashMap<String, f32> = sem.iter().map(|(id, c)| ((*id).clone(), *c)).collect();
+    let mut related: std::collections::HashSet<String> =
+        sem.iter().take_while(|(_, c)| *c >= MIN_LIKENESS).map(|(id, _)| (*id).clone()).collect();
+    related.extend(ledger.fts_all(query, CANDIDATES)?);
+    score.retain(|id, _| related.contains(id));
 
     // Upkeep's findings: duplicates are hidden, stale ones flagged.
     let meta = crate::maintain::meta(ledger).unwrap_or_default();
+    let states = crate::learnlog::states(ledger).unwrap_or_default();
     let mut hits = Vec::new();
     for (id, s) in score {
         let Some(e) = ledger.get(&id)? else { continue };
+        // Retired learnings (not said by the user, say) are never offered.
+        if crate::learnlog::learning_of_episode(ledger, &id)?
+            .and_then(|l| states.get(&l))
+            .is_some_and(|st| st.retired.is_some())
+        {
+            continue;
+        }
         if space.is_some_and(|sp| sp != e.space) {
             continue;
         }
@@ -101,6 +123,7 @@ pub fn search(
             score: s,
             older: false,
             stale,
+            likeness: likeness.get(&id).copied().unwrap_or(0.0),
         });
     }
 
@@ -236,6 +259,16 @@ mod tests {
         eprintln!("top-1 {top1}/20, top-3 {top3}/20");
         assert!(top3 >= 18, "top-3 recall {top3}/20");
         assert!(top1 >= 15, "top-1 recall {top1}/20");
+    }
+
+    #[test]
+    fn an_unrelated_question_finds_nothing() {
+        let (_d, l) = ledger();
+        add(&l, Kind::Worked, "app", "Run the core crate tests with cargo nextest, it is much faster", "2026-01-01T00:00:00Z");
+        add(&l, Kind::Decision, "app", "The phone app reaches the Mac only through the paired iroh endpoint", "2026-01-02T00:00:00Z");
+        assert!(search(&l, "chocolate cake recipe", None, Some("app"), 5).unwrap().is_empty());
+        // Every word present still finds it, however unlike the wording is.
+        assert_eq!(search(&l, "iroh endpoint", None, Some("app"), 5).unwrap().len(), 1);
     }
 
     #[test]
