@@ -43,4 +43,6 @@ JSON
 port="$(cs_port PORT_E)"
 cs_bridge "$home" "$state" "$port"
 cs_side apps/desktop/tests/update-button-busy.side "http://127.0.0.1:$port" || { tail -40 "$state/bridge.log"; exit 1; }
+# Settings: Terminal/Chat applies at once (cases in apps/desktop/tests/manual/instant-mode.md).
+cs_side apps/desktop/tests/instant-mode.side "http://127.0.0.1:$port" || { tail -40 "$state/bridge.log"; exit 1; }
 echo "agents UI: all passed"

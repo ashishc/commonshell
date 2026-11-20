@@ -197,9 +197,10 @@ export function SettingsPanel(props: {
     onChange: (e: React.ChangeEvent<HTMLInputElement>) => set(key, e.target.value.trim() === "" ? null : e.target.value),
   });
   // These save on their own, so they never make the form dirty.
-  const instant: (keyof Settings)[] = ["theme", "keep_awake", "open_at_login", "permissions", "phone_web_url"];
-  const dirty = (Object.keys(form) as (keyof Settings)[]).some((k) => !instant.includes(k) && form[k] !== props.settings[k]);
-  const modeChanged = form.mode !== props.settings.mode;
+  const instant: (keyof Settings)[] = ["theme", "keep_awake", "open_at_login", "permissions", "phone_web_url", "mode"];
+  // By value: saved settings come back as new objects (the engines list), which aren't changes.
+  const same = (a: unknown, b: unknown) => a === b || JSON.stringify(a) === JSON.stringify(b);
+  const dirty = (Object.keys(form) as (keyof Settings)[]).some((k) => !instant.includes(k) && !same(form[k], props.settings[k]));
 
   const save = async () => {
     setSaving(true);
@@ -340,7 +341,11 @@ export function SettingsPanel(props: {
                         name="mode"
                         value={value}
                         checked={selected}
-                        onChange={() => set("mode", value)}
+                        onChange={() => {
+                          // Applies at once, like the theme: no Save needed.
+                          set("mode", value);
+                          props.onPatch({ mode: value });
+                        }}
                         data-testid={`mode-${value}`}
                         className="sr-only"
                       />
@@ -353,6 +358,9 @@ export function SettingsPanel(props: {
                   );
                 })}
               </div>
+              <p data-testid="mode-hint" className="-mt-1 px-4 pb-3 text-[length:calc(12px*var(--cs-text,1))] text-dim">
+                Switches at once: open tabs restart in the new mode, and their conversations carry over.
+              </p>
               <Row
                 label="Name sessions automatically"
                 hint="From the first prompt, then a short title from Claude. Renaming a tab keeps your name."
@@ -474,7 +482,6 @@ export function SettingsPanel(props: {
               {error}
             </p>
           )}
-          {dirty && modeChanged && <span className="text-[length:calc(12px*var(--cs-text,1))] text-dim">Open tabs restart in the new mode. Conversations carry over.</span>}
           {dirty && (
             <>
               <button
@@ -485,6 +492,7 @@ export function SettingsPanel(props: {
                     theme: form.theme,
                     keep_awake: form.keep_awake,
                     open_at_login: form.open_at_login,
+                    mode: form.mode,
                   })
                 }
                 className="rounded-lg px-3 py-1.5 text-[length:calc(13px*var(--cs-text,1))] font-medium text-dim hover:bg-raised hover:text-fg"
