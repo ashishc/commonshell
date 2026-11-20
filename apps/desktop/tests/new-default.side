@@ -1,0 +1,287 @@
+{
+  "version": "2.0",
+  "name": "new default",
+  "url": "http://127.0.0.1:1420",
+  "tests": [
+    {
+      "name": "ND-1: by default New opens a Commonshell agent",
+      "commands": [
+        {
+          "command": "setWindowSize",
+          "target": "1100x700",
+          "value": ""
+        },
+        {
+          "command": "open",
+          "target": "/tests/harness/knowledge.html?show=titlebar",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "localStorage.removeItem('cs.new.default'); return true",
+          "value": ""
+        },
+        {
+          "command": "open",
+          "target": "/tests/harness/knowledge.html?show=titlebar",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=session-new]",
+          "value": "15000"
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=session-new]",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "const o=window.__opened; if(o[o.length-1]!=='new:agent') throw new Error(o.join()); return true",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "const t=document.querySelector('[data-testid=session-new]').title; if(t!=='New Commonshell agent (\u2318T)') throw new Error(t); return t",
+          "value": "title"
+        }
+      ]
+    },
+    {
+      "name": "ND-2: the menu offers Commonshell agent, Shell and installed agents",
+      "commands": [
+        {
+          "command": "setWindowSize",
+          "target": "1100x700",
+          "value": ""
+        },
+        {
+          "command": "open",
+          "target": "/tests/harness/knowledge.html?show=titlebar",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "localStorage.removeItem('cs.new.default'); return true",
+          "value": ""
+        },
+        {
+          "command": "open",
+          "target": "/tests/harness/knowledge.html?show=titlebar",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=session-new]",
+          "value": "15000"
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=agent-menu]",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=engine-kiro]",
+          "value": "5000"
+        },
+        {
+          "command": "executeScript",
+          "target": "const s=document.querySelector('[data-testid=new-default]'); const o=[...s.options].map(x=>x.text).join('|'); if(o!=='Commonshell agent|Shell|Kiro') throw new Error(o); if(s.selectedOptions[0].text!=='Commonshell agent') throw new Error('sel '+s.value); return o",
+          "value": "options"
+        }
+      ]
+    },
+    {
+      "name": "ND-3..4: picking Kiro makes New open Kiro, and it's kept",
+      "commands": [
+        {
+          "command": "setWindowSize",
+          "target": "1100x700",
+          "value": ""
+        },
+        {
+          "command": "open",
+          "target": "/tests/harness/knowledge.html?show=titlebar",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "localStorage.removeItem('cs.new.default'); return true",
+          "value": ""
+        },
+        {
+          "command": "open",
+          "target": "/tests/harness/knowledge.html?show=titlebar",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=session-new]",
+          "value": "15000"
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=agent-menu]",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=engine-kiro]",
+          "value": "5000"
+        },
+        {
+          "command": "select",
+          "target": "css=[data-testid=new-default]",
+          "value": "label=Kiro"
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=session-new]",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "const o=window.__opened; if(o[o.length-1]!=='new:kiro') throw new Error(o.join()); return true",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "const t=document.querySelector('[data-testid=session-new]').title; if(t!=='New Kiro session (\u2318T)') throw new Error(t); if(document.querySelector('[data-testid=agent-menu-list]')) throw new Error('menu still open'); return t",
+          "value": "title"
+        },
+        {
+          "command": "open",
+          "target": "/tests/harness/knowledge.html?show=titlebar",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=session-new]",
+          "value": "15000"
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=session-new]",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "const o=window.__opened; if(o.join()!=='new:kiro') throw new Error(o.join()); if(localStorage.getItem('cs.new.default')!=='engine:kiro') throw new Error(localStorage.getItem('cs.new.default')); return true",
+          "value": ""
+        }
+      ]
+    },
+    {
+      "name": "ND-5: an item in the menu still opens that one, once",
+      "commands": [
+        {
+          "command": "setWindowSize",
+          "target": "1100x700",
+          "value": ""
+        },
+        {
+          "command": "open",
+          "target": "/tests/harness/knowledge.html?show=titlebar",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "localStorage.setItem('cs.new.default','engine:kiro'); return true",
+          "value": ""
+        },
+        {
+          "command": "open",
+          "target": "/tests/harness/knowledge.html?show=titlebar",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=session-new]",
+          "value": "15000"
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=agent-menu]",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=agent-start]",
+          "value": "5000"
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=agent-start]",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "const o=window.__opened; if(o[o.length-1]!=='new:agent') throw new Error(o.join()); return true",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "if(localStorage.getItem('cs.new.default')!=='engine:kiro') throw new Error('default changed'); return true",
+          "value": ""
+        }
+      ]
+    },
+    {
+      "name": "ND-6: picking Shell makes New open a shell",
+      "commands": [
+        {
+          "command": "setWindowSize",
+          "target": "1100x700",
+          "value": ""
+        },
+        {
+          "command": "open",
+          "target": "/tests/harness/knowledge.html?show=titlebar",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "localStorage.removeItem('cs.new.default'); return true",
+          "value": ""
+        },
+        {
+          "command": "open",
+          "target": "/tests/harness/knowledge.html?show=titlebar",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=session-new]",
+          "value": "15000"
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=agent-menu]",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=engine-kiro]",
+          "value": "5000"
+        },
+        {
+          "command": "select",
+          "target": "css=[data-testid=new-default]",
+          "value": "label=Shell"
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=session-new]",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "const o=window.__opened; if(o[o.length-1]!=='new:shell') throw new Error(o.join()); return true",
+          "value": ""
+        }
+      ]
+    }
+  ]
+}

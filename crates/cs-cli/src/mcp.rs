@@ -334,8 +334,13 @@ impl McpServer {
                 let reason =
                     cs_memory::Reason::new(opt_str(args, "why")?, opt_str(args, "instead")?);
                 let team = opt_str(args, "team")?.map(str::to_string);
+                let supersedes: Vec<String> = match args.get("supersedes") {
+                    None | Some(Value::Null) => Vec::new(),
+                    Some(Value::String(s)) => vec![s.clone()],
+                    Some(v) => serde_json::from_value(v.clone()).context("supersedes must be a list of learning ids")?,
+                };
                 tokio::task::spawn_blocking(move || {
-                    record_learning(space, kind, project, &text, reason, team.as_deref())
+                    record_learning(space, kind, project, &text, reason, team.as_deref(), &supersedes)
                 })
                 .await
                 .map_err(anyhow::Error::from)??
@@ -537,6 +542,7 @@ fn search_memory(
                     "project": e.project,
                     "created_at": e.created_at,
                     "older": h.older,
+                    "id": e.uuid,
                 })
             })
             .collect();
@@ -574,6 +580,7 @@ fn record_learning(
     text: &str,
     reason: cs_memory::Reason,
     team: Option<&str>,
+    supersedes: &[String],
 ) -> Result<Value> {
     let (team, sync) = crate::teams::team_for_learning(space, team)?;
     let cfg = cs_memory::Config::load()?;
@@ -609,7 +616,30 @@ fn record_learning(
             Err(err) => format!("memory graph offline, queued: {err:#}"),
         }
     };
-    Ok(json!({"episode": e, "graph": graph, "sync": sync}))
+    for old in supersedes {
+        cs_memory::writeback::supersede(&ledger, old, &e, "replaced by a newer learning when it was recorded")?;
+    }
+    // The closest learnings already kept, so the agent can tell whether the
+    // new one replaces one (then record it again with `supersedes`).
+    let similar: Vec<Value> = cs_memory::writeback::similar(&ledger, &e, cs_memory::writeback::SIMILAR)
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|h| !supersedes.contains(&h.episode.uuid))
+        .map(|h| json!({"id": h.episode.uuid, "kind": h.episode.kind.as_str(), "text": h.episode.full_text(), "created_at": h.episode.created_at}))
+        .collect();
+    let mut out = json!({"episode": e, "graph": graph, "sync": sync});
+    if !supersedes.is_empty() {
+        out["superseded"] = json!(supersedes);
+    }
+    if !similar.is_empty() {
+        out["similar"] = json!(similar);
+        out["note"] = json!(
+            "These learnings already kept are close to the new one. If the new one replaces any (it corrects or updates \
+it), call memory_record again with the same text and supersedes: [their ids]; the same text is not stored twice. \
+Otherwise nothing more is needed."
+        );
+    }
+    Ok(out)
 }
 
 fn tool(name: &str, description: &str, properties: Value, required: &[&str]) -> Value {
@@ -766,6 +796,7 @@ should reuse (team episodes are shared with your teammates peer to peer).",
                 "kind": {"type": "string", "enum": ["worked", "failed", "decision", "environment", "note"]},
                 "space": {"type": "string", "enum": ["private", "team"], "default": "private"},
                 "project": {"type": "string", "description": "Defaults to the current repository"},
+                "supersedes": {"type": "array", "items": {"type": "string"}, "description": "IDs of learnings this one replaces (from memory_search or a memory_record reply's similar list): they rank as older and stop being recalled"},
             }),
             &["text", "kind"],
         ),

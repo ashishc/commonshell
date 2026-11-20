@@ -13,6 +13,7 @@ import { ErrorBoundary } from "./components/ErrorBoundary";
 import { onSessionEvent, sessions, sessionsAvailable, type SessionInfo, type Settings } from "./sessions";
 import { applyTextScale, applyTheme, desktopTextScale } from "./theme";
 import { startUpdateChecks } from "./update";
+import { newKind } from "./newDefault";
 
 // Screens you open later load on demand, so the first window paints sooner
 // (the file editor alone is a large part of the app's code). They are fetched
@@ -198,8 +199,10 @@ function SessionsShell(): React.JSX.Element {
 
   // New tabs are Claude with learning memory: plain Claude tabs got no recall
   // or write-back, and they were what ⌘T, the welcome page and folders opened.
-  const create = useCallback(async (cwd?: string, kind: "claude" | "agent" | "shell" | "engine" | "worktree" = "agent", engine?: string) => {
+  const create = useCallback(async (cwd?: string, kind?: "claude" | "agent" | "shell" | "engine" | "worktree", engine?: string) => {
     setError(null);
+    // No kind given (New, ⌘T, the welcome page, a folder): what the person picked in the New menu.
+    if (!kind) ({ kind, engine } = newKind());
     try {
       const s = await (kind === "engine" && engine
         ? sessions.createEngine(engine, cwd)
