@@ -176,9 +176,9 @@ const OLD_TABS = ["schedule", "memory", "team", "settings"];
 
 /** Whether a session has a terminal to show: shells, and Claude in terminal mode. */
 const hasTerminal = (s: SessionInfo | null | undefined) => !!s && (s.shell || s.mode === "terminal");
-/** Shells have no conversation: only their terminal and files. */
+/** Shells have no conversation (only their terminal and files), unless Claude or Kiro was started in one by hand. */
 const viewsFor = (s: SessionInfo | null | undefined): View[] =>
-  s?.shell ? ["terminal", "files"] : hasTerminal(s) ? ["chat", "terminal", "files"] : ["chat", "files"];
+  s?.shell && !s.cli_agent ? ["terminal", "files"] : hasTerminal(s) ? ["chat", "terminal", "files"] : ["chat", "files"];
 
 export function PhoneApp(): React.JSX.Element {
   useEffect(warmUp, []);
@@ -610,6 +610,17 @@ function PhoneSessions(props: {
   }, [activeId, activeKey]);
 
   const active = list?.find((s) => s.id === activeId) ?? null;
+  // Claude or Kiro just started by hand in the shell being shown: show it as chat.
+  // Only a change seen while the session is shown counts: not the list loading.
+  const shownId = active?.id ?? null;
+  const cliAgent = active?.shell ? (active.cli_agent?.engine ?? null) : null;
+  const seenAgent = useRef<{ id: string | null; engine: string | null }>({ id: null, engine: null });
+  useEffect(() => {
+    if (!shownId) return;
+    const before = seenAgent.current;
+    seenAgent.current = { id: shownId, engine: cliAgent };
+    if (cliAgent && before.id === shownId && before.engine !== cliAgent) setView("chat");
+  }, [shownId, cliAgent]);
   /** The view picked, or the first this session has (a shell has no chat). */
   const shownView: View = viewsFor(active).includes(view) ? view : viewsFor(active)[0];
   // Reconnecting after the screen was off takes a moment: say so only if it lasts.
