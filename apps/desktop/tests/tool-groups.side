@@ -92,6 +92,61 @@
           "value": ""
         }
       ]
+    },
+    {
+      "name": "TG-7..8: the folded row counts its steps; each call inside is numbered",
+      "commands": [
+        {
+          "command": "setWindowSize",
+          "target": "390x844",
+          "value": ""
+        },
+        {
+          "command": "open",
+          "target": "/tests/harness/phone.html?tools=1",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=tool-group]",
+          "value": "15000"
+        },
+        {
+          "command": "assertText",
+          "target": "css=[data-testid=tool-group-steps]",
+          "value": "4 steps"
+        },
+        {
+          "command": "executeScript",
+          "target": "const s=document.querySelector('[data-testid=tool-group-summary]'); if(s.scrollWidth>s.clientWidth+1) throw new Error('row overflows '+s.scrollWidth+'>'+s.clientWidth); return true",
+          "value": "fits"
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=tool-group-summary]",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "const n=[...document.querySelectorAll('[data-testid=tool-group] [data-testid=tool-step]')].map(e=>e.textContent).join(','); if(n!=='1,2,3,4') throw new Error(n); const lone=[...document.querySelectorAll('[data-testid=tool-row]')].filter(r=>!r.closest('[data-testid=tool-group]')); if(lone.length!==1||lone[0].querySelector('[data-testid=tool-step]')) throw new Error('lone '+lone.length); return n",
+          "value": "steps"
+        },
+        {
+          "command": "open",
+          "target": "/tests/harness/phone.html?tools=1&live=1",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=tool-group-live]",
+          "value": "15000"
+        },
+        {
+          "command": "executeScript",
+          "target": "const g=[...document.querySelectorAll('[data-testid=tool-group-steps]')].map(e=>e.textContent).join('|'); if(g!=='4 steps|step 2 of 2') throw new Error(g); return g",
+          "value": "counts"
+        }
+      ]
     }
   ]
 }
