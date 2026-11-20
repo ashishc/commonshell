@@ -198,3 +198,27 @@ kbd {
   --viz-research: #d95926;
   --viz-topic: #199e70;
 }
+
+/* Markdown tables (chat replies, .md files). A column is at least 6rem wide, so
+   ordinary words wrap whole (with the reply's `overflow-wrap: anywhere` alone the
+   table squeezed columns down to a letter or two); only a word or link longer
+   than its column breaks, so a phone never scrolls sideways. Cells start at the top. */
+[data-streamdown="table"] th,
+[data-streamdown="table"] td {
+  vertical-align: top;
+  min-width: 6rem;
+}
+[data-streamdown="table"] td {
+  padding: 0.5rem 0.75rem;
+}
+/* Headers stay on one line until a column is resized narrower than its name. */
+[data-streamdown="table"] th {
+  white-space: nowrap;
+}
+[data-streamdown="table"][data-resized] th {
+  white-space: normal;
+}
+[data-streamdown="table"][data-resized] th,
+[data-streamdown="table"][data-resized] td {
+  min-width: 0;
+}

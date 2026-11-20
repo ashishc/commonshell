@@ -83,7 +83,9 @@
         },
         "/Users/me/app/docs/cookies.md": {
           path: "/Users/me/app/docs/cookies.md", display: "docs/cookies.md", language: "md",
-          content: { kind: "markdown", text: "# Cookies\n\nSafari needs **Secure** with SameSite=None.\n", truncated: false },
+          content: { kind: "markdown", text: "# Cookies\n\nSafari needs **Secure** with SameSite=None.\n" + (new URLSearchParams(location.search).has("mdtable")
+            // ?mdtable=1: a wide, wordy table, to check tables in .md files.
+            ? "\n| Browser | SameSite=None needs | Notes |\n|---|---|---|\n| **Safari** | Secure | Blocks the cookie without Secure, and treats localhost the same as any other site, which is why the login loop showed only there. |\n| **Chrome** | Secure | Also warns in the console. |\n| **Firefox** | Secure | Follows Chrome since version 69. |\n" : ""), truncated: false },
           diff: { source: "uncommitted", truncated: false, text: "--- /dev/null\n+++ b/docs/cookies.md\n@@ -0,0 +1,3 @@\n+# Cookies\n+\n+Safari needs **Secure** with SameSite=None.\n" },
         },
         "/Users/me/app/public/logo.png": {

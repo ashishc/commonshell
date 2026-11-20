@@ -1,0 +1,142 @@
+{
+  "version": "2.0",
+  "name": "markdown tables",
+  "url": "http://127.0.0.1:1420",
+  "tests": [
+    {
+      "name": "MT-1..3: a chat table shows every row, words whole, cells at the top",
+      "commands": [
+        {
+          "command": "setWindowSize",
+          "target": "1000x900",
+          "value": ""
+        },
+        {
+          "command": "open",
+          "target": "/tests/harness/knowledge.html?show=phoneapp&tab=session&view=chat&mdtable=1&width=900",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-streamdown=table] tbody tr",
+          "value": "10000"
+        },
+        {
+          "command": "executeScript",
+          "target": "const t=document.querySelector('[data-streamdown=table]'); const b=t.parentElement; if(b.scrollHeight>b.clientHeight+1) throw new Error('rows hidden '+b.scrollHeight+'>'+b.clientHeight); if(b.scrollWidth>b.clientWidth+1) throw new Error('scrolls sideways '+b.scrollWidth+'>'+b.clientWidth); if(t.querySelectorAll('tbody tr').length!==4) throw new Error('rows'); if(getComputedStyle(t.querySelector('td')).verticalAlign!=='top') throw new Error('not top'); return true",
+          "value": "all"
+        },
+        {
+          "command": "setWindowSize",
+          "target": "480x900",
+          "value": ""
+        },
+        {
+          "command": "open",
+          "target": "/tests/harness/knowledge.html?show=phoneapp&tab=session&view=chat&mdtable=1&width=390",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-streamdown=table] tbody tr",
+          "value": "10000"
+        },
+        {
+          "command": "executeScript",
+          "target": "const t=document.querySelector('[data-streamdown=table]'); const cell=[...t.querySelectorAll('td')].find(d=>d.textContent.startsWith('Cloudflare')); const n=cell.querySelector('[data-streamdown=strong]').firstChild; const r=document.createRange(); r.setStart(n,0); r.setEnd(n,'Cloudflare'.length); if(r.getClientRects().length!==1) throw new Error('Cloudflare split over '+r.getClientRects().length+' lines'); const b=t.parentElement; if(b.scrollHeight>b.clientHeight+1) throw new Error('rows hidden'); return true",
+          "value": "whole"
+        }
+      ]
+    },
+    {
+      "name": "MT-4..6: drag a column wider, not below 48 px, double-click to fit",
+      "commands": [
+        {
+          "command": "setWindowSize",
+          "target": "1000x900",
+          "value": ""
+        },
+        {
+          "command": "open",
+          "target": "/tests/harness/knowledge.html?show=phoneapp&tab=session&view=chat&mdtable=1&width=900",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-streamdown=table] [data-testid=table-col-resize]",
+          "value": "10000"
+        },
+        {
+          "command": "executeScript",
+          "target": "const t=document.querySelector('[data-streamdown=table]'); const th=t.querySelectorAll('thead th')[0]; const g=th.querySelector('[data-testid=table-col-resize]'); const r=g.getBoundingClientRect(); const x=r.left+r.width/2, y=r.top+5; const w0=th.getBoundingClientRect().width; const o={bubbles:true,pointerId:1,button:0,isPrimary:true}; g.dispatchEvent(new PointerEvent('pointerdown',{...o,clientX:x,clientY:y})); window.dispatchEvent(new PointerEvent('pointermove',{...o,clientX:x+(120),clientY:y})); window.dispatchEvent(new PointerEvent('pointerup',{...o,clientX:x+(120),clientY:y})); const w1=th.getBoundingClientRect().width; if(Math.abs(w1-w0-120)>2) throw new Error('width '+w0+' -> '+w1); const b=t.parentElement; if(b.scrollWidth<=b.clientWidth) throw new Error('no sideways scroll'); window.dispatchEvent(new PointerEvent('pointermove',{...o,clientX:x+400,clientY:y})); if(Math.abs(th.getBoundingClientRect().width-w1)>1) throw new Error('kept moving after release'); return w1",
+          "value": "w"
+        },
+        {
+          "command": "executeScript",
+          "target": "const t=document.querySelector('[data-streamdown=table]'); const th=t.querySelectorAll('thead th')[2]; const g=th.querySelector('[data-testid=table-col-resize]'); const r=g.getBoundingClientRect(); const x=r.left+r.width/2, y=r.top+5; const o={bubbles:true,pointerId:1,button:0,isPrimary:true}; g.dispatchEvent(new PointerEvent('pointerdown',{...o,clientX:x,clientY:y})); window.dispatchEvent(new PointerEvent('pointermove',{...o,clientX:x+(-2000),clientY:y})); window.dispatchEvent(new PointerEvent('pointerup',{...o,clientX:x+(-2000),clientY:y})); const w=th.getBoundingClientRect().width; if(Math.abs(w-48)>1) throw new Error('min '+w); return w",
+          "value": "min"
+        },
+        {
+          "command": "executeScript",
+          "target": "const t=document.querySelector('[data-streamdown=table]'); t.querySelector('thead th [data-testid=table-col-resize]').dispatchEvent(new MouseEvent('dblclick',{bubbles:true})); if(t.dataset.resized||t.style.width||t.style.tableLayout) throw new Error('not reset'); const b=t.parentElement; if(b.scrollWidth>b.clientWidth+1) throw new Error('still scrolls'); return true",
+          "value": ""
+        }
+      ]
+    },
+    {
+      "name": "MT-7: a table in a .md file's preview",
+      "commands": [
+        {
+          "command": "setWindowSize",
+          "target": "420x860",
+          "value": ""
+        },
+        {
+          "command": "open",
+          "target": "/tests/harness/phone.html?mdtable=1",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=chat-reply]",
+          "value": "10000"
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=phone-view-files]",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=tree-row][data-name='cookies.md']",
+          "value": "5000"
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=tree-row][data-name='cookies.md']",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=file-tab-preview]",
+          "value": "5000"
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=file-tab-preview]",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=file-markdown] table",
+          "value": "5000"
+        },
+        {
+          "command": "executeScript",
+          "target": "const t=document.querySelector('[data-testid=file-markdown] table'); const b=t.parentElement; if(b.scrollHeight>b.clientHeight+1) throw new Error('rows hidden'); const n=t.querySelectorAll('[data-testid=table-col-resize]').length; if(n!==3) throw new Error('grips '+n); if(t.querySelector('td [data-streamdown=strong]').getClientRects().length!==1) throw new Error('Safari split'); if(getComputedStyle(t.querySelector('td')).verticalAlign!=='top') throw new Error('not top'); return true",
+          "value": ""
+        }
+      ]
+    }
+  ]
+}
