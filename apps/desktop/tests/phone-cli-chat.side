@@ -1,0 +1,277 @@
+{
+  "version": "2.0",
+  "name": "phone cli chat",
+  "url": "http://127.0.0.1:1420",
+  "tests": [
+    {
+      "name": "CLI-1: a shell without an agent has Terminal and Files only",
+      "commands": [
+        {
+          "command": "setWindowSize",
+          "target": "390x844",
+          "value": ""
+        },
+        {
+          "command": "open",
+          "target": "/tests/harness/phone.html?shell=1",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "localStorage.setItem('cs.phone.active','sh1'); localStorage.setItem('cs.phone.view','chat'); localStorage.setItem('cs.phone.tab','session'); return true",
+          "value": ""
+        },
+        {
+          "command": "open",
+          "target": "/tests/harness/phone.html?shell=1",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=phone-view-terminal]",
+          "value": "15000"
+        },
+        {
+          "command": "assertElementPresent",
+          "target": "css=[data-testid=phone-view-files]",
+          "value": ""
+        },
+        {
+          "command": "assertElementNotPresent",
+          "target": "css=[data-testid=phone-view-chat]",
+          "value": ""
+        },
+        {
+          "command": "assertElementPresent",
+          "target": "css=[data-testid=phone-view-terminal][aria-checked=true]",
+          "value": ""
+        }
+      ]
+    },
+    {
+      "name": "CLI-2..4: Claude started in the shell shows as chat, named, and sending types into it",
+      "commands": [
+        {
+          "command": "setWindowSize",
+          "target": "390x844",
+          "value": ""
+        },
+        {
+          "command": "open",
+          "target": "/tests/harness/phone.html?shell=1",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "localStorage.setItem('cs.phone.active','sh1'); localStorage.setItem('cs.phone.view','chat'); localStorage.setItem('cs.phone.tab','session'); return true",
+          "value": ""
+        },
+        {
+          "command": "open",
+          "target": "/tests/harness/phone.html?shell=1",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=phone-view-terminal][aria-checked=true]",
+          "value": "15000"
+        },
+        {
+          "command": "executeScript",
+          "target": "fake.startAgent('sh1','claude',[{kind:'user',text:'fix the build'},{kind:'text',text:'Fixed it.'}]); return true",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=phone-view-chat][aria-checked=true]",
+          "value": "5000"
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "xpath=//*[contains(text(),'fix the build')]",
+          "value": "5000"
+        },
+        {
+          "command": "assertElementPresent",
+          "target": "xpath=//*[contains(text(),'Fixed it.')]",
+          "value": ""
+        },
+        {
+          "command": "assertElementPresent",
+          "target": "css=[data-testid=chat-input][placeholder='Ask Claude…']",
+          "value": ""
+        },
+        {
+          "command": "type",
+          "target": "css=[data-testid=chat-input]",
+          "value": "run the tests"
+        },
+        {
+          "command": "sendKeys",
+          "target": "css=[data-testid=chat-input]",
+          "value": "${KEY_ENTER}"
+        },
+        {
+          "command": "pause",
+          "target": "300",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "const s=JSON.stringify(fake.sent); if(s!=='[{\"id\":\"sh1\",\"text\":\"run the tests\"}]') throw new Error(s); return s",
+          "value": ""
+        }
+      ]
+    },
+    {
+      "name": "CLI-5..7: later updates don't pull back to chat; quitting removes it; Kiro shows too",
+      "commands": [
+        {
+          "command": "setWindowSize",
+          "target": "390x844",
+          "value": ""
+        },
+        {
+          "command": "open",
+          "target": "/tests/harness/phone.html?shell=1",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "localStorage.setItem('cs.phone.active','sh1'); localStorage.setItem('cs.phone.view','chat'); localStorage.setItem('cs.phone.tab','session'); return true",
+          "value": ""
+        },
+        {
+          "command": "open",
+          "target": "/tests/harness/phone.html?shell=1",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=phone-view-terminal][aria-checked=true]",
+          "value": "15000"
+        },
+        {
+          "command": "executeScript",
+          "target": "fake.startAgent('sh1','claude',[{kind:'user',text:'fix the build'}]); return true",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=phone-view-chat][aria-checked=true]",
+          "value": "5000"
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=phone-view-terminal]",
+          "value": ""
+        },
+        {
+          "command": "assertElementPresent",
+          "target": "css=[data-testid=phone-view-terminal][aria-checked=true]",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "fake.cliChat.sh1.push({kind:'text',text:'More.'}); fake.emit('session',{type:'chat_reset',id:'sh1'}); fake.emit('session',{type:'sessions_changed'}); return true",
+          "value": ""
+        },
+        {
+          "command": "pause",
+          "target": "800",
+          "value": ""
+        },
+        {
+          "command": "assertElementPresent",
+          "target": "css=[data-testid=phone-view-terminal][aria-checked=true]",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "fake.stopAgent('sh1'); return true",
+          "value": ""
+        },
+        {
+          "command": "waitForElementNotPresent",
+          "target": "css=[data-testid=phone-view-chat]",
+          "value": "5000"
+        },
+        {
+          "command": "assertElementPresent",
+          "target": "css=[data-testid=phone-view-terminal][aria-checked=true]",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "fake.startAgent('sh1','kiro',[{kind:'user',text:'make notes.md'}]); return true",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=phone-view-chat][aria-checked=true]",
+          "value": "5000"
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "xpath=//*[contains(text(),'make notes.md')]",
+          "value": "5000"
+        },
+        {
+          "command": "assertElementPresent",
+          "target": "css=[data-testid=chat-input][placeholder='Ask Kiro…']",
+          "value": ""
+        }
+      ]
+    },
+    {
+      "name": "CLI-8: a reload with the agent running keeps the chosen view",
+      "commands": [
+        {
+          "command": "setWindowSize",
+          "target": "390x844",
+          "value": ""
+        },
+        {
+          "command": "open",
+          "target": "/tests/harness/knowledge.html?show=titlebar",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "localStorage.clear(); localStorage.setItem('cs.phone.active','sh1'); localStorage.setItem('cs.phone.view','terminal'); localStorage.setItem('cs.phone.tab','session'); return true",
+          "value": ""
+        },
+        {
+          "command": "open",
+          "target": "/tests/harness/phone.html?shell=1&agent=claude",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=phone-view-chat]",
+          "value": "15000"
+        },
+        {
+          "command": "pause",
+          "target": "800",
+          "value": ""
+        },
+        {
+          "command": "assertElementPresent",
+          "target": "css=[data-testid=phone-view-terminal][aria-checked=true]",
+          "value": ""
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=phone-view-chat]",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "xpath=//*[contains(text(),'already running')]",
+          "value": "5000"
+        }
+      ]
+    }
+  ]
+}

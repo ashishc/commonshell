@@ -222,7 +222,7 @@ function ChatViewImpl({
 }): React.JSX.Element {
   const [initial] = useState(() => (cached ? readCache(session.id) : null));
   // The agent this tab runs, by name: Claude, or another engine (Kiro, Codex, …).
-  const agent = agentName(session.engine);
+  const agent = agentName(session.cli_agent?.engine ?? session.engine);
   const [items, setItems] = useState<ChatItem[]>(initial?.items ?? []);
   // Long conversations draw only their latest part; "Show earlier" adds more.
   const [shown, setShown] = useState(CHAT_WINDOW);

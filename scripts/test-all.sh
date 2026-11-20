@@ -84,7 +84,8 @@ add team-panel "sh scripts/test-team-panel-ui.sh"
 # A throwaway headless Chrome with the extension; never the person's Chrome.
 add external "sh scripts/test-external.sh"
 for f in tests/commonshell/*.side apps/desktop/tests/phone-dark-mode.side apps/desktop/tests/phone-pairing.side \
-  apps/desktop/tests/projects-fast.side apps/desktop/tests/tools-pin.side apps/desktop/tests/toolbar-tidy.side; do
+  apps/desktop/tests/projects-fast.side apps/desktop/tests/tools-pin.side apps/desktop/tests/toolbar-tidy.side \
+  apps/desktop/tests/phone-cli-chat.side; do
   case "$f" in
     # Run by a script above, or need what this suite doesn't start (see tests/README.md).
     */pwa-update.side|*/pwa.side|*/iframe-field-check.side|*/team-panel.side|*/site-download.side|*/long-chat.side) continue ;;
