@@ -18,6 +18,8 @@ use crate::config::data_dir;
 
 const CONSENT_FILE: &str = "telemetry.json";
 const OUTBOX_FILE: &str = "telemetry/outbox.jsonl";
+/// The random install ID sent with every count, so Analite can tell installs apart.
+const INSTALL_ID_FILE: &str = "telemetry/install-id";
 
 /// Most events kept while the app is closed or offline. The oldest go first.
 pub const MAX_QUEUED: usize = 1_000;
@@ -153,8 +155,30 @@ pub fn set_enabled_in(dir: &Path, on: bool) -> Result<()> {
     fs::write(consent_path(dir), serde_json::to_string(&Consent { enabled: on })?)?;
     if !on {
         let _ = fs::remove_file(outbox_path(dir));
+        // A new ID after switching back on, so counts from before and after can't be linked.
+        let _ = fs::remove_file(dir.join(INSTALL_ID_FILE));
     }
     Ok(())
+}
+
+/// This install's ID: 32 random hex characters, made the first time it's needed and
+/// kept in `dir`. Nothing about the machine, the person, an account or a team goes
+/// into it; it only lets Analite count distinct installs and how long they stay.
+/// Switching counting off deletes it.
+pub fn install_id_in(dir: &Path) -> Result<String> {
+    let path = dir.join(INSTALL_ID_FILE);
+    if let Ok(id) = fs::read_to_string(&path) {
+        let id = id.trim();
+        if id.len() == 32 && id.bytes().all(|b| b.is_ascii_hexdigit()) {
+            return Ok(id.to_string());
+        }
+    }
+    use rand::RngExt;
+    let bytes: [u8; 16] = rand::rng().random();
+    let id: String = bytes.iter().map(|b| format!("{b:02x}")).collect();
+    fs::create_dir_all(path.parent().unwrap_or(dir))?;
+    fs::write(&path, &id)?;
+    Ok(id)
 }
 
 /// Store one event for sending. Does nothing unless counting is on.
@@ -243,6 +267,26 @@ mod tests {
 
     fn dir() -> tempfile::TempDir {
         tempfile::tempdir().unwrap()
+    }
+
+    #[test]
+    fn an_install_keeps_one_random_id() {
+        let d = dir();
+        let id = install_id_in(d.path()).unwrap();
+        assert_eq!(id.len(), 32);
+        assert!(id.bytes().all(|b| b.is_ascii_hexdigit()));
+        assert_eq!(install_id_in(d.path()).unwrap(), id, "the same ID on every send");
+        assert_ne!(install_id_in(dir().path()).unwrap(), id, "another install gets another ID");
+    }
+
+    #[test]
+    fn switching_counting_off_forgets_the_id() {
+        let d = dir();
+        let first = install_id_in(d.path()).unwrap();
+        set_enabled_in(d.path(), false).unwrap();
+        assert!(!d.path().join(INSTALL_ID_FILE).exists());
+        set_enabled_in(d.path(), true).unwrap();
+        assert_ne!(install_id_in(d.path()).unwrap(), first);
     }
 
     #[test]

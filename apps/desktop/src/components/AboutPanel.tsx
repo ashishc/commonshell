@@ -31,13 +31,14 @@ const PHONE: string[] = [
   "Showing the install prompt, and accepting it.",
   "Pairing with a Mac: attempted, succeeded or failed.",
   "Which phone tab was opened, and that a message was sent (never its text).",
+  "Each count carries a random ID kept in that browser, separate from the Mac's.",
 ];
 
 const NEVER: string[] = [
   "What you type or ask: prompts, replies, and the text of learnings.",
   "Code, file contents, and the names of files, folders, projects, sessions or teams.",
   "Paths, web addresses you visit, keys and tokens.",
-  "Anything that identifies you or links one count to another.",
+  "Who you are: your name, email, accounts, teams, or anything about your Mac. The install ID is random and made from none of these.",
 ];
 
 const body = "text-[length:calc(13.5px*var(--cs-text,1))] leading-relaxed";
@@ -120,8 +121,8 @@ export function AboutPanel(props: { /** On a paired phone: no Mac app updater. *
               </li>
             ))}
           </ul>
-          <p className={`text-[length:calc(12.5px*var(--cs-text,1))] leading-relaxed text-dim`}>
-            Every count carries the app version and your platform. Counts are grouped into ranges and sent every five minutes.
+          <p data-testid="about-carries" className={`text-[length:calc(12.5px*var(--cs-text,1))] leading-relaxed text-dim`}>
+            Every count carries the app version, your platform and a random install ID. Counts are grouped into ranges and sent every five minutes.
           </p>
         </div>
       </Card>
@@ -145,8 +146,9 @@ export function AboutPanel(props: { /** On a paired phone: no Mac app updater. *
       <Card title="Where it goes, and how to stop it">
         <div className={`flex flex-col gap-3 px-4 py-4 ${body} text-dim`}>
           <p>
-            Counts are sent to Analite, our analytics service at app.analite.dev. Analite uses no cookies, and it has no
-            accounts or identifiers that could link counts to a person.
+            Counts are sent to Analite, our analytics service at app.analite.dev. Analite uses no cookies. The random
+            install ID lets us count how many installs there are and how long they keep using Commonshell; it can&apos;t
+            be traced back to you, and switching counting off deletes it, so counting again starts with a new one.
           </p>
           <p>
             To stop counting, switch off Share anonymous usage counts in Settings → General. Counting stops at once, and
