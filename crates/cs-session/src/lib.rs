@@ -12,6 +12,7 @@ pub mod chat;
 pub mod cli;
 pub mod engines;
 pub mod files;
+mod shell_paths;
 pub mod grade;
 pub mod kiro;
 pub mod legacy;

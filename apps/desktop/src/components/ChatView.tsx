@@ -314,7 +314,7 @@ function readDraft(id: string): string {
 const CHAT_WINDOW = 150;
 
 /** What a tab's agent is called: Claude unless it runs another engine. */
-const ENGINE_NAMES: Record<string, string> = { kiro: "Kiro", codex: "Codex", opencode: "OpenCode", antigravity: "Antigravity" };
+const ENGINE_NAMES: Record<string, string> = { kiro: "Kiro", codex: "Codex", opencode: "OpenCode", antigravity: "Antigravity", grok: "Grok" };
 function agentName(engine?: string | null): string {
   if (!engine || engine === "claude") return "Claude";
   return ENGINE_NAMES[engine] ?? engine.charAt(0).toUpperCase() + engine.slice(1);

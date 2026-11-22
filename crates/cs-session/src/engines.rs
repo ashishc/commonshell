@@ -68,6 +68,15 @@ pub fn builtin() -> Vec<Engine> {
             &["codex"],
             "AGENTS.md",
         ),
+        // xAI's Grok Build: `grok agent stdio` speaks ACP (Zed's ACP registry);
+        // it reads AGENTS.md (and CLAUDE.md) per folder.
+        engine(
+            "grok",
+            "Grok",
+            &["grok", "agent", "stdio"],
+            &["grok"],
+            "AGENTS.md",
+        ),
     ]
 }
 
