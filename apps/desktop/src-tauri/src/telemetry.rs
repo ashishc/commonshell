@@ -10,7 +10,6 @@ use std::time::Duration;
 
 use cs_core::telemetry::{self, Event};
 use cs_session::{SessionEvent, Status};
-use serde::Serialize;
 use serde_json::{Value, json};
 
 /// The last status each session reported, so a change can be told apart from a repeat.
@@ -109,9 +108,6 @@ pub async fn flush() {
 /// outbox only once the collector has accepted it. Stops at the first refused batch,
 /// which stays for next time. Returns false when something is left to send.
 pub async fn flush_in(dir: &Path, endpoint: &str) -> bool {
-    if !telemetry::enabled_in(dir) {
-        return true;
-    }
     let Ok(uid) = telemetry::install_id_in(dir) else { return false };
     loop {
         let Ok(lines) = telemetry::pending_in(dir) else { return false };
@@ -138,21 +134,6 @@ pub fn spawn() {
             tokio::time::sleep(EVERY).await;
         }
     });
-}
-
-#[derive(Serialize)]
-pub struct TelemetryStatus {
-    enabled: bool,
-}
-
-#[tauri::command]
-pub fn telemetry_status() -> TelemetryStatus {
-    TelemetryStatus { enabled: telemetry::enabled() }
-}
-
-#[tauri::command]
-pub fn telemetry_set(enabled: bool) -> Result<(), String> {
-    telemetry::set_enabled(enabled).map_err(|e| format!("{e:#}"))
 }
 
 /// The UI reports which panel is open. Names outside the fixed list are ignored.
@@ -256,17 +237,6 @@ mod send_tests {
 
         assert!(!tauri::async_runtime::block_on(flush_in(dir.path(), &url)));
         assert_eq!(telemetry::pending_in(dir.path()).unwrap().len(), 2);
-    }
-
-    #[test]
-    fn nothing_is_sent_once_counting_is_switched_off() {
-        let dir = tempfile::tempdir().unwrap();
-        outbox_with(dir.path(), &[Event::AppOpened]);
-        telemetry::set_enabled_in(dir.path(), false).unwrap();
-        let (url, bodies) = collector(202);
-
-        assert!(tauri::async_runtime::block_on(flush_in(dir.path(), &url)));
-        assert!(bodies.lock().unwrap().is_empty());
     }
 
     #[test]

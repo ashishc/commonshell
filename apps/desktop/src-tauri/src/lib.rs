@@ -398,8 +398,6 @@ fn handlers() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static {
         setup::setup_status,
         setup::setup_install_claude,
         setup::setup_link_cs,
-        telemetry::telemetry_status,
-        telemetry::telemetry_set,
         telemetry::telemetry_panel,
         microbrowser::microbrowser_popout,
         microbrowser::microbrowser_dock,

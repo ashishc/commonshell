@@ -14,6 +14,7 @@ import { onSessionEvent, sessions, sessionsAvailable, type SessionInfo, type Set
 import { applyTextScale, applyTheme, desktopTextScale } from "./theme";
 import { startUpdateChecks } from "./update";
 import { newKind } from "./newDefault";
+import { setSurface, track } from "./pwa/track";
 
 // Screens you open later load on demand, so the first window paints sooner
 // (the file editor alone is a large part of the app's code). They are fetched
@@ -65,6 +66,12 @@ export default function App(): React.JSX.Element {
 type View = "session" | "settings" | "tasks" | "projects";
 
 const isPhone = /Android|iPhone|iPad/i.test(navigator.userAgent);
+
+// The Android and iPhone apps count usage like the phone web app, always on.
+if (isPhone && sessionsAvailable) {
+  setSurface(/Android/i.test(navigator.userAgent) ? "android" : "ios");
+  track("pwa_opened", { display: "installed" });
+}
 
 const ACTIVE_KEY = "cs.activeSession";
 

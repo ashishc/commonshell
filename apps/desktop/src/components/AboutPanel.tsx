@@ -143,16 +143,16 @@ export function AboutPanel(props: { /** On a paired phone: no Mac app updater. *
         </ul>
       </Card>
 
-      <Card title="Where it goes, and how to stop it">
+      <Card title="Where it goes">
         <div className={`flex flex-col gap-3 px-4 py-4 ${body} text-dim`}>
           <p>
             Counts are sent to Analite, our analytics service at app.analite.dev. Analite uses no cookies. The random
             install ID lets us count how many installs there are and how long they keep using Commonshell; it can&apos;t
-            be traced back to you, and switching counting off deletes it, so counting again starts with a new one.
+            be traced back to you.
           </p>
           <p>
-            To stop counting, switch off Share anonymous usage counts in Settings → General. Counting stops at once, and
-            anything waiting to be sent is discarded.
+            Counting is always on, in the Mac app, the phone web app and the Android and iPhone apps. It never includes
+            anything you type, and nothing in it names you, your files or your projects.
           </p>
         </div>
       </Card>
