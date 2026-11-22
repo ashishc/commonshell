@@ -78,14 +78,15 @@ fn platform() -> &'static str {
     }
 }
 
-/// One outbox line as a collector hit, with the app version and platform added.
-/// None for a line that does not parse; those are dropped.
-fn hit(line: &str) -> Option<Value> {
+/// One outbox line as a collector hit, with the app version, platform and install
+/// ID added. None for a line that does not parse; those are dropped.
+fn hit(line: &str, uid: &str) -> Option<Value> {
     let mut hit: Value = serde_json::from_str(line).ok()?;
     let mut props: Value = serde_json::from_str(hit.get("ep")?.as_str()?).ok()?;
     props["v"] = json!(env!("CARGO_PKG_VERSION"));
     hit["ep"] = json!(props.to_string());
     hit["pf"] = json!(platform());
+    hit["uid"] = json!(uid);
     Some(hit)
 }
 
@@ -111,13 +112,14 @@ pub async fn flush_in(dir: &Path, endpoint: &str) -> bool {
     if !telemetry::enabled_in(dir) {
         return true;
     }
+    let Ok(uid) = telemetry::install_id_in(dir) else { return false };
     loop {
         let Ok(lines) = telemetry::pending_in(dir) else { return false };
         if lines.is_empty() {
             return true;
         }
         let batch = &lines[..lines.len().min(BATCH)];
-        let hits: Vec<Value> = batch.iter().filter_map(|line| hit(line)).collect();
+        let hits: Vec<Value> = batch.iter().filter_map(|line| hit(line, &uid)).collect();
         if !hits.is_empty() && !send(endpoint, hits).await {
             return false;
         }
@@ -241,6 +243,7 @@ mod send_tests {
             assert_eq!(hit["pf"], platform());
             let props: Value = serde_json::from_str(hit["ep"].as_str().unwrap()).unwrap();
             assert_eq!(props["v"], env!("CARGO_PKG_VERSION"));
+            assert_eq!(hit["uid"], telemetry::install_id_in(dir.path()).unwrap(), "every hit carries the install ID");
         }
         assert!(telemetry::pending_in(dir.path()).unwrap().is_empty());
     }
