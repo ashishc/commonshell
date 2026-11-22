@@ -12,13 +12,14 @@ import {
   Settings,
   Sparkles,
   SquareTerminal,
+  Star,
   X,
 } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { APPS, loadBrowserPin, loadPins, saveBrowserPin, savePins, type AppId } from "../apps";
 import { macWindow, prettyPath } from "../format";
-import { sessions, type EngineInfo, type SessionInfo, type SessionStatus } from "../sessions";
+import { sessions, type AgentInfo, type EngineInfo, type SessionInfo, type SessionStatus } from "../sessions";
 import { saveNewDefault, useNewDefault, type NewDefault } from "../newDefault";
 import { Logo } from "./Logo";
 import { ScheduleDialog } from "./ScheduleDialog";
@@ -66,6 +67,12 @@ export function TitleBar(props: {
   onAgent: () => void;
   /** Open a tab running another coding agent (an engine id). */
   onEngine: (engine: string) => void;
+  /** Start a Commonshell agent tab running one of the Claude Code agents on this Mac. */
+  onClaudeAgent?: (agent: string) => void;
+  /** The Claude Code agent new Commonshell agent tabs run (Settings → Default agent). */
+  defaultAgent?: string | null;
+  /** Make it the default agent (null: none). */
+  onDefaultAgent?: (agent: string | null) => void;
   onShell: () => void;
   /** A new Claude tab in its own git worktree of the repo `cwd` is in. */
   onWorktree: (cwd?: string) => void;
@@ -303,7 +310,7 @@ export function TitleBar(props: {
             type="button"
             data-testid="session-new"
             aria-label="New session"
-            title={`New ${newLabel(defaultNew, engineLabels)} (⌘T)`}
+            title={`New ${newLabel(defaultNew, engineLabels, props.defaultAgent)} (⌘T)`}
             onClick={() => props.onNew()}
             className="flex h-7 items-center gap-1.5 rounded-l-md pr-2 pl-2 text-[length:calc(12.5px*var(--cs-text,1))] font-medium text-fg hover:bg-raised"
           >
@@ -315,6 +322,9 @@ export function TitleBar(props: {
             onAgent={props.onAgent}
             onPick={(id) => (id === "claude" ? props.onAgent() : props.onEngine(id))}
             onEngines={setEngineLabels}
+            onClaudeAgent={(a) => props.onClaudeAgent?.(a)}
+            defaultAgent={props.defaultAgent ?? null}
+            onDefaultAgent={(a) => props.onDefaultAgent?.(a)}
             onShell={props.onShell}
             onWorktree={() => props.onWorktree(activeCwd || undefined)}
             onSchedule={() => setScheduling(true)}
@@ -327,8 +337,8 @@ export function TitleBar(props: {
 }
 
 /** "Commonshell agent", "shell", or the agent's name: what New opens. */
-function newLabel(d: NewDefault, labels: Record<string, string>): string {
-  if (d === "agent") return "Commonshell agent";
+function newLabel(d: NewDefault, labels: Record<string, string>, agent?: string | null): string {
+  if (d === "agent") return agent ? `${agent} agent` : "Commonshell agent";
   if (d === "shell") return "shell";
   const id = d.slice("engine:".length);
   return `${labels[id] ?? id} session`;
@@ -339,12 +349,16 @@ function AgentMenu(props: {
   onPick: (engine: string) => void;
   onEngines: (labels: Record<string, string>) => void;
   onAgent: () => void;
+  onClaudeAgent: (agent: string) => void;
+  defaultAgent: string | null;
+  onDefaultAgent: (agent: string | null) => void;
   onShell: () => void;
   onWorktree: () => void;
   onSchedule: () => void;
 }): React.JSX.Element {
   const [open, setOpen] = useState(false);
   const [engines, setEngines] = useState<EngineInfo[] | null>(null);
+  const [agents, setAgents] = useState<AgentInfo[]>([]);
   const ref = useRef<HTMLDivElement>(null);
   // Lined up with the whole New button (its group), not just the arrow.
   const { menuRef, style } = useDropdown(open, () => setOpen(false), ref, "left", 256, engines, () => ref.current?.parentElement);
@@ -358,8 +372,29 @@ function AgentMenu(props: {
         props.onEngines(Object.fromEntries(list.map((e) => [e.id, e.label])));
       })
       .catch(() => setEngines([]));
+    sessions
+      .agents()
+      .then(setAgents)
+      .catch(() => setAgents([]));
   }, [open]);
   const choice = useNewDefault();
+  // The star on each row: filled on what New opens now.
+  const star = (testid: string, label: string, on: boolean, pick: () => void) => (
+    <button
+      type="button"
+      data-testid={testid}
+      aria-pressed={on}
+      aria-label={on ? `${label} is what New opens` : `Make ${label} what New opens`}
+      title={on ? "New opens this" : "Make default"}
+      onClick={(e) => {
+        e.stopPropagation();
+        pick();
+      }}
+      className={`grid size-6 shrink-0 place-items-center rounded hover:bg-canvas ${on ? "text-accent-ink" : "text-subtle hover:text-fg"}`}
+    >
+      <Star size={13} strokeWidth={2} fill={on ? "currentColor" : "none"} />
+    </button>
+  );
 
   return (
     <div ref={ref} className="relative">
@@ -382,6 +417,7 @@ function AgentMenu(props: {
           style={style}
           className="fixed z-50 w-64 overflow-y-auto overscroll-contain rounded-lg border border-line bg-surface p-1 shadow-pop"
         >
+          <div className="flex items-center gap-1 rounded-md pr-1 hover:bg-raised">
           <button
             type="button"
             role="menuitem"
@@ -390,7 +426,7 @@ function AgentMenu(props: {
               setOpen(false);
               props.onAgent();
             }}
-            className="flex w-full items-start gap-2.5 rounded-md px-2 py-2 text-left hover:bg-raised"
+            className="flex min-w-0 flex-1 items-start gap-2.5 rounded-md px-2 py-2 text-left"
           >
             <Sparkles size={14} strokeWidth={2} className="mt-0.5 shrink-0 text-accent-ink" />
             <span className="min-w-0">
@@ -398,6 +434,43 @@ function AgentMenu(props: {
               <span className="block text-[length:calc(11.5px*var(--cs-text,1))] leading-snug text-dim">Claude that remembers this project</span>
             </span>
           </button>
+          {star("default-star-agent", "Commonshell agent", choice === "agent" && !props.defaultAgent, () => {
+            saveNewDefault("agent");
+            if (props.defaultAgent) props.onDefaultAgent(null);
+          })}
+          </div>
+          {agents.length > 0 && (
+            <div data-testid="your-agents">
+              <p className="px-2 pt-1.5 pb-1 text-[length:calc(11px*var(--cs-text,1))] font-semibold tracking-[0.08em] text-subtle uppercase">
+                Your agents
+              </p>
+              {agents.map((a) => (
+                <div key={a.name} className="flex items-center gap-1 rounded-md pr-1 hover:bg-raised">
+                  <button
+                    type="button"
+                    role="menuitem"
+                    data-testid={`claude-agent-${a.name}`}
+                    title={a.description || undefined}
+                    onClick={() => {
+                      setOpen(false);
+                      props.onClaudeAgent(a.name);
+                    }}
+                    className="flex min-w-0 flex-1 items-center gap-2.5 rounded-md px-2 py-1.5 text-left text-[length:calc(13px*var(--cs-text,1))] text-fg"
+                  >
+                    <Sparkles size={13} strokeWidth={1.8} className="shrink-0 text-dim" />
+                    <span className="truncate">{a.name}</span>
+                    {a.source !== "user" && (
+                      <span className="shrink-0 text-[length:calc(11px*var(--cs-text,1))] text-subtle">{a.source}</span>
+                    )}
+                  </button>
+                  {star(`default-star-agent-${a.name}`, a.name, choice === "agent" && props.defaultAgent === a.name, () => {
+                    saveNewDefault("agent");
+                    props.onDefaultAgent(a.name);
+                  })}
+                </div>
+              ))}
+            </div>
+          )}
           <button
             type="button"
             role="menuitem"
@@ -451,21 +524,25 @@ function AgentMenu(props: {
           </p>
           {engines === null && <p className="px-2 py-1.5 text-[length:calc(12.5px*var(--cs-text,1))] text-dim">Looking…</p>}
           {engines?.map((e) => (
-            <button
-              key={e.id}
-              type="button"
-              role="menuitem"
-              data-testid={`engine-${e.id}`}
-              disabled={!e.installed}
-              onClick={() => {
-                setOpen(false);
-                props.onPick(e.id);
-              }}
-              className="flex w-full items-center justify-between gap-2 rounded-md px-2 py-1.5 text-left text-[length:calc(13px*var(--cs-text,1))] text-fg hover:bg-raised disabled:cursor-default disabled:text-subtle disabled:hover:bg-transparent"
-            >
-              <span>{e.label}</span>
-              {!e.installed && <span className="text-[length:calc(11px*var(--cs-text,1))]">not installed</span>}
-            </button>
+            <div key={e.id} className={`flex items-center gap-1 rounded-md pr-1 ${e.installed ? "hover:bg-raised" : ""}`}>
+              <button
+                type="button"
+                role="menuitem"
+                data-testid={`engine-${e.id}`}
+                disabled={!e.installed}
+                onClick={() => {
+                  setOpen(false);
+                  props.onPick(e.id);
+                }}
+                className="flex min-w-0 flex-1 items-center justify-between gap-2 rounded-md px-2 py-1.5 text-left text-[length:calc(13px*var(--cs-text,1))] text-fg disabled:cursor-default disabled:text-subtle"
+              >
+                <span>{e.label}</span>
+                {!e.installed && <span className="text-[length:calc(11px*var(--cs-text,1))]">not installed</span>}
+              </button>
+              {/* Claude Code is Commonshell agent: its star is that row's. */}
+              {e.installed && e.id !== "claude" &&
+                star(`default-star-engine-${e.id}`, e.label, choice === `engine:${e.id}`, () => saveNewDefault(`engine:${e.id}`))}
+            </div>
           ))}
           <div className="my-1 h-px bg-line" />
           <label className="flex flex-col gap-1 px-2 pt-1 pb-1.5 text-[length:calc(11.5px*var(--cs-text,1))] text-dim">

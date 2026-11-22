@@ -206,7 +206,7 @@ function SessionsShell(): React.JSX.Element {
 
   // New tabs are Claude with learning memory: plain Claude tabs got no recall
   // or write-back, and they were what ⌘T, the welcome page and folders opened.
-  const create = useCallback(async (cwd?: string, kind?: "claude" | "agent" | "shell" | "engine" | "worktree", engine?: string) => {
+  const create = useCallback(async (cwd?: string, kind?: "claude" | "agent" | "shell" | "engine" | "worktree", engine?: string, agent?: string) => {
     setError(null);
     // No kind given (New, ⌘T, the welcome page, a folder): what the person picked in the New menu.
     if (!kind) ({ kind, engine } = newKind());
@@ -214,7 +214,7 @@ function SessionsShell(): React.JSX.Element {
       const s = await (kind === "engine" && engine
         ? sessions.createEngine(engine, cwd)
         : kind === "agent"
-          ? sessions.createAgent(cwd)
+          ? sessions.createAgent(cwd, agent)
           : kind === "shell"
             ? sessions.createShell(cwd)
             : kind === "worktree"
@@ -352,6 +352,9 @@ function SessionsShell(): React.JSX.Element {
         onNew={(cwd) => void create(cwd)}
         onAgent={() => void create(undefined, "agent")}
         onEngine={(engine) => void create(undefined, "engine", engine)}
+        onClaudeAgent={(agent) => void create(undefined, "agent", undefined, agent)}
+        defaultAgent={settings?.agent ?? null}
+        onDefaultAgent={(agent) => void savePatch({ agent })}
         onShell={() => void create(undefined, "shell")}
         onWorktree={(cwd) => void create(cwd, "worktree")}
         onClose={(id) => void close(id)}

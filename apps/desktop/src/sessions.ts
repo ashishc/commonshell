@@ -330,8 +330,9 @@ export const sessions = {
   /** A tab running another coding agent, with learning memory (over ACP in chat mode). */
   createEngine: (engine: string, cwd?: string) =>
     call<{ session: SessionInfo }>("create_engine", { engine, cwd: cwd ?? null }).then((r) => r.session),
-  createAgent: (cwd?: string) =>
-    call<{ session: SessionInfo }>("create_agent", { cwd: cwd ?? null }).then((r) => r.session),
+  /** A Commonshell agent tab; with `agent`, it runs that Claude Code agent instead of the default one. */
+  createAgent: (cwd?: string, agent?: string) =>
+    call<{ session: SessionInfo }>("create_agent", { cwd: cwd ?? null, agent: agent ?? null }).then((r) => r.session),
   /** Remembers the tab in front, so it is in front after a restart. */
   setActive: (id: string) => call<object>("set_active", { id }),
   /** Starts a tab restored from the last run, if it has not started yet. */
