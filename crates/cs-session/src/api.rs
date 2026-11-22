@@ -36,7 +36,10 @@ pub fn dispatch(m: &Manager, name: &str, args: &Value) -> Result<Value> {
         "create" => json!({ "session": m.create(arg(args, "cwd")?)? }),
         "create_shell" => json!({ "session": m.create_shell(arg(args, "cwd")?)? }),
         "create_worktree" => json!({ "session": m.create_worktree(arg(args, "cwd")?)? }),
-        "create_agent" => json!({ "session": m.create_agent(arg(args, "cwd")?)? }),
+        "create_agent" => json!({ "session": match arg::<Option<String>>(args, "agent")? {
+            Some(a) => m.create_claude_agent(arg(args, "cwd")?, &a)?,
+            None => m.create_agent(arg(args, "cwd")?)?,
+        } }),
         "create_engine" => json!({
             "session": m.create_engine(arg(args, "cwd")?, &arg::<String>(args, "engine")?)?
         }),

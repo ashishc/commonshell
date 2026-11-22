@@ -1,8 +1,8 @@
 # Metrics that make Commonshell better
 
-Status: the phone web app and the Mac app collect events now. The Mac app counts
-by default, and the person can switch it off in Settings → General. Settings → About
-lists what is counted.
+Status: the Mac app, the phone web app and the Android and iPhone apps collect
+events now. Counting is always on everywhere, with no switch to turn it off.
+Settings → About lists what is counted.
 
 ## Principles
 
@@ -32,12 +32,16 @@ lists what is counted.
 | Which features earn their place? | Use of each tab and panel | `tab_viewed` (phone); `panel_viewed` (desktop) |
 | Does the team feature grow? | Teams created; members joined (bucketed) | `team_created`, `team_joined` |
 | What does it cost to run? | Tokens per session (bucketed); model used | `session_finished` with `tokens` bucket and `model` |
-| Which platforms need work? | Share of sessions and errors by platform and version | `platform` (`macos`, `windows`, `linux`, `pwa`) and `version` on every event |
+| Which platforms need work? | Share of sessions and errors by platform and version | `platform` (`macos`, `windows`, `linux`, `pwa`, `android`, `ios`) and `version` on every event |
 | What breaks? | Errors by kind; crashes | `error` with `kind` |
 
 ## Event catalogue
 
-### Phone web app (collecting now)
+### Phone web app, and the Android and iPhone apps (collecting now)
+
+The Android and iPhone apps send the same events to the same site, with the
+platform `android` or `ios` (the web app sends `pwa`). They always send `pwa_opened`
+with `display=installed`.
 
 | Event | Props | Sent when |
 |---|---|---|
@@ -53,7 +57,7 @@ lists what is counted.
 Also sent by Analite itself: one pageview per phone-app load (`tracker.js` on the
 page), with the platform `pwa`.
 
-### Mac app (opt-in; counted and sent every 5 minutes)
+### Mac app (always on; counted and sent every 5 minutes)
 
 The app adds its version and platform (`macos`, later `windows`, `linux`) to every event.
 

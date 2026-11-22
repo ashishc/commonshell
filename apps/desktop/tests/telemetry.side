@@ -5,38 +5,114 @@
   "url": "http://127.0.0.1:4871",
   "tests": [
     {
-      "name": "telemetry: counting is on by default, and About says what is counted",
+      "name": "telemetry: counting is always on, and About says what is counted",
       "commands": [
-        { "command": "setWindowSize", "target": "1280x1000", "value": "" },
-        { "command": "open", "target": "/", "value": "" },
-        { "command": "click", "target": "css=[data-testid=view-settings]", "value": "" },
-        { "command": "waitForElementPresent", "target": "css=[data-testid=telemetry-switch][aria-checked=true]", "value": "10000" },
-        { "command": "click", "target": "css=[data-testid=settings-tab-about]", "value": "" },
-        { "command": "waitForElementPresent", "target": "css=[data-testid=about-counted]", "value": "5000" },
-        { "command": "assertElementPresent", "target": "css=[data-testid=about-never]", "value": "" },
-        { "command": "executeScript", "target": "if (!document.querySelector('[data-testid=about-carries]').textContent.includes('a random install ID')) throw new Error('About does not say counts carry a random install ID'); return true", "value": "" },
-        { "command": "executeScript", "target": "if (document.querySelector('[data-testid=about-never]').textContent.includes('links one count to another')) throw new Error('About still says nothing links counts'); return true", "value": "" }
+        {
+          "command": "setWindowSize",
+          "target": "1280x1000",
+          "value": ""
+        },
+        {
+          "command": "open",
+          "target": "/",
+          "value": ""
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=view-settings]",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=telemetry-note]",
+          "value": "10000"
+        },
+        {
+          "command": "assertText",
+          "target": "css=[data-testid=telemetry-note]",
+          "value": "Always on"
+        },
+        {
+          "command": "assertElementNotPresent",
+          "target": "css=[data-testid=telemetry-switch]",
+          "value": ""
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=settings-tab-about]",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=about-counted]",
+          "value": "5000"
+        },
+        {
+          "command": "assertElementPresent",
+          "target": "css=[data-testid=about-never]",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "if (!document.querySelector('[data-testid=about-carries]').textContent.includes('a random install ID')) throw new Error('About does not say counts carry a random install ID'); return true",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "if (document.querySelector('[data-testid=about-never]').textContent.includes('links one count to another')) throw new Error('About still says nothing links counts'); return true",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "if (document.body.textContent.includes('To stop counting')) throw new Error('About still says how to stop counting'); return true",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "if (!document.body.textContent.includes('Counting is always on')) throw new Error('About does not say counting is always on'); return true",
+          "value": ""
+        }
       ]
     },
     {
-      "name": "telemetry: switching off stops counting, and switching on counts again",
+      "id": "telemetry-always-on-team",
+      "name": "telemetry: there is no switch, and opening Team is counted",
       "commands": [
-        { "command": "setWindowSize", "target": "1280x1000", "value": "" },
-        { "command": "open", "target": "/", "value": "" },
-        { "command": "click", "target": "css=[data-testid=view-settings]", "value": "" },
-        { "command": "waitForElementPresent", "target": "css=[data-testid=telemetry-switch][aria-checked=true]", "value": "10000" },
-        { "command": "click", "target": "css=[data-testid=telemetry-switch]", "value": "" },
-        { "command": "waitForElementPresent", "target": "css=[data-testid=telemetry-switch][aria-checked=false]:not([disabled])", "value": "5000" },
-        { "command": "executeScript", "target": "for (let i = 0; i < 100; i++) { const s = await window.__TAURI_INTERNALS__.invoke('session', {name: 'telemetry_status', args: {}}); if (s.enabled === false) return true; await new Promise(r => setTimeout(r, 100)); } throw new Error('the switch was not saved off')", "value": "" },
-        { "command": "click", "target": "css=[data-testid=settings-tab-knowledge]", "value": "" },
-        { "command": "waitForElementPresent", "target": "css=[data-testid=settings-tab-knowledge][aria-selected=true]", "value": "5000" },
-        { "command": "click", "target": "css=[data-testid=settings-tab-general]", "value": "" },
-        { "command": "waitForElementPresent", "target": "css=[data-testid=telemetry-switch][aria-checked=false]:not([disabled])", "value": "5000" },
-        { "command": "click", "target": "css=[data-testid=telemetry-switch]", "value": "" },
-        { "command": "waitForElementPresent", "target": "css=[data-testid=telemetry-switch][aria-checked=true]", "value": "5000" },
-        { "command": "executeScript", "target": "for (let i = 0; i < 100; i++) { const s = await window.__TAURI_INTERNALS__.invoke('session', {name: 'telemetry_status', args: {}}); if (s.enabled === true) return true; await new Promise(r => setTimeout(r, 100)); } throw new Error('the switch was not saved on')", "value": "" },
-        { "command": "click", "target": "css=[data-testid=settings-tab-team]", "value": "" },
-        { "command": "waitForElementPresent", "target": "css=[data-testid=settings-tab-team][aria-selected=true]", "value": "5000" }
+        {
+          "command": "setWindowSize",
+          "target": "1280x1000",
+          "value": ""
+        },
+        {
+          "command": "open",
+          "target": "/",
+          "value": ""
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=view-settings]",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=telemetry-note]",
+          "value": "10000"
+        },
+        {
+          "command": "assertElementNotPresent",
+          "target": "css=[data-testid=telemetry-switch]",
+          "value": ""
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=settings-tab-team]",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=settings-tab-team][aria-selected=true]",
+          "value": "5000"
+        }
       ]
     }
   ]

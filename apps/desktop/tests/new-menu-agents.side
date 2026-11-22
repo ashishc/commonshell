@@ -1,0 +1,489 @@
+{
+  "version": "2.0",
+  "name": "New menu: your agents and the default",
+  "url": "http://127.0.0.1:1420",
+  "tests": [
+    {
+      "name": "NA-1: Your agents are listed after Commonshell agent",
+      "commands": [
+        {
+          "command": "setWindowSize",
+          "target": "1100x700",
+          "value": "",
+          "id": "NA-1-0"
+        },
+        {
+          "command": "open",
+          "target": "/tests/harness/knowledge.html?show=titlebar",
+          "value": "",
+          "id": "NA-1-1"
+        },
+        {
+          "command": "executeScript",
+          "target": "localStorage.removeItem('cs.new.default'); return true",
+          "value": "",
+          "id": "NA-1-2"
+        },
+        {
+          "command": "open",
+          "target": "/tests/harness/knowledge.html?show=titlebar",
+          "value": "",
+          "id": "NA-1-3"
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=agent-menu]",
+          "value": "15000",
+          "id": "NA-1-4"
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=agent-menu]",
+          "value": "",
+          "id": "NA-1-5"
+        },
+        {
+          "command": "waitForElementVisible",
+          "target": "css=[data-testid=your-agents]",
+          "value": "5000",
+          "id": "NA-1-6"
+        },
+        {
+          "command": "assertText",
+          "target": "css=[data-testid='claude-agent-qa:tester']",
+          "value": "qa:tester qa",
+          "id": "NA-1-7"
+        },
+        {
+          "command": "executeScript",
+          "target": "const l=document.querySelector('[data-testid=agent-menu-list]'); const a=l.querySelector('[data-testid=agent-start]'), y=l.querySelector('[data-testid=your-agents]'); if(!(a.compareDocumentPosition(y)&4)) throw new Error('order'); return true",
+          "value": "",
+          "id": "NA-1-8"
+        }
+      ]
+    },
+    {
+      "name": "NA-2: the star of what New opens is filled; uninstalled agents have none",
+      "commands": [
+        {
+          "command": "setWindowSize",
+          "target": "1100x700",
+          "value": "",
+          "id": "NA-4-0"
+        },
+        {
+          "command": "open",
+          "target": "/tests/harness/knowledge.html?show=titlebar",
+          "value": "",
+          "id": "NA-4-1"
+        },
+        {
+          "command": "executeScript",
+          "target": "localStorage.removeItem('cs.new.default'); return true",
+          "value": "",
+          "id": "NA-4-2"
+        },
+        {
+          "command": "open",
+          "target": "/tests/harness/knowledge.html?show=titlebar",
+          "value": "",
+          "id": "NA-4-3"
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=agent-menu]",
+          "value": "15000",
+          "id": "NA-2-4"
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=agent-menu]",
+          "value": "",
+          "id": "NA-2-5"
+        },
+        {
+          "command": "waitForElementVisible",
+          "target": "css=[data-testid=default-star-engine-kiro]",
+          "value": "5000",
+          "id": "NA-2-6"
+        },
+        {
+          "command": "storeAttribute",
+          "target": "css=[data-testid='default-star-agent']@aria-pressed",
+          "value": "p",
+          "id": "NA-2-7"
+        },
+        {
+          "command": "assert",
+          "target": "p",
+          "value": "true",
+          "id": "NA-2-8"
+        },
+        {
+          "command": "storeAttribute",
+          "target": "css=[data-testid='default-star-agent-code-reviewer']@aria-pressed",
+          "value": "p",
+          "id": "NA-2-9"
+        },
+        {
+          "command": "assert",
+          "target": "p",
+          "value": "false",
+          "id": "NA-2-10"
+        },
+        {
+          "command": "storeAttribute",
+          "target": "css=[data-testid='default-star-engine-kiro']@aria-pressed",
+          "value": "p",
+          "id": "NA-2-11"
+        },
+        {
+          "command": "assert",
+          "target": "p",
+          "value": "false",
+          "id": "NA-2-12"
+        },
+        {
+          "command": "assertElementNotPresent",
+          "target": "css=[data-testid=default-star-engine-codex]",
+          "value": "",
+          "id": "NA-2-13"
+        },
+        {
+          "command": "assertElementNotPresent",
+          "target": "css=[data-testid=default-star-engine-claude]",
+          "value": "",
+          "id": "NA-2-14"
+        }
+      ]
+    },
+    {
+      "name": "NA-3: clicking one of your agents starts it, once",
+      "commands": [
+        {
+          "command": "setWindowSize",
+          "target": "1100x700",
+          "value": "",
+          "id": "NA-4-0"
+        },
+        {
+          "command": "open",
+          "target": "/tests/harness/knowledge.html?show=titlebar",
+          "value": "",
+          "id": "NA-4-1"
+        },
+        {
+          "command": "executeScript",
+          "target": "localStorage.removeItem('cs.new.default'); return true",
+          "value": "",
+          "id": "NA-4-2"
+        },
+        {
+          "command": "open",
+          "target": "/tests/harness/knowledge.html?show=titlebar",
+          "value": "",
+          "id": "NA-4-3"
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=agent-menu]",
+          "value": "15000",
+          "id": "NA-3-4"
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=agent-menu]",
+          "value": "",
+          "id": "NA-3-5"
+        },
+        {
+          "command": "waitForElementVisible",
+          "target": "css=[data-testid=claude-agent-code-reviewer]",
+          "value": "5000",
+          "id": "NA-3-6"
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=claude-agent-code-reviewer]",
+          "value": "",
+          "id": "NA-3-7"
+        },
+        {
+          "command": "assertElementNotPresent",
+          "target": "css=[data-testid=agent-menu-list]",
+          "value": "",
+          "id": "NA-3-8"
+        },
+        {
+          "command": "executeScript",
+          "target": "const o=window.__opened; if(o[o.length-1]!=='new:agent:code-reviewer') throw new Error(o.join()); return true",
+          "value": "",
+          "id": "NA-3-9"
+        }
+      ]
+    },
+    {
+      "name": "NA-4..7: starring an agent makes New open it (yours, Kiro, Commonshell agent)",
+      "commands": [
+        {
+          "command": "setWindowSize",
+          "target": "1100x700",
+          "value": "",
+          "id": "NA-4-0"
+        },
+        {
+          "command": "open",
+          "target": "/tests/harness/knowledge.html?show=titlebar",
+          "value": "",
+          "id": "NA-4-1"
+        },
+        {
+          "command": "executeScript",
+          "target": "localStorage.removeItem('cs.new.default'); return true",
+          "value": "",
+          "id": "NA-4-2"
+        },
+        {
+          "command": "open",
+          "target": "/tests/harness/knowledge.html?show=titlebar",
+          "value": "",
+          "id": "NA-4-3"
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=agent-menu]",
+          "value": "15000",
+          "id": "NA-4-4"
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=agent-menu]",
+          "value": "",
+          "id": "NA-4-5"
+        },
+        {
+          "command": "waitForElementVisible",
+          "target": "css=[data-testid=default-star-agent-code-reviewer]",
+          "value": "5000",
+          "id": "NA-4-6"
+        },
+        {
+          "command": "executeScript",
+          "target": "window.__n=window.__opened.length; return true",
+          "value": "",
+          "id": "NA-4-7"
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=default-star-agent-code-reviewer]",
+          "value": "",
+          "id": "NA-4-8"
+        },
+        {
+          "command": "assertElementPresent",
+          "target": "css=[data-testid=agent-menu-list]",
+          "value": "",
+          "id": "NA-4-9"
+        },
+        {
+          "command": "executeScript",
+          "target": "if(window.__opened.length!==window.__n) throw new Error(window.__opened.join()); return true",
+          "value": "",
+          "id": "NA-4-10"
+        },
+        {
+          "command": "storeAttribute",
+          "target": "css=[data-testid=default-star-agent-code-reviewer]@aria-pressed",
+          "value": "p",
+          "id": "NA-4-11"
+        },
+        {
+          "command": "assert",
+          "target": "p",
+          "value": "true",
+          "id": "NA-4-12"
+        },
+        {
+          "command": "storeAttribute",
+          "target": "css=[data-testid=default-star-agent]@aria-pressed",
+          "value": "p",
+          "id": "NA-4-13"
+        },
+        {
+          "command": "assert",
+          "target": "p",
+          "value": "false",
+          "id": "NA-4-14"
+        },
+        {
+          "command": "executeScript",
+          "target": "if(window.__defaultAgent!=='code-reviewer') throw new Error(String(window.__defaultAgent)); return true",
+          "value": "",
+          "id": "NA-4-15"
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=agent-menu]",
+          "value": "",
+          "id": "NA-4-16"
+        },
+        {
+          "command": "waitForElementNotPresent",
+          "target": "css=[data-testid=agent-menu-list]",
+          "value": "3000",
+          "id": "NA-4-17"
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=session-new]",
+          "value": "",
+          "id": "NA-4-18"
+        },
+        {
+          "command": "executeScript",
+          "target": "const o=window.__opened; if(o[o.length-1]!=='new:agent') throw new Error(o.join()); return true",
+          "value": "",
+          "id": "NA-4-19"
+        },
+        {
+          "command": "storeAttribute",
+          "target": "css=[data-testid=session-new]@title",
+          "value": "t",
+          "id": "NA-4-20"
+        },
+        {
+          "command": "assert",
+          "target": "t",
+          "value": "New code-reviewer agent (⌘T)",
+          "id": "NA-4-21"
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=agent-menu]",
+          "value": "",
+          "id": "NA-4-22"
+        },
+        {
+          "command": "waitForElementVisible",
+          "target": "css=[data-testid=default-star-engine-kiro]",
+          "value": "5000",
+          "id": "NA-4-23"
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=default-star-engine-kiro]",
+          "value": "",
+          "id": "NA-4-24"
+        },
+        {
+          "command": "storeAttribute",
+          "target": "css=[data-testid=default-star-engine-kiro]@aria-pressed",
+          "value": "p",
+          "id": "NA-4-25"
+        },
+        {
+          "command": "assert",
+          "target": "p",
+          "value": "true",
+          "id": "NA-4-26"
+        },
+        {
+          "command": "storeAttribute",
+          "target": "css=[data-testid=default-star-agent-code-reviewer]@aria-pressed",
+          "value": "p",
+          "id": "NA-4-27"
+        },
+        {
+          "command": "assert",
+          "target": "p",
+          "value": "false",
+          "id": "NA-4-28"
+        },
+        {
+          "command": "assertSelectedValue",
+          "target": "css=[data-testid=new-default]",
+          "value": "engine:kiro",
+          "id": "NA-4-29"
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=agent-menu]",
+          "value": "",
+          "id": "NA-4-30"
+        },
+        {
+          "command": "waitForElementNotPresent",
+          "target": "css=[data-testid=agent-menu-list]",
+          "value": "3000",
+          "id": "NA-4-31"
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=session-new]",
+          "value": "",
+          "id": "NA-4-32"
+        },
+        {
+          "command": "executeScript",
+          "target": "const o=window.__opened; if(o[o.length-1]!=='new:kiro') throw new Error(o.join()); return true",
+          "value": "",
+          "id": "NA-4-33"
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=agent-menu]",
+          "value": "",
+          "id": "NA-4-34"
+        },
+        {
+          "command": "waitForElementVisible",
+          "target": "css=[data-testid=default-star-agent]",
+          "value": "5000",
+          "id": "NA-4-35"
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=default-star-agent]",
+          "value": "",
+          "id": "NA-4-36"
+        },
+        {
+          "command": "storeAttribute",
+          "target": "css=[data-testid=default-star-agent]@aria-pressed",
+          "value": "p",
+          "id": "NA-4-37"
+        },
+        {
+          "command": "assert",
+          "target": "p",
+          "value": "true",
+          "id": "NA-4-38"
+        },
+        {
+          "command": "executeScript",
+          "target": "if(window.__defaultAgent!==null) throw new Error(String(window.__defaultAgent)); return true",
+          "value": "",
+          "id": "NA-4-39"
+        },
+        {
+          "command": "storeAttribute",
+          "target": "css=[data-testid=session-new]@title",
+          "value": "t",
+          "id": "NA-4-40"
+        },
+        {
+          "command": "assert",
+          "target": "t",
+          "value": "New Commonshell agent (⌘T)",
+          "id": "NA-4-41"
+        },
+        {
+          "command": "executeScript",
+          "target": "localStorage.removeItem('cs.new.default'); return true",
+          "value": "",
+          "id": "NA-4-42"
+        }
+      ]
+    }
+  ]
+}

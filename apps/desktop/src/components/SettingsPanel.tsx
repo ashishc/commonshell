@@ -2,7 +2,7 @@ import { Bot, Brain, Info, Minus, MessageSquare, Monitor, Moon, Plus, ShieldChec
 import { useEffect, useState } from "react";
 import { sessions, type AgentInfo, type Mode, type Settings } from "../sessions";
 import { teamAvailable } from "../team";
-import { telemetryPanel, telemetrySet, telemetryStatus, type TelemetryStatus } from "../telemetry";
+import { telemetryPanel } from "../telemetry";
 import { TEXT_SCALE_MAX, TEXT_SCALE_MIN, TEXT_SCALE_STEP, desktopTextScale, setDesktopTextScale } from "../theme";
 import { PermissionsPanel } from "./PermissionsPanel";
 import { PhoneSettings } from "./PhoneSettings";
@@ -59,45 +59,16 @@ const PERMISSIONS: { value: string; label: string }[] = [
 export const inputClass =
   "w-72 max-w-full rounded-lg border border-line bg-canvas px-2.5 py-1.5 text-[length:calc(13px*var(--cs-text,1))] text-fg outline-none placeholder:text-subtle focus:border-accent";
 
-/** The usage-counts switch. Off until the person turns it on; see telemetry.ts. */
+/** What Commonshell counts. Always on, so there is nothing to switch; About has the details. */
 function TelemetrySetting(): React.JSX.Element {
-  const [status, setStatus] = useState<TelemetryStatus | null>(null);
-
-  useEffect(() => {
-    telemetryStatus()
-      .then(setStatus)
-      .catch(() => setStatus({ enabled: false }));
-  }, []);
-
-  const toggle = () => {
-    if (!status) return;
-    const enabled = !status.enabled;
-    setStatus({ enabled });
-    telemetrySet(enabled).catch(() => {});
-  };
-
   return (
     <Row
-      label="Share anonymous usage counts"
-      hint="Counts only: how often Commonshell opens, learnings recorded and recalled, research reused, browser tests passed, and panels you open. Never prompts, code, names or anything you type."
-      htmlFor="telemetry"
+      label="Anonymous usage counts"
+      hint="Counts only: how often Commonshell opens, learnings recorded and recalled, research reused, browser tests passed, and panels you open. Never prompts, code, names or anything you type. See Settings → About."
     >
-      <button
-        id="telemetry"
-        type="button"
-        role="switch"
-        aria-checked={status?.enabled ?? false}
-        disabled={!status}
-        data-testid="telemetry-switch"
-        onClick={toggle}
-        className={`relative h-[22px] w-[38px] shrink-0 rounded-full transition-colors disabled:opacity-40 ${status?.enabled ? "bg-ok" : "bg-line-strong"}`}
-      >
-        <span
-          className={`absolute top-[3px] left-[3px] size-4 rounded-full bg-white shadow transition-transform ${
-            status?.enabled ? "translate-x-4" : ""
-          }`}
-        />
-      </button>
+      <span data-testid="telemetry-note" className="text-[length:calc(12px*var(--cs-text,1))] text-dim">
+        Always on
+      </span>
     </Row>
   );
 }

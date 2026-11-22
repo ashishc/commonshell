@@ -112,7 +112,10 @@ if (params.get("show") === "projects") {
   const opened: string[] = ((window as unknown as { __opened: string[] }).__opened = []);
   const rec = (what: string) => () => opened.push(what);
   document.getElementById("root")!.style.cssText = "max-width:none;padding:0;margin:0;width:100%";
-  root.render(
+  // Settings → Default agent, as the title bar's stars set it (test-only).
+  let defaultAgent: string | null = null;
+  (window as unknown as { __defaultAgent: string | null }).__defaultAgent = null;
+  const render = () => root.render(
     <div className="w-full overflow-hidden rounded-lg border border-line bg-canvas">
       <TitleBar
         sessions={sessions}
@@ -127,6 +130,13 @@ if (params.get("show") === "projects") {
         }}
         onAgent={rec("new:agent")}
         onEngine={(id) => opened.push(`new:${id}`)}
+        onClaudeAgent={(a) => opened.push(`new:agent:${a}`)}
+        defaultAgent={defaultAgent}
+        onDefaultAgent={(a) => {
+          (window as unknown as { __defaultAgent: string | null }).__defaultAgent = a;
+          defaultAgent = a;
+          render();
+        }}
         onShell={rec("new:shell")}
         onClose={noop}
         onRename={noop}
@@ -144,6 +154,7 @@ if (params.get("show") === "projects") {
       />
     </div>,
   );
+  render();
   if (params.get("tabmenu") === "1") {
     setTimeout(() => {
       const tab = document.querySelector('[data-testid="session-tab-0"]') as HTMLElement | null;

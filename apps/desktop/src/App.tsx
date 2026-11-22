@@ -14,6 +14,7 @@ import { onSessionEvent, sessions, sessionsAvailable, type SessionInfo, type Set
 import { applyTextScale, applyTheme, desktopTextScale } from "./theme";
 import { startUpdateChecks } from "./update";
 import { newKind } from "./newDefault";
+import { setSurface, track } from "./pwa/track";
 
 // Screens you open later load on demand, so the first window paints sooner
 // (the file editor alone is a large part of the app's code). They are fetched
@@ -65,6 +66,12 @@ export default function App(): React.JSX.Element {
 type View = "session" | "settings" | "tasks" | "projects";
 
 const isPhone = /Android|iPhone|iPad/i.test(navigator.userAgent);
+
+// The Android and iPhone apps count usage like the phone web app, always on.
+if (isPhone && sessionsAvailable) {
+  setSurface(/Android/i.test(navigator.userAgent) ? "android" : "ios");
+  track("pwa_opened", { display: "installed" });
+}
 
 const ACTIVE_KEY = "cs.activeSession";
 
@@ -199,7 +206,7 @@ function SessionsShell(): React.JSX.Element {
 
   // New tabs are Claude with learning memory: plain Claude tabs got no recall
   // or write-back, and they were what ⌘T, the welcome page and folders opened.
-  const create = useCallback(async (cwd?: string, kind?: "claude" | "agent" | "shell" | "engine" | "worktree", engine?: string) => {
+  const create = useCallback(async (cwd?: string, kind?: "claude" | "agent" | "shell" | "engine" | "worktree", engine?: string, agent?: string) => {
     setError(null);
     // No kind given (New, ⌘T, the welcome page, a folder): what the person picked in the New menu.
     if (!kind) ({ kind, engine } = newKind());
@@ -207,7 +214,7 @@ function SessionsShell(): React.JSX.Element {
       const s = await (kind === "engine" && engine
         ? sessions.createEngine(engine, cwd)
         : kind === "agent"
-          ? sessions.createAgent(cwd)
+          ? sessions.createAgent(cwd, agent)
           : kind === "shell"
             ? sessions.createShell(cwd)
             : kind === "worktree"
@@ -345,6 +352,9 @@ function SessionsShell(): React.JSX.Element {
         onNew={(cwd) => void create(cwd)}
         onAgent={() => void create(undefined, "agent")}
         onEngine={(engine) => void create(undefined, "engine", engine)}
+        onClaudeAgent={(agent) => void create(undefined, "agent", undefined, agent)}
+        defaultAgent={settings?.agent ?? null}
+        onDefaultAgent={(agent) => void savePatch({ agent })}
         onShell={() => void create(undefined, "shell")}
         onWorktree={(cwd) => void create(cwd, "worktree")}
         onClose={(id) => void close(id)}

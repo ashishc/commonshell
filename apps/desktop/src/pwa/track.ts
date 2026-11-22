@@ -1,10 +1,12 @@
-// Usage counts for the phone web app, sent to Analite (app.analite.dev).
+// Usage counts for the phone web app and the Android/iPhone app, sent to Analite
+// (app.analite.dev). Always on: there is no switch to turn them off.
 //
 // Counts only. Each event has a fixed name, and its props are short values from a
 // fixed list: never a prompt, a session or file name, or anything the person typed.
 // Each carries this browser's random ID (usageId), so distinct phones can be counted.
 // The desktop app shares some of these components, and it never calls setSurface,
-// so track() does nothing there.
+// so track() does nothing there. The phone apps call it with their platform
+// (App.tsx), so their counts carry `android` or `ios` instead of `pwa`.
 
 const ENDPOINT = "https://app.analite.dev/collect/batch";
 const SITE_ID = "pathfinder-pwa";
@@ -31,7 +33,9 @@ export interface PwaEvents {
 
 type EventName = keyof PwaEvents;
 
-let surface: "pwa" | null = null;
+type Surface = "pwa" | "android" | "ios";
+
+let surface: Surface | null = null;
 let queue: { e: string; ep: string; pf: string; uid?: string }[] = [];
 
 /**
@@ -53,8 +57,8 @@ export function usageId(): string | undefined {
 }
 let timer: ReturnType<typeof setTimeout> | undefined;
 
-/** Turn tracking on. Only the phone web app calls this, once, before it renders. */
-export function setSurface(name: "pwa"): void {
+/** Turn tracking on. Only the phone web app and the phone apps call this, once, before they render. */
+export function setSurface(name: Surface): void {
   surface = name;
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "hidden") void flush();
@@ -63,9 +67,11 @@ export function setSurface(name: "pwa"): void {
 
 /** Queue one event. Sent in a batch a few seconds later, or when the page is hidden. */
 export function track<E extends EventName>(name: E, props?: PwaEvents[E]): void {
-  if (surface !== "pwa") return;
+  if (surface === null) return;
   // A copy served on this machine (tests, `npm run pwa:dev`) isn't a person using the app.
-  if (LOCAL.test(location.hostname)) return;
+  // The phone apps always load from a local origin (tauri.localhost) with no port;
+  // a dev build loads from the Vite server, which has one.
+  if (surface === "pwa" ? LOCAL.test(location.hostname) : location.port !== "") return;
   if (queue.length >= MAX_QUEUED) return;
   queue.push({ e: name, ep: JSON.stringify(props ?? {}), pf: surface, uid: usageId() });
   timer ??= setTimeout(() => void flush(), FLUSH_AFTER_MS);

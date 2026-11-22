@@ -184,6 +184,10 @@ pub struct SessionInfo {
     /// which one, so a phone can show it as chat (see [`cli`]).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub cli_agent: Option<cli::CliAgent>,
+    /// The Claude Code agent (`--agent`) this tab was started with, picked
+    /// in the New menu. Unset: the default agent in settings.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub claude_agent: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -319,6 +323,8 @@ struct SavedSession {
     engine_session: Option<String>,
     #[serde(default)]
     worktree: Option<worktree::Worktree>,
+    #[serde(default)]
+    claude_agent: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -337,6 +343,8 @@ struct RecentSession {
     engine_session: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     worktree: Option<worktree::Worktree>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    claude_agent: Option<String>,
 }
 
 /// Called with (session id, cwd) after an agent tab is closed.
@@ -478,6 +486,7 @@ impl Manager {
                     engine_session: s.engine_session,
                     worktree: s.worktree,
                     cli_agent: None,
+                    claude_agent: s.claude_agent,
                 })
             })
             .collect();
@@ -518,6 +527,7 @@ impl Manager {
             "sessions": inner.sessions.iter().map(|s| json!({
                 "id": s.info.id, "title": s.info.title, "title_source": s.info.title_source, "cwd": s.info.cwd, "agent": s.info.agent, "shell": s.info.shell,
                 "engine": s.info.engine, "engine_session": s.info.engine_session, "worktree": s.info.worktree,
+                "claude_agent": s.info.claude_agent,
             })).collect::<Vec<_>>(),
             "recent": inner.recent,
             "active": inner.active,
@@ -578,7 +588,7 @@ impl Manager {
         let custom = self.lock().settings.engines.clone();
         engines::find(&custom, engine)
             .with_context(|| format!("no coding agent called {engine}"))?;
-        self.create_with(cwd, true, false, Some(engine.to_string()), None)
+        self.create_with(cwd, true, false, Some(engine.to_string()), None, None)
     }
 
     /// The coding agents a tab can run, and which are installed here.
@@ -589,13 +599,23 @@ impl Manager {
 
     /// Open a tab running the login shell instead of Claude.
     pub fn create_shell(&self, cwd: Option<String>) -> Result<SessionInfo> {
-        self.create_with(cwd, false, true, None, None)
+        self.create_with(cwd, false, true, None, None, None)
     }
 
     /// Open a Commonshell agent tab: Claude with learning memory (recall at
     /// start, write-back at end) wired in through [`Manager::set_agent`].
     pub fn create_agent(&self, cwd: Option<String>) -> Result<SessionInfo> {
-        self.create_with(cwd, true, false, None, None)
+        self.create_with(cwd, true, false, None, None, None)
+    }
+
+    /// Open a Commonshell agent tab running one of the Claude Code agents
+    /// on this Mac (`--agent`, see [`agents`]) instead of the default one.
+    pub fn create_claude_agent(&self, cwd: Option<String>, agent: &str) -> Result<SessionInfo> {
+        let agent = agent.trim();
+        if agent.is_empty() {
+            bail!("no agent named");
+        }
+        self.create_with(cwd, true, false, None, None, Some(agent.to_string()))
     }
 
     /// The folder a new tab opens in: the one asked for, else the default
@@ -622,7 +642,7 @@ impl Manager {
             None => worktree::root()?,
         };
         let wt = worktree::create_in(&root, Path::new(&dir), &uuid::Uuid::new_v4().to_string())?;
-        self.create_with(Some(wt.path.clone()), true, false, None, Some(wt))
+        self.create_with(Some(wt.path.clone()), true, false, None, Some(wt), None)
     }
 
     fn create_with(
@@ -632,6 +652,7 @@ impl Manager {
         shell: bool,
         engine: Option<String>,
         worktree: Option<worktree::Worktree>,
+        claude_agent: Option<String>,
     ) -> Result<SessionInfo> {
         let cwd = self.resolve_cwd(cwd)?;
         let info = {
@@ -660,6 +681,7 @@ impl Manager {
                 engine_session: None,
                 worktree,
                 cli_agent: None,
+                claude_agent,
             };
             inner.sessions.push(new_session(info.clone()));
             self.save(&inner);
@@ -709,6 +731,7 @@ impl Manager {
                         engine: s.info.engine.clone(),
                         engine_session: s.info.engine_session.clone(),
                         worktree: s.info.worktree.clone(),
+                        claude_agent: s.info.claude_agent.clone(),
                     },
                 );
             }
@@ -872,6 +895,7 @@ impl Manager {
                 engine_session: r.engine_session,
                 worktree: r.worktree,
                 cli_agent: None,
+                claude_agent: r.claude_agent,
             };
             inner.sessions.push(new_session(info.clone()));
             self.save(&inner);
@@ -1764,8 +1788,11 @@ impl Manager {
 
         let (settings, cwd, size, generation, shell) = {
             let mut inner = self.lock();
-            let settings = inner.settings.clone();
+            let mut settings = inner.settings.clone();
             let s = inner.get(id)?;
+            if let Some(a) = &s.info.claude_agent {
+                settings.agent = Some(a.clone());
+            }
             s.info.mode = if s.info.shell {
                 Mode::Terminal
             } else {
@@ -3135,6 +3162,7 @@ mod tests {
             prompt: None,
             worktree: None,
             cli_agent: None,
+            claude_agent: None,
         };
         use cli::Convo;
         assert_eq!(convo_of(&info(false, None, None)), Some(Convo::Claude("tab1".into())));
