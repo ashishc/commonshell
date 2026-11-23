@@ -62,8 +62,26 @@ notarize() {
   fi
 }
 
-# 1. Build the app only (the disk image is made below, without Finder).
-(cd "$ROOT/apps/desktop" && npx tauri build --target universal-apple-darwin --bundles app)
+# 1. Build the app only (the disk image is made below, without Finder). The
+# embedding and reranking models go in Resources/models once, instead of inside
+# the program, where a universal app would carry them twice (cs-core/src/models.rs).
+(cd "$ROOT/apps/desktop" && npx tauri build --target universal-apple-darwin --bundles app --features external-models)
+MODELS=""
+for arch in aarch64 x86_64; do
+  out=$(ls -td "$ROOT"/target/$arch-apple-darwin/release/build/cs-core-*/out 2>/dev/null | while read -r d; do
+    [ -f "$d/minilm.f16.safetensors" ] && echo "$d" && break; done)
+  [ -n "$out" ] || { echo "No models from the $arch build." >&2; exit 1; }
+  if [ -z "$MODELS" ]; then MODELS=$out; else
+    for f in minilm.f16.safetensors tokenizer.json config.json rerank/model.f16.safetensors rerank/tokenizer.json rerank/config.json; do
+      cmp -s "$MODELS/$f" "$out/$f" || { echo "The two builds' $f differ." >&2; exit 1; }
+    done
+  fi
+done
+rm -rf "$APP/Contents/Resources/models"
+mkdir -p "$APP/Contents/Resources/models/rerank"
+for f in minilm.f16.safetensors tokenizer.json config.json rerank/model.f16.safetensors rerank/tokenizer.json rerank/config.json; do
+  cp "$MODELS/$f" "$APP/Contents/Resources/models/$f"
+done
 
 # 2. Sign with the hardened runtime and a secure timestamp, as notarization requires:
 # the helper programs inside the bundle first (such as Resources/bin/cs), then the app.

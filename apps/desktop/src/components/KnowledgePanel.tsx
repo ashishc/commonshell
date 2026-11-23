@@ -23,6 +23,7 @@ const AGENT_LABEL: Record<string, string> = {
   antigravity: "Antigravity",
   opencode: "OpenCode",
   kiro: "Kiro",
+  grok: "Grok",
 };
 
 function plural(n: number, one: string, many = `${one}s`): string {

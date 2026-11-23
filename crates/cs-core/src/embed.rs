@@ -1,4 +1,4 @@
-//! Local sentence embeddings: all-MiniLM-L6-v2 compiled into the binary.
+//! Local sentence embeddings: all-MiniLM-L6-v2, shipped with the app (see `models`).
 //! Nothing is sent over the network.
 
 use std::sync::OnceLock;
@@ -9,12 +9,10 @@ use candle_nn::VarBuilder;
 use candle_transformers::models::bert::{BertModel, Config};
 use tokenizers::{PaddingParams, Tokenizer, TruncationParams};
 
+use crate::models::model_file;
+
 pub const DIM: usize = 384;
 const MAX_TOKENS: usize = 256;
-
-static WEIGHTS: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/minilm.f16.safetensors"));
-static TOKENIZER: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/tokenizer.json"));
-static CONFIG: &str = include_str!(concat!(env!("OUT_DIR"), "/config.json"));
 
 pub struct Embedder {
     model: BertModel,
@@ -46,10 +44,11 @@ pub fn to_blob(v: &[f32]) -> Vec<u8> {
 
 impl Embedder {
     fn load() -> Result<Self> {
-        let config: Config = serde_json::from_str(CONFIG)?;
-        let vb = VarBuilder::from_slice_safetensors(WEIGHTS, DType::F32, &Device::Cpu)?;
+        let config: Config = serde_json::from_slice(&model_file!("config.json")?)?;
+        let weights = model_file!("minilm.f16.safetensors")?;
+        let vb = VarBuilder::from_slice_safetensors(&weights, DType::F32, &Device::Cpu)?;
         let model = BertModel::load(vb, &config)?;
-        let mut tokenizer = Tokenizer::from_bytes(TOKENIZER).map_err(|e| anyhow!("{e}"))?;
+        let mut tokenizer = Tokenizer::from_bytes(model_file!("tokenizer.json")?).map_err(|e| anyhow!("{e}"))?;
         tokenizer.with_padding(Some(PaddingParams::default()));
         tokenizer
             .with_truncation(Some(TruncationParams { max_length: MAX_TOKENS, ..Default::default() }))
@@ -109,4 +108,3 @@ mod tests {
         assert!(cosine(&a, &b[0]) > 0.999);
     }
 }
-

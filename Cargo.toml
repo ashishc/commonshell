@@ -44,3 +44,8 @@ lto = true
 codegen-units = 1
 strip = true
 panic = "abort"
+
+# Release builds drop the symbol table (about 14 MB per architecture). Panic
+# backtraces from a release build then show addresses, not function names.
+[profile.release]
+strip = true
