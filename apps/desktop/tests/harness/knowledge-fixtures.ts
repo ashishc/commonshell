@@ -288,6 +288,8 @@ export const mocks: Record<string, (payload?: unknown) => unknown> = {
     if (name === "phone_status") return { paired: true, mac: { id: "m1", name: "Sam's MacBook" }, macs: [{ id: "m1", name: "Sam's MacBook" }], connected: true };
     if (name === "link") return { state: "connected", mac: "Sam's MacBook", error: null };
     if (name === "list") return { sessions: phoneSessions, settings: { theme: new URLSearchParams(location.search).get("theme") ?? "system", mode: "chat", permission_mode: "", model: "", engines: [] } };
+    // ?historyDelay=never: the Mac never answers history (the list from last time must show).
+    if (name === "history" && new URLSearchParams(location.search).get("historyDelay") === "never") return new Promise(() => {});
     if (name === "history" && new URLSearchParams(location.search).get("show") === "sidebar") return { entries: [
       ...pastChats.map((c) => ({ id: c.id, title: c.title, cwd: c.cwd, open: false, status: null, shell: false, engine: c.engine, preview: c.said[0][1], last_active: Math.floor(Date.now() / 1000) - c.ago })),
     ] };
