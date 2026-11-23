@@ -2,12 +2,12 @@ import { AppWindow, Check, ChevronDown, FileCode2, Globe, Laptop, LayoutGrid, Li
 import { Suspense, lazy, useCallback, useEffect, useRef, useState } from "react";
 import { APPS, type AppId } from "../apps";
 import type { NewKind } from "./PhoneNewSession";
-import { onSessionEvent, sessions, type SessionInfo } from "../sessions";
+import { onSessionEvent, sessions, type HistoryEntry, type SessionInfo } from "../sessions";
 import { applyTextScale, applyTheme, phoneTextScale, phoneTheme } from "../theme";
 import { ChatView } from "./ChatView";
 import { type BrowseState, Microbrowser, type LiveEvent, type RunSource, useLiveRun } from "./Microbrowser";
 import { Logo } from "./Logo";
-import { SessionRow, useHistory } from "./SessionsPanel";
+import { SessionRow } from "./SessionsPanel";
 import { HistoryResults, useHistorySearch } from "./HistorySearch";
 import { SavingsChip } from "./SavingsChip";
 import { track } from "../pwa/track";
@@ -103,6 +103,8 @@ const APP_KEY = "cs.phone.app";
 const VIEW_KEY = "cs.phone.view";
 const STATUS_KEY = "cs.phone.status";
 const LIST_KEY = "cs.phone.list";
+/** The Sessions sheet's history from last time, per Mac (`.<mac id>`). */
+const HISTORY_KEY = "cs.phone.history";
 
 /** Android stops the app in the background and may end it; on the next start
  * the last screen is shown from these at once, then brought up to date. */
@@ -699,6 +701,7 @@ function PhoneSessions(props: {
           type="button"
           onClick={() => setPicker(true)}
           aria-label="Choose a session"
+          data-testid="phone-session-picker"
           className="flex min-w-0 flex-1 flex-col items-start rounded-xl py-1 pr-2 text-left active:opacity-70"
         >
           <span className="flex max-w-full items-center gap-1.5">
@@ -892,6 +895,8 @@ function PhoneSessions(props: {
 
       {picker && (
         <SessionPicker
+          open={list}
+          historyKey={`${HISTORY_KEY}.${props.mac?.id ?? "local"}`}
           macs={props.macs}
           mac={props.mac}
           onSwitchMac={(id) => {
@@ -945,6 +950,10 @@ function PhoneSessions(props: {
 }
 
 function SessionPicker(props: {
+  /** The sessions open on the Mac, as this phone last heard (kept on the phone). */
+  open: SessionInfo[] | null;
+  /** Where the last history is kept on this phone, per Mac. */
+  historyKey: string;
   macs: Mac[];
   mac: Mac | null;
   onSwitchMac: (id: string) => void;
@@ -954,7 +963,35 @@ function SessionPicker(props: {
   onNew: () => void;
   onMore: (id: string, title: string) => void;
 }): React.JSX.Element {
-  const { entries } = useHistory();
+  // History reads every past conversation on the Mac, so it can take a while, or
+  // fail while the link is down. Show what is known at once: the open sessions
+  // this phone already has, and the history from last time.
+  const [past, setPast] = useState(() => readJson<HistoryEntry[]>(props.historyKey));
+  useEffect(() => {
+    let alive = true;
+    sessions.history().then(
+      (fresh) => {
+        if (!alive) return;
+        setPast(fresh);
+        writeJson(props.historyKey, fresh);
+      },
+      // Unreachable: keep what is shown (the open sessions, last history).
+      () => alive && setPast((p) => p ?? []),
+    );
+    return () => {
+      alive = false;
+    };
+  }, [props.historyKey]);
+  const entries: HistoryEntry[] | null =
+    props.open === null
+      ? past
+      : [
+          ...props.open.map((s): HistoryEntry => {
+            const h = past?.find((e) => e.id === s.id);
+            return { id: s.id, title: s.title, cwd: s.cwd, open: true, status: s.status, shell: s.shell, engine: s.engine ?? null, last_active: h?.last_active ?? null, preview: h?.preview ?? null };
+          }),
+          ...(past ?? []).filter((e) => !e.open),
+        ];
   // Active: sessions open on the Mac now. History: sessions you closed, which reopen.
   const [which, setWhich] = useState<"active" | "history">("active");
   // History: a deep search inside past conversations, on the Mac.

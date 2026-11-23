@@ -277,8 +277,15 @@
               return { sessions: [structuredClone(session)], settings: structuredClone(fake.settings) };
             case "permissions":
               return { mode: fake.settings.permissions, stats: {}, projects: {}, recent: [] };
-            case "history":
-              return { entries: [session, ...fake.created].map((s) => ({ id: s.id, title: s.title, cwd: s.cwd, open: true, status: s.status, last_active: null, preview: null, shell: s.shell })) };
+            // ?historyDelay=ms answers late (never: not at all); fake.historyFails fails it.
+            case "history": {
+              const delay = q.get("historyDelay");
+              if (delay === "never") await new Promise(() => {});
+              if (delay) await wait(Number(delay));
+              if (fake.historyFails) throw "can't reach Studio";
+              const open = [session, ...fake.created].map((s) => ({ id: s.id, title: s.title, cwd: s.cwd, open: true, status: s.status, last_active: null, preview: s.id === "s1" ? "Make login work" : null, shell: s.shell }));
+              return { entries: [...open, { id: "h1", title: "Old refactor", cwd: "/Users/me/app", open: false, status: null, last_active: 1763700000, preview: "Split the router", shell: false }] };
+            }
             case "microbrowser_replay":
               return { events: [] };
             case "files": {
