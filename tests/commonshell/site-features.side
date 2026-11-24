@@ -38,7 +38,7 @@
         },
         {
           "command": "executeScript",
-          "target": "const want=['Agents in tabs','Learning memory','Research reuse','Fewer tokens','Browser tests you can watch','Phone access','Projects and task plans','Scheduled sessions','Files beside the chat','Worktrees','Team memory','Permissions you control'];const got=[...document.querySelectorAll('ul.features.tray > li:not(.ext) strong')].map(s=>s.textContent.trim());if(JSON.stringify(got)!==JSON.stringify(want))throw new Error('titles '+got.join(', '));return 1;",
+          "target": "const want=['Agents in tabs','Learning memory','Research reuse','Fewer tokens','Tests you can watch, web and phone','Phone access','Projects and task plans','Scheduled sessions','Files beside the chat','Worktrees','Team memory','Permissions you control'];const got=[...document.querySelectorAll('ul.features.tray > li:not(.ext) strong')].map(s=>s.textContent.trim());if(JSON.stringify(got)!==JSON.stringify(want))throw new Error('titles '+got.join(', '));return 1;",
           "value": "",
           "id": "SF1-5"
         },

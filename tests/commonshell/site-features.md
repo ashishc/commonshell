@@ -16,7 +16,7 @@ a wide "Create extensions" tile (`li.ext`). It replaces the old "Three things it
 2. Look at `ul.features.tray`.
    Expected: it is a grid with 4 columns on a raised (tray) background with rounded corners, holding 13 items: 12 tiles in 3 rows of 4, each with a white (surface) background, a 1px border and rounded corners.
 3. Look at the tile titles in order.
-   Expected: Agents in tabs, Learning memory, Research reuse, Fewer tokens, Browser tests you can watch, Phone access, Projects and task plans, Scheduled sessions, Files beside the chat, Worktrees, Team memory, Permissions you control.
+   Expected: Agents in tabs, Learning memory, Research reuse, Fewer tokens, Tests you can watch, web and phone, Phone access, Projects and task plans, Scheduled sessions, Files beside the chat, Worktrees, Team memory, Permissions you control.
 4. Look at a feature tile.
    Expected: one inline SVG icon (`aria-hidden="true"`) in a rounded 44px tile, above the title, which sits above the text.
 5. Look at the last item, `li.ext`.
