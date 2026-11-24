@@ -1,0 +1,431 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Commonshell: the coding agent that remembers what worked</title>
+  <meta name="description" content="A coding agent that remembers what worked on your project. Commonshell runs Claude Code on your Mac and gives each session what the last one learned.">
+  <meta name="keywords" content="Commonshell, AI coding agent, Claude Code, agent memory, learning memory, task agent, macOS, local-first, web testing, Selenium IDE">
+  <meta name="author" content="Commonshell">
+  <meta name="robots" content="index, follow, max-image-preview:large">
+  <meta name="theme-color" content="#fafaf7">
+  <link rel="canonical" href="https://commonshell.com/">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="icon" href="/icon-192.png" type="image/png" sizes="192x192">
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Commonshell">
+  <meta property="og:title" content="Commonshell: the coding agent that remembers what worked">
+  <meta property="og:description" content="A coding agent that remembers what worked on your project. For software builders who use Claude Code on a Mac.">
+  <meta property="og:url" content="https://commonshell.com/">
+  <meta property="og:image" content="https://commonshell.com/og/commonshell.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:locale" content="en_US">
+
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Commonshell: the coding agent that remembers what worked">
+  <meta name="twitter:description" content="A coding agent that remembers what worked on your project. For software builders who use Claude Code on a Mac.">
+  <meta name="twitter:image" content="https://commonshell.com/og/commonshell.png">
+
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "SoftwareApplication",
+        "@id": "https://commonshell.com/#software",
+        "name": "Commonshell",
+        "applicationCategory": "DeveloperApplication",
+        "applicationSubCategory": "AI coding agent",
+        "operatingSystem": "macOS 13 or later, Windows 10 or 11 (preview)",
+        "description": "A local-first AI coding agent for macOS. It runs Claude Code in tabs and recalls learnings from earlier sessions.",
+        "url": "https://commonshell.com/",
+        "publisher": { "@id": "https://commonshell.com/#organization" },
+        "featureList": [
+          "Claude Code session tabs",
+          "Learning memory recalled at the start of each session",
+          "Research reuse with fetch date and source",
+          "Task plans with status and attempts",
+          "Browser web tests in Selenium IDE format",
+          "Phone access over an encrypted link"
+        ]
+      },
+      {
+        "@type": "Organization",
+        "@id": "https://commonshell.com/#organization",
+        "name": "Commonshell",
+        "url": "https://commonshell.com/",
+        "logo": "https://commonshell.com/icon-192.png"
+      },
+      {
+        "@type": "FAQPage",
+        "mainEntity": [
+          {
+            "@type": "Question",
+            "name": "What is Commonshell?",
+            "acceptedAnswer": { "@type": "Answer", "text": "Commonshell is a local-first AI coding agent for macOS by Commonshell. It runs the Claude Code CLI in session tabs and keeps learnings from earlier sessions so the next session starts further along." }
+          },
+          {
+            "@type": "Question",
+            "name": "Does Commonshell send my code to Commonshell?",
+            "acceptedAnswer": { "@type": "Answer", "text": "No. Tasks, learnings and project files stay on your Mac under ~/.pathfinder. Anonymous usage counts never include prompts, code, or file and project names. Claude Code talks to Anthropic under your own account." }
+          },
+          {
+            "@type": "Question",
+            "name": "Is Claude Code included?",
+            "acceptedAnswer": { "@type": "Answer", "text": "No. Install Claude Code with Anthropic's installer and sign in with your own account. Commonshell's Setup screen checks for it." }
+          },
+          {
+            "@type": "Question",
+            "name": "Which Macs does Commonshell run on?",
+            "acceptedAnswer": { "@type": "Answer", "text": "macOS 13 or later, on Apple silicon or Intel. A preview for Windows 10 and 11 (64-bit) is also available." }
+          }
+        ]
+      }
+    ]
+  }
+  </script>
+
+  <style>
+    :root {
+      --ink: #1b1d22;
+      --muted: #5d6270;
+      --paper: #fafaf7;
+      --surface: #ffffff;
+      --raised: #f1f1ec;
+      --line: #e4e4dd;
+      --accent: #2f6fdb;
+      --accent-ink: #1f56b4;
+    }
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body { margin: 0; font: 17px/1.6 system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--ink); background: var(--paper); }
+    a { color: var(--accent-ink); }
+    :focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; border-radius: 4px; }
+    .skip { position: absolute; left: -9999px; top: 8px; background: var(--ink); color: #fff; padding: 8px 12px; border-radius: 6px; z-index: 10; }
+    .skip:focus { left: 8px; }
+    .wrap { max-width: 1040px; margin: 0 auto; padding: 0 24px; }
+
+    header.site { border-bottom: 1px solid var(--line); background: var(--paper); }
+    header.site .wrap { display: flex; justify-content: space-between; align-items: center; padding-top: 18px; padding-bottom: 18px; }
+    .brand { font-weight: 700; font-size: 19px; text-decoration: none; color: var(--ink); }
+    nav a { margin-left: 22px; color: var(--muted); text-decoration: none; font-size: 15px; }
+    nav a:hover { color: var(--ink); }
+
+    .hero { padding-top: 72px; padding-bottom: 56px; }
+    .eyebrow { font-size: 13px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--accent-ink); margin: 0 0 14px; }
+    h1 { font-size: clamp(34px, 5vw, 52px); line-height: 1.1; margin: 0 0 20px; letter-spacing: -0.02em; max-width: 760px; }
+    .lead { font-size: clamp(18px, 2vw, 21px); color: var(--muted); max-width: 640px; margin: 0; }
+    .actions { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin-top: 30px; }
+    .btn { display: inline-block; padding: 12px 20px; border-radius: 8px; font-weight: 600; text-decoration: none; font-size: 16px; }
+    .btn-primary { background: var(--ink); color: #fff; }
+    .btn-primary[aria-disabled="true"] { background: #6b6e76; cursor: not-allowed; }
+    .btn-ghost { color: var(--ink); border: 1px solid #c9c9c0; background: var(--surface); }
+    .btn-ghost:hover { background: var(--raised); }
+    .note { font-size: 14px; color: var(--muted); margin: 0; }
+
+    .shot { margin-top: 56px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); overflow: hidden; box-shadow: 0 1px 2px rgba(27,29,34,0.04), 0 12px 32px rgba(27,29,34,0.06); }
+    .shot-bar { display: flex; gap: 6px; align-items: flex-end; padding: 10px 12px 0; background: var(--raised); border-bottom: 1px solid var(--line); overflow-x: auto; }
+    .dot { width: 11px; height: 11px; border-radius: 50%; background: #d7d7cf; margin: 0 0 12px 4px; }
+    .tab { font-size: 13px; padding: 8px 14px; border-radius: 8px 8px 0 0; color: var(--muted); background: transparent; white-space: nowrap; display: flex; align-items: center; gap: 8px; }
+    .tab.on { background: var(--surface); color: var(--ink); border: 1px solid var(--line); border-bottom-color: var(--surface); margin-bottom: -1px; }
+    .led { width: 7px; height: 7px; border-radius: 50%; display: inline-block; }
+    .led-busy { background: var(--accent); }
+    .led-done { background: #3a9d6b; }
+    .led-idle { background: #b8b8ae; }
+    .shot-body { padding: 22px 24px 26px; font-family: ui-monospace, Menlo, monospace; font-size: 13.5px; line-height: 1.7; color: var(--ink); overflow-wrap: anywhere; }
+    .shot-body .dim { color: var(--muted); }
+    .shot-body .ok { color: #2d7d55; }
+    .shot-caption { font-size: 13px; color: var(--muted); padding: 0 24px 16px; margin: 0; font-family: system-ui, sans-serif; }
+
+    section.block { padding-top: 64px; padding-bottom: 64px; border-top: 1px solid var(--line); }
+    .kicker { font-size: 13px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); margin: 0 0 10px; }
+    h2 { font-size: clamp(26px, 3.4vw, 34px); line-height: 1.2; margin: 0 0 14px; letter-spacing: -0.015em; max-width: 720px; }
+    .sub { color: var(--muted); max-width: 680px; margin: 0 0 36px; font-size: 18px; }
+
+    .proof-bar { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 0; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
+    .proof-bar div { padding: 20px 22px; border-right: 1px solid var(--line); }
+    .proof-bar div:last-child { border-right: 0; }
+    .proof-bar strong { display: block; font-size: 17px; margin-bottom: 4px; }
+    .proof-bar span { font-size: 14.5px; color: var(--muted); }
+
+    .problem { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 20px; }
+    .problem blockquote { margin: 0; padding: 22px 24px; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; font-size: 16px; color: var(--ink); }
+    .problem blockquote small { display: block; margin-top: 10px; color: var(--muted); font-size: 14px; }
+
+    .steps { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 24px; counter-reset: step; list-style: none; padding: 0; margin: 0; }
+    .steps li { counter-increment: step; padding: 22px 0 0; border-top: 2px solid var(--ink); }
+    .steps li::before { content: counter(step, decimal-leading-zero); display: block; font-size: 13px; font-weight: 600; color: var(--muted); margin-bottom: 8px; font-variant-numeric: tabular-nums; }
+    .steps h3 { font-size: 19px; margin: 0 0 8px; }
+    .steps p { margin: 0; color: var(--muted); font-size: 16px; }
+    .keys { display: inline-block; font-family: ui-monospace, Menlo, monospace; font-size: 13px; background: var(--raised); border: 1px solid var(--line); border-radius: 5px; padding: 1px 6px; color: var(--ink); }
+
+    .pillars { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 20px; }
+    .pillar { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 26px 26px 24px; display: flex; flex-direction: column; }
+    .pillar h3 { font-size: 20px; line-height: 1.3; margin: 0 0 10px; }
+    .pillar p { margin: 0 0 16px; color: var(--muted); font-size: 16px; }
+    .pillar .proof { margin-top: auto; font-size: 14.5px; color: var(--ink); border-top: 1px solid var(--line); padding-top: 14px; }
+
+    .features { columns: 2 320px; column-gap: 40px; margin: 0; padding: 0; list-style: none; }
+    .features li { break-inside: avoid; padding: 14px 0; border-bottom: 1px solid var(--line); }
+    .features strong { display: block; font-size: 16px; margin-bottom: 2px; }
+    .features span { color: var(--muted); font-size: 15.5px; }
+
+    .privacy { background: var(--ink); color: #f1f1ec; border-radius: 16px; padding: 44px 40px; }
+    .privacy h2 { color: #fff; }
+    .privacy .kicker { color: #aeb3bd; }
+    .privacy ul { margin: 18px 0 0; padding-left: 20px; }
+    .privacy li { margin-bottom: 10px; color: #dcdcd5; }
+    .privacy a { color: #9dc0ff; }
+
+    .req { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 0; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); overflow: hidden; }
+    .req div { padding: 20px 22px; border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+    .req strong { display: block; margin-bottom: 4px; }
+    .req span { font-size: 15px; color: var(--muted); }
+
+    .faq { display: grid; gap: 0; max-width: 780px; }
+    .faq details { border-bottom: 1px solid var(--line); padding: 18px 0; }
+    .faq details:first-child { border-top: 1px solid var(--line); }
+    .faq summary { cursor: pointer; font-weight: 600; font-size: 17px; list-style: none; display: flex; justify-content: space-between; gap: 16px; }
+    .faq summary::-webkit-details-marker { display: none; }
+    .faq summary::after { content: "+"; color: var(--muted); font-weight: 400; font-size: 22px; line-height: 1; }
+    .faq details[open] summary::after { content: "–"; }
+    .faq details p { margin: 12px 0 0; color: var(--muted); font-size: 16px; }
+
+    .final { padding-top: 64px; padding-bottom: 72px; border-top: 1px solid var(--line); }
+    .final h2 { margin-bottom: 12px; }
+    footer.site { padding: 32px 0; color: var(--muted); font-size: 14px; border-top: 1px solid var(--line); }
+    footer.site .wrap { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px; }
+    footer.site a { color: var(--muted); }
+
+    @media (max-width: 640px) {
+      .hero { padding-top: 48px; padding-bottom: 40px; }
+      section.block { padding-top: 48px; padding-bottom: 48px; }
+      .proof-bar div { border-right: 0; border-bottom: 1px solid var(--line); }
+      .proof-bar div:last-child { border-bottom: 0; }
+      .privacy { padding: 30px 24px; }
+      nav a { margin-left: 14px; font-size: 14px; }
+      header.site .wrap { gap: 12px; }
+      nav { display: flex; gap: 14px; flex-shrink: 0; }
+      nav a { margin-left: 0; }
+      nav a, .brand { white-space: nowrap; }
+      .tab { padding: 7px 10px; }
+    }
+  </style>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+
+  <header class="site">
+    <div class="wrap">
+      <a class="brand" href="/">Commonshell</a>
+      <nav aria-label="Main">
+        <a href="#how">How it works</a>
+        <a href="/research/memory-for-agents/">Research</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main">
+    <div class="wrap hero">
+      <p class="eyebrow">For software builders who use Claude Code on a Mac</p>
+      <h1>A coding agent that remembers what worked on your project.</h1>
+      <p class="lead">Commonshell runs Claude Code in tabs on your Mac. It records what worked, what failed and why, and gives that back to the next session on the same project. Your learnings stay on your machine.</p>
+      <div class="actions">
+        <a class="btn btn-primary" href="https://dl.commonshell.com/mac/Commonshell_0.1.3_universal.dmg">Download for macOS</a>
+        <a class="btn btn-ghost" href="https://dl.commonshell.com/windows/Commonshell_0.1.3-2_x64-setup.exe">Download for Windows</a>
+        <a class="btn btn-ghost" href="#how">See how it works</a>
+      </div>
+      <p class="note" style="margin-top:12px">Preview 0.1.3 · macOS 13 or later · Apple silicon and Intel · 130 MB · Windows 10/11 preview, 92 MB · <a href="#install">How to install</a></p>
+
+      <figure class="shot" aria-labelledby="shot-caption">
+        <div class="shot-bar" role="presentation">
+          <span class="dot"></span><span class="dot"></span><span class="dot"></span>
+          <div class="tab on"><span class="led led-busy"></span>api-server</div>
+          <div class="tab"><span class="led led-done"></span>web-checkout</div>
+          <div class="tab"><span class="led led-idle"></span>docs</div>
+        </div>
+        <div class="shot-body">
+          <div><span class="dim">~/code/api-server</span> · Claude Code · recalled 3 learnings</div>
+          <div class="dim">› worked: run migrations with <span class="ok">APP_ENV=test make test</span></div>
+          <div class="dim">› failed: <span>npm ci</span> with a stale lockfile. Instead: <span>npm install</span> first.</div>
+          <div class="dim">› research reused: Stripe webhook signature check, fetched 2026-10-02</div>
+        </div>
+        <figcaption id="shot-caption" class="shot-caption">Illustration of the session tabs and recalled learnings. Not a screenshot.</figcaption>
+      </figure>
+    </div>
+
+    <section class="wrap block" aria-labelledby="proof">
+      <p class="kicker">Facts, not promises</p>
+      <h2 id="proof" style="position:absolute;left:-9999px">Key facts</h2>
+      <div class="proof-bar">
+        <div><strong>macOS 13+</strong><span>Apple silicon and Intel</span></div>
+        <div><strong>Local-first</strong><span>Learnings and files stay in ~/.pathfinder</span></div>
+        <div><strong>Selenium IDE tests</strong><span>Run in Chrome you can watch</span></div>
+        <div><strong>Zero repeat lookups</strong><span>in our tests, for research already on file</span></div>
+      </div>
+    </section>
+
+    <section class="wrap block" aria-labelledby="problem-h">
+      <p class="kicker">The problem</p>
+      <h2 id="problem-h">Every new session starts from zero.</h2>
+      <p class="sub">A coding agent doesn't know what the last session learned unless someone wrote it down. So the same mistakes come back, and the same answers get looked up again.</p>
+      <div class="problem">
+        <blockquote>The test command that needs one environment variable set, found again for the third time this month.<small>Repeated failure</small></blockquote>
+        <blockquote>The same API detail fetched from the web on Monday and again on Thursday.<small>Repeated research</small></blockquote>
+        <blockquote>The project's conventions read from scratch at the start of every session.<small>Repeated discovery</small></blockquote>
+      </div>
+    </section>
+
+    <section class="wrap block" id="how" aria-labelledby="how-h">
+      <p class="kicker">How it works</p>
+      <h2 id="how-h">Three steps, then it keeps going.</h2>
+      <p class="sub">You work the way you already do. Commonshell handles the memory in the background.</p>
+      <ol class="steps">
+        <li>
+          <h3>Open a tab in your project</h3>
+          <p>Press <span class="keys">⌘T</span> and pick a folder. Each tab runs Claude Code there, like a terminal tab. Tabs come back after a restart.</p>
+        </li>
+        <li>
+          <h3>Learnings are saved as you go</h3>
+          <p>When something works, fails or is decided, it is recorded with its date and reason, so a session that closes while idle is not lost.</p>
+        </li>
+        <li>
+          <h3>The next session starts informed</h3>
+          <p>Learnings for the project are recalled when a session opens, within a fixed size, so the agent starts with the fix instead of the bug.</p>
+        </li>
+      </ol>
+    </section>
+
+    <section class="wrap block" aria-labelledby="pillars-h">
+      <p class="kicker">What it does</p>
+      <h2 id="pillars-h">Three things it does well.</h2>
+      <p class="sub">Each one is something you can check yourself in the app.</p>
+      <div class="pillars">
+        <article class="pillar">
+          <h3>It remembers the fix, not just the bug</h3>
+          <p>Each learning records the approach, the outcome and why. A failed approach can carry what to do instead.</p>
+          <p class="proof">Recalled learnings are capped at 1,800 characters, the least trusted first dropped, so they never bury the task.</p>
+        </article>
+        <article class="pillar">
+          <h3>Browser tests you can watch</h3>
+          <p>Tests are Selenium IDE files, so they open in the Selenium IDE extension and run in Chrome. You see every step and can take over at any point.</p>
+          <p class="proof">Run one with <code>pf test</code>, or re-run a saved test from the Tests screen.</p>
+        </article>
+        <article class="pillar">
+          <h3>Research you can trust, and date</h3>
+          <p>A checked web answer is reused with its fetch date and source. A newer answer supersedes the old one; nothing is silently deleted.</p>
+          <p class="proof">In our tests, a proven answer caused zero repeat lookups. We have not yet measured time saved; see the research note.</p>
+        </article>
+      </div>
+    </section>
+
+    <section class="wrap block" aria-labelledby="features-h">
+      <p class="kicker">Everything else</p>
+      <h2 id="features-h">The rest of the app.</h2>
+      <ul class="features">
+        <li><strong>Task plans</strong><span>Goals break into tasks with status and attempts. Plans are checked before they are saved.</span></li>
+        <li><strong>Project files beside the chat</strong><span>Browse, edit and diff the session's folder. Git changes are marked.</span></li>
+        <li><strong>Phone access</strong><span>Pair your phone to reach your sessions over an encrypted link to your Mac. Alerts come when a session is waiting for you.</span></li>
+        <li><strong>Team memory</strong><span>Share chosen learnings with a team through an append-only log. Private learnings never leave your Mac.</span></li>
+        <li><strong>Keyboard first</strong><span><span class="keys">⌘1–9</span> jump to a tab, <span class="keys">⌘⇧[</span> and <span class="keys">⌘⇧]</span> step through them, <span class="keys">⌘,</span> opens Settings.</span></li>
+        <li><strong>Permissions you control</strong><span>Each permission request an agent makes is graded and shown with its reason. Risky requests wait for your answer.</span></li>
+      </ul>
+    </section>
+
+    <section class="wrap block" aria-labelledby="privacy-h">
+      <div class="privacy">
+        <p class="kicker">Privacy</p>
+        <h2 id="privacy-h">Your code and your learnings stay on your Mac.</h2>
+        <ul>
+          <li>Tasks, learnings and project files are stored under <code>~/.pathfinder</code> on your Mac.</li>
+          <li>Learnings are private unless you choose to share them with a team.</li>
+          <li>Anonymous usage counts (for example, how often the app opens) never include prompts, code, or file and project names. Settings → About lists every event, and you can switch counting off.</li>
+          <li>Your Anthropic API key is read from the environment or the macOS keychain, never written to disk by the app, and never synced.</li>
+        </ul>
+      </div>
+    </section>
+
+    <section class="wrap block" aria-labelledby="req-h">
+      <p class="kicker">Requirements</p>
+      <h2 id="req-h">What you need installed.</h2>
+      <div class="req">
+        <div><strong>macOS 13 or later</strong><span>Apple silicon or Intel</span></div>
+        <div><strong>Windows 10 or 11 (preview)</strong><span>64-bit. Needs WebView2, which Windows 11 already has.</span></div>
+        <div><strong>Claude Code</strong><span>Installed with Anthropic's installer, signed in with your own account. Not bundled.</span></div>
+        <div><strong>Google Chrome</strong><span>Needed only for browser tests</span></div>
+        <div><strong>Docker (optional)</strong><span>For the learning graph. Without it, memory still works from the local ledger.</span></div>
+      </div>
+      <p class="note" style="margin-top:14px">Settings → Setup checks all of this on your Mac.</p>
+    </section>
+
+    <section class="wrap block" aria-labelledby="faq-h">
+      <p class="kicker">Questions</p>
+      <h2 id="faq-h">Frequently asked.</h2>
+      <div class="faq">
+        <details open>
+          <summary>What is Commonshell?</summary>
+          <p>A local-first AI coding agent for macOS, made by Commonshell. It runs the Claude Code CLI in session tabs and keeps learnings from earlier sessions, so the next session starts further along.</p>
+        </details>
+        <details>
+          <summary>Does it send my code to Commonshell?</summary>
+          <p>No. Tasks, learnings and project files stay on your Mac. Anonymous usage counts never include prompts, code, or file and project names. Claude Code talks to Anthropic under your own account.</p>
+        </details>
+        <details>
+          <summary>Is Claude Code included?</summary>
+          <p>No. Install Claude Code with Anthropic's installer and sign in with your own account. Commonshell's Setup screen checks for it.</p>
+        </details>
+        <details>
+          <summary>Which Macs does it run on?</summary>
+          <p>macOS 13 or later, on Apple silicon or Intel. A preview for Windows 10 and 11 (64-bit) is available too. Linux is not supported yet.</p>
+        </details>
+        <details>
+          <summary>How is it different from Claude Code on its own?</summary>
+          <p>Claude Code does the work. Commonshell adds the memory around it: what worked, what failed, researched answers with their dates, and tests you can watch. It doesn't replace Claude Code.</p>
+        </details>
+      </div>
+    </section>
+
+    <section class="wrap block" id="install" aria-labelledby="install-h">
+      <p class="kicker">Install</p>
+      <h2 id="install-h">Three steps to your first session.</h2>
+      <p class="sub">Signed with an Apple Developer ID and notarized by Apple, so it opens like any other Mac app.</p>
+      <ol class="steps">
+        <li>
+          <h3>Drag it to Applications</h3>
+          <p>Open the downloaded disk image and drag Commonshell into the Applications folder.</p>
+        </li>
+        <li>
+          <h3>Open it</h3>
+          <p>Open Commonshell from Applications. The first time, macOS confirms it was downloaded from the internet; click Open.</p>
+        </li>
+        <li>
+          <h3>Connect Claude Code</h3>
+          <p>Install Claude Code with Anthropic's installer and sign in with your own account. Settings, then Setup, in Commonshell checks the rest.</p>
+        </li>
+      </ol>
+      <p class="note" style="margin-top:20px">SHA-256 of Commonshell_0.1.3_universal.dmg: <code style="word-break:break-all">111824d9518b4331cd3cf0b05e361b196c09a8cacde5451cf5448b89b04471ca</code></p>
+      <p class="note" style="margin-top:8px"><strong>Windows preview:</strong> run <a href="https://dl.commonshell.com/windows/Commonshell_0.1.3-2_x64-setup.exe">Commonshell_0.1.3_x64-setup.exe</a>. It installs for your user only, with no admin rights needed. The installer isn't code-signed yet, so Windows SmartScreen may warn you: click More info, then Run anyway. SHA-256: <code style="word-break:break-all">ca958cb0aa37ab874174800cc886ecd37d170f679b99bd648fd8412e4f2f7e8d</code></p>
+    </section>
+
+    <section class="wrap final" id="download" aria-labelledby="final-h">
+      <h2 id="final-h">Read the research before you decide.</h2>
+      <p class="sub" style="margin-bottom:24px">We're measuring whether memory makes coding agents faster and more reliable. We publish the method and the results, including the ones that show no gain so far.</p>
+      <div class="actions" style="margin-top:0">
+        <a class="btn btn-ghost" href="/research/memory-for-agents/">Read the research note</a>
+        <a class="btn btn-primary" href="https://dl.commonshell.com/mac/Commonshell_0.1.3_universal.dmg">Download for macOS</a>
+        <a class="btn btn-ghost" href="https://dl.commonshell.com/windows/Commonshell_0.1.3-2_x64-setup.exe">Download for Windows</a>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site">
+    <div class="wrap">
+      <span>© 2026 Commonshell</span>
+      <span><a href="/research/memory-for-agents/">Research</a></span>
+    </div>
+  </footer>
+</body>
+</html>
