@@ -126,19 +126,6 @@
     .btn-ghost:hover { background: var(--raised); }
     .note { font-size: 14px; color: var(--muted); margin: 0; }
 
-    .shot { margin-top: 56px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); overflow: hidden; box-shadow: 0 1px 2px rgba(27,29,34,0.04), 0 12px 32px rgba(27,29,34,0.06); }
-    .shot-bar { display: flex; gap: 6px; align-items: flex-end; padding: 10px 12px 0; background: var(--raised); border-bottom: 1px solid var(--line); overflow-x: auto; }
-    .dot { width: 11px; height: 11px; border-radius: 50%; background: #d7d7cf; margin: 0 0 12px 4px; }
-    .tab { font-size: 13px; padding: 8px 14px; border-radius: 8px 8px 0 0; color: var(--muted); background: transparent; white-space: nowrap; display: flex; align-items: center; gap: 8px; }
-    .tab.on { background: var(--surface); color: var(--ink); border: 1px solid var(--line); border-bottom-color: var(--surface); margin-bottom: -1px; }
-    .led { width: 7px; height: 7px; border-radius: 50%; display: inline-block; }
-    .led-busy { background: var(--accent); }
-    .led-done { background: #3a9d6b; }
-    .led-idle { background: #b8b8ae; }
-    .shot-body { padding: 22px 24px 26px; font-family: ui-monospace, Menlo, monospace; font-size: 13.5px; line-height: 1.7; color: var(--ink); overflow-wrap: anywhere; }
-    .shot-body .dim { color: var(--muted); }
-    .shot-body .ok { color: #2d7d55; }
-    .shot-caption { font-size: 13px; color: var(--muted); padding: 0 24px 16px; margin: 0; font-family: system-ui, sans-serif; }
 
     section.block { padding-top: 64px; padding-bottom: 64px; border-top: 1px solid var(--line); }
     .kicker { font-size: 13px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); margin: 0 0 10px; }
@@ -151,9 +138,6 @@
     .proof-bar strong { display: block; font-size: 17px; margin-bottom: 4px; }
     .proof-bar span { font-size: 14.5px; color: var(--muted); }
 
-    .problem { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 20px; }
-    .problem blockquote { margin: 0; padding: 22px 24px; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; font-size: 16px; color: var(--ink); }
-    .problem blockquote small { display: block; margin-top: 10px; color: var(--muted); font-size: 14px; }
 
     .steps { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 24px; counter-reset: step; list-style: none; padding: 0; margin: 0; }
     .steps li { counter-increment: step; padding: 22px 0 0; border-top: 2px solid var(--ink); }
@@ -181,6 +165,35 @@
     }
     @media (min-width: 960px) {
       .features.tray { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    }
+
+    .hero-shots { position: relative; margin: 56px 0 0; padding: 0 120px 0 0; }
+    .hero-shots img { display: block; height: auto; }
+    .hero-shots .shot-mac { width: 100%; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); box-shadow: 0 1px 2px rgba(27,29,34,0.04), 0 18px 48px rgba(27,29,34,0.12); }
+    .hero-shots .mac-wrap { position: relative; }
+    .hero-shots .recall-mark { position: absolute; left: 33.2%; top: 24.6%; width: 51.6%; height: 7.6%; border: 2px solid var(--accent); border-radius: 8px; box-shadow: 0 0 0 4px rgba(47,111,219,0.15); pointer-events: none; }
+    .hero-shots .recall-tag { position: absolute; left: 33.2%; top: 17.4%; transform: translateY(-50%); background: var(--accent); color: #fff; font-size: 13px; font-weight: 600; padding: 4px 10px; border-radius: 999px; white-space: nowrap; box-shadow: 0 4px 12px rgba(47,111,219,0.3); }
+    .hero-shots .shot-phone { position: absolute; right: 0; bottom: -28px; width: 230px; border: 8px solid #16181d; border-radius: 32px; box-shadow: 0 18px 40px rgba(27,29,34,0.25); }
+    .hero-shots figcaption { margin-top: 14px; padding-right: 130px; font-size: 13px; color: var(--muted); }
+    .ba { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 18px; margin-top: 24px; }
+    .ba > div { border: 1px solid var(--line); border-radius: 12px; padding: 22px 24px; }
+    .ba .before { background: #f6f1ee; }
+    .ba .after { background: #eef3fb; }
+    .ba h3 { margin: 0 0 8px; font-size: 14px; letter-spacing: 0.06em; text-transform: uppercase; }
+    .ba ul { margin: 0; padding-left: 20px; }
+    .ba li { margin: 6px 0; }
+    .benefits { display: grid; gap: 56px; margin-top: 32px; }
+    .benefit { display: grid; gap: 20px; align-items: center; }
+    .benefit h3 { margin: 0 0 8px; font-size: 21px; }
+    .benefit p, .benefit ul { margin: 0 0 10px; color: var(--muted); }
+    .benefit ul { padding-left: 20px; font-size: 15.5px; }
+    .benefit img { display: block; max-width: 100%; height: auto; }
+    .benefit .pic-mac { width: 100%; border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 12px 32px rgba(27,29,34,0.08); }
+    .benefit .pic-phone { width: 240px; justify-self: center; border: 8px solid #16181d; border-radius: 30px; box-shadow: 0 12px 32px rgba(27,29,34,0.18); }
+    @media (min-width: 860px) {
+      .benefit { grid-template-columns: 5fr 7fr; gap: 48px; }
+      .benefit:nth-child(even) .benefit-text { order: 2; }
+      .benefit:nth-child(even) { grid-template-columns: 7fr 5fr; }
     }
 
     .privacy { background: var(--ink); color: #f1f1ec; border-radius: 16px; padding: 44px 40px; }
@@ -212,6 +225,11 @@
 
     @media (max-width: 640px) {
       .hero { padding-top: 48px; padding-bottom: 40px; }
+      .hero-shots { padding-right: 40px; }
+      .hero-shots { margin-top: 64px; }
+      .hero-shots .shot-phone { width: 100px; bottom: 34px; border-width: 4px; border-radius: 16px; }
+      .hero-shots figcaption { padding-right: 110px; }
+      .hero-shots .recall-tag { font-size: 10px; padding: 2px 7px; top: 16%; }
       section.block { padding-top: 48px; padding-bottom: 48px; }
       .proof-bar div { border-right: 0; border-bottom: 1px solid var(--line); }
       .proof-bar div:last-child { border-bottom: 0; }
@@ -221,7 +239,6 @@
       nav { display: flex; gap: 14px; flex-shrink: 0; }
       nav a { margin-left: 0; }
       nav a, .brand { white-space: nowrap; }
-      .tab { padding: 7px 10px; }
     }
     /* Narrow phones: the hero has its own "See how it works" button, so the header keeps Features and Research. */
     @media (max-width: 480px) {
@@ -245,32 +262,47 @@
 
   <main id="main">
     <div class="wrap hero">
-      <p class="eyebrow">For software builders who use Claude Code on a Mac</p>
-      <h1>A coding agent that remembers what worked on your project.</h1>
-      <p class="lead">Commonshell runs Claude Code in tabs on your Mac. It records what worked, what failed and why, and gives that back to the next session on the same project. Your learnings stay on your machine.</p>
+      <p class="eyebrow">For people who build software with Claude Code or Kiro</p>
+      <h1>Stop re-explaining your project to your coding agent.</h1>
+      <p class="lead">Commonshell remembers what worked, what failed and why on each project, and hands it to the next session. Your agent starts with the fix, not the bug, and you can check on it from your phone. Your learnings stay on your Mac.</p>
       <div class="actions">
         <a class="btn btn-primary" href="https://dl.commonshell.com/mac/Commonshell_0.1.3_universal.dmg">Download for macOS</a>
         <a class="btn btn-ghost" href="https://dl.commonshell.com/windows/Commonshell_0.1.3-2_x64-setup.exe">Download for Windows</a>
         <a class="btn btn-ghost" href="#how">See how it works</a>
       </div>
-      <p class="note" style="margin-top:12px">Preview 0.1.3 · macOS 13 or later · Apple silicon and Intel · 130 MB · Windows 10/11 preview, 92 MB · <a href="#install">How to install</a></p>
+      <p class="note" style="margin-top:12px">Free preview 0.1.3 · macOS 13 or later · Apple silicon and Intel · 130 MB · Windows 10/11 preview, 92 MB · Uses your own Claude Code or Kiro account · <a href="#install">How to install</a></p>
 
-      <figure class="shot" aria-labelledby="shot-caption">
-        <div class="shot-bar" role="presentation">
-          <span class="dot"></span><span class="dot"></span><span class="dot"></span>
-          <div class="tab on"><span class="led led-busy"></span>api-server</div>
-          <div class="tab"><span class="led led-done"></span>web-checkout</div>
-          <div class="tab"><span class="led led-idle"></span>docs</div>
+      <figure class="hero-shots">
+        <div class="mac-wrap">
+          <img class="shot-mac" src="/img/app-desktop.png" width="1440" height="757" alt="Commonshell on a Mac: a session recalls the project's test command and last week's fix, then fixes a failing Stripe webhook and saves what it learned">
+          <span class="recall-mark" aria-hidden="true"></span>
+          <span class="recall-tag">Remembered from earlier sessions</span>
         </div>
-        <div class="shot-body">
-          <div><span class="dim">~/code/api-server</span> · Claude Code · recalled 3 learnings</div>
-          <div class="dim">› worked: run migrations with <span class="ok">APP_ENV=test make test</span></div>
-          <div class="dim">› failed: <span>npm ci</span> with a stale lockfile. Instead: <span>npm install</span> first.</div>
-          <div class="dim">› research reused: Stripe webhook signature check, fetched 2026-10-02</div>
-        </div>
-        <figcaption id="shot-caption" class="shot-caption">Illustration of the session tabs and recalled learnings. Not a screenshot.</figcaption>
+        <img class="shot-phone" src="/img/app-phone-chat.png" width="780" height="1688" alt="The same session open on a phone, following the Mac">
+        <figcaption>The real app, on a Mac and on a phone, with a sample project. The agent opens by recalling the project's test command and last week's fix.</figcaption>
       </figure>
     </div>
+
+    <section class="wrap block" id="features" aria-labelledby="features-h">
+      <p class="kicker">Features</p>
+      <h2 id="features-h">Everything Commonshell does, in one tray.</h2>
+      <p class="sub">Each one is something you can try in the app today, except where it says planned.</p>
+      <ul class="features tray">
+        <li><span class="ico"><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="m7 11 2-2-2-2"/><path d="M11 13h4"/></svg></span><div><strong>Agents in tabs</strong><span>Claude Code or Kiro in each tab, like a terminal. Tabs come back after a restart.</span></div></li>
+        <li><span class="ico"><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/></svg></span><div><strong>Learning memory</strong><span>What worked, failed or was decided is saved with its reason and recalled when the next session opens.</span></div></li>
+        <li><span class="ico"><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/><path d="m8 11 2 2 4-4"/></svg></span><div><strong>Research reuse</strong><span>A checked web answer is reused with its date and source instead of being looked up again.</span></div></li>
+        <li><span class="ico"><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="6"/><path d="M18.09 10.37A6 6 0 1 1 10.34 18"/><path d="M7 6h1v4"/><path d="m16.71 13.88.7.71-2.82 2.82"/></svg></span><div><strong>Fewer tokens</strong><span>An hour-long prompt cache and earlier compaction cut what you pay. The title bar shows what was saved.</span></div></li>
+        <li><span class="ico"><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2v7.527a2 2 0 0 1-.211.896L4.72 20.55a1 1 0 0 0 .9 1.45h12.76a1 1 0 0 0 .9-1.45l-5.069-10.127A2 2 0 0 1 14 9.527V2"/><path d="M8.5 2h7"/><path d="M7 16h10"/></svg></span><div><strong>Tests you can watch, web and phone</strong><span>Selenium IDE tests run in a browser you can see. The same tests run on Android and iOS phones, emulators and simulators through Appium.</span></div></li>
+        <li><span class="ico"><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="20" x="5" y="2" rx="2"/><path d="M12 18h.01"/></svg></span><div><strong>Phone access</strong><span>Reach your sessions from your phone over an encrypted link to your Mac, with alerts when one waits for you.</span></div></li>
+        <li><span class="ico"><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m3 17 2 2 4-4"/><path d="m3 7 2 2 4-4"/><path d="M13 6h8"/><path d="M13 12h8"/><path d="M13 18h8"/></svg></span><div><strong>Projects and task plans</strong><span>Goals break into tasks with status and attempts. Plans are checked before they are saved.</span></div></li>
+        <li><span class="ico"><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg></span><div><strong>Scheduled sessions</strong><span>Run a session later, or on a repeat.</span></div></li>
+        <li><span class="ico"><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 14 1.5-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.54 6a2 2 0 0 1-1.95 1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H18a2 2 0 0 1 2 2v2"/></svg></span><div><strong>Files beside the chat</strong><span>Browse, edit and diff the session's folder. Git changes are marked.</span></div></li>
+        <li><span class="ico"><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="6" x2="6" y1="3" y2="15"/><circle cx="18" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M18 9a9 9 0 0 1-9 9"/></svg></span><div><strong>Worktrees</strong><span>A tab in its own branch and folder, so agents on one repo don't collide.</span></div></li>
+        <li><span class="ico"><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg></span><div><strong>Team memory</strong><span>Share chosen learnings with a team, peer to peer. Private learnings never leave your Mac.</span></div></li>
+        <li><span class="ico"><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/></svg></span><div><strong>Permissions you control</strong><span>Each request an agent makes is graded and shown with its reason. Risky ones wait for you.</span></div></li>
+        <li class="ext"><span class="ico"><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15.39 4.39a1 1 0 0 0 1.68-.474 2.5 2.5 0 1 1 3.014 3.015 1 1 0 0 0-.474 1.68l1.683 1.682a2.414 2.414 0 0 1 0 3.414L19.61 15.39a1 1 0 0 1-1.68-.474 2.5 2.5 0 1 0-3.014 3.015 1 1 0 0 1 .474 1.68l-1.683 1.682a2.414 2.414 0 0 1-3.414 0L8.61 19.61a1 1 0 0 0-1.68.474 2.5 2.5 0 1 1-3.014-3.015 1 1 0 0 0 .474-1.68l-1.683-1.682a2.414 2.414 0 0 1 0-3.414L4.39 8.61a1 1 0 0 1 1.68.474 2.5 2.5 0 1 0 3.014-3.015 1 1 0 0 1-.474-1.68l1.683-1.682a2.414 2.414 0 0 1 3.414 0z"/></svg></span><div><strong>Create extensions <em class="tag">Build your own</em></strong><span>Make a custom agent now: in the New menu, pick Claude Code or Kiro and give it a start prompt. Planned next: extensions that add tools, templates and small apps, built by asking an agent, and kept private, shared with your team or published.</span></div></li>
+      </ul>
+    </section>
 
     <section class="wrap block" aria-labelledby="proof">
       <p class="kicker">Facts, not promises</p>
@@ -283,14 +315,35 @@
       </div>
     </section>
 
-    <section class="wrap block" aria-labelledby="problem-h">
-      <p class="kicker">The problem</p>
-      <h2 id="problem-h">Every new session starts from zero.</h2>
-      <p class="sub">A coding agent doesn't know what the last session learned unless someone wrote it down. So the same mistakes come back, and the same answers get looked up again.</p>
-      <div class="problem">
-        <blockquote>The test command that needs one environment variable set, found again for the third time this month.<small>Repeated failure</small></blockquote>
-        <blockquote>The same API detail fetched from the web on Monday and again on Thursday.<small>Repeated research</small></blockquote>
-        <blockquote>The project's conventions read from scratch at the start of every session.<small>Repeated discovery</small></blockquote>
+    <section class="wrap block" id="before-after" aria-labelledby="ba-h">
+      <p class="kicker">Why it helps</p>
+      <h2 id="ba-h">Every new session starts from zero. Unless something remembers.</h2>
+      <div class="ba">
+        <div class="before"><h3>Without it</h3><ul><li>You explain the test command again.</li><li>The agent repeats a fix that failed last week.</li><li>The same API detail is looked up twice.</li><li>Once you leave your desk, you can't see what it's doing.</li></ul></div>
+        <div class="after"><h3>With Commonshell</h3><ul><li>The session opens already knowing the command.</li><li>Failures are remembered with why, and skipped.</li><li>Checked answers are reused with their date and source.</li><li>Your phone shows every session and alerts you when one waits for you.</li></ul></div>
+      </div>
+    </section>
+
+    <section class="wrap block" id="benefits" aria-labelledby="benefits-h">
+      <p class="kicker">What you get</p>
+      <h2 id="benefits-h">Less repeating yourself. More finished work.</h2>
+      <div class="benefits">
+        <div class="benefit">
+          <div class="benefit-text"><h3>It starts where the last session stopped</h3><p>Open a tab in a project and the agent already knows its test command, its quirks and last week's fix. No pasting the same notes into every chat.</p><ul><li>Saved as it works, with the date and the reason</li><li>Failures are kept too, so they aren't retried</li></ul></div>
+          <img class="pic-mac" src="/img/app-desktop.png" width="1440" height="757" loading="lazy" alt="A session that begins by recalling the project's learnings">
+        </div>
+        <div class="benefit">
+          <div class="benefit-text"><h3>See what it learned, and how far to trust it</h3><p>Every learning is listed with how well it has been proven. You decide what's kept, what's shared with your team and what stays private.</p></div>
+          <img class="pic-mac" src="/img/app-memory.png" width="1440" height="757" loading="lazy" alt="The Memory screen: what agents learned, failures remembered and how far to trust each learning">
+        </div>
+        <div class="benefit">
+          <div class="benefit-text"><h3>Step away. Your sessions come with you.</h3><p>Follow a session, answer it or start a new one from your phone, over an encrypted link to your Mac. You get an alert when one is waiting for you.</p></div>
+          <img class="pic-phone" src="/img/app-phone-list.png" width="780" height="1688" loading="lazy" alt="The phone listing the sessions running on the Mac">
+        </div>
+        <div class="benefit">
+          <div class="benefit-text"><h3>Agents made for your jobs</h3><p>Name one, pick Claude Code or Kiro and give it a start prompt: a code reviewer, a test writer. It's in the New menu from then on.</p></div>
+          <img class="pic-mac" src="/img/app-new-menu.png" width="1440" height="757" loading="lazy" alt="The New menu with two custom agents, Code reviewer and Test writer">
+        </div>
       </div>
     </section>
 
@@ -314,26 +367,6 @@
       </ol>
     </section>
 
-    <section class="wrap block" id="features" aria-labelledby="features-h">
-      <p class="kicker">Features</p>
-      <h2 id="features-h">Everything Commonshell does, in one tray.</h2>
-      <p class="sub">Each one is something you can try in the app today, except where it says planned.</p>
-      <ul class="features tray">
-        <li><span class="ico"><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="m7 11 2-2-2-2"/><path d="M11 13h4"/></svg></span><div><strong>Agents in tabs</strong><span>Claude Code or Kiro in each tab, like a terminal. Tabs come back after a restart.</span></div></li>
-        <li><span class="ico"><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/></svg></span><div><strong>Learning memory</strong><span>What worked, failed or was decided is saved with its reason and recalled when the next session opens.</span></div></li>
-        <li><span class="ico"><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/><path d="m8 11 2 2 4-4"/></svg></span><div><strong>Research reuse</strong><span>A checked web answer is reused with its date and source instead of being looked up again.</span></div></li>
-        <li><span class="ico"><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="6"/><path d="M18.09 10.37A6 6 0 1 1 10.34 18"/><path d="M7 6h1v4"/><path d="m16.71 13.88.7.71-2.82 2.82"/></svg></span><div><strong>Fewer tokens</strong><span>An hour-long prompt cache and earlier compaction cut what you pay. The title bar shows what was saved.</span></div></li>
-        <li><span class="ico"><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2v7.527a2 2 0 0 1-.211.896L4.72 20.55a1 1 0 0 0 .9 1.45h12.76a1 1 0 0 0 .9-1.45l-5.069-10.127A2 2 0 0 1 14 9.527V2"/><path d="M8.5 2h7"/><path d="M7 16h10"/></svg></span><div><strong>Tests you can watch, web and phone</strong><span>Selenium IDE tests run in a browser you can see. The same tests run on Android and iOS phones, emulators and simulators through Appium.</span></div></li>
-        <li><span class="ico"><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="20" x="5" y="2" rx="2"/><path d="M12 18h.01"/></svg></span><div><strong>Phone access</strong><span>Reach your sessions from your phone over an encrypted link to your Mac, with alerts when one waits for you.</span></div></li>
-        <li><span class="ico"><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m3 17 2 2 4-4"/><path d="m3 7 2 2 4-4"/><path d="M13 6h8"/><path d="M13 12h8"/><path d="M13 18h8"/></svg></span><div><strong>Projects and task plans</strong><span>Goals break into tasks with status and attempts. Plans are checked before they are saved.</span></div></li>
-        <li><span class="ico"><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg></span><div><strong>Scheduled sessions</strong><span>Run a session later, or on a repeat.</span></div></li>
-        <li><span class="ico"><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 14 1.5-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.54 6a2 2 0 0 1-1.95 1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H18a2 2 0 0 1 2 2v2"/></svg></span><div><strong>Files beside the chat</strong><span>Browse, edit and diff the session's folder. Git changes are marked.</span></div></li>
-        <li><span class="ico"><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="6" x2="6" y1="3" y2="15"/><circle cx="18" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M18 9a9 9 0 0 1-9 9"/></svg></span><div><strong>Worktrees</strong><span>A tab in its own branch and folder, so agents on one repo don't collide.</span></div></li>
-        <li><span class="ico"><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg></span><div><strong>Team memory</strong><span>Share chosen learnings with a team, peer to peer. Private learnings never leave your Mac.</span></div></li>
-        <li><span class="ico"><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/></svg></span><div><strong>Permissions you control</strong><span>Each request an agent makes is graded and shown with its reason. Risky ones wait for you.</span></div></li>
-        <li class="ext"><span class="ico"><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15.39 4.39a1 1 0 0 0 1.68-.474 2.5 2.5 0 1 1 3.014 3.015 1 1 0 0 0-.474 1.68l1.683 1.682a2.414 2.414 0 0 1 0 3.414L19.61 15.39a1 1 0 0 1-1.68-.474 2.5 2.5 0 1 0-3.014 3.015 1 1 0 0 1 .474 1.68l-1.683 1.682a2.414 2.414 0 0 1-3.414 0L8.61 19.61a1 1 0 0 0-1.68.474 2.5 2.5 0 1 1-3.014-3.015 1 1 0 0 0 .474-1.68l-1.683-1.682a2.414 2.414 0 0 1 0-3.414L4.39 8.61a1 1 0 0 1 1.68.474 2.5 2.5 0 1 0 3.014-3.015 1 1 0 0 1-.474-1.68l1.683-1.682a2.414 2.414 0 0 1 3.414 0z"/></svg></span><div><strong>Create extensions <em class="tag">Build your own</em></strong><span>Make a custom agent now: in the New menu, pick Claude Code or Kiro and give it a start prompt. Planned next: extensions that add tools, templates and small apps, built by asking an agent, and kept private, shared with your team or published.</span></div></li>
-      </ul>
-    </section>
 
     <section class="wrap block" aria-labelledby="privacy-h">
       <div class="privacy">
