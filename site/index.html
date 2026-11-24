@@ -168,10 +168,22 @@
     .pillar p { margin: 0 0 16px; color: var(--muted); font-size: 16px; }
     .pillar .proof { margin-top: auto; font-size: 14.5px; color: var(--ink); border-top: 1px solid var(--line); padding-top: 14px; }
 
-    .features { columns: 2 320px; column-gap: 40px; margin: 0; padding: 0; list-style: none; }
-    .features li { break-inside: avoid; padding: 14px 0; border-bottom: 1px solid var(--line); }
+    .features { margin: 0; padding: 0; list-style: none; }
+    .features li { display: flex; align-items: flex-start; gap: 14px; padding: 14px 0; border-bottom: 1px solid var(--line); }
+    .features li > div { min-width: 0; }
     .features strong { display: block; font-size: 16px; margin-bottom: 2px; }
     .features span { color: var(--muted); font-size: 15.5px; }
+    .features .ico { flex: none; display: flex; align-items: center; justify-content: center; width: 36px; height: 36px; margin-top: 2px; border-radius: 10px; background: var(--raised); border: 1px solid var(--line); color: var(--accent-ink); }
+    .features .ico svg { display: block; width: 20px; height: 20px; }
+    @media (min-width: 720px) {
+      .features { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+      .features li { flex-direction: column; gap: 16px; padding: 22px 22px 24px; background: var(--surface); border: 1px solid var(--line); border-radius: 16px; }
+      .features .ico { width: 48px; height: 48px; margin-top: 0; border-radius: 14px; }
+      .features .ico svg { width: 24px; height: 24px; }
+    }
+    @media (min-width: 960px) {
+      .features { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    }
 
     .privacy { background: var(--ink); color: #f1f1ec; border-radius: 16px; padding: 44px 40px; }
     .privacy h2 { color: #fff; }
@@ -326,12 +338,12 @@
       <p class="kicker">Everything else</p>
       <h2 id="features-h">The rest of the app.</h2>
       <ul class="features">
-        <li><strong>Task plans</strong><span>Goals break into tasks with status and attempts. Plans are checked before they are saved.</span></li>
-        <li><strong>Project files beside the chat</strong><span>Browse, edit and diff the session's folder. Git changes are marked.</span></li>
-        <li><strong>Phone access</strong><span>Pair your phone to reach your sessions over an encrypted link to your Mac. Alerts come when a session is waiting for you.</span></li>
-        <li><strong>Team memory</strong><span>Share chosen learnings with a team through an append-only log. Private learnings never leave your Mac.</span></li>
-        <li><strong>Keyboard first</strong><span><span class="keys">⌘1–9</span> jump to a tab, <span class="keys">⌘⇧[</span> and <span class="keys">⌘⇧]</span> step through them, <span class="keys">⌘,</span> opens Settings.</span></li>
-        <li><strong>Permissions you control</strong><span>Each permission request an agent makes is graded and shown with its reason. Risky requests wait for your answer.</span></li>
+        <li><span class="ico"><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m3 17 2 2 4-4"/><path d="m3 7 2 2 4-4"/><path d="M13 6h8"/><path d="M13 12h8"/><path d="M13 18h8"/></svg></span><div><strong>Task plans</strong><span>Goals break into tasks with status and attempts. Plans are checked before they are saved.</span></div></li>
+        <li><span class="ico"><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 14 1.5-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.54 6a2 2 0 0 1-1.95 1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H18a2 2 0 0 1 2 2v2"/></svg></span><div><strong>Project files beside the chat</strong><span>Browse, edit and diff the session's folder. Git changes are marked.</span></div></li>
+        <li><span class="ico"><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="20" x="5" y="2" rx="2"/><path d="M12 18h.01"/></svg></span><div><strong>Phone access</strong><span>Pair your phone to reach your sessions over an encrypted link to your Mac. Alerts come when a session is waiting for you.</span></div></li>
+        <li><span class="ico"><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg></span><div><strong>Team memory</strong><span>Share chosen learnings with a team through an append-only log. Private learnings never leave your Mac.</span></div></li>
+        <li><span class="ico"><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="20" height="16" x="2" y="4" rx="2"/><path d="M6 8h.01"/><path d="M10 8h.01"/><path d="M14 8h.01"/><path d="M18 8h.01"/><path d="M8 12h.01"/><path d="M12 12h.01"/><path d="M16 12h.01"/><path d="M7 16h10"/></svg></span><div><strong>Keyboard first</strong><span><span class="keys">⌘1–9</span> jump to a tab, <span class="keys">⌘⇧[</span> and <span class="keys">⌘⇧]</span> step through them, <span class="keys">⌘,</span> opens Settings.</span></div></li>
+        <li><span class="ico"><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/></svg></span><div><strong>Permissions you control</strong><span>Each permission request an agent makes is graded and shown with its reason. Risky requests wait for your answer.</span></div></li>
       </ul>
     </section>
 
@@ -340,9 +352,9 @@
         <p class="kicker">Privacy</p>
         <h2 id="privacy-h">Your code and your learnings stay on your Mac.</h2>
         <ul>
-          <li>Tasks, learnings and project files are stored under <code>~/.pathfinder</code> on your Mac.</li>
+          <li>Tasks, learnings and project files are stored under <code>~/.commonshell</code> on your Mac.</li>
           <li>Learnings are private unless you choose to share them with a team.</li>
-          <li>Anonymous usage counts (for example, how often the app opens) never include prompts, code, or file and project names. Settings → About lists every event, and you can switch counting off.</li>
+          <li>Anonymous usage counts (for example, how often the app opens) never include prompts, code, or file and project names. Settings → About lists every event.</li>
           <li>Your Anthropic API key is read from the environment or the macOS keychain, never written to disk by the app, and never synced.</li>
         </ul>
       </div>
