@@ -85,6 +85,39 @@ function startCs(env, sideFile, { timeoutSecs = 60, extraArgs = [] } = {}) {
   };
 }
 
+// `cs mcp` over stdio, as an agent uses it.
+function startMcp(env) {
+  const proc = spawn(CS, ["mcp"], { env: { ...process.env, COMMONSHELL_HOME: env.macDir }, stdio: ["pipe", "pipe", "pipe"] });
+  let buf = "", n = 0, err = "";
+  const waiting = new Map();
+  proc.stdout.on("data", (d) => {
+    buf += d;
+    let i;
+    while ((i = buf.indexOf("\n")) >= 0) {
+      const line = buf.slice(0, i); buf = buf.slice(i + 1);
+      try { const j = JSON.parse(line); waiting.get(j.id)?.(j); waiting.delete(j.id); } catch {}
+    }
+  });
+  proc.stderr.on("data", (d) => { err += d; });
+  const send = (method, params) => {
+    const id = ++n;
+    const reply = new Promise((r) => waiting.set(id, r));
+    proc.stdin.write(JSON.stringify({ jsonrpc: "2.0", id, method, params }) + "\n");
+    return reply;
+  };
+  return {
+    send,
+    // remote_browser {action, args}: the tool's content, or throws its error.
+    async tool(action, args = {}) {
+      const j = await send("tools/call", { name: "remote_browser", arguments: { action, args } });
+      const r = j.result;
+      if (!r || r.isError) throw new Error(`${action}: ${JSON.stringify(j).slice(0, 400)}\n${err}`);
+      return r;
+    },
+    kill: () => proc.kill(),
+  };
+}
+
 const connectPrefix = (env) => `chrome-extension://${env.chrome.extId}/connect.html`;
 
 // The extension opens its Allow page itself, and chromedriver doesn't list
@@ -222,6 +255,36 @@ const cases = {
     await d.closeWindow();
     await d.switchTo((await d.handles())[0]);
     log("forged ->", why);
+  },
+  // Screenshot and video of the approved tab through `cs mcp` remote_browser.
+  async mcp_capture(env) {
+    const mcp = startMcp(env);
+    try {
+      await mcp.send("initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "e2e", version: "1" } });
+      const listed = JSON.parse((await mcp.tool("list")).content[0].text);
+      assert(JSON.stringify(listed).includes("Chrome on"), "lists the browser: " + JSON.stringify(listed));
+      const starting = mcp.tool("start", { name: "Capture check" });
+      await allowNewTab(await waitConnectPage(env));
+      const started = (await starting).structuredContent;
+      assert(started.started === true, "started: " + JSON.stringify(started));
+      await mcp.tool("navigate", { url: `${env.fixtures.url}/form.html` });
+      const shot = await mcp.tool("screenshot");
+      const img = shot.content.find((c) => c.type === "image");
+      assert(img?.mimeType === "image/png" && img.data.length > 1000, "returns a PNG");
+      const shotPath = JSON.parse(shot.content.find((c) => c.type === "text").text).path;
+      assert(fs.readFileSync(shotPath).subarray(1, 4).toString() === "PNG", "saves the PNG: " + shotPath);
+      await mcp.tool("record_start", { fps: 5 });
+      await sleep(3000);
+      const rec = (await mcp.tool("record_stop")).structuredContent;
+      assert(rec.frames >= 3 && fs.statSync(rec.video).size > 1000, "saves a video: " + JSON.stringify(rec));
+      log(`screenshot ${shotPath}; video ${rec.frames} frames in ${rec.seconds.toFixed(1)} s -> ${rec.video}`);
+      const stopped = (await mcp.tool("stop")).structuredContent;
+      assert(stopped.stopped === true, "stops");
+      const after = await mcp.send("tools/call", { name: "remote_browser", arguments: { action: "screenshot" } });
+      assert(after.result?.isError && /no run is open/.test(JSON.stringify(after)), "no run after stop");
+    } finally {
+      mcp.kill();
+    }
   },
 };
 

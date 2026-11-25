@@ -47,6 +47,17 @@ Anything else: `unknown action: <action>`.
 debugging bar), `target_closed`, `forbidden_url`, `stopped_by_user` (Stop in
 the popup), `link_lost` (the link dropped mid-run), `closed`/`not_running`.
 
+## Screenshots and video (`cs mcp`)
+
+The MCP tool `remote_browser` holds a run open between calls: `start {name}`
+(the same `test_start` and Allow page), then `screenshot` (the `screenshot`
+call, saved as a PNG under the captures folder and returned as an image),
+`record_start {fps}` / `record_stop`, `navigate {url}`, `info`, and `stop`
+(`detach`). A recording is JPEG `Page.captureScreenshot` calls taken from the
+Mac and written there as a movie (MP4 on macOS). The extension adds nothing
+for it, so the same rules apply. The frame rate depends on the link: about
+2 to 3 frames a second through a relay.
+
 ## What protects the person
 
 - **Every run needs Allow.** `test_start` opens `connect.html?nonce=…`, which

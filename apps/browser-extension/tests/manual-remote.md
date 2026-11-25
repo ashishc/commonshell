@@ -1,7 +1,7 @@
 # Manual test: `cs test --target remote` across two computers
 
 Automated with a stand-in Mac in `scripts/test-remote.sh` (cases pass, deny,
-page_closed, tab_closed, forged). These steps check the real thing: the
+page_closed, tab_closed, forged, mcp_capture). These steps check the real thing: the
 Commonshell app on one Mac, Chrome on another computer.
 
 Setup: `sh scripts/build-extension.sh`, then on the second computer load
@@ -32,3 +32,10 @@ Load unpacked).
    popup shows the Mac `online` again within ~30 s.
 9. In the popup, click Remove next to the Mac, then run step 3 again.
    **Expect:** the Mac says no browser is connected.
+10. Pair again. From an agent with `cs mcp`, call `remote_browser`
+    `{"action":"start","args":{"name":"Capture"}}` and click Allow on the
+    other computer, then `screenshot`. **Expect:** the picture of that tab
+    and a PNG path under the captures folder.
+11. `record_start`, click around in the tab for ~10 s, then `record_stop`.
+    **Expect:** an `.mp4` path that plays and shows those clicks. `stop`
+    **expect:** the TEST badge goes away and the tab stays.

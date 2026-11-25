@@ -61,7 +61,7 @@ struct Recorder {
 
 /// About ten frames a second; a recording stops by itself after this long.
 const FRAME_EVERY: Duration = Duration::from_millis(100);
-const MAX_RECORDING: Duration = Duration::from_secs(30 * 60);
+pub(crate) const MAX_RECORDING: Duration = Duration::from_secs(30 * 60);
 
 /// Where screenshots and videos go.
 pub fn captures_dir() -> Result<PathBuf> {
@@ -70,7 +70,7 @@ pub fn captures_dir() -> Result<PathBuf> {
     Ok(dir)
 }
 
-fn stamp() -> String {
+pub(crate) fn stamp() -> String {
     chrono::Local::now().format("%Y-%m-%d at %H.%M.%S").to_string()
 }
 
@@ -599,7 +599,7 @@ impl Browser {
 }
 
 /// Width and height from a JPEG's frame header.
-fn jpeg_size(jpeg: &[u8]) -> Option<(u16, u16)> {
+pub(crate) fn jpeg_size(jpeg: &[u8]) -> Option<(u16, u16)> {
     let mut i = 2;
     while i + 9 < jpeg.len() {
         if jpeg[i] != 0xff {
@@ -620,7 +620,7 @@ fn jpeg_size(jpeg: &[u8]) -> Option<(u16, u16)> {
 
 /// On macOS, turn the Motion JPEG movie into an H.264 MP4 that plays and
 /// shares anywhere; keep the .mov if that isn't possible.
-fn to_mp4(mov: &Path) -> PathBuf {
+pub(crate) fn to_mp4(mov: &Path) -> PathBuf {
     if !cfg!(target_os = "macos") {
         return mov.to_path_buf();
     }

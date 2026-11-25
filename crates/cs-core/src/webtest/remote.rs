@@ -311,6 +311,134 @@ fn blocking_request(_: &std::path::Path, _: &str, _: Duration) -> Result<Value> 
     bail!("--target remote needs macOS or Linux")
 }
 
+// ------------------------------------------------- held runs (cs mcp remote_browser)
+
+/// A run the MCP `remote_browser` tool keeps open between calls, for
+/// screenshots and recordings of the approved tab.
+pub struct Live {
+    pub link: Arc<ExtLink>,
+    pub browser: String,
+    recording: Option<Recording>,
+}
+
+struct Recording {
+    stop: tokio::sync::oneshot::Sender<()>,
+    task: tokio::task::JoinHandle<Result<(PathBuf, usize)>>,
+    started: std::time::Instant,
+}
+
+/// A finished recording.
+#[derive(Debug, Clone)]
+pub struct Recorded {
+    pub path: PathBuf,
+    pub frames: usize,
+    pub secs: f64,
+}
+
+const SHOT_LIMIT: Duration = Duration::from_secs(30);
+
+impl Live {
+    /// Ask the browser for a run (the person there clicks Allow).
+    pub async fn start(run_name: &str, browser: Option<&str>, timeout: Duration) -> Result<Self> {
+        let link = connect(run_name, browser, timeout).await?;
+        let browser = link.run.browser.clone();
+        Ok(Self { link, browser, recording: None })
+    }
+
+    pub fn recording(&self) -> bool {
+        self.recording.is_some()
+    }
+
+    /// A PNG of the tab: saved under captures, and its base64.
+    pub async fn screenshot(&self) -> Result<(PathBuf, String)> {
+        use base64::Engine;
+        let shot = self.link.call("screenshot", json!({}), SHOT_LIMIT).await?;
+        let data = shot["data"].as_str().context("the browser sent no picture")?.to_string();
+        let png = base64::engine::general_purpose::STANDARD.decode(&data).context("the browser sent a broken picture")?;
+        let path = super::browse::captures_dir()?.join(format!("Screenshot {}.png", super::browse::stamp()));
+        std::fs::write(&path, png)?;
+        Ok((path, data))
+    }
+
+    /// Start recording the tab at about `fps` frames a second (1 to 10; the
+    /// link's speed may give fewer). Frames are JPEG screenshots taken from here.
+    pub fn record_start(&mut self, fps: u32) -> Result<()> {
+        use base64::Engine;
+        if self.recording.is_some() {
+            bail!("already recording; stop it first");
+        }
+        let mov = super::browse::captures_dir()?.join(format!("Recording {}.mov", super::browse::stamp()));
+        let link = self.link.clone();
+        let every = Duration::from_millis(1000 / u64::from(fps.clamp(1, 10)));
+        let (stop, mut stopped) = tokio::sync::oneshot::channel();
+        let started = std::time::Instant::now();
+        let task = tokio::spawn(async move {
+            let mut writer: Option<super::movie::MovieWriter> = None;
+            let mut size = (0, 0);
+            let mut tick = tokio::time::interval(every);
+            tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+            loop {
+                tokio::select! {
+                    _ = &mut stopped => break,
+                    _ = tick.tick() => {}
+                }
+                if started.elapsed() > super::browse::MAX_RECORDING || link.ended().is_some() {
+                    break;
+                }
+                let at = started.elapsed().as_millis() as u32;
+                // A missed frame (the page navigating) just shows the last one longer.
+                let Ok(shot) = link
+                    .call("cdp", json!({"method": "Page.captureScreenshot", "params": {"format": "jpeg", "quality": 70}}), SHOT_LIMIT)
+                    .await
+                else {
+                    continue;
+                };
+                let Ok(jpeg) = base64::engine::general_purpose::STANDARD.decode(shot["data"].as_str().unwrap_or_default())
+                else {
+                    continue;
+                };
+                let this = super::browse::jpeg_size(&jpeg).unwrap_or((1280, 800));
+                if writer.is_none() {
+                    writer = Some(super::movie::MovieWriter::create(&mov, this.0, this.1)?);
+                    size = this;
+                }
+                // Every frame must be the same size; one that isn't (the
+                // window was resized) is skipped.
+                if this != size {
+                    continue;
+                }
+                if let Some(w) = writer.as_mut()
+                    && w.frame(&jpeg, at).is_err()
+                {
+                    break;
+                }
+            }
+            let writer = writer.context("nothing was recorded (the tab sent no frames)")?;
+            let frames = writer.frames();
+            let mov = writer.finish(started.elapsed().as_millis() as u32)?;
+            Ok((tokio::task::spawn_blocking(move || super::browse::to_mp4(&mov)).await?, frames))
+        });
+        self.recording = Some(Recording { stop, task, started });
+        Ok(())
+    }
+
+    /// Stop recording and write the movie (MP4 on macOS, else QuickTime).
+    pub async fn record_stop(&mut self) -> Result<Recorded> {
+        let r = self.recording.take().context("not recording; use record_start first")?;
+        let secs = r.started.elapsed().as_secs_f64();
+        let _ = r.stop.send(());
+        let (path, frames) = r.task.await.context("the recording stopped")??;
+        Ok(Recorded { path, frames, secs })
+    }
+
+    /// End the run (finishing a recording first); the browser keeps the tab.
+    pub async fn stop(mut self) -> Option<Result<Recorded>> {
+        let rec = if self.recording.is_some() { Some(self.record_stop().await) } else { None };
+        self.link.close().await;
+        rec
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
