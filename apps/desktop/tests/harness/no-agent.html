@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>No agent CLI banner harness</title>
+    <script>
+      // Test-only: stand in for Tauri IPC. ?claude or ?kiro installs that CLI on
+      // the fake Mac; with neither, the banner shows. "Set up" clicks are counted
+      // in document.body.dataset.setup.
+      const q = new URLSearchParams(location.search);
+      const mac = {
+        macos: { version: "15.4", supported: true, minimum: 13 },
+        claude: q.has("claude")
+          ? { found: true, path: "/Users/me/.local/bin/claude", version: "2.1.311 (Claude Code)", installer: "" }
+          : { found: false, installer: "curl -fsSL https://claude.ai/install.sh | bash" },
+        kiro: q.has("kiro") ? { found: true, path: "/Users/me/.local/bin/kiro-cli", version: "1.20.0", signed_in: true } : { found: false },
+        chrome: { found: false, path: null },
+        docker: { found: false, running: false },
+        memory_graph: { up: false },
+        cs: { launcher: "/Applications/Commonshell.app/Contents/Resources/bin/cs", bundled: true, on_path: true },
+      };
+      window.__TAURI_INTERNALS__ = {
+        invoke: async (cmd) => {
+          await new Promise((r) => setTimeout(r, 150));
+          if (cmd === "setup_status") return structuredClone(mac);
+          throw "harness: unsupported command " + cmd;
+        },
+        transformCallback: () => 0,
+      };
+    </script>
+  </head>
+  <body class="bg-canvas text-fg">
+    <div id="root"></div>
+    <p id="loaded">harness loaded</p>
+    <script type="module" src="./no-agent.tsx"></script>
+  </body>
+</html>
