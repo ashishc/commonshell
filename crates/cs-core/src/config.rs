@@ -202,11 +202,8 @@ pub struct TestConfig {
     pub capabilities: Option<serde_json::Value>,
     /// How long element lookups wait before failing.
     pub timeout_secs: u64,
-    /// `--target external`: how long to wait for Allow in Chrome (default 120).
-    pub external_timeout_secs: Option<u64>,
-    /// `--target external`: the program (and arguments) that opens the
-    /// extension's connect URL, given as the last argument. Default: Chrome.
-    pub external_opener: Option<Vec<String>>,
+    /// `--target remote`: how long to wait for Allow in the browser (default 120).
+    pub remote_timeout_secs: Option<u64>,
 }
 
 impl Default for TestConfig {
@@ -216,8 +213,7 @@ impl Default for TestConfig {
             browser: "chrome".into(),
             capabilities: None,
             timeout_secs: 5,
-            external_timeout_secs: None,
-            external_opener: None,
+            remote_timeout_secs: None,
         }
     }
 }

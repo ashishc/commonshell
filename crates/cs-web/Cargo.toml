@@ -32,4 +32,4 @@ cs-remote = { path = "../cs-remote", features = ["server"] }
 cs-session = { path = "../cs-session" }
 cs-sync = { path = "../cs-sync" }
 tempfile = "3"
-tokio = { version = "1.54.1", features = ["macros", "rt-multi-thread", "signal", "time"] }
+tokio = { version = "1.54.1", features = ["macros", "rt-multi-thread", "signal", "time", "net", "io-util"] }

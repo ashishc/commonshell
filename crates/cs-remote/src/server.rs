@@ -314,13 +314,17 @@ impl SessionServer {
         attached: &mut Option<(u64, tokio::task::JoinHandle<()>)>,
     ) -> Option<Result<Value>> {
         let name = req["name"].as_str()?;
-        if !matches!(name, "remote_browser_attach" | "remote_browser_result") {
+        if !matches!(name, "remote_browser_attach" | "remote_browser_result" | "remote_browser_ping") {
             return None;
         }
         let Some(browsers) = &self.browsers else {
             return Some(Err(anyhow!("this Mac doesn't drive remote browsers")));
         };
         let args = &req["args"];
+        // Traffic that keeps the extension's service worker running while it waits for work.
+        if name == "remote_browser_ping" {
+            return Some(Ok(json!({})));
+        }
         if name == "remote_browser_result" {
             let Some(call) = args["call"].as_u64() else {
                 return Some(Err(anyhow!("missing `call`")));
@@ -337,7 +341,11 @@ impl SessionServer {
             browsers.detach(peer, seq);
         }
         let name = args["name"].as_str().filter(|n| !n.trim().is_empty()).unwrap_or("Browser");
-        let info = json!({"agent": args["agent"].as_str().unwrap_or_default()});
+        let info = json!({
+            "agent": args["agent"].as_str().unwrap_or_default(),
+            // Actions beyond the agent ones (`test_start` and the test calls), see PROTOCOL.md.
+            "features": args["features"].as_array().cloned().unwrap_or_default(),
+        });
         let (seq, mut calls) = browsers.attach(peer, name, info);
         let send = send.clone();
         let forwarder = tokio::spawn(async move {

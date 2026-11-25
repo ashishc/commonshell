@@ -47,6 +47,30 @@ impl RemoteBrowsers {
     /// How long an action may take in the browser before the agent hears it timed out.
     pub const CALL_TIMEOUT: Duration = Duration::from_secs(60);
 
+    /// The longest wait a caller may ask for (a person approving a test run).
+    pub const MAX_CALL_TIMEOUT: Duration = Duration::from_secs(600);
+
+    /// Answer a `{"type": "remote_browser", "browser", "action", "args",
+    /// "timeout_secs"?}` request from the app's local socket (`cs mcp`'s
+    /// `remote_browser`, `cs test --target remote`): `{"ok", "value"|"error"}`.
+    /// `list` lists the attached browsers.
+    pub async fn serve_request(&self, event: &Value) -> Value {
+        let action = event["action"].as_str().unwrap_or_default();
+        if action == "list" {
+            return json!({"ok": true, "value": {"browsers": self.list()}});
+        }
+        let browser = event["browser"].as_str();
+        let args = event.get("args").cloned().unwrap_or_else(|| json!({}));
+        let limit = event["timeout_secs"]
+            .as_u64()
+            .map(|s| Duration::from_secs(s.max(1)).min(Self::MAX_CALL_TIMEOUT))
+            .unwrap_or(Self::CALL_TIMEOUT);
+        match self.call(browser, action, args, limit).await {
+            Ok(value) => json!({"ok": true, "value": value}),
+            Err(e) => json!({"ok": false, "error": format!("{e:#}")}),
+        }
+    }
+
     pub fn new() -> std::sync::Arc<Self> {
         std::sync::Arc::default()
     }

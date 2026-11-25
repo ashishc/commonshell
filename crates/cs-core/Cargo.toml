@@ -22,8 +22,6 @@ sha2 = "0.11.1"
 sqlite-vec = "0.1.9"
 tokenizers = { version = "0.23.2", default-features = false, features = ["fancy-regex"] }
 tokio = { version = "1.54.1", features = ["macros", "net", "rt", "sync", "time"] }
-tokio-tungstenite = { version = "0.30.0", default-features = false, features = ["handshake"] }
-futures-util = { version = "0.3", default-features = false, features = ["sink", "std"] }
 toml = "1.2.1"
 
 [features]
@@ -38,5 +36,4 @@ sha2 = "0.11.1"
 
 [dev-dependencies]
 tempfile = "3"
-tokio-tungstenite = { version = "0.30.0", default-features = false, features = ["connect", "handshake"] }
 tokio = { version = "1.54.1", features = ["macros", "rt-multi-thread"] }
