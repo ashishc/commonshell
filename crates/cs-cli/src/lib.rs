@@ -145,8 +145,9 @@ enum Command {
         #[arg(long)]
         save_to: Option<PathBuf>,
         /// Where to run: microbrowser (the browser in the Commonshell app), headless
-        /// (default), external (your own browser, needs the extension), android or ios (Appium)
-        #[arg(long, value_parser = ["microbrowser", "headless", "external", "android", "ios"])]
+        /// (default), remote (a tab of Chrome on any computer, paired with Commonshell through
+        /// the extension; `external` is the old name), android or ios (Appium)
+        #[arg(long, value_parser = ["microbrowser", "headless", "remote", "external", "android", "ios"])]
         target: Option<String>,
         /// Show the browser window (headless target)
         #[arg(long)]
@@ -171,13 +172,10 @@ enum Command {
         /// Device or simulator name for android/ios (iOS simulators need one)
         #[arg(long)]
         device: Option<String>,
-        /// Mobile browser for android/ios without --app (default Chrome on Android, Safari on iOS)
+        /// Mobile browser for android/ios without --app (default Chrome on Android, Safari on iOS);
+        /// with --target remote, the paired browser's name (needed when several are connected)
         #[arg(long)]
         browser: Option<String>,
-        /// --target external: the tab you must pick on the Allow page in Chrome
-        /// (its id or the start of its URL); without it, any tab you pick
-        #[arg(long)]
-        tab: Option<String>,
     },
     /// Recent web test runs, or one run in detail
     Runs {
@@ -331,6 +329,7 @@ where
     I: IntoIterator<Item = T>,
     T: Into<std::ffi::OsString> + Clone,
 {
+    let args: Vec<std::ffi::OsString> = args.into_iter().map(Into::into).collect();
     let cli = Cli::parse_from(args);
     let runtime = tokio::runtime::Builder::new_multi_thread()
         .enable_all()
@@ -547,7 +546,6 @@ async fn run(cli: Cli) -> Result<()> {
             device,
             browser,
             target,
-            tab,
         } => {
             let target = webtest::Target::resolve(webtest::TargetChoice {
                 target,
@@ -557,7 +555,6 @@ async fn run(cli: Cli) -> Result<()> {
                 app,
                 device,
                 browser,
-                tab,
                 headed,
                 mobile,
             })?;

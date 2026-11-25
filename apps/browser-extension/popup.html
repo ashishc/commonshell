@@ -4,19 +4,21 @@
   <meta charset="utf-8">
   <title>Commonshell</title>
   <link rel="stylesheet" href="ui.css">
-  <style>body { width: 320px; padding: 14px; } h1 { font-size: 15px; }</style>
+  <style>body { width: 320px; padding: 14px; } h1 { font-size: 15px; } input[type=text] { width: 100%; box-sizing: border-box; padding: 6px; font: inherit; } li { display: flex; justify-content: space-between; gap: 8px; align-items: center; } .state-online { color: #15803d; } .state-offline { color: #b91c1c; }</style>
   <script type="module" src="popup.js"></script>
 </head>
 <body>
   <h1><img src="icons/icon-32.png" alt="">Commonshell</h1>
-  <section id="idle" hidden>
-    <p>No test is running.</p>
-    <p class="muted">When Commonshell wants to run a test here, it opens a page asking you to allow it.</p>
-  </section>
   <section id="active" hidden>
-    <p>Running <b id="run"></b></p>
-    <p class="muted">on <span id="tab"></span></p>
+    <p>Running <b id="run"></b> for <span id="run-mac"></span></p>
     <div class="buttons"><button id="stop" class="primary">Stop</button></div>
   </section>
+  <ul class="tabs" id="macs"></ul>
+  <form id="pair-form">
+    <input id="pair-code" type="text" placeholder="Pairing code from Commonshell → Settings → Phone" autocomplete="off" spellcheck="false" aria-label="Pairing code">
+    <div class="buttons"><button id="pair" class="primary" type="submit">Pair</button></div>
+  </form>
+  <p class="muted" id="pair-status" role="status"></p>
+  <p class="muted">A paired Mac can only ask. Every test needs your Allow.</p>
 </body>
 </html>

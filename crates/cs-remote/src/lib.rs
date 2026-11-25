@@ -114,6 +114,7 @@ pub const PHONE_COMMANDS: &[&str] = &[
     // (`RemoteBrowsers`, answered on the connection itself).
     "remote_browser_attach",
     "remote_browser_result",
+    "remote_browser_ping",
 ];
 
 const MAX_FRAME: usize = 16 << 20;

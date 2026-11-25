@@ -8,9 +8,8 @@
 # - Every suite gets its own data folder (COMMONSHELL_HOME) and free ports, so suites
 #   run side by side (-j N at a time, default 6) and never touch the person's own
 #   Commonshell, its live socket or its microbrowser. Everything listens on 127.0.0.1.
-# - By default: the bridge suites (scripts/test-*-ui.sh and friends), --target external
-#   in a throwaway Chrome (scripts/test-external.sh) and the harness
-#   .side files, all headless. Opt in to the rest:
+# - By default: the bridge suites (scripts/test-*-ui.sh and friends) and the harness
+#   .side files, all headless (--target remote is under --with-network). Opt in to the rest:
 #     --with-agents   real Claude Code and Kiro (uses a little quota): mode switch
 #     --with-network  suites that need the internet or open a peer-to-peer endpoint on
 #                     all interfaces: team, phone pairing (pwa.side)
@@ -67,7 +66,7 @@ add() { case "$1" in *"$only"*) echo "$1|$2" >> "$list" ;; esac; }
 [ -n "$ios" ] && add appium-ios "sh scripts/test-appium-ios.sh"
 [ -n "$agents" ] && add mode-switch "sh scripts/test-mode-switch-ui.sh"
 [ -n "$android" ] && add appium-android "sh scripts/test-appium-android.sh"
-[ -n "$network" ] && { add team "sh scripts/test-team-ui.sh"; add pwa-pairing "sh scripts/test-pwa.sh"; }
+[ -n "$network" ] && { add team "sh scripts/test-team-ui.sh"; add pwa-pairing "sh scripts/test-pwa.sh"; add remote-browser "sh scripts/test-remote.sh"; }
 add microbrowser "sh scripts/test-microbrowser-ui.sh"
 add update-button "sh scripts/test-update-ui.sh"
 add agents "sh scripts/test-agents-ui.sh"
@@ -81,8 +80,6 @@ add settings "sh scripts/test-settings-ui.sh"
 add worktree "sh scripts/test-worktree-ui.sh"
 add history "sh scripts/test-history-ui.sh"
 add team-panel "sh scripts/test-team-panel-ui.sh"
-# A throwaway headless Chrome with the extension; never the person's Chrome.
-add external "sh scripts/test-external.sh"
 for f in tests/commonshell/*.side apps/desktop/tests/phone-dark-mode.side apps/desktop/tests/phone-pairing.side \
   apps/desktop/tests/projects-fast.side apps/desktop/tests/tools-pin.side apps/desktop/tests/toolbar-tidy.side \
   apps/desktop/tests/light-contrast.side apps/desktop/tests/new-default.side apps/desktop/tests/new-menu-agents.side \
