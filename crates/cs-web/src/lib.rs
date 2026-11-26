@@ -52,6 +52,8 @@ pub struct Invite {
     pub addr: EndpointAddr,
     pub token: String,
     pub name: String,
+    #[serde(default)]
+    pub relay_token: Option<String>,
 }
 
 impl Invite {
@@ -75,6 +77,9 @@ pub struct Mac {
     pub id: String,
     pub name: String,
     pub addr: EndpointAddr,
+    /// The Mac's own relay, when it isn't on n0's: use it here too.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub relays: Option<Relays>,
 }
 
 #[derive(Serialize)]
@@ -91,6 +96,57 @@ struct PairReply {
     error: Option<String>,
 }
 
+/// Your own iroh relay instead of n0's public ones: its URLs, and the token it
+/// asks for (iroh-relay `access.shared_token`), if any.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+pub struct Relays {
+    pub urls: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub token: Option<String>,
+}
+
+impl Relays {
+    /// The relay map these URLs make; https only, except plain http on this
+    /// computer (an `iroh-relay --dev` for trying it out).
+    pub fn map(&self) -> Result<iroh::RelayMap> {
+        if self.urls.is_empty() {
+            bail!("no relay URL given");
+        }
+        let mut urls = vec![];
+        for raw in &self.urls {
+            let url: iroh::RelayUrl = raw.trim().parse().with_context(|| format!("{raw:?} is not a relay URL"))?;
+            let local = matches!(url.host_str(), Some("localhost" | "127.0.0.1" | "[::1]"));
+            if url.scheme() != "https" && !(url.scheme() == "http" && local) {
+                bail!("the relay must use https:// (plain http only for one on this computer): {raw}");
+            }
+            urls.push(url);
+        }
+        let map = iroh::RelayMap::from_iter(urls);
+        Ok(match self.token.as_deref().filter(|t| !t.is_empty()) {
+            Some(t) => map.with_auth_token(t),
+            None => map,
+        })
+    }
+}
+
+/// The relays in `addr` that aren't n0's public ones: the Mac's own relay.
+pub fn own_relays_of(addr: &EndpointAddr, token: Option<String>) -> Option<Relays> {
+    let n0: Vec<iroh::RelayUrl> = RelayMode::Default.relay_map().urls();
+    let urls: Vec<String> = addr.relay_urls().filter(|u| !n0.contains(u)).map(|u| u.to_string()).collect();
+    (!urls.is_empty()).then_some(Relays { urls, token })
+}
+
+/// Which relays a device uses.
+#[derive(Debug, Clone)]
+pub enum RelayChoice {
+    /// None: direct addresses only (tests on one machine).
+    Off,
+    /// n0's public relays and address lookup.
+    N0,
+    /// Only these; nothing goes to n0.
+    Own(Relays),
+}
+
 /// This browser's identity on the network (its key is kept by the page).
 pub struct Device {
     endpoint: Endpoint,
@@ -105,14 +161,34 @@ impl Device {
 
     /// `relay: false` for tests on one machine (direct addresses only).
     pub async fn start_with(secret: Option<[u8; 32]>, relay: bool) -> Result<Self> {
+        Self::start_relays(secret, if relay { RelayChoice::N0 } else { RelayChoice::Off }).await
+    }
+
+    /// Start on the given relays.
+    pub async fn start_relays(secret: Option<[u8; 32]>, relays: RelayChoice) -> Result<Self> {
+        Self::start_trusting(secret, relays, vec![]).await
+    }
+
+    /// Like [`Self::start_relays`], also trusting `extra_roots` for the relay's
+    /// TLS (a private CA; browsers use their own trust store instead).
+    pub async fn start_trusting(
+        secret: Option<[u8; 32]>,
+        relays: RelayChoice,
+        extra_roots: Vec<rustls_pki_types::CertificateDer<'static>>,
+    ) -> Result<Self> {
         let key = match secret {
             Some(bytes) => SecretKey::from_bytes(&bytes),
             None => SecretKey::generate(),
         };
-        let builder = if relay {
-            Endpoint::builder(presets::N0)
+        let builder = match relays {
+            RelayChoice::N0 => Endpoint::builder(presets::N0),
+            RelayChoice::Off => Endpoint::builder(presets::Minimal).relay_mode(RelayMode::Disabled),
+            RelayChoice::Own(r) => Endpoint::builder(presets::Minimal).relay_mode(RelayMode::Custom(r.map()?)),
+        };
+        let builder = if extra_roots.is_empty() {
+            builder
         } else {
-            Endpoint::builder(presets::Minimal).relay_mode(RelayMode::Disabled)
+            builder.ca_tls_config(iroh::tls::CaTlsConfig::embedded().with_extra_roots(extra_roots))
         };
         let endpoint = builder
             .secret_key(key)
@@ -120,6 +196,11 @@ impl Device {
             .await
             .context("starting the secure link")?;
         Ok(Self { endpoint })
+    }
+
+    /// Close the endpoint and its connections.
+    pub async fn close(&self) {
+        self.endpoint.close().await;
     }
 
     pub fn secret(&self) -> [u8; 32] {
@@ -160,10 +241,12 @@ impl Device {
         if !reply.ok {
             bail!("pairing refused: {}", reply.error.unwrap_or_default());
         }
+        let relays = own_relays_of(&invite.addr, invite.relay_token.clone());
         Ok(Mac {
             id: invite.addr.id.to_string(),
             name: reply.name,
             addr: invite.addr,
+            relays,
         })
     }
 

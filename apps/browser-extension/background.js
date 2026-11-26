@@ -9,7 +9,7 @@
 //    runs the Mac's calls (test_call) there, under the rules in policy.js.
 
 import init, { CsDevice } from "./pkg/cs_web.js";
-import { checkNonce, checkRunName, isAllowedTabUrl, isAllowedCdpMethod, parsePairCode } from "./policy.js";
+import { checkNonce, checkRunName, checkRelayUrl, isAllowedTabUrl, isAllowedCdpMethod, parsePairCode } from "./policy.js";
 
 const PING_MS = 20_000;
 const CONNECT_MS = 12_000;
@@ -22,16 +22,35 @@ let run = null; // {link, nonce, runName, tab}: the one active run
 
 // ------------------------------------------------------------------ device
 
+// Which relays the link uses: n0's public ones, or your own
+// ({mode: "own", urls: [...], token?}). Stored in chrome.storage.local.relay.
+async function getRelay() {
+  return (await chrome.storage.local.get("relay")).relay ?? { mode: "n0" };
+}
+
 let device = null;
 function getDevice() {
   device ??= (async () => {
     await init({ module_or_path: chrome.runtime.getURL("pkg/cs_web_bg.wasm") });
     const { key } = await chrome.storage.local.get("key");
-    const d = await CsDevice.start(key ?? undefined);
+    const relay = await getRelay();
+    const own = relay.mode === "own" ? JSON.stringify({ urls: relay.urls, token: relay.token || undefined }) : undefined;
+    const d = await CsDevice.start(key ?? undefined, own);
     if (!key) await chrome.storage.local.set({ key: d.secret() });
     return d;
   })().catch((e) => { device = null; throw e; });
   return device;
+}
+
+// Switch relays: save, leave the network, and come back on the new ones.
+async function setRelay(relay) {
+  await chrome.storage.local.set({ relay });
+  for (const link of links.values()) link.session?.close();
+  links.clear();
+  const old = device;
+  device = null;
+  if (old) await (await old.catch(() => null))?.close();
+  connectAll();
 }
 
 async function savedMacs() {
@@ -69,7 +88,8 @@ async function connect(mac) {
     // Offline or refused; the alarm tries again.
   }
   clearInterval(pinger);
-  links.delete(mac.id);
+  // A relay switch may have started a new link for this Mac meanwhile.
+  if (links.get(mac.id) === link) links.delete(mac.id);
   if (run?.link === link) endRun("link_lost");
 }
 
@@ -215,12 +235,36 @@ async function handle(msg) {
     case "deny": return deny(msg.nonce, "denied");
     case "status": {
       const macs = (await savedMacs()).map((m) => ({ id: m.id, name: m.name, online: !!links.get(m.id)?.online }));
-      return { macs, run: run && { run: run.runName, tab: run.tab, mac: run.link.mac.name } };
+      const relay = await getRelay();
+      return { macs, run: run && { run: run.runName, tab: run.tab, mac: run.link.mac.name }, relay: { mode: relay.mode, urls: relay.urls ?? [], hasToken: !!relay.token } };
+    }
+    case "set_relay": {
+      if (msg.mode === "n0") {
+        await setRelay({ mode: "n0" });
+        return {};
+      }
+      const err = checkRelayUrl(msg.url);
+      if (err) throw new Error(err);
+      const old = await getRelay();
+      // An empty token field keeps the saved token for the same relay.
+      const token = msg.token?.trim() || (old.urls?.[0] === msg.url.trim() ? old.token : undefined);
+      await setRelay({ mode: "own", urls: [msg.url.trim()], token });
+      return {};
     }
     case "stop": return endRun("stopped_by_user");
     case "pair": {
       const code = parsePairCode(msg.code);
       if (!code) throw new Error("that isn't a Commonshell pairing code (it starts with cs1.)");
+      // A Mac on its own relay: use that relay here too (it's in the code).
+      await init({ module_or_path: chrome.runtime.getURL("pkg/cs_web_bg.wasm") });
+      const inCode = CsDevice.relays_in_code(code);
+      if (inCode) {
+        const r = JSON.parse(inCode);
+        const now = await getRelay();
+        if (now.mode !== "own" || now.urls?.[0] !== r.urls[0] || (r.token && now.token !== r.token)) {
+          await setRelay({ mode: "own", urls: r.urls, token: r.token });
+        }
+      }
       const mac = JSON.parse(await (await getDevice()).pair(code, browserName()));
       const macs = (await savedMacs()).filter((m) => m.id !== mac.id);
       macs.push({ id: mac.id, name: mac.name, addr: mac.addr });

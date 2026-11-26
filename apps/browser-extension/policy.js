@@ -35,3 +35,13 @@ export function parsePairCode(text) {
   const code = text.trim().split("#pair=").pop();
   return /^(cs1|pf1)\.[A-Za-z0-9_-]{20,4096}={0,2}$/.test(code) ? code : null;
 }
+
+// Your own relay's URL: https, or plain http on this computer (iroh-relay --dev).
+// Returns null when it's fine, else why not.
+export function checkRelayUrl(text) {
+  let u;
+  try { u = new URL(String(text ?? "").trim()); } catch { return "that isn't a URL (e.g. https://relay.example.com)"; }
+  const local = ["localhost", "127.0.0.1", "[::1]"].includes(u.hostname);
+  if (u.protocol === "https:" || (u.protocol === "http:" && local)) return null;
+  return "the relay must use https:// (plain http only for one on this computer)";
+}
