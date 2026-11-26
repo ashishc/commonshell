@@ -67,12 +67,73 @@ pub async fn connect_compat(endpoint: &Endpoint, addr: impl Into<EndpointAddr>, 
     Ok(endpoint.connect_with_opts(addr, alpn, opts).await?.await?)
 }
 
+/// The relay map for `relay_urls` (https, or plain http on this computer for
+/// `iroh-relay --dev`), with the access token. `None` when none are set.
+pub fn own_relays(cfg: &SyncConfig) -> Result<Option<iroh::RelayMap>> {
+    if cfg.relay_urls.is_empty() {
+        return Ok(None);
+    }
+    let mut urls = vec![];
+    for raw in &cfg.relay_urls {
+        let url: iroh::RelayUrl = raw.trim().parse().with_context(|| format!("sync.relay_urls: {raw:?} is not a URL"))?;
+        let local = matches!(url.host_str(), Some("localhost" | "127.0.0.1" | "[::1]"));
+        if url.scheme() != "https" && !(url.scheme() == "http" && local) {
+            bail!("sync.relay_urls: {raw} must use https:// (plain http only for a relay on this computer)");
+        }
+        urls.push(url);
+    }
+    let map = iroh::RelayMap::from_iter(urls);
+    Ok(Some(match cfg.relay_token() {
+        Some(t) => map.with_auth_token(t),
+        None => map,
+    }))
+}
+
+/// Connect to the relays in `cfg` (`cs relay check`) and say which one this
+/// device would use, or why none works.
+pub async fn check_relay(cfg: &SyncConfig) -> Result<String> {
+    let map = own_relays(cfg)?.context("no own relay set (sync.relay_urls); n0's public relays are in use")?;
+    let mut b = Endpoint::builder(presets::Minimal).relay_mode(RelayMode::Custom(map));
+    if let Some(r) = relay_roots(cfg)? {
+        b = b.ca_tls_config(iroh::tls::CaTlsConfig::embedded().with_extra_roots(r));
+    }
+    let endpoint = b.bind().await.context("starting a test endpoint")?;
+    let online = tokio::time::timeout(Duration::from_secs(15), endpoint.online()).await;
+    let home = endpoint.addr().relay_urls().next().map(|u| u.to_string());
+    endpoint.close().await;
+    match (online, home) {
+        (Ok(()), Some(url)) => Ok(url),
+        _ => bail!(
+            "couldn't connect to {} in 15 s: check the URL, that the server is up and reachable (TCP 443), \
+             the token (if the relay asks for one) and its certificate (relay_ca_file for a private CA)",
+            cfg.relay_urls.join(", ")
+        ),
+    }
+}
+
+/// Extra CA certificates to trust for the relay (`relay_ca_file`, PEM).
+fn relay_roots(cfg: &SyncConfig) -> Result<Option<Vec<rustls_pki_types::CertificateDer<'static>>>> {
+    use rustls_pki_types::pem::PemObject;
+    let Some(path) = &cfg.relay_ca_file else { return Ok(None) };
+    let certs = rustls_pki_types::CertificateDer::pem_file_iter(path)
+        .with_context(|| format!("sync.relay_ca_file: reading {}", path.display()))?
+        .collect::<std::result::Result<Vec<_>, _>>()
+        .with_context(|| format!("sync.relay_ca_file: {} is not PEM certificates", path.display()))?;
+    if certs.is_empty() {
+        bail!("sync.relay_ca_file: no certificates in {}", path.display());
+    }
+    Ok(Some(certs))
+}
+
 /// What one device shows another to pair with it.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct Invite {
     pub addr: EndpointAddr,
     pub token: String,
     pub name: String,
+    /// The access token of the Mac's own relay (its URL is in `addr`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub relay_token: Option<String>,
 }
 
 impl Invite {
@@ -178,6 +239,9 @@ struct Inner {
     name: String,
     /// Open invites: token, when it expires, and the device that used it.
     invites: std::sync::Mutex<Vec<(String, Instant, Option<String>)>>,
+    /// Own relay in use: its access token goes in pairing codes, so phones
+    /// and browsers can use the relay too.
+    relay_token: Option<String>,
 }
 
 impl std::fmt::Debug for Inner {
@@ -305,11 +369,18 @@ impl Node {
         let dir = data_dir.join("sync");
         std::fs::create_dir_all(&dir)?;
         let key = load_or_create_key(&dir.join("device.key"))?;
+        let own = own_relays(cfg)?;
+        let roots = relay_roots(cfg)?;
         let builder = || {
-            let b = if cfg.relay {
-                Endpoint::builder(presets::N0)
-            } else {
-                Endpoint::builder(presets::Minimal).relay_mode(RelayMode::Disabled)
+            let b = match (&own, cfg.relay) {
+                (_, false) => Endpoint::builder(presets::Minimal).relay_mode(RelayMode::Disabled),
+                // Your own relay: no n0 relay and no n0 address lookup.
+                (Some(map), true) => Endpoint::builder(presets::Minimal).relay_mode(RelayMode::Custom(map.clone())),
+                (None, true) => Endpoint::builder(presets::N0),
+            };
+            let b = match &roots {
+                Some(r) => b.ca_tls_config(iroh::tls::CaTlsConfig::embedded().with_extra_roots(r.clone())),
+                None => b,
             };
             b.secret_key(key.clone())
         };
@@ -343,6 +414,7 @@ impl Node {
             id: endpoint.id().to_string(),
             name: cfg.device_name.clone().unwrap_or_else(default_device_name),
             invites: std::sync::Mutex::new(Vec::new()),
+            relay_token: own.as_ref().and(cfg.relay_token()),
         });
         let router = Router::builder(endpoint);
         let router = accept_compat(router, ALPN_PAIR, PairHandler(inner.clone()));
@@ -435,6 +507,7 @@ impl Node {
             addr: self.endpoint().addr(),
             token,
             name: self.inner.name.clone(),
+            relay_token: self.inner.relay_token.clone(),
         })
     }
 

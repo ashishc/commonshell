@@ -1,7 +1,7 @@
 // Unit tests for policy.js: `node --test tests/policy.test.mjs`
 import test from "node:test";
 import assert from "node:assert/strict";
-import { checkNonce, checkRunName, isAllowedTabUrl, isAllowedCdpMethod, parsePairCode } from "../policy.js";
+import { checkNonce, checkRunName, checkRelayUrl, isAllowedTabUrl, isAllowedCdpMethod, parsePairCode } from "../policy.js";
 
 test("nonce and run name", () => {
   assert.equal(checkNonce("A".repeat(16)), null);
@@ -34,4 +34,14 @@ test("pairing codes", () => {
   for (const bad of ["", null, "cs1.", "cs1.short", "hello", "cs2." + code.slice(4), code + " x", code + "<script>"]) {
     assert.equal(parsePairCode(bad), null, String(bad));
   }
+});
+
+test("own relay URLs are https, or http on this computer", () => {
+  assert.equal(checkRelayUrl("https://relay.example.com"), null);
+  assert.equal(checkRelayUrl("http://127.0.0.1:3340"), null);
+  assert.equal(checkRelayUrl("http://localhost:3340/"), null);
+  assert.match(checkRelayUrl("http://relay.example.com"), /https/);
+  assert.match(checkRelayUrl("wss://relay.example.com"), /https/);
+  assert.match(checkRelayUrl("relay.example.com"), /URL/);
+  assert.match(checkRelayUrl(undefined), /URL/);
 });

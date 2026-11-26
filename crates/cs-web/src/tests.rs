@@ -39,6 +39,10 @@ done
 }
 
 async fn mac(dir: &Path) -> (Node, Manager) {
+    mac_on(dir, SyncConfig { device_name: Some("Studio".into()), relay: false, ..Default::default() }).await
+}
+
+async fn mac_on(dir: &Path, cfg: SyncConfig) -> (Node, Manager) {
     let (tx, _) = broadcast::channel::<SessionEvent>(1024);
     let fanout = tx.clone();
     let sink: Sink = Arc::new(move |e| {
@@ -58,10 +62,6 @@ async fn mac(dir: &Path) -> (Node, Manager) {
     let m = manager.clone();
     let history: History = Arc::new(|_, _| Box::pin(async { anyhow::bail!("no test runs") }));
     let store: SharedStore = Arc::new(Mutex::new(Store::open_in_memory().unwrap()));
-    let cfg = SyncConfig {
-        device_name: Some("Studio".into()),
-        relay: false,
-    };
     let node = Node::start_with(store, &dir.join("mac"), &cfg, move |router, trust| {
         router.accept(
             ALPN_SESSION,
@@ -171,4 +171,85 @@ fn old_names_agree_with_cs_core() {
     assert_eq!(crate::legacy::INVITE_PREFIX, core::INVITE_PREFIX);
     assert_eq!(core::old_alpn(crate::ALPN_PAIR), Some(core::ALPN_PAIR));
     assert_eq!(core::old_alpn(crate::ALPN_SESSION), Some(core::ALPN_SESSION));
+}
+
+/// An iroh relay on this machine that only lets in clients with `token`,
+/// behind a certificate from a private CA, and that CA as a PEM file.
+async fn own_relay(dir: &Path, token: &str) -> (iroh_relay::server::Server, String, std::path::PathBuf) {
+    use iroh_relay::server::{Access, AccessControl, CertConfig, ClientRequest, QuicConfig, RelayConfig, ServerConfig, TlsConfig};
+    #[derive(Debug)]
+    struct Token(String);
+    impl AccessControl for Token {
+        async fn on_connect(&self, request: &ClientRequest) -> Access {
+            if request.auth_token().as_deref() == Some(self.0.as_str()) { Access::Allow } else { Access::Deny { reason: None } }
+        }
+    }
+    let (certs, server_config) = iroh_relay::server::testing::self_signed_tls_certs_and_config();
+    let mut relay = RelayConfig::new((std::net::Ipv4Addr::LOCALHOST, 0));
+    relay.tls = Some(TlsConfig::new((std::net::Ipv4Addr::LOCALHOST, 0), CertConfig::Manual { server_config }));
+    relay.access = Arc::new(Token(token.into()));
+    let mut config = ServerConfig::default();
+    config.relay = Some(relay);
+    config.quic = Some(QuicConfig::new((std::net::Ipv4Addr::LOCALHOST, 0)));
+    let server = iroh_relay::server::Server::spawn(config).await.unwrap();
+    let url = format!("https://{}", server.https_addr().unwrap());
+    let b64 = base64::engine::general_purpose::STANDARD.encode(certs[0].as_ref());
+    let lines: Vec<&str> = b64.as_bytes().chunks(64).map(|c| std::str::from_utf8(c).unwrap()).collect();
+    let pem = dir.join("relay-ca.pem");
+    std::fs::write(&pem, format!("-----BEGIN CERTIFICATE-----\n{}\n-----END CERTIFICATE-----\n", lines.join("\n"))).unwrap();
+    (server, url, pem)
+}
+
+#[tokio::test]
+async fn pairs_and_talks_through_your_own_relay_only() {
+    let dir = tempfile::tempdir().unwrap();
+    let (_relay, url, pem) = own_relay(dir.path(), "s3cret-token").await;
+    let cfg = SyncConfig {
+        device_name: Some("Studio".into()),
+        relay: true,
+        relay_urls: vec![url.clone()],
+        relay_token: Some("s3cret-token".into()),
+        relay_ca_file: Some(pem.clone()),
+    };
+    let (node, _manager) = mac_on(dir.path(), cfg).await;
+    let mut invite = node.invite().await.unwrap();
+    // The Mac is on the relay, and the code carries it and its token.
+    let relay_url: iroh::RelayUrl = url.parse().unwrap();
+    assert_eq!(invite.addr.relay_urls().collect::<Vec<_>>(), vec![&relay_url], "{:?}", invite.addr);
+    assert_eq!(invite.relay_token.as_deref(), Some("s3cret-token"));
+    // Only the relay: the phone can't reach the Mac any other way.
+    invite.addr = EndpointAddr::from_parts(invite.addr.id, [iroh::TransportAddr::Relay(relay_url.clone())]);
+    let code = invite.encode();
+
+    let roots = vec![rustls_pki_types::CertificateDer::from(
+        base64::engine::general_purpose::STANDARD
+            .decode(std::fs::read_to_string(&pem).unwrap().lines().filter(|l| !l.starts_with("-----")).collect::<String>())
+            .unwrap(),
+    )];
+    // Without the token the relay turns the phone away, so pairing can't happen.
+    let no_token = Relays { urls: vec![url.clone()], token: None };
+    let stranger = Device::start_trusting(None, RelayChoice::Own(no_token), roots.clone()).await.unwrap();
+    assert!(stranger.pair(&code, "Stranger").await.is_err());
+
+    // The phone learns the relay from the code.
+    let decoded = Invite::decode(&code).unwrap();
+    let paired = own_relays_of(&decoded.addr, decoded.relay_token).unwrap();
+    assert_eq!(paired, Relays { urls: vec![relay_url.to_string()], token: Some("s3cret-token".into()) });
+    let phone = Device::start_trusting(None, RelayChoice::Own(paired.clone()), roots).await.unwrap();
+    let mac = phone.pair(&code, "Phone (web)").await.unwrap();
+    assert_eq!(mac.relays.as_ref(), Some(&paired), "the Mac's relay comes back to keep");
+    assert!(node.trust().is_trusted(&phone.id()).unwrap());
+    let session = phone.connect(&mac.addr, Duration::from_secs(15)).await.unwrap();
+    let list = session.call("list", json!({}), None).await.unwrap();
+    assert_eq!(list["sessions"], json!([]));
+}
+
+#[test]
+fn relay_urls_must_be_https_except_on_this_computer() {
+    let r = |u: &str| Relays { urls: vec![u.into()], token: None }.map();
+    assert!(r("https://relay.example.com").is_ok());
+    assert!(r("http://127.0.0.1:3340").is_ok());
+    assert!(r("http://relay.example.com").is_err());
+    assert!(r("not a url").is_err());
+    assert!(Relays::default().map().is_err());
 }
