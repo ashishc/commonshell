@@ -145,8 +145,9 @@ enum Command {
         #[arg(long)]
         save_to: Option<PathBuf>,
         /// Where to run: microbrowser (the browser in the Commonshell app), headless
-        /// (default), external (your own browser, needs the extension), android or ios (Appium)
-        #[arg(long, value_parser = ["microbrowser", "headless", "external", "android", "ios"])]
+        /// (default), remote (a tab of Chrome on any computer, paired with Commonshell through
+        /// the extension; `external` is the old name), android or ios (Appium)
+        #[arg(long, value_parser = ["microbrowser", "headless", "remote", "external", "android", "ios"])]
         target: Option<String>,
         /// Show the browser window (headless target)
         #[arg(long)]
@@ -171,19 +172,21 @@ enum Command {
         /// Device or simulator name for android/ios (iOS simulators need one)
         #[arg(long)]
         device: Option<String>,
-        /// Mobile browser for android/ios without --app (default Chrome on Android, Safari on iOS)
+        /// Mobile browser for android/ios without --app (default Chrome on Android, Safari on iOS);
+        /// with --target remote, the paired browser's name (needed when several are connected)
         #[arg(long)]
         browser: Option<String>,
-        /// --target external: the tab you must pick on the Allow page in Chrome
-        /// (its id or the start of its URL); without it, any tab you pick
-        #[arg(long)]
-        tab: Option<String>,
     },
     /// Recent web test runs, or one run in detail
     Runs {
         id: Option<String>,
         #[arg(short = 'n', long, default_value_t = 10)]
         count: usize,
+    },
+    /// Use your own iroh relay instead of n0's public ones, or go back to them
+    Relay {
+        #[command(subcommand)]
+        action: RelayAction,
     },
     /// Manage the Anthropic API key in the OS keychain
     Auth {
@@ -331,6 +334,7 @@ where
     I: IntoIterator<Item = T>,
     T: Into<std::ffi::OsString> + Clone,
 {
+    let args: Vec<std::ffi::OsString> = args.into_iter().map(Into::into).collect();
     let cli = Cli::parse_from(args);
     let runtime = tokio::runtime::Builder::new_multi_thread()
         .enable_all()
@@ -547,7 +551,6 @@ async fn run(cli: Cli) -> Result<()> {
             device,
             browser,
             target,
-            tab,
         } => {
             let target = webtest::Target::resolve(webtest::TargetChoice {
                 target,
@@ -557,7 +560,6 @@ async fn run(cli: Cli) -> Result<()> {
                 app,
                 device,
                 browser,
-                tab,
                 headed,
                 mobile,
             })?;
@@ -618,6 +620,7 @@ async fn run(cli: Cli) -> Result<()> {
                 }
             }
         }
+        Command::Relay { action } => relay(action).await?,
         Command::Auth { action } => auth(action)?,
         Command::Llm => llm_status().await?,
         Command::Mcp => {
@@ -1096,4 +1099,72 @@ mod tests {
         assert!(parse_scope("repo").is_err());
         assert!(parse_scope("planet:mars").is_err());
     }
+}
+
+#[derive(Subcommand)]
+enum RelayAction {
+    /// Which relays this Mac uses
+    Show,
+    /// Use your own relay (`iroh-relay`, e.g. in your AWS account): https://relay.example.com
+    Set {
+        url: String,
+        /// The relay's access token (iroh-relay `access.shared_token`)
+        #[arg(long)]
+        token: Option<String>,
+        /// PEM file of your private CA, if the relay's certificate comes from one
+        #[arg(long)]
+        ca_file: Option<PathBuf>,
+        /// Save it even if it can't be reached right now
+        #[arg(long)]
+        no_check: bool,
+    },
+    /// Go back to n0's public relays
+    Default,
+    /// Try connecting to your relay
+    Check,
+}
+
+async fn relay(action: RelayAction) -> Result<()> {
+    const RESTART: &str = "Quit and reopen Commonshell to use it. Pair phones and browsers again, or set the same relay in the extension (Relay → Host your own).";
+    match action {
+        RelayAction::Show => {
+            let cfg = Config::load()?.sync;
+            if !cfg.relay {
+                println!("Relays are off: devices only connect over direct addresses.");
+            } else if cfg.relay_urls.is_empty() {
+                println!("n0's public relays (the default).");
+            } else {
+                println!("Your own relay: {}", cfg.relay_urls.join(", "));
+                println!("Token: {}", if cfg.relay_token().is_some() { "set" } else { "none" });
+                if let Some(ca) = &cfg.relay_ca_file {
+                    println!("Extra CA: {}", ca.display());
+                }
+            }
+        }
+        RelayAction::Set { url, token, ca_file, no_check } => {
+            let ca_file = ca_file.map(|p| std::path::absolute(&p)).transpose()?;
+            let cfg = cs_core::config::SyncConfig {
+                relay_urls: vec![url.clone()],
+                relay_token: token.clone(),
+                relay_ca_file: ca_file.clone(),
+                ..Default::default()
+            };
+            cs_sync::own_relays(&cfg)?;
+            if !no_check {
+                eprintln!("Connecting to {url}…");
+                cs_sync::check_relay(&cfg).await.context("not saved (add --no-check to save it anyway)")?;
+            }
+            let path = cs_core::config::set_relay(&[url.clone()], token.as_deref(), ca_file.as_deref())?;
+            println!("This Mac now uses your relay {url} (saved in {}). {RESTART}", path.display());
+        }
+        RelayAction::Default => {
+            let path = cs_core::config::set_relay(&[], None, None)?;
+            println!("Back on n0's public relays (saved in {}). {RESTART}", path.display());
+        }
+        RelayAction::Check => {
+            let home = cs_sync::check_relay(&Config::load()?.sync).await?;
+            println!("ok: connected to {home}");
+        }
+    }
+    Ok(())
 }

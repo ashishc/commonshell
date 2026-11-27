@@ -20,7 +20,7 @@ export const EXTENSION_ID = "fgififcapjiaemdealhicdjabofplffh";
 
 export const CHROME = process.env.CS_CHROME ?? "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
 
-export async function launchChrome({ extensionDir, headless = true }) {
+export async function launchChrome({ extensionDir, headless = true, env = process.env }) {
   const profile = fs.mkdtempSync(path.join(os.tmpdir(), "cs-ext-test-"));
   const args = [
     `--user-data-dir=${profile}`,
@@ -35,7 +35,7 @@ export async function launchChrome({ extensionDir, headless = true }) {
     ...(headless ? ["--headless=new"] : []),
     "about:blank",
   ];
-  const proc = spawn(CHROME, args, { stdio: ["ignore", "ignore", "pipe", "pipe", "pipe"] });
+  const proc = spawn(CHROME, args, { env, stdio: ["ignore", "ignore", "pipe", "pipe", "pipe"] });
   let stderr = "";
   proc.stderr.on("data", (d) => { stderr += d; if (stderr.length > 20000) stderr = stderr.slice(-10000); });
 
@@ -139,6 +139,7 @@ export class WebDriver {
   execAsync(script, args = []) { return this.cmd("POST", "/execute/async", { script, args }); }
   async find(css) { const r = await this.cmd("POST", "/element", { using: "css selector", value: css }); return Object.values(r)[0]; }
   click(el) { return this.cmd("POST", `/element/${el}/click`, {}); }
+  type(el, text) { return this.cmd("POST", `/element/${el}/value`, { text }); }
   async waitFor(fn, ms = 10_000, what = "condition") {
     const deadline = Date.now() + ms;
     let last;

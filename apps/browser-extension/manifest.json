@@ -2,8 +2,8 @@
   "manifest_version": 3,
   "name": "Commonshell Browser Link",
   "short_name": "Commonshell",
-  "version": "0.1.0",
-  "description": "Lets Commonshell run your web tests in this browser, one tab at a time, only after you approve each run.",
+  "version": "0.3.0",
+  "description": "Lets a paired Commonshell Mac run web tests in a tab of this browser, over an end-to-end encrypted peer-to-peer link, only after you allow each run.",
   "homepage_url": "https://commonshell.com",
   "minimum_chrome_version": "116",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEApLXogJS3nQIX0J5VVs/TJBFQUfkcJIBBsFPxpOeFpOB+0yTinkTYewmb3Z3Bzp3Y+hgomGlKUizARXRluTdvL7rr82BQnndurKxjiYzS4pdz+lRsnGJnQk1GnJPgX6KRgaEPgcJ+Lrcc8MknUt1pnyUxFswTdDJMcKKIFShqePNNgoTDDhkCmPoEWkxgQqVd0xJnem9eQNGtbkt0UTzP2p97xEURAfPo0EvFQNShJYUnXtluOlV+/rE2adOtafnNB14YzXsf97yaF6xskA02oyNqO9jddjlfXneOi51E0l8JjU3UPWPnErQxegTswA+aq11ctm6RIG//BWs/bUr1hwIDAQAB",
@@ -28,8 +28,10 @@
   "permissions": [
     "debugger",
     "tabs",
-    "tabGroups",
     "storage",
     "alarms"
-  ]
+  ],
+  "content_security_policy": {
+    "extension_pages": "script-src 'self' 'wasm-unsafe-eval'; object-src 'self'"
+  }
 }

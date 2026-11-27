@@ -1,209 +1,155 @@
-// Commonshell Browser Link: service worker.
+// Commonshell Browser Link: service worker. See PROTOCOL.md.
 //
-// It holds at most one run. A run starts only when the person clicks Allow on
-// connect.html. Then the worker attaches chrome.debugger to the tab they chose,
-// connects to the runner's loopback WebSocket and answers its calls. See
-// PROTOCOL.md for the wire format.
+// 1. Pair once: the popup sends the code from Commonshell → Settings → Phone.
+// 2. The worker keeps an end-to-end encrypted peer-to-peer link to each paired
+//    Mac (crates/cs-web as wasm in pkg/: iroh, QUIC + TLS 1.3, both ends
+//    authenticated by their keys; relays only see ciphertext).
+// 3. A Mac asks for a test run (test_start): connect.html asks the person.
+//    On Allow the worker attaches chrome.debugger to the tab they picked and
+//    runs the Mac's calls (test_call) there, under the rules in policy.js.
 
-import {
-  PROTOCOL_VERSION,
-  checkRelay,
-  checkNonce,
-  checkRunName,
-  isAllowedTabUrl,
-  isAllowedNavigateUrl,
-  isAllowedCdpMethod,
-} from "./policy.js";
+import init, { CsDevice } from "./pkg/cs_web.js";
+import { checkNonce, checkRunName, checkRelayUrl, isAllowedTabUrl, isAllowedCdpMethod, parsePairCode } from "./policy.js";
 
-const DEBUGGER_VERSION = "1.3";
-const GROUP_TITLE = "Commonshell test";
-const GROUP_COLOR = "purple";
 const PING_MS = 20_000;
-const KEEPALIVE_ALARM = "commonshell-keepalive";
-const CONNECT_TIMEOUT_MS = 5_000;
+const CONNECT_MS = 12_000;
+const LINK_ALARM = "commonshell-link";
 
-// The active run, or null. Only one at a time.
-let run = null;
+const links = new Map(); // mac id -> {mac, session, online}
+const asks = new Map(); // nonce -> {link, call, runName, page}: waiting for Allow
+const ended = new Map(); // nonce -> why the run ended
+let run = null; // {link, nonce, runName, tab}: the one active run
 
-// ---------------------------------------------------------------- startup
+// ------------------------------------------------------------------ device
 
-// A worker that starts with a run recorded in session storage was stopped
-// mid-run (its socket died with it). Clean up; never reattach silently.
-const cleanedUp = (async () => {
-  const { activeRun } = await chrome.storage.session.get("activeRun");
-  if (!activeRun) return;
-  await chrome.debugger.detach({ tabId: activeRun.tab }).catch(() => {});
-  await restoreGroup(activeRun.tab, activeRun.previousGroup, activeRun.group);
-  await chrome.storage.session.remove("activeRun");
-  await setBadge(false);
-  await chrome.alarms.clear(KEEPALIVE_ALARM);
-})();
-
-// --------------------------------------------------------------- messages
-
-chrome.runtime.onMessage.addListener((msg, sender, reply) => {
-  // Only our own pages can reach this listener (no externally_connectable),
-  // but check the sender anyway.
-  if (sender.id !== chrome.runtime.id) return false;
-  handlePageMessage(msg, sender).then(reply, (e) => reply({ ok: false, error: String(e?.message ?? e) }));
-  return true;
-});
-
-async function handlePageMessage(msg, sender) {
-  await cleanedUp;
-  switch (msg?.type) {
-    case "status":
-      return { ok: true, run: run ? publicRun(run) : null };
-    case "stop":
-      if (run) await endRun("stopped_by_user");
-      return { ok: true };
-    case "allow":
-      if (!fromConnectPage(sender)) return { ok: false, error: "allow must come from connect.html" };
-      return await allow(msg, sender);
-    case "deny":
-      if (!fromConnectPage(sender)) return { ok: false, error: "deny must come from connect.html" };
-      return await deny(msg);
-    default:
-      return { ok: false, error: "unknown message" };
-  }
+// Which relays the link uses: n0's public ones, or your own
+// ({mode: "own", urls: [...], token?}). Stored in chrome.storage.local.relay.
+async function getRelay() {
+  return (await chrome.storage.local.get("relay")).relay ?? { mode: "n0" };
 }
 
-function fromConnectPage(sender) {
-  const page = chrome.runtime.getURL("connect.html");
-  return typeof sender.url === "string" && (sender.url === page || sender.url.startsWith(page + "?"));
+let device = null;
+function getDevice() {
+  device ??= (async () => {
+    await init({ module_or_path: chrome.runtime.getURL("pkg/cs_web_bg.wasm") });
+    const { key } = await chrome.storage.local.get("key");
+    const relay = await getRelay();
+    const own = relay.mode === "own" ? JSON.stringify({ urls: relay.urls, token: relay.token || undefined }) : undefined;
+    const d = await CsDevice.start(key ?? undefined, own);
+    if (!key) await chrome.storage.local.set({ key: d.secret() });
+    return d;
+  })().catch((e) => { device = null; throw e; });
+  return device;
 }
 
-function publicRun(r) {
-  return { run: r.runName, tab: r.tab, url: r.url, title: r.title, relayPort: new URL(r.relay).port };
+// Switch relays: save, leave the network, and come back on the new ones.
+async function setRelay(relay) {
+  await chrome.storage.local.set({ relay });
+  for (const link of links.values()) link.session?.close();
+  links.clear();
+  const old = device;
+  device = null;
+  if (old) await (await old.catch(() => null))?.close();
+  connectAll();
 }
 
-// ------------------------------------------------------------ allow / deny
+async function savedMacs() {
+  return (await chrome.storage.local.get("macs")).macs ?? [];
+}
 
-async function allow(msg, sender) {
-  const relayErr = checkRelay(msg.relay);
-  if (relayErr) return { ok: false, error: relayErr };
-  if (checkNonce(msg.nonce)) return { ok: false, error: checkNonce(msg.nonce) };
-  if (checkRunName(msg.run)) return { ok: false, error: checkRunName(msg.run) };
-  if (run) return { ok: false, error: "another test is already running" };
+function browserName() {
+  const ua = navigator.userAgent;
+  const os = /Mac OS X/.test(ua) ? "Mac" : /Windows/.test(ua) ? "Windows" : /CrOS/.test(ua) ? "ChromeOS" : "Linux";
+  return `Chrome on ${os}`;
+}
 
-  // Claim the slot before the first await so two Allow clicks can't race.
-  const r = {
-    runName: msg.run,
-    relay: msg.relay,
-    nonce: msg.nonce,
-    tab: null,
-    url: "",
-    title: "",
-    ws: null,
-    group: null,
-    previousGroup: null,
-    ending: false,
-    pinger: null,
-  };
-  run = r;
+// ------------------------------------------------------------------- links
 
+async function connect(mac) {
+  if (links.has(mac.id)) return;
+  const link = { mac, session: null, online: false };
+  links.set(mac.id, link);
+  let pinger;
   try {
-    let tab;
-    if (msg.tab === "new") {
-      tab = await chrome.tabs.create({ url: "about:blank", active: true, windowId: sender.tab?.windowId });
-    } else {
-      tab = await chrome.tabs.get(Number(msg.tab));
-      if (!isAllowedTabUrl(tab.pendingUrl || tab.url)) throw new Error("that tab shows a page Commonshell may not test");
+    const d = await getDevice();
+    link.session = await d.connect(JSON.stringify(mac.addr), CONNECT_MS);
+    await link.session.call("remote_browser_attach", JSON.stringify({ name: browserName(), agent: navigator.userAgent, features: ["tests"] }), CONNECT_MS);
+    link.online = true;
+    // Traffic keeps this worker running while it waits for work.
+    pinger = setInterval(() => link.session.call("remote_browser_ping", "{}", CONNECT_MS).catch(() => {}), PING_MS);
+    for (;;) {
+      const raw = await link.session.next_event();
+      if (raw === undefined) break;
+      const ev = JSON.parse(raw);
+      if (ev.type === "disconnected") break;
+      if (ev.type === "browser_call") onCall(link, ev.call, ev.action, ev.args ?? {});
     }
-    r.tab = tab.id;
-    r.url = tab.pendingUrl || tab.url || "about:blank";
-    r.title = tab.title || "";
-
-    await chrome.debugger.attach({ tabId: r.tab }, DEBUGGER_VERSION);
-    r.attached = true;
-    r.ws = await openSocket(r.relay);
-    if (run !== r) throw new Error("run was stopped while connecting");
-
-    r.ws.onmessage = (ev) => onSocketMessage(r, ev.data);
-    r.ws.onclose = () => { if (run === r) endRun(null); };
-    send(r, { type: "hello", version: PROTOCOL_VERSION, nonce: r.nonce, tab: r.tab, url: r.url });
-
-    await markTab(r);
-    await setBadge(true);
-    r.pinger = setInterval(() => send(r, { type: "ping" }), PING_MS);
-    await chrome.alarms.create(KEEPALIVE_ALARM, { periodInMinutes: 0.5 });
-    await persist(r);
-
-    chrome.tabs.update(r.tab, { active: true }).catch(() => {});
-    if (sender.tab?.id != null) chrome.tabs.remove(sender.tab.id).catch(() => {});
-    return { ok: true, run: publicRun(r) };
-  } catch (e) {
-    if (run === r) await endRun(null);
-    return { ok: false, error: String(e?.message ?? e) };
-  }
-}
-
-// Tell the runner no, so it doesn't wait for a timeout. Nothing is attached.
-async function deny(msg) {
-  if (checkRelay(msg.relay) || checkNonce(msg.nonce)) return { ok: true };
-  try {
-    const ws = await openSocket(msg.relay);
-    ws.send(JSON.stringify({ type: "denied", version: PROTOCOL_VERSION, nonce: msg.nonce }));
-    ws.close(1000, "denied");
   } catch {
-    // The runner is gone; nothing to tell.
+    // Offline or refused; the alarm tries again.
   }
-  return { ok: true };
+  clearInterval(pinger);
+  // A relay switch may have started a new link for this Mac meanwhile.
+  if (links.get(mac.id) === link) links.delete(mac.id);
+  if (run?.link === link) endRun("link_lost");
 }
 
-function openSocket(url) {
-  return new Promise((resolve, reject) => {
-    const ws = new WebSocket(url);
-    const timer = setTimeout(() => { ws.close(); reject(new Error("could not reach Commonshell (timeout)")); }, CONNECT_TIMEOUT_MS);
-    ws.onopen = () => { clearTimeout(timer); resolve(ws); };
-    ws.onerror = () => { clearTimeout(timer); reject(new Error("could not reach Commonshell")); };
-  });
+async function connectAll() {
+  for (const mac of await savedMacs()) connect(mac);
 }
 
-// ------------------------------------------------------------------- calls
-
-function send(r, obj) {
-  if (r.ws && r.ws.readyState === WebSocket.OPEN) r.ws.send(JSON.stringify(obj));
+function answer(link, call, ok, value) {
+  const args = ok ? { call, ok: true, value: value ?? null } : { call, ok: false, error: String(value) };
+  link.session?.call("remote_browser_result", JSON.stringify(args), CONNECT_MS).catch(() => {});
 }
 
-async function onSocketMessage(r, data) {
-  if (run !== r || r.ending) return;
-  let msg;
-  try { msg = JSON.parse(data); } catch { return; }
-  if (!msg || typeof msg !== "object" || msg.type !== "call") return; // pong and unknown frames are ignored
-  const id = msg.id;
-  if (typeof id !== "number") return;
-  try {
-    const value = await callAction(r, String(msg.action), msg.args ?? {});
-    send(r, { type: "result", id, ok: true, value: value ?? null });
-  } catch (e) {
-    send(r, { type: "result", id, ok: false, error: String(e?.message ?? e) });
+// ------------------------------------------------------------------ calls
+
+async function onCall(link, call, action, args) {
+  if (action === "test_start") {
+    const err = checkNonce(args.nonce) ?? checkRunName(args.run);
+    if (err) return answer(link, call, false, err);
+    if (asks.has(args.nonce) || ended.has(args.nonce)) return answer(link, call, false, "that run was already asked for");
+    const ask = { link, call, runName: args.run, page: null };
+    asks.set(args.nonce, ask);
+    const page = await chrome.tabs.create({ url: chrome.runtime.getURL(`connect.html?nonce=${encodeURIComponent(args.nonce)}`) });
+    ask.page = page.id;
+    chrome.windows.update(page.windowId, { focused: true }).catch(() => {});
+    return;
   }
-  if (msg.action === "detach" && run === r) await endRun(null, "detach");
+  if (action === "test_call") {
+    if (!run || run.link !== link || run.nonce !== args.nonce) {
+      return answer(link, call, false, `detached: ${ended.get(args.nonce) ?? "not_running"}`);
+    }
+    try {
+      answer(link, call, true, await runAction(run, String(args.action), args.args ?? {}));
+    } catch (e) {
+      answer(link, call, false, e?.message ?? e);
+    }
+    if (args.action === "detach") endRun("closed");
+    return;
+  }
+  answer(link, call, false, `unknown action: ${action}`);
 }
 
-async function callAction(r, action, args) {
+async function runAction(r, action, args) {
   const target = { tabId: r.tab };
   switch (action) {
     case "cdp": {
       const method = String(args.method ?? "");
-      if (!isAllowedCdpMethod(method)) throw new Error(`not allowed: ${method}`);
       const params = args.params ?? {};
-      if (method === "Page.navigate" && !isAllowedNavigateUrl(params.url)) throw new Error(`not allowed url: ${params.url}`);
-      return await chrome.debugger.sendCommand(target, method, params);
+      if (!isAllowedCdpMethod(method)) throw new Error(`not allowed: ${method}`);
+      if (method === "Page.navigate" && !isAllowedTabUrl(params.url)) throw new Error(`not allowed url: ${params.url}`);
+      return chrome.debugger.sendCommand(target, method, params);
     }
     case "navigate": {
-      if (!isAllowedNavigateUrl(args.url)) throw new Error(`not allowed url: ${args.url}`);
+      if (!isAllowedTabUrl(args.url)) throw new Error(`not allowed url: ${args.url}`);
       const res = await chrome.debugger.sendCommand(target, "Page.navigate", { url: args.url });
       if (res?.errorText) throw new Error(`navigation failed: ${res.errorText}`);
       return res;
     }
     case "screenshot": {
-      const format = args.format === "jpeg" ? "jpeg" : "png";
-      const params = { format };
-      if (format === "jpeg" && Number.isFinite(args.quality)) params.quality = args.quality;
-      const res = await chrome.debugger.sendCommand(target, "Page.captureScreenshot", params);
-      return { format, data: res.data };
+      const res = await chrome.debugger.sendCommand(target, "Page.captureScreenshot", { format: "png" });
+      return { format: "png", data: res.data };
     }
     case "info": {
       const tab = await chrome.tabs.get(r.tab);
@@ -216,112 +162,138 @@ async function callAction(r, action, args) {
   }
 }
 
-// ------------------------------------------------------------------ events
+// --------------------------------------------------------- allow / deny / end
 
-chrome.debugger.onEvent.addListener((source, method, params) => {
-  if (run && !run.ending && source.tabId === run.tab && !source.sessionId) {
-    send(run, { type: "cdp_event", method, params: params ?? {} });
-  }
-});
+async function allow(nonce, tabChoice) {
+  const ask = asks.get(nonce);
+  if (!ask) throw new Error("the Mac stopped waiting for this run");
+  if (run) throw new Error("another test is already running");
+  asks.delete(nonce);
+  const tab = tabChoice === "new"
+    ? await chrome.tabs.create({ url: "about:blank" })
+    : await chrome.tabs.get(Number(tabChoice));
+  if (!isAllowedTabUrl(tab.pendingUrl || tab.url)) throw new Error("that tab shows a page Commonshell may not test");
+  await chrome.debugger.attach({ tabId: tab.id }, "1.3");
+  run = { link: ask.link, nonce, runName: ask.runName, tab: tab.id };
+  await chrome.storage.session.set({ activeTab: tab.id });
+  chrome.action.setBadgeText({ text: "TEST" });
+  chrome.action.setBadgeBackgroundColor({ color: "#7c3aed" });
+  answer(ask.link, ask.call, true, { type: "hello", version: 1, nonce, tab: tab.id, url: tab.pendingUrl || tab.url || "about:blank" });
+  chrome.tabs.update(tab.id, { active: true }).catch(() => {});
+  if (ask.page != null) chrome.tabs.remove(ask.page).catch(() => {});
+}
 
-chrome.debugger.onDetach.addListener(async (source, reason) => {
+function deny(nonce, why) {
+  const ask = asks.get(nonce);
+  if (!ask) return;
+  asks.delete(nonce);
+  ended.set(nonce, "closed");
+  answer(ask.link, ask.call, true, { type: "denied", version: 1, nonce, why });
+}
+
+// The Mac learns why on its next call ("detached: <why>").
+async function endRun(why) {
   const r = run;
-  if (!r || r.ending || source.tabId !== r.tab) return;
-  r.attached = false;
-  let why = reason; // "target_closed" or "canceled_by_user"
-  const tab = await chrome.tabs.get(r.tab).catch(() => null);
-  if (!tab) why = "tab_closed";
-  else if (!isAllowedTabUrl(tab.pendingUrl || tab.url)) why = "forbidden_url";
-  if (run === r) await endRun(why);
+  if (!r) return;
+  run = null;
+  ended.set(r.nonce, why);
+  if (ended.size > 20) ended.delete(ended.keys().next().value);
+  await chrome.debugger.detach({ tabId: r.tab }).catch(() => {});
+  await chrome.storage.session.remove("activeTab");
+  chrome.action.setBadgeText({ text: "" });
+}
+
+chrome.debugger.onDetach.addListener((source, reason) => {
+  if (run && source.tabId === run.tab) endRun(reason); // canceled_by_user or target_closed
 });
 
 chrome.tabs.onRemoved.addListener((tabId) => {
-  if (run && !run.ending && tabId === run.tab) {
-    run.attached = false;
-    endRun("tab_closed");
-  }
+  if (run && tabId === run.tab) endRun("tab_closed");
+  for (const [nonce, ask] of asks) if (ask.page === tabId) deny(nonce, "page_closed");
 });
 
-chrome.tabs.onUpdated.addListener((tabId, change, tab) => {
-  const r = run;
-  if (!r || r.ending || tabId !== r.tab) return;
-  const url = change.url ?? tab.pendingUrl;
-  if (url && !isAllowedTabUrl(url)) {
-    endRun("forbidden_url");
-    return;
-  }
-  if (change.url) r.url = change.url;
-  if (change.title) r.title = change.title;
-  if (change.url || change.title) persist(r);
+chrome.tabs.onUpdated.addListener((tabId, change) => {
+  if (run && tabId === run.tab && change.url && !isAllowedTabUrl(change.url)) endRun("forbidden_url");
 });
 
-chrome.alarms.onAlarm.addListener((alarm) => {
-  // Waking the worker every 30 s is the keepalive; the ping frame keeps the
-  // socket busy too, which is what Chrome counts as activity.
-  if (alarm.name === KEEPALIVE_ALARM) {
-    if (run) send(run, { type: "ping" });
-    else chrome.alarms.clear(KEEPALIVE_ALARM);
-  }
+// --------------------------------------------------------- pages and startup
+
+chrome.runtime.onMessage.addListener((msg, sender, reply) => {
+  if (sender.id !== chrome.runtime.id) return false;
+  handle(msg).then((v) => reply({ ok: true, ...v }), (e) => reply({ ok: false, error: String(e?.message ?? e) }));
+  return true;
 });
 
-// ------------------------------------------------------------------ ending
-
-// End the run: tell the runner why (unless `reason` is null), detach the
-// debugger, give the tab back and close the socket. Idempotent.
-async function endRun(reason, closeNote) {
-  const r = run;
-  if (!r || r.ending) return;
-  r.ending = true;
-  if (reason) send(r, { type: "detached", reason });
-  clearInterval(r.pinger);
-  if (r.ws) {
-    r.ws.onclose = null;
-    try { r.ws.close(1000, closeNote ?? reason ?? "closed"); } catch {}
-  }
-  if (r.tab != null && r.attached !== false) await chrome.debugger.detach({ tabId: r.tab }).catch(() => {});
-  if (r.tab != null) await restoreGroup(r.tab, r.previousGroup, r.group);
-  run = null;
-  await chrome.storage.session.remove("activeRun");
-  await chrome.alarms.clear(KEEPALIVE_ALARM);
-  await setBadge(false);
-}
-
-// ------------------------------------------------------------- tab marking
-
-async function markTab(r) {
-  try {
-    const tab = await chrome.tabs.get(r.tab);
-    if (tab.groupId != null && tab.groupId !== chrome.tabGroups.TAB_GROUP_ID_NONE) r.previousGroup = tab.groupId;
-    r.group = await chrome.tabs.group({ tabIds: [r.tab] });
-    await chrome.tabGroups.update(r.group, { title: GROUP_TITLE, color: GROUP_COLOR });
-  } catch {
-    // Grouping is a courtesy (it fails in some window types); the badge still shows.
-  }
-}
-
-async function restoreGroup(tabId, previousGroup, ourGroup) {
-  if (ourGroup == null) return;
-  try {
-    const tab = await chrome.tabs.get(tabId);
-    if (tab.groupId !== ourGroup) return;
-    if (previousGroup != null) {
-      const still = await chrome.tabGroups.get(previousGroup).catch(() => null);
-      if (still) { await chrome.tabs.group({ groupId: previousGroup, tabIds: [tabId] }); return; }
+async function handle(msg) {
+  switch (msg.type) {
+    case "ask": { // connect.html: what is being asked
+      const ask = asks.get(msg.nonce);
+      if (!ask) throw new Error("no paired Mac is waiting for this run (it may have given up)");
+      return { mac: ask.link.mac.name, run: ask.runName, busy: run ? run.runName : null };
     }
-    await chrome.tabs.ungroup([tabId]);
-  } catch {
-    // Tab is gone.
+    case "allow": return allow(msg.nonce, msg.tab);
+    case "deny": return deny(msg.nonce, "denied");
+    case "status": {
+      const macs = (await savedMacs()).map((m) => ({ id: m.id, name: m.name, online: !!links.get(m.id)?.online }));
+      const relay = await getRelay();
+      return { macs, run: run && { run: run.runName, tab: run.tab, mac: run.link.mac.name }, relay: { mode: relay.mode, urls: relay.urls ?? [], hasToken: !!relay.token } };
+    }
+    case "set_relay": {
+      if (msg.mode === "n0") {
+        await setRelay({ mode: "n0" });
+        return {};
+      }
+      const err = checkRelayUrl(msg.url);
+      if (err) throw new Error(err);
+      const old = await getRelay();
+      // An empty token field keeps the saved token for the same relay.
+      const token = msg.token?.trim() || (old.urls?.[0] === msg.url.trim() ? old.token : undefined);
+      await setRelay({ mode: "own", urls: [msg.url.trim()], token });
+      return {};
+    }
+    case "stop": return endRun("stopped_by_user");
+    case "pair": {
+      const code = parsePairCode(msg.code);
+      if (!code) throw new Error("that isn't a Commonshell pairing code (it starts with cs1.)");
+      // A Mac on its own relay: use that relay here too (it's in the code).
+      await init({ module_or_path: chrome.runtime.getURL("pkg/cs_web_bg.wasm") });
+      const inCode = CsDevice.relays_in_code(code);
+      if (inCode) {
+        const r = JSON.parse(inCode);
+        const now = await getRelay();
+        if (now.mode !== "own" || now.urls?.[0] !== r.urls[0] || (r.token && now.token !== r.token)) {
+          await setRelay({ mode: "own", urls: r.urls, token: r.token });
+        }
+      }
+      const mac = JSON.parse(await (await getDevice()).pair(code, browserName()));
+      const macs = (await savedMacs()).filter((m) => m.id !== mac.id);
+      macs.push({ id: mac.id, name: mac.name, addr: mac.addr });
+      await chrome.storage.local.set({ macs });
+      chrome.alarms.create(LINK_ALARM, { periodInMinutes: 0.5 });
+      connect(macs.at(-1));
+      return { name: mac.name };
+    }
+    case "unpair": {
+      await chrome.storage.local.set({ macs: (await savedMacs()).filter((m) => m.id !== msg.id) });
+      links.get(msg.id)?.session?.close();
+      return {};
+    }
+    default:
+      throw new Error("unknown message");
   }
 }
 
-async function setBadge(on) {
-  await chrome.action.setBadgeText({ text: on ? "TEST" : "" });
-  if (on) await chrome.action.setBadgeBackgroundColor({ color: "#7c3aed" });
-  await chrome.action.setTitle({ title: on ? "Commonshell is running a test" : "Commonshell Browser Link" });
-}
+chrome.alarms.onAlarm.addListener((a) => { if (a.name === LINK_ALARM) connectAll(); });
 
-async function persist(r) {
-  await chrome.storage.session.set({
-    activeRun: { runName: r.runName, tab: r.tab, url: r.url, title: r.title, group: r.group, previousGroup: r.previousGroup },
-  });
-}
+// A worker restarted mid-run lost its link: give the tab back, never reattach.
+chrome.storage.session.get("activeTab").then(({ activeTab }) => {
+  if (activeTab != null) chrome.debugger.detach({ tabId: activeTab }).catch(() => {});
+  chrome.storage.session.remove("activeTab");
+  chrome.action.setBadgeText({ text: "" });
+});
+
+savedMacs().then((macs) => {
+  if (!macs.length) return;
+  chrome.alarms.create(LINK_ALARM, { periodInMinutes: 0.5 });
+  connectAll();
+});

@@ -1,4 +1,4 @@
-//! Where a test runs: `cs test --target microbrowser|headless|external|android|ios`
+//! Where a test runs: `cs test --target microbrowser|headless|remote|android|ios`
 //! (and the MCP `run_web_test` `target` parameter). The older flags
 //! `--shared-browser` and `--appium --platform` stay as aliases.
 
@@ -14,19 +14,19 @@ pub const DEFAULT_APPIUM_URL: &str = "http://127.0.0.1:4723";
 pub enum TargetKind {
     Microbrowser,
     Headless,
-    External,
+    Remote,
     Android,
     Ios,
 }
 
 impl TargetKind {
-    pub const ALL: [Self; 5] = [Self::Microbrowser, Self::Headless, Self::External, Self::Android, Self::Ios];
+    pub const ALL: [Self; 5] = [Self::Microbrowser, Self::Headless, Self::Remote, Self::Android, Self::Ios];
 
     pub fn name(self) -> &'static str {
         match self {
             Self::Microbrowser => "microbrowser",
             Self::Headless => "headless",
-            Self::External => "external",
+            Self::Remote => "remote",
             Self::Android => "android",
             Self::Ios => "ios",
         }
@@ -41,7 +41,11 @@ impl std::str::FromStr for TargetKind {
     type Err = anyhow::Error;
 
     fn from_str(s: &str) -> Result<Self> {
-        let lower = s.to_ascii_lowercase();
+        let mut lower = s.to_ascii_lowercase();
+        // The old name: the user's own Chrome is a remote browser paired the same way.
+        if lower == "external" {
+            lower = "remote".into();
+        }
         match Self::ALL.into_iter().find(|k| k.name() == lower) {
             Some(k) => Ok(k),
             None => bail!("unknown target {s:?} (use {})", Self::names().join(", ")),
@@ -57,10 +61,10 @@ pub enum Target {
     /// The browser open in the Commonshell app (see `browse`), so the user
     /// watches it there and can take over.
     Microbrowser,
-    /// A tab of the user's own Chrome, through the Commonshell browser
-    /// extension (see `external`). `tab`, if set, is the tab the person must
-    /// pick on the Allow page: its id or the start of its URL.
-    External { tab: Option<String> },
+    /// A tab of Chrome on any computer (yours or an end user's), through the
+    /// extension paired with the Commonshell app over the end-to-end encrypted
+    /// link (see `remote`). `browser`: its name or id, needed when several are paired.
+    Remote { browser: Option<String> },
     /// A phone through an Appium server (native app or mobile web).
     Appium(AppiumTarget),
 }
@@ -78,7 +82,6 @@ pub struct TargetChoice {
     pub app: Option<String>,
     pub device: Option<String>,
     pub browser: Option<String>,
-    pub tab: Option<String>,
     pub headed: bool,
     pub mobile: bool,
 }
@@ -117,10 +120,10 @@ impl Target {
                 ("--appium", c.appium.is_some()),
                 ("--app", c.app.is_some()),
                 ("--device", c.device.is_some()),
-                ("--browser", c.browser.is_some()),
+                ("--browser", c.browser.is_some() && kind != TargetKind::Remote),
             ] {
                 if set {
-                    bail!("{flag} is for phones (--target android|ios), not the {name} target");
+                    bail!("{flag} is for phones (--target android|ios) or remote browsers (--target remote), not the {name} target");
                 }
             }
         }
@@ -128,13 +131,10 @@ impl Target {
             let flag = if c.headed { "--headed" } else { "--mobile" };
             bail!("{flag} only applies to the headless target, not {name}");
         }
-        if kind != TargetKind::External && c.tab.is_some() {
-            bail!("--tab only applies to --target external, not {name}");
-        }
         Ok(match kind {
             TargetKind::Headless => Self::Headless,
             TargetKind::Microbrowser => Self::Microbrowser,
-            TargetKind::External => Self::External { tab: c.tab },
+            TargetKind::Remote => Self::Remote { browser: c.browser },
             TargetKind::Android | TargetKind::Ios => Self::Appium(AppiumTarget {
                 server: c.appium.unwrap_or_else(|| DEFAULT_APPIUM_URL.into()),
                 platform: if kind == TargetKind::Android { Platform::Android } else { Platform::Ios },
@@ -149,7 +149,7 @@ impl Target {
         match self {
             Self::Headless => TargetKind::Headless,
             Self::Microbrowser => TargetKind::Microbrowser,
-            Self::External { .. } => TargetKind::External,
+            Self::Remote { .. } => TargetKind::Remote,
             Self::Appium(a) if a.platform == Platform::Android => TargetKind::Android,
             Self::Appium(_) => TargetKind::Ios,
         }
@@ -176,7 +176,16 @@ mod tests {
         }
         assert_eq!("Android".parse::<TargetKind>().unwrap(), TargetKind::Android);
         let err = "firefox".parse::<TargetKind>().unwrap_err().to_string();
-        assert!(err.contains("microbrowser, headless, external, android, ios"), "{err}");
+        assert!(err.contains("microbrowser, headless, remote, android, ios"), "{err}");
+    }
+
+    #[test]
+    fn remote_takes_the_browser_name() {
+        let c = TargetChoice { browser: Some("Ana's laptop".into()), ..named("remote") };
+        assert!(matches!(resolve(c).unwrap(), Target::Remote { browser: Some(b) } if b == "Ana's laptop"));
+        let c = TargetChoice { browser: Some("x".into()), ..named("headless") };
+        assert!(resolve(c).is_err(), "--browser isn't for the headless target");
+        assert_eq!(resolve(named("external")).unwrap().kind(), TargetKind::Remote, "the old name still works");
     }
 
     #[test]
@@ -222,42 +231,6 @@ mod tests {
     }
 
     #[test]
-    fn external_keeps_the_tab() {
-        let c = TargetChoice { tab: Some("3".into()), ..named("external") };
-        let Target::External { tab } = resolve(c).unwrap() else { panic!("not external") };
-        assert_eq!(tab.as_deref(), Some("3"));
-    }
-
-    #[tokio::test]
-    async fn external_waits_for_the_extension_then_says_how_to_install_it() {
-        let mut store = crate::store::Store::open_in_memory().unwrap();
-        let router = crate::llm::Router::from_config(&Default::default()).unwrap();
-        let req = super::super::TestRequest {
-            url: Some("http://127.0.0.1:9/".into()),
-            verify: "anything".into(),
-            side: None,
-            task_id: None,
-            visual: false,
-            save: super::super::SaveTo::Never,
-            headed: false,
-            reflect: false,
-            cwd: std::env::temp_dir(),
-            mobile: false,
-            live: None,
-            target: Target::External { tab: None },
-        };
-        // An opener that opens nothing, so nobody clicks Allow.
-        let cfg = crate::config::TestConfig {
-            external_timeout_secs: Some(1),
-            external_opener: Some(vec!["true".into()]),
-            ..Default::default()
-        };
-        let err = super::super::run(&mut store, &router, &cfg, &req).await.unwrap_err().to_string();
-        assert!(err.starts_with("Chrome didn't connect within 1 s"), "{err}");
-        assert!(err.contains("Load unpacked") && err.contains("apps/browser-extension"), "{err}");
-    }
-
-    #[test]
     fn rejects_flags_that_dont_fit_the_target() {
         let bad = [
             TargetChoice { shared_browser: true, ..named("headless") },
@@ -269,7 +242,6 @@ mod tests {
             TargetChoice { appium: Some("http://x".into()), ..named("headless") },
             TargetChoice { headed: true, ..named("microbrowser") },
             TargetChoice { mobile: true, ..named("android") },
-            TargetChoice { tab: Some("1".into()), ..named("headless") },
             named("chrome"),
         ];
         for c in bad {

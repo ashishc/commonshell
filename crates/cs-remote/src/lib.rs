@@ -22,6 +22,8 @@ use iroh::endpoint::{RecvStream, SendStream};
 use serde_json::Value;
 
 #[cfg(feature = "server")]
+mod agent;
+#[cfg(feature = "server")]
 mod browsers;
 mod client;
 #[cfg(feature = "server")]
@@ -31,6 +33,8 @@ mod server;
 pub mod wake;
 
 #[cfg(feature = "server")]
+pub use agent::{AGENT_COMMANDS, AgentServer};
+#[cfg(feature = "server")]
 pub use browsers::RemoteBrowsers;
 pub use client::RemoteClient;
 #[cfg(feature = "server")]
@@ -39,6 +43,8 @@ pub use push::Push;
 pub use server::{History, LiveFeed, Projects, Scheduling, SessionServer, Team};
 
 pub const ALPN_SESSION: &[u8] = b"commonshell/session/1";
+/// AI agents handing this Mac tasks (see `AgentServer`); new, so no old name.
+pub const ALPN_AGENT: &[u8] = b"commonshell/agent/1";
 
 /// Commands a paired phone may run. Everything else is refused.
 pub const PHONE_COMMANDS: &[&str] = &[
@@ -114,6 +120,7 @@ pub const PHONE_COMMANDS: &[&str] = &[
     // (`RemoteBrowsers`, answered on the connection itself).
     "remote_browser_attach",
     "remote_browser_result",
+    "remote_browser_ping",
 ];
 
 const MAX_FRAME: usize = 16 << 20;

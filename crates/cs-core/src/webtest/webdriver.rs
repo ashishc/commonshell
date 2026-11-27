@@ -38,9 +38,9 @@ pub fn is_transient(e: &anyhow::Error) -> bool {
 pub struct Element(pub String);
 
 pub struct Session {
-    /// Set for `--target external`: the calls go to the person's Chrome
+    /// Set for `--target remote`: the calls go to the person's Chrome
     /// through the extension (CDP, see `cdp.rs`) instead of WebDriver.
-    ext: Option<std::sync::Arc<super::external::ExtLink>>,
+    ext: Option<std::sync::Arc<super::remote::ExtLink>>,
     http: reqwest::Client,
     base: String,
     pub server: String,
@@ -76,7 +76,7 @@ impl Session {
     }
 
     /// A tab of the person's Chrome, through the Commonshell extension.
-    pub fn external(link: std::sync::Arc<super::external::ExtLink>) -> Self {
+    pub fn external(link: std::sync::Arc<super::remote::ExtLink>) -> Self {
         Self {
             ext: Some(link),
             http: reqwest::Client::new(),

@@ -20,13 +20,15 @@ The file format and every command are in `cs-selenium-testing`.
 | Headed Chrome | add `--headed` | Debugging a run in a visible window. |
 | Mobile web (emulated) | add `--mobile` | Phone-sized 390×844 screen, touch, mobile user agent. |
 
-`--headed` and `--mobile` go with `--target headless` only. `--target external` runs in a
-tab of the person's own Chrome through the Commonshell Browser Link extension: Commonshell
-opens an Allow page in their Chrome and waits up to 120 s, so tell them before you run it.
-Each run asks again; if they close the tab or press Stop, the run fails with that reason and
-doesn't reconnect. Desktop web commands only (no swipes or `hideKeyboard`). If it times out,
-the extension isn't installed or is off: chrome://extensions, Developer mode, "Load unpacked",
-`apps/browser-extension`. Run one test with `--test "<name>"`; `cs runs` lists past runs and `cs runs <id>`
+`--headed` and `--mobile` go with `--target headless` only. `--target remote` runs in a
+tab of Chrome on any computer (the person's own or an end user's) that is paired with Commonshell
+through the Commonshell Browser Link extension, over an end-to-end encrypted peer-to-peer link.
+The extension opens an Allow page there and Commonshell waits up to 120 s, so tell the person
+before you run it; `--browser <name>` picks one when several are paired. Each run asks again; if
+they close the tab or press Stop, the run fails with that reason and doesn't reconnect. Desktop
+web commands only (no swipes or `hideKeyboard`). If no browser is connected: load
+`apps/browser-extension` unpacked (chrome://extensions, Developer mode) and pair it from its
+toolbar icon with the code from Commonshell → Settings → Phone. Run one test with `--test "<name>"`; `cs runs` lists past runs and `cs runs <id>`
 shows one in detail.
 
 **Microbrowser.** The .side file runs in the browser shown in Commonshell

@@ -70,6 +70,7 @@ async fn dev(name: &str) -> Dev {
     let cfg = SyncConfig {
         device_name: Some(name.into()),
         relay: false,
+        ..Default::default()
     };
     let handler = teams.handler();
     let node = Node::start_with(store, &dir, &cfg, move |router, _| {

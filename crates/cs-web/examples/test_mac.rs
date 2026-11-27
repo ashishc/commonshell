@@ -2,6 +2,9 @@
 //! and session protocols (relays on, as a browser needs), web push, and a
 //! chat session whose `claude` is a script that answers "hello from the Mac",
 //! with a command and wide content (long lines, a table) to check phone layout.
+//! It also takes browsers paired through the Commonshell extension, and answers
+//! `remote_browser` requests on <state dir>/live.sock like the app does, so
+//! `COMMONSHELL_HOME=<state dir> cs test --target remote` runs against it.
 //! Prints a pairing code, then serves until stopped.
 //!
 //! cargo run -p cs-web --example test_mac -- <state dir>
@@ -11,7 +14,7 @@ use std::sync::Arc;
 
 use cs_core::config::SyncConfig;
 use cs_core::store::Store;
-use cs_remote::{History, LiveFeed, Push, SessionServer};
+use cs_remote::{History, LiveFeed, Push, RemoteBrowsers, SessionServer};
 use cs_session::{Manager, SessionEvent, Settings, Sink};
 use cs_sync::{Node, SharedStore};
 use tokio::sync::{Mutex, broadcast};
@@ -77,7 +80,11 @@ done
     let cfg = SyncConfig {
         device_name: Some("Test Mac".into()),
         relay: true,
+        ..Default::default()
     };
+    let browsers = RemoteBrowsers::new();
+    #[cfg(unix)]
+    serve_live_socket(&dir.join("live.sock"), browsers.clone())?;
     let m = manager.clone();
     let node = Node::start_with(store, &dir.join("node"), &cfg, move |router, trust| {
         push.spawn(trust.clone(), tx.subscribe());
@@ -85,12 +92,42 @@ done
             cs_remote::ALPN_SESSION,
             SessionServer::new(m, tx, trust)
                 .with_microbrowser(LiveFeed::new(), history)
-                .with_push(push),
+                .with_push(push)
+                .with_remote_browsers(browsers),
         )
     })
     .await?;
     println!("PAIR {}", node.invite().await?.encode());
     tokio::signal::ctrl_c().await?;
     manager.shutdown();
+    Ok(())
+}
+
+/// The app's `live.sock`, only for `remote_browser` requests: one JSON line in,
+/// one answer line out.
+#[cfg(unix)]
+fn serve_live_socket(path: &std::path::Path, browsers: Arc<RemoteBrowsers>) -> anyhow::Result<()> {
+    use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+    let _ = std::fs::remove_file(path);
+    let listener = tokio::net::UnixListener::bind(path)?;
+    tokio::spawn(async move {
+        while let Ok((stream, _)) = listener.accept().await {
+            let browsers = browsers.clone();
+            tokio::spawn(async move {
+                let (read, mut write) = stream.into_split();
+                let mut lines = BufReader::new(read).lines();
+                while let Ok(Some(line)) = lines.next_line().await {
+                    let Ok(event) = serde_json::from_str::<serde_json::Value>(&line) else { continue };
+                    if event["type"] != "remote_browser" {
+                        continue;
+                    }
+                    let answer = browsers.serve_request(&event).await;
+                    if write.write_all(format!("{answer}\n").as_bytes()).await.is_err() {
+                        return;
+                    }
+                }
+            });
+        }
+    });
     Ok(())
 }
