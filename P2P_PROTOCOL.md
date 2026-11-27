@@ -56,6 +56,11 @@ Every device runs one [iroh](https://iroh.computer) endpoint (iroh 1.4).
   (`sync.relay_token` / `COMMONSHELL_RELAY_TOKEN`) is carried in pairing codes
   so phones, browsers and agents use the same relay. A relay sees only
   endpoint IDs and ciphertext.
+- **HTTP proxies.** Native clients (`cs-muse`) honour `HTTP_PROXY` /
+  `HTTPS_PROXY` (with `user:password@` if the proxy needs it): relay and
+  address lookup then go through the proxy as HTTPS (`CONNECT`), so a peer
+  with no UDP and only a proxy (an agent sandbox, a corporate network) still
+  connects over the relay. The proxy, like the relay, sees only ciphertext.
 
 ## 2. Framing
 
