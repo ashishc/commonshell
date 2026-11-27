@@ -193,6 +193,11 @@ impl Device {
         } else {
             builder.ca_tls_config(iroh::tls::CaTlsConfig::embedded().with_extra_roots(extra_roots))
         };
+        // Behind an HTTP(S) proxy with no UDP (agent sandboxes, corporate
+        // networks), relay and address lookup go through the proxy, so the
+        // link still works over the relay. A browser has its own proxy.
+        #[cfg(not(target_arch = "wasm32"))]
+        let builder = builder.proxy_from_env();
         let endpoint = builder
             .secret_key(key)
             .bind()
