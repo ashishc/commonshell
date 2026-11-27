@@ -62,11 +62,12 @@ async fn mac_on(dir: &Path, cfg: SyncConfig) -> (Node, Manager) {
     let m = manager.clone();
     let history: History = Arc::new(|_, _| Box::pin(async { anyhow::bail!("no test runs") }));
     let store: SharedStore = Arc::new(Mutex::new(Store::open_in_memory().unwrap()));
+    let agents = dir.join("agents");
     let node = Node::start_with(store, &dir.join("mac"), &cfg, move |router, trust| {
-        router.accept(
-            ALPN_SESSION,
-            SessionServer::new(m, tx, trust).with_microbrowser(LiveFeed::new(), history),
-        )
+        let agent = cs_remote::AgentServer::new(m.clone(), trust.clone(), &agents).unwrap();
+        router
+            .accept(ALPN_SESSION, SessionServer::new(m, tx, trust).with_microbrowser(LiveFeed::new(), history))
+            .accept(ALPN_AGENT, agent)
     })
     .await
     .unwrap();
@@ -139,6 +140,90 @@ async fn pairs_as_session_only_and_continues_a_session() {
         .await
         .unwrap();
     session.close();
+}
+
+/// Poll an agent's task until it ends.
+async fn wait_for(session: &Session, task: &str) -> Value {
+    let start = Instant::now();
+    loop {
+        let status = session.call("status", json!({"task": task}), None).await.unwrap();
+        if !matches!(status["status"].as_str(), Some("running" | "waiting")) {
+            return status;
+        }
+        assert!(start.elapsed() < Duration::from_secs(20), "task never finished: {status}");
+        tokio::time::sleep(Duration::from_millis(200)).await;
+    }
+}
+
+#[tokio::test]
+async fn an_agent_submits_tasks_and_reads_only_its_own_results() {
+    let dir = tempfile::tempdir().unwrap();
+    let (node, manager) = mac(dir.path()).await;
+    let code = node.invite().await.unwrap().encode();
+
+    let muse = Device::start_with(None, false).await.unwrap();
+    let mac = muse.pair_agent(&code, "Muse").await.unwrap();
+    assert_eq!(mac.name, "Studio");
+    // An agent is not a device: sync, sessions and teams don't trust it.
+    assert!(!node.trust().is_trusted(&muse.id()).unwrap());
+    assert!(node.trust().is_agent(&muse.id()));
+    assert!(node.sync_all().await.unwrap().is_empty());
+    // The code is used up: another key can't pair with it, as agent or phone.
+    let other = Device::start_with(None, false).await.unwrap();
+    assert!(other.pair_agent(&code, "Other").await.is_err());
+    assert!(other.pair(&code, "Phone").await.is_err());
+
+    let muse = Device::start_with(Some(muse.secret()), false).await.unwrap();
+    let link = muse.connect_agent(&mac.addr, Duration::from_secs(10)).await.unwrap();
+    assert!(link.path().starts_with("direct"), "{}", link.path());
+    let task = link
+        .call("submit", json!({"title": "Say hello", "prompt": "Say hello.", "context": "From a test."}), None)
+        .await
+        .unwrap();
+    assert_eq!(task["status"], "running");
+    let id = task["task"].as_str().unwrap().to_string();
+    let done = wait_for(&link, &id).await;
+    assert_eq!(done["status"], "done", "{done}");
+    assert_eq!(done["result"], "hello from the Mac");
+    // It ran as a tab on the Mac, named for the agent, in its own folder.
+    let tab = manager.list().into_iter().find(|s| s.title == "Muse: Say hello").expect("a tab for the task");
+    assert!(tab.cwd.ends_with(&id), "{}", tab.cwd);
+    let log = manager.chat_log(&tab.id).unwrap();
+    assert!(matches!(&log[0], cs_session::ChatItem::User { text } if text.contains("<context>\nFrom a test.")));
+    let tasks = link.call("tasks", json!({}), None).await.unwrap();
+    assert_eq!(tasks["tasks"].as_array().unwrap().len(), 1);
+
+    // Nothing but tasks: no phone commands on the agent protocol…
+    for name in ["list", "send", "chat_log", "set_settings", "respond", "file_view"] {
+        let err = link.call(name, json!({"id": tab.id}), None).await.unwrap_err();
+        assert!(format!("{err:#}").contains("not available to an agent"), "{name}: {err:#}");
+    }
+    assert!(link.call("submit", json!({"title": " ", "prompt": "x"}), None).await.is_err());
+    // …and no session protocol at all.
+    let phone_link = muse.connect(&mac.addr, Duration::from_secs(10)).await;
+    let refused = match phone_link {
+        Err(_) => true,
+        Ok(s) => s.call("list", json!({}), Some(Duration::from_secs(5))).await.is_err(),
+    };
+    assert!(refused, "an agent must not get the phone's session commands");
+
+    // A second agent sees none of the first one's tasks.
+    let other = Device::start_with(None, false).await.unwrap();
+    let mac2 = other.pair_agent(&node.invite().await.unwrap().encode(), "Other").await.unwrap();
+    let other_link = other.connect_agent(&mac2.addr, Duration::from_secs(10)).await.unwrap();
+    let err = other_link.call("status", json!({"task": id}), None).await.unwrap_err();
+    assert!(format!("{err:#}").contains("no task"), "{err:#}");
+    assert_eq!(other_link.call("tasks", json!({}), None).await.unwrap()["tasks"], json!([]));
+
+    // A stranger is refused, and so is a removed agent, at once.
+    let stranger = Device::start_with(None, false).await.unwrap();
+    let s = stranger.connect_agent(&mac.addr, Duration::from_secs(10)).await.unwrap();
+    assert!(s.call("tasks", json!({}), None).await.is_err());
+    node.trust().remove_agent(&muse.id()).unwrap();
+    assert!(link.call("tasks", json!({}), None).await.is_err());
+    for s in manager.list() {
+        manager.close(&s.id).unwrap();
+    }
 }
 
 #[tokio::test]

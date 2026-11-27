@@ -259,6 +259,11 @@ impl Inner {
         self.replica_path.with_file_name("session-only.json")
     }
 
+    /// Agents paired with this device (see [`Trust::pair_agent`]): local, not replicated.
+    fn agents_path(&self) -> PathBuf {
+        self.replica_path.with_file_name("agents.json")
+    }
+
     fn session_only(&self) -> Vec<String> {
         std::fs::read(self.session_only_path())
             .ok()
@@ -350,6 +355,76 @@ impl Trust {
         }
         Replica::open(&self.0.replica_path)?.is_trusted(peer)
     }
+
+    /// Pair `peer` as an agent with a pairing code's `token` (the Mac's own
+    /// agent protocol calls this, see `cs_remote::AgentServer`). Agents are
+    /// kept apart from devices: never in the replicated registry, so
+    /// [`Trust::is_trusted`] stays false for them and sync, sessions and
+    /// teams refuse them. Returns this device's name.
+    pub fn pair_agent(&self, token: &str, peer: &str, name: &str) -> Result<String> {
+        if peer == self.0.id {
+            bail!("that pairing code is from this device");
+        }
+        if self.is_trusted(peer)? {
+            bail!("this key already belongs to a paired device; an agent needs its own");
+        }
+        if !self.0.take_token(token, peer) {
+            bail!("the code was already used or has expired");
+        }
+        let added = (|| {
+            let mut agents = self.agents();
+            agents.retain(|a| a.id != peer);
+            agents.push(AgentPeer {
+                id: peer.to_string(),
+                name: name.trim().chars().take(64).collect(),
+                added_at: Utc::now().to_rfc3339(),
+            });
+            replace_private(&self.0.agents_path(), &serde_json::to_vec_pretty(&agents)?)
+        })();
+        if let Err(e) = added {
+            self.0.give_back_token(token, peer);
+            return Err(e);
+        }
+        Ok(self.0.name.clone())
+    }
+
+    /// Paired as an agent, and not removed since. Read from disk each time,
+    /// so removing an agent from `agents.json` cuts it off at once.
+    pub fn is_agent(&self, peer: &str) -> bool {
+        self.agents().iter().any(|a| a.id == peer)
+    }
+
+    /// The agents paired with this device (`sync/agents.json`).
+    pub fn agents(&self) -> Vec<AgentPeer> {
+        std::fs::read(self.0.agents_path())
+            .ok()
+            .and_then(|b| serde_json::from_slice(&b).ok())
+            .unwrap_or_default()
+    }
+
+    /// Stop trusting agent `peer`.
+    pub fn remove_agent(&self, peer: &str) -> Result<()> {
+        let mut agents = self.agents();
+        agents.retain(|a| a.id != peer);
+        replace_private(&self.0.agents_path(), &serde_json::to_vec_pretty(&agents)?)
+    }
+}
+
+/// An AI agent paired with this device (see [`Trust::pair_agent`]).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct AgentPeer {
+    pub id: String,
+    pub name: String,
+    pub added_at: String,
+}
+
+/// [`write_private`], replacing what `path` had in one step.
+fn replace_private(path: &Path, bytes: &[u8]) -> Result<()> {
+    let tmp = path.with_extension("tmp");
+    let _ = std::fs::remove_file(&tmp);
+    write_private(&tmp, bytes)?;
+    std::fs::rename(&tmp, path)?;
+    Ok(())
 }
 
 impl Node {
