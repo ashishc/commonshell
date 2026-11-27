@@ -26,6 +26,9 @@ mod web;
 
 pub const ALPN_PAIR: &[u8] = b"commonshell/pair/1";
 pub const ALPN_SESSION: &[u8] = b"commonshell/session/1";
+/// AI agents handing the Mac tasks (`cs_remote::AgentServer`). New, so no
+/// old name: a Mac without it refuses the connection.
+pub const ALPN_AGENT: &[u8] = b"commonshell/agent/1";
 
 /// The names from before the rename, as in `cs_core::legacy` (a test checks
 /// they agree): a Mac on an older version only speaks these.
@@ -260,6 +263,42 @@ impl Device {
     }
 }
 
+impl Device {
+    /// Pair with the Mac that showed `code`, as an *agent*: on the agent
+    /// protocol only, so the Mac lets this key submit tasks and read their
+    /// results, and nothing else (it is never trusted as a device).
+    pub async fn pair_agent(&self, code: &str, name: &str) -> Result<Mac> {
+        let invite = Invite::decode(code)?;
+        if invite.addr.id == self.endpoint.id() {
+            bail!("that pairing code is from this device");
+        }
+        let run = async {
+            let session = self.connect_agent(&invite.addr, PAIR_TIMEOUT).await?;
+            let reply = session.call("pair", json!({"token": invite.token, "name": name}), Some(PAIR_TIMEOUT)).await;
+            session.close();
+            reply
+        };
+        let reply = timeout(PAIR_TIMEOUT, run)
+            .await
+            .context("timed out reaching the Mac")?
+            .context("pairing refused")?;
+        Ok(Mac {
+            id: invite.addr.id.to_string(),
+            name: reply["name"].as_str().unwrap_or("Mac").to_string(),
+            relays: own_relays_of(&invite.addr, invite.relay_token.clone()),
+            addr: invite.addr,
+        })
+    }
+
+    /// Connect to a Mac on the agent protocol, giving up after `limit`.
+    pub async fn connect_agent(&self, mac: &EndpointAddr, limit: Duration) -> Result<Session> {
+        let dial = async { anyhow::Ok(self.endpoint.connect(mac.clone(), ALPN_AGENT).await?) };
+        let conn = timeout(limit, dial).await.context("timed out reaching the Mac")??;
+        let (send, recv) = conn.open_bi().await.context("opening the agent stream")?;
+        Ok(Session::start(conn, send, recv))
+    }
+}
+
 type Pending = Arc<StdMutex<HashMap<u64, oneshot::Sender<Result<Value>>>>>;
 
 /// One connection to a paired Mac: calls, and the events it pushes.
@@ -352,6 +391,17 @@ impl Session {
     /// `None` once there will be no more.
     pub async fn next_event(&self) -> Option<Value> {
         self.events.lock().await.recv().await
+    }
+
+    /// The path in use right now: `direct <ip:port>`, `relay <url>`, or
+    /// `connecting` (for diagnostics; iroh moves to the best path itself).
+    pub fn path(&self) -> String {
+        let paths = self.conn.paths();
+        let Some(p) = paths.iter().find(|p| p.is_selected()) else {
+            return "connecting".into();
+        };
+        let kind = if p.is_relay() { "relay" } else { "direct" };
+        format!("{kind} {:?}", p.remote_addr())
     }
 
     pub fn is_closed(&self) -> bool {
