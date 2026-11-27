@@ -102,23 +102,37 @@ pub struct Diff {
     pub truncated: bool,
 }
 
-/// What each tool call did to a file.
-fn file_of(name: &str, input: &serde_json::Value) -> Option<(String, &'static str)> {
-    let path = |key: &str| input[key].as_str().map(str::to_string);
+/// What each tool call did to files (shell commands can touch several).
+fn files_of(name: &str, input: &serde_json::Value, shell: &Path) -> Vec<(PathBuf, &'static str)> {
+    let path = |key: &str| input[key].as_str().map(PathBuf::from);
+    let one = |file: Option<PathBuf>, action| file.map(|f| vec![(f, action)]).unwrap_or_default();
     match name {
-        "Read" => Some((path("file_path")?, "read")),
-        "Edit" | "MultiEdit" => Some((path("file_path")?, "edited")),
-        "Write" => Some((path("file_path")?, "written")),
-        "NotebookEdit" => Some((path("notebook_path")?, "edited")),
+        "Read" => one(path("file_path"), "read"),
+        "Edit" | "MultiEdit" => one(path("file_path"), "edited"),
+        "Write" => one(path("file_path"), "written"),
+        "NotebookEdit" => one(path("notebook_path"), "edited"),
+        // Files read or changed with shell commands (`cat`, `sed -i`, `>`, ...).
+        "Bash" => input["command"]
+            .as_str()
+            .map(|c| crate::shell_paths::files_of(c, shell))
+            .unwrap_or_default(),
         // Other agents over ACP: named by title, with the tool's kind alongside.
         _ => {
             let file = path("path")
                 .or_else(|| path("file_path"))
-                .or_else(|| input["_locations"][0]["path"].as_str().map(String::from))?;
-            match input["_kind"].as_str()? {
-                "read" => Some((file, "read")),
-                "edit" | "delete" | "move" => Some((file, "edited")),
-                _ => None,
+                .or_else(|| input["_locations"][0]["path"].as_str().map(PathBuf::from));
+            match input["_kind"].as_str() {
+                Some("read") => one(file, "read"),
+                Some("edit" | "delete" | "move") => one(file, "edited"),
+                Some("execute") => {
+                    let dir = input["cwd"].as_str().map(PathBuf::from);
+                    let dir = dir.as_deref().filter(|d| d.is_absolute()).unwrap_or(shell);
+                    input["command"]
+                        .as_str()
+                        .map(|c| crate::shell_paths::files_of(c, dir))
+                        .unwrap_or_default()
+                }
+                _ => Vec::new(),
             }
         }
     }
@@ -328,6 +342,22 @@ pub fn touched_with(log: &[ChatItem], cwd: &Path, made: &[String]) -> Vec<Touche
     for p in made {
         c.mark(&normalize(Path::new(p)), "written");
     }
+    // Where each shell command started: Claude's shell keeps the folder a
+    // `cd` left it in.
+    let mut shell_dirs: HashMap<&str, PathBuf> = HashMap::new();
+    let mut shell = c.cwd.clone();
+    for item in log {
+        if let ChatItem::ToolUse { id, name, input } = item
+            && name == "Bash"
+            && let Some(command) = input["command"].as_str()
+        {
+            shell_dirs.insert(id.as_str(), shell.clone());
+            let after = crate::shell_paths::dir_after(command, &shell);
+            if after != shell && after.is_dir() {
+                shell = after;
+            }
+        }
+    }
     // Newest first: walk the log backwards and keep the first sighting's place.
     for item in log.iter().rev() {
         match item {
@@ -337,11 +367,13 @@ pub fn touched_with(log: &[ChatItem], cwd: &Path, made: &[String]) -> Vec<Touche
                 }
             }
             ChatItem::ToolUse { id, name, input } => {
-                if succeeded.contains(id.as_str())
-                    && let Some((raw, action)) = file_of(name, input)
-                {
-                    let p = c.resolve(&raw);
-                    c.mark(&p, action);
+                if succeeded.contains(id.as_str()) {
+                    // A call's files last first: newest first, like the log.
+                    let shell = shell_dirs.get(id.as_str()).unwrap_or(&c.cwd).clone();
+                    for (raw, action) in files_of(name, input, &shell).into_iter().rev() {
+                        let p = c.resolve(&raw.to_string_lossy());
+                        c.mark(&p, action);
+                    }
                 }
                 let mut strings = Vec::new();
                 strings_in(input, &mut strings);
@@ -921,11 +953,42 @@ mod tests {
     /// A real session's files: `CS_SESSION=<id> CS_CWD=<dir> cargo test -p
     /// cs-session files::tests::print -- --ignored --nocapture`.
     #[test]
+    fn shell_commands_count_and_cd_carries_over() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().canonicalize().unwrap();
+        std::fs::create_dir_all(root.join("app/src")).unwrap();
+        std::fs::write(root.join("app/src/main.rs"), "fn main() {}\n").unwrap();
+        std::fs::write(root.join("app/Cargo.toml"), "[package]\n").unwrap();
+        let log = log(vec![
+            ("Bash", json!({"command": "cd app && sed -n 1,20p src/main.rs"})),
+            // The next command starts where the last `cd` left the shell.
+            ("Bash", json!({"command": "sed -i '' 's/a/b/' Cargo.toml && echo hi > notes.txt"})),
+            ("Bash", json!({"command": "cargo build 2>&1 | tail -3"})),
+        ]);
+        let files = touched_in(&log, &root);
+        let names: Vec<_> = files
+            .iter()
+            .map(|f| (f.display.as_str(), f.read, f.edited, f.written))
+            .collect();
+        assert_eq!(
+            names,
+            [
+                ("app/notes.txt", false, false, true),
+                ("app/Cargo.toml", false, true, false),
+                ("app/src/main.rs", true, false, false),
+            ]
+        );
+    }
+
+    #[test]
     #[ignore]
     fn print_a_sessions_files() {
         let id = std::env::var("CS_SESSION").unwrap();
         let cwd = PathBuf::from(std::env::var("CS_CWD").unwrap());
         let log = crate::chat::load_history(&id);
+        let started = Instant::now();
+        let listed = touched_in(&log, &cwd).len();
+        println!("{} items, {listed} files listed in {:?}", log.len(), started.elapsed());
         let files = touched(&log, &cwd, &[]);
         for f in files.iter().take(15) {
             println!(

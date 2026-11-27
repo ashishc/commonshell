@@ -3,9 +3,9 @@
 #
 #   apps/browser-extension/tests/run.sh [case ...]
 #
-# Runs the policy unit tests, then tests/e2e.mjs: each case starts a throwaway
-# Chrome (new temporary profile, extension loaded unpacked), chromedriver and a
-# loopback-only test relay. Nothing touches your real Chrome profile.
+# Runs the policy unit tests, then scripts/test-remote.sh: a stand-in Mac and a
+# throwaway Chrome (new temporary profile, extension loaded unpacked), paired
+# over the encrypted link. Nothing touches your real Chrome profile.
 #
 # Env: CS_CHROME (default: /Applications/Google Chrome.app), CS_CHROMEDRIVER
 # (default: a chromedriver matching Chrome's version under ~/.commonshell/drivers
@@ -38,5 +38,5 @@ echo "chromedriver: $CS_CHROMEDRIVER"
 echo "== policy unit tests"
 node --test --test-reporter=spec "$here/policy.test.mjs"
 
-echo "== end-to-end"
-node "$here/e2e.mjs" "$@"
+echo "== end-to-end (cs test --target remote over the encrypted link)"
+cd "$here/../../.." && CS_PREBUILT=${CS_PREBUILT:-} sh scripts/test-remote.sh "$@"

@@ -37,11 +37,34 @@ pub struct CsDevice(Rc<Device>);
 #[wasm_bindgen]
 impl CsDevice {
     /// Start with the saved key (hex), or a new identity when there's none.
-    pub fn start(secret_hex: Option<String>) -> Promise {
+    /// `relays_json` (`{"urls": [...], "token"?}`) uses your own relay instead
+    /// of n0's public ones.
+    pub fn start(secret_hex: Option<String>, relays_json: Option<String>) -> Promise {
         future_to_promise(async move {
             let secret = secret_hex.as_deref().and_then(unhex);
-            let device = Device::start(secret).await.map_err(js_err)?;
+            let relays = match relays_json.as_deref().filter(|j| !j.is_empty()) {
+                None => crate::RelayChoice::N0,
+                Some(j) => crate::RelayChoice::Own(serde_json::from_str(j).map_err(|e| js_err(e.into()))?),
+            };
+            let device = Device::start_relays(secret, relays).await.map_err(js_err)?;
             Ok(CsDevice(Rc::new(device)).into())
+        })
+    }
+
+    /// The own relay a pairing code's Mac uses (`{"urls", "token"?}` JSON), or
+    /// `undefined` when it's on n0's public relays or the code isn't valid.
+    pub fn relays_in_code(code: String) -> Option<String> {
+        let invite = crate::Invite::decode(&code).ok()?;
+        let relays = crate::own_relays_of(&invite.addr, invite.relay_token)?;
+        serde_json::to_string(&relays).ok()
+    }
+
+    /// Leave the network (before starting again on other relays).
+    pub fn close(&self) -> Promise {
+        let device = self.0.clone();
+        future_to_promise(async move {
+            device.close().await;
+            Ok(JsValue::UNDEFINED)
         })
     }
 

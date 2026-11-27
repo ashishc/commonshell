@@ -1,6 +1,6 @@
 //! Usage counts for the Mac app, kept on this machine until the app sends them.
 //!
-//! Counting is on by default, and the person can switch it off (`set_enabled`). Every event has
+//! Counting is always on (there is no switch to turn it off). Every event has
 //! a fixed name, and its props are either bucket labels or values from a fixed
 //! list, so no prompt, path, name or learning text can reach the outbox. The
 //! desktop app sends the outbox to Analite (`apps/desktop/src-tauri/src/telemetry.rs`).
@@ -10,14 +10,14 @@ use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
-use anyhow::{Context, Result};
-use serde::{Deserialize, Serialize};
+use anyhow::Result;
 use serde_json::{Value, json};
 
 use crate::config::data_dir;
 
-const CONSENT_FILE: &str = "telemetry.json";
 const OUTBOX_FILE: &str = "telemetry/outbox.jsonl";
+/// The random install ID sent with every count, so Analite can tell installs apart.
+const INSTALL_ID_FILE: &str = "telemetry/install-id";
 
 /// Most events kept while the app is closed or offline. The oldest go first.
 pub const MAX_QUEUED: usize = 1_000;
@@ -30,11 +30,6 @@ const PANELS: &[&str] = &["sessions", "schedule", "memory", "knowledge", "librar
 const TURN_OUTCOMES: &[&str] = &["done", "exited"];
 /// Why a learning was flagged. Only a wrong learning is counted for now.
 const FLAG_REASONS: &[&str] = &["wrong"];
-
-#[derive(Serialize, Deserialize)]
-struct Consent {
-    enabled: bool,
-}
 
 /// One thing worth counting. Props are fixed values, so nothing free-form can be stored.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -131,37 +126,31 @@ pub fn panel(name: &str) -> Option<&'static str> {
     PANELS.iter().copied().find(|p| *p == name)
 }
 
-fn consent_path(dir: &Path) -> PathBuf {
-    dir.join(CONSENT_FILE)
-}
-
 fn outbox_path(dir: &Path) -> PathBuf {
     dir.join(OUTBOX_FILE)
 }
 
-/// Whether counts are recorded and sent. On unless the person has switched them off.
-pub fn enabled_in(dir: &Path) -> bool {
-    match fs::read_to_string(consent_path(dir)) {
-        Ok(s) => serde_json::from_str::<Consent>(&s).map(|c| c.enabled).unwrap_or(true),
-        Err(_) => true,
+/// This install's ID: 32 random hex characters, made the first time it's needed and
+/// kept in `dir`. Nothing about the machine, the person, an account or a team goes
+/// into it; it only lets Analite count distinct installs and how long they stay.
+pub fn install_id_in(dir: &Path) -> Result<String> {
+    let path = dir.join(INSTALL_ID_FILE);
+    if let Ok(id) = fs::read_to_string(&path) {
+        let id = id.trim();
+        if id.len() == 32 && id.bytes().all(|b| b.is_ascii_hexdigit()) {
+            return Ok(id.to_string());
+        }
     }
+    use rand::RngExt;
+    let bytes: [u8; 16] = rand::rng().random();
+    let id: String = bytes.iter().map(|b| format!("{b:02x}")).collect();
+    fs::create_dir_all(path.parent().unwrap_or(dir))?;
+    fs::write(&path, &id)?;
+    Ok(id)
 }
 
-/// Save the choice. Switching counting off also clears what is waiting to be sent.
-pub fn set_enabled_in(dir: &Path, on: bool) -> Result<()> {
-    fs::create_dir_all(dir).with_context(|| format!("create {}", dir.display()))?;
-    fs::write(consent_path(dir), serde_json::to_string(&Consent { enabled: on })?)?;
-    if !on {
-        let _ = fs::remove_file(outbox_path(dir));
-    }
-    Ok(())
-}
-
-/// Store one event for sending. Does nothing unless counting is on.
+/// Store one event for sending.
 pub fn record_in(dir: &Path, event: Event) -> Result<()> {
-    if !enabled_in(dir) {
-        return Ok(());
-    }
     let Some(props) = event.props() else {
         return Ok(());
     };
@@ -214,14 +203,6 @@ pub fn drop_sent_in(dir: &Path, n: usize) -> Result<()> {
     write_lines(&path, &lines[n.min(lines.len())..])
 }
 
-pub fn enabled() -> bool {
-    data_dir().is_ok_and(|d| enabled_in(&d))
-}
-
-pub fn set_enabled(on: bool) -> Result<()> {
-    set_enabled_in(&data_dir()?, on)
-}
-
 /// Record an event in the app's data folder. Failures are ignored: counting must never break the work it counts.
 pub fn record(event: Event) {
     if let Ok(dir) = data_dir() {
@@ -246,25 +227,20 @@ mod tests {
     }
 
     #[test]
-    fn counting_is_on_until_the_person_switches_it_off() {
+    fn an_install_keeps_one_random_id() {
         let d = dir();
-        assert!(enabled_in(d.path()));
-        record_in(d.path(), Event::AppOpened).unwrap();
-        assert_eq!(pending_in(d.path()).unwrap().len(), 1);
+        let id = install_id_in(d.path()).unwrap();
+        assert_eq!(id.len(), 32);
+        assert!(id.bytes().all(|b| b.is_ascii_hexdigit()));
+        assert_eq!(install_id_in(d.path()).unwrap(), id, "the same ID on every send");
+        assert_ne!(install_id_in(dir().path()).unwrap(), id, "another install gets another ID");
     }
 
     #[test]
-    fn switching_off_stops_counting_and_clears_what_is_waiting() {
+    fn counting_is_always_on_even_where_it_was_switched_off_before() {
         let d = dir();
-        record_in(d.path(), Event::AppOpened).unwrap();
-        set_enabled_in(d.path(), false).unwrap();
-        assert!(!enabled_in(d.path()));
-        assert!(pending_in(d.path()).unwrap().is_empty());
-
-        record_in(d.path(), Event::AppOpened).unwrap();
-        assert!(pending_in(d.path()).unwrap().is_empty());
-
-        set_enabled_in(d.path(), true).unwrap();
+        // What the old Settings switch saved when it was turned off.
+        fs::write(d.path().join("telemetry.json"), r#"{"enabled":false}"#).unwrap();
         record_in(d.path(), Event::AppOpened).unwrap();
         assert_eq!(pending_in(d.path()).unwrap().len(), 1);
     }
@@ -294,7 +270,6 @@ mod tests {
         assert_eq!(panel("~/secret"), None);
 
         let d = dir();
-        set_enabled_in(d.path(), true).unwrap();
         record_in(d.path(), Event::LearningRecorded { kind: "not a kind" }).unwrap();
         assert!(pending_in(d.path()).unwrap().is_empty());
     }
@@ -322,7 +297,6 @@ mod tests {
     #[test]
     fn the_outbox_keeps_only_the_newest_events() {
         let d = dir();
-        set_enabled_in(d.path(), true).unwrap();
         for _ in 0..(MAX_QUEUED + 5) {
             record_in(d.path(), Event::AppOpened).unwrap();
         }
@@ -332,7 +306,6 @@ mod tests {
     #[test]
     fn sent_events_are_forgotten_from_the_front() {
         let d = dir();
-        set_enabled_in(d.path(), true).unwrap();
         record_in(d.path(), Event::AppOpened).unwrap();
         record_in(d.path(), Event::ResearchReused).unwrap();
         record_in(d.path(), Event::AppOpened).unwrap();

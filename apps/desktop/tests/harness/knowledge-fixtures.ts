@@ -138,6 +138,12 @@ const schedules = [
   { id: "x4", prompt: "Fix the flaky test.", cwd: "/Users/me/code/gone", start_at: null, idle_minutes: 15, repeat: "once", time_of_day: null, runs: 0, state: "failed", session_id: null, created_at: new Date().toISOString(), note: "/Users/me/code/gone is not a folder on this Mac" },
 ];
 
+// ?mdtable=1: a reply with a wide, wordy table, as Claude writes comparisons.
+const tableChatItems = [
+  { kind: "user", text: "find the best analytics alternatives which are free" },
+  { kind: "text", text: "**PostHog Cloud's free plan is the best single replacement.**\n\n| Tool | Free plan | Fit for OpenAloud |\n|---|---|---|\n| **PostHog Cloud** | About 1M product events a month, no card | Covers everything: website, custom events, funnels such as landing → download, retention, iOS/Android SDKs and a full API. Heavier, and has cookies unless you turn them off. |\n| **Aptabase** | 20,000 events a month, unlimited apps, no card | Built for desktop and mobile apps, with a Tauri plugin plus Swift and Android SDKs, and no cookies. |\n| **Umami** | Cloud plan: 100,000 events a month, 1 website, 6 months of history | Clean and cookie-free, with custom events and an API. |\n| **Cloudflare Web Analytics** | Free, no limit | Nothing to set up, but page views only. |\n\nFree-plan limits change often." },
+];
+
 const longChatItems = [
   { kind: "user", text: "Check https://example.com/orders/2026/11/very/long/path/with-no-spaces/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" },
   { kind: "text", text: "The build failed in `apps/desktop/src/components/SomeVeryLongComponentNameForTesting.tsx`, with `Cannot find module '@tauri-apps/plugin-barcode-scanner/dist/some/deep/path/file.js'`.\n\n| column | value |\n|---|---|\n| a | bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb |" },
@@ -282,6 +288,8 @@ export const mocks: Record<string, (payload?: unknown) => unknown> = {
     if (name === "phone_status") return { paired: true, mac: { id: "m1", name: "Sam's MacBook" }, macs: [{ id: "m1", name: "Sam's MacBook" }], connected: true };
     if (name === "link") return { state: "connected", mac: "Sam's MacBook", error: null };
     if (name === "list") return { sessions: phoneSessions, settings: { theme: new URLSearchParams(location.search).get("theme") ?? "system", mode: "chat", permission_mode: "", model: "", engines: [] } };
+    // ?historyDelay=never: the Mac never answers history (the list from last time must show).
+    if (name === "history" && new URLSearchParams(location.search).get("historyDelay") === "never") return new Promise(() => {});
     if (name === "history" && new URLSearchParams(location.search).get("show") === "sidebar") return { entries: [
       ...pastChats.map((c) => ({ id: c.id, title: c.title, cwd: c.cwd, open: false, status: null, shell: false, engine: c.engine, preview: c.said[0][1], last_active: Math.floor(Date.now() / 1000) - c.ago })),
     ] };
@@ -306,7 +314,8 @@ export const mocks: Record<string, (payload?: unknown) => unknown> = {
     }
     if (name === "chat_log") {
       // ?chatlong=1: a transcript with the long, unbroken text real chats have (URLs, paths, tables).
-      const items = new URLSearchParams(location.search).has("chatlong") ? longChatItems : [];
+      const q = new URLSearchParams(location.search);
+      const items = q.has("mdtable") ? tableChatItems : q.has("chatlong") ? longChatItems : [];
       return { items, total: items.length };
     }
     if (name === "agents") return { agents: [

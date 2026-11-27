@@ -1,5 +1,5 @@
-//! Local reranking: ms-marco-MiniLM-L6-v2, a cross-encoder compiled into the
-//! binary. It reads a query and a text together and scores how well the text
+//! Local reranking: ms-marco-MiniLM-L6-v2, a cross-encoder shipped with the
+//! app (see `models`). It reads a query and a text together and scores how well the text
 //! answers it, which ranks far better than comparing two embeddings and, unlike
 //! cosine, has a cutoff that means something: above [`RELEVANT`] the text is
 //! about the query. Nothing is sent over the network.
@@ -12,16 +12,14 @@ use candle_nn::{Linear, Module, VarBuilder, linear};
 use candle_transformers::models::bert::{BertModel, Config};
 use tokenizers::{PaddingParams, Tokenizer, TruncationParams};
 
+use crate::models::model_file;
+
 /// Scores (logits) at or above this mean the text is about the query. Measured
 /// on 123 real learnings: right answers to typed questions scored 0.7 and up,
 /// unrelated questions' best texts −5.4 and below; error messages matched to
 /// the failure they describe scored above 0, with no other error above it.
 pub const RELEVANT: f32 = 0.0;
 const MAX_TOKENS: usize = 320;
-
-static WEIGHTS: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/rerank/model.f16.safetensors"));
-static TOKENIZER: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/rerank/tokenizer.json"));
-static CONFIG: &str = include_str!(concat!(env!("OUT_DIR"), "/rerank/config.json"));
 
 pub struct Reranker {
     model: BertModel,
@@ -45,12 +43,13 @@ pub fn score(query: &str, texts: &[&str]) -> Result<Vec<f32>> {
 
 impl Reranker {
     fn load() -> Result<Self> {
-        let config: Config = serde_json::from_str(CONFIG)?;
-        let vb = VarBuilder::from_slice_safetensors(WEIGHTS, DType::F32, &Device::Cpu)?;
+        let config: Config = serde_json::from_slice(&model_file!("rerank/config.json")?)?;
+        let weights = model_file!("rerank/model.f16.safetensors")?;
+        let vb = VarBuilder::from_slice_safetensors(&weights, DType::F32, &Device::Cpu)?;
         let model = BertModel::load(vb.clone(), &config)?;
         let pooler = linear(config.hidden_size, config.hidden_size, vb.pp("bert.pooler.dense"))?;
         let classifier = linear(config.hidden_size, 1, vb.pp("classifier"))?;
-        let mut tokenizer = Tokenizer::from_bytes(TOKENIZER).map_err(|e| anyhow!("{e}"))?;
+        let mut tokenizer = Tokenizer::from_bytes(model_file!("rerank/tokenizer.json")?).map_err(|e| anyhow!("{e}"))?;
         tokenizer.with_padding(Some(PaddingParams::default()));
         tokenizer
             .with_truncation(Some(TruncationParams { max_length: MAX_TOKENS, ..Default::default() }))

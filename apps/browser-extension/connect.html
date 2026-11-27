@@ -2,39 +2,24 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <title>Commonshell test request</title>
+  <title>Commonshell: allow a test?</title>
   <link rel="stylesheet" href="ui.css">
   <script type="module" src="connect.js"></script>
 </head>
 <body>
   <main>
     <h1><img src="icons/icon-32.png" alt="">Commonshell</h1>
-
-    <section id="refused" hidden>
-      <p class="error" id="refused-reason"></p>
-      <p class="muted">Nothing was connected. You can close this tab.</p>
-    </section>
-
-    <section id="busy" hidden>
-      <p>A Commonshell test is already running: <b id="busy-run"></b> on <span id="busy-tab"></span>.</p>
-      <p class="muted">Only one test can run at a time.</p>
-      <div class="buttons"><button id="busy-stop" class="primary">Stop that test</button></div>
-    </section>
-
     <section id="ask" hidden>
       <p id="ask-title"></p>
-      <p class="muted">Pick the tab it may control. Commonshell will be able to read and change that tab's page until the test ends or you stop it. Other tabs stay private.</p>
+      <p class="muted">Pick the tab it may control. It can read and change that tab's page until the test ends or you click Stop in the toolbar. Other tabs stay private.</p>
       <ul class="tabs" id="tabs"></ul>
-      <p class="muted" id="ask-relay"></p>
+      <p class="muted">The Mac reaches this browser over an end-to-end encrypted peer-to-peer link.</p>
       <div class="buttons">
         <button id="deny">Deny</button>
         <button id="allow" class="primary" disabled>Allow</button>
       </div>
     </section>
-
-    <section id="status" hidden>
-      <p id="status-text"></p>
-    </section>
+    <p id="message" hidden></p>
   </main>
 </body>
 </html>

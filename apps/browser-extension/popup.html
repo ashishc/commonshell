@@ -4,19 +4,68 @@
   <meta charset="utf-8">
   <title>Commonshell</title>
   <link rel="stylesheet" href="ui.css">
-  <style>body { width: 320px; padding: 14px; } h1 { font-size: 15px; }</style>
+  <style>body { width: 320px; padding: 14px; } h1 { font-size: 15px; } input[type=text] { width: 100%; box-sizing: border-box; padding: 6px; font: inherit; } li { display: flex; justify-content: space-between; gap: 8px; align-items: center; } .state-online { color: #15803d; } .state-offline { color: #b91c1c; }
+    h2 { font-size: 13px; margin: 16px 0 6px; } #relay { border-top: 1px solid var(--border); margin-top: 12px; }
+    .seg { display: flex; border: 1px solid var(--border); border-radius: 6px; overflow: hidden; }
+    .seg button { flex: 1; border: 0; border-radius: 0; padding: 6px 8px; }
+    .seg button[aria-selected=true] { background: var(--accent); color: #fff; }
+    .step { font-size: 12px; margin: 10px 0 4px; }
+    .cmd { position: relative; } .cmd pre { font: 11px/1.4 ui-monospace, Menlo, monospace; background: rgba(127,127,127,.12); border-radius: 6px; padding: 8px; padding-right: 52px; margin: 0; white-space: pre-wrap; word-break: break-all; }
+    .cmd .copy { position: absolute; top: 4px; right: 4px; padding: 2px 8px; font-size: 11px; }
+    #own-form input { margin-top: 6px; } details { margin-top: 6px; }</style>
   <script type="module" src="popup.js"></script>
 </head>
 <body>
   <h1><img src="icons/icon-32.png" alt="">Commonshell</h1>
-  <section id="idle" hidden>
-    <p>No test is running.</p>
-    <p class="muted">When Commonshell wants to run a test here, it opens a page asking you to allow it.</p>
-  </section>
   <section id="active" hidden>
-    <p>Running <b id="run"></b></p>
-    <p class="muted">on <span id="tab"></span></p>
+    <p>Running <b id="run"></b> for <span id="run-mac"></span></p>
     <div class="buttons"><button id="stop" class="primary">Stop</button></div>
+  </section>
+  <ul class="tabs" id="macs"></ul>
+  <form id="pair-form">
+    <input id="pair-code" type="text" placeholder="Pairing code from Commonshell → Settings → Phone" autocomplete="off" spellcheck="false" aria-label="Pairing code">
+    <div class="buttons"><button id="pair" class="primary" type="submit">Pair</button></div>
+  </form>
+  <p class="muted" id="pair-status" role="status"></p>
+  <p class="muted">A paired Mac can only ask. Every test needs your Allow.</p>
+
+  <section id="relay" aria-labelledby="relay-h">
+    <h2 id="relay-h">Relay</h2>
+    <div class="seg" role="tablist" aria-label="Relay">
+      <button role="tab" id="tab-n0" aria-controls="panel-n0" aria-selected="true">n0 relay</button>
+      <button role="tab" id="tab-own" aria-controls="panel-own" aria-selected="false">Host your own</button>
+    </div>
+    <div id="panel-n0" role="tabpanel" aria-labelledby="tab-n0">
+      <p class="muted">Free public relays run by n0, the makers of iroh. They only pass on encrypted traffic, and only when your Mac and this browser can't connect directly.</p>
+      <div class="buttons"><button id="use-n0" class="primary">Use n0 relay</button></div>
+    </div>
+    <div id="panel-own" role="tabpanel" aria-labelledby="tab-own" hidden>
+      <p class="step">1. Start the open-source iroh relay on a server you control (for example in your AWS account):</p>
+      <div class="cmd"><pre id="cmd-host">cargo install iroh-relay --version 1.4.1 --features server
+iroh-relay --config-path relay.toml</pre><button class="copy" data-copy="cmd-host" title="Copy">Copy</button></div>
+      <details><summary class="muted">relay.toml</summary>
+        <div class="cmd"><pre id="cmd-toml">enable_quic_addr_discovery = true
+
+[tls]
+cert_mode = "LetsEncrypt"
+hostname = ["relay.example.com"]
+cert_dir = "/var/lib/iroh-relay"
+
+[access]
+shared_token = ["&lt;a long random token&gt;"]</pre><button class="copy" data-copy="cmd-toml" title="Copy">Copy</button></div>
+        <p class="muted">Open TCP 443 (and 80 for Let's Encrypt) and UDP 7842. Keep it in your VPC or behind your VPN to keep traffic internal.</p>
+      </details>
+      <p class="step">2. Point your Mac at it:</p>
+      <div class="cmd"><pre id="cmd-mac">cs relay set https://relay.example.com --token &lt;token&gt;</pre><button class="copy" data-copy="cmd-mac" title="Copy">Copy</button></div>
+      <p class="step">3. And this browser:</p>
+      <form id="own-form">
+        <input id="relay-url" type="text" placeholder="https://relay.example.com" autocomplete="off" spellcheck="false" aria-label="Relay URL">
+        <input id="relay-token" type="password" placeholder="Access token (if your relay asks for one)" autocomplete="off" aria-label="Access token">
+        <div class="buttons"><button id="use-own" class="primary" type="submit">Use this relay</button></div>
+      </form>
+      <p class="muted">Pairing with a Mac that's on its own relay switches this browser to it by itself.</p>
+    </div>
+    <p class="muted" id="relay-status" role="status"></p>
   </section>
 </body>
 </html>

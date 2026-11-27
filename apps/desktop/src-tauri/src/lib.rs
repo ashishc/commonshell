@@ -297,8 +297,15 @@ pub fn run() {
                     #[cfg(desktop)]
                     let phone_projects = projects_remote(app_handle.clone());
                     #[cfg(desktop)]
+                    let agents_dir = dir.join("agents");
+                    #[cfg(desktop)]
                     let node = Node::start_with(store, &dir, &cfg, move |router, trust| {
                         let endpoint = router.endpoint().clone();
+                        // AI agents (Muse) paired to hand this Mac tasks: tasks only,
+                        // on their own protocol (see cs_remote::AgentServer).
+                        let agents = cs_remote::AgentServer::new(manager.clone(), trust.clone(), &agents_dir)
+                            .map_err(|e| eprintln!("agent tasks are off: {e:#}"))
+                            .ok();
                         let mut server = cs_remote::SessionServer::new(manager, events.clone(), trust.clone())
                             .with_endpoint(endpoint)
                             .with_microbrowser(feed, history)
@@ -312,6 +319,10 @@ pub fn run() {
                             server = server.with_push(push);
                         }
                         let router = cs_sync::accept_compat(router, cs_remote::ALPN_SESSION, server);
+                        let router = match agents {
+                            Some(a) => router.accept(cs_remote::ALPN_AGENT, a),
+                            None => router,
+                        };
                         match team_handler {
                             Some(h) => cs_sync::accept_compat(router, cs_team::ALPN, h),
                             None => router,
@@ -398,8 +409,6 @@ fn handlers() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static {
         setup::setup_status,
         setup::setup_install_claude,
         setup::setup_link_cs,
-        telemetry::telemetry_status,
-        telemetry::telemetry_set,
         telemetry::telemetry_panel,
         microbrowser::microbrowser_popout,
         microbrowser::microbrowser_dock,
