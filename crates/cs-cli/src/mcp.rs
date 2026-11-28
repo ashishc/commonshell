@@ -261,8 +261,7 @@ impl McpServer {
                     platform: None,
                     app: opt_str(args, "app")?.map(String::from),
                     device: opt_str(args, "device")?.map(String::from),
-                    browser: None,
-                    tab: opt_str(args, "tab")?.map(String::from),
+                    browser: opt_str(args, "remote_browser")?.map(String::from),
                     headed: false,
                     mobile,
                 })?;
@@ -764,11 +763,11 @@ fn tools() -> Vec<Value> {
                 "task_id": id("Task"),
                 "visual": {"type": "boolean", "default": true},
                 "mobile": {"type": "boolean", "default": false, "description": "Test the mobile web: phone-sized screen, touch, mobile user agent"},
-                "target": {"type": "string", "enum": cs_core::webtest::TargetKind::names(), "default": "headless", "description": "Where to run: microbrowser (the browser the user has open in Commonshell, so they watch and can take over), headless, external (a tab of the user's own Chrome through the Commonshell extension, after they click Allow there), android or ios (Appium)"},
+                "target": {"type": "string", "enum": cs_core::webtest::TargetKind::names(), "default": "headless", "description": "Where to run: microbrowser (the browser the user has open in Commonshell, so they watch and can take over), headless, remote (a tab of Chrome on any computer, the user's own or an end user's, paired with Commonshell through the extension over the end-to-end encrypted link, after the person there clicks Allow), android or ios (Appium)"},
                 "appium_url": {"type": "string", "description": "target android/ios: the Appium server (default http://127.0.0.1:4723)"},
                 "device": {"type": "string", "description": "target android/ios: device or simulator name (iOS simulators need one)"},
                 "app": {"type": "string", "description": "target android/ios: native app (.apk/.app/.ipa path or URL, or an installed app's id); without it, the phone's browser"},
-                "tab": {"type": "string", "description": "target external: the tab the user must pick on the Allow page (its id or the start of its URL); the run fails if they pick another"},
+                "remote_browser": {"type": "string", "description": "target remote: the paired browser's name or id (remote_browser list); needed when several are connected"},
                 "shared_browser": {"type": "boolean", "default": false, "description": "Same as target microbrowser"},
             }),
             &[],
@@ -1285,7 +1284,7 @@ mod tests {
         // run_web_test checks the target before it touches anything.
         for (args, says) in [
             (json!({"url": "http://127.0.0.1:9/", "target": "firefox"}), "unknown target"),
-            (json!({"url": "http://127.0.0.1:9/", "target": "headless", "tab": "1"}), "--tab only applies"),
+            (json!({"url": "http://127.0.0.1:9/", "target": "headless", "remote_browser": "x"}), "--browser is for phones"),
             (json!({"url": "http://127.0.0.1:9/", "device": "Pixel"}), "is for phones"),
             (json!({"url": "http://127.0.0.1:9/", "target": "headless", "shared_browser": true}), "--shared-browser"),
         ] {

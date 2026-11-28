@@ -1,0 +1,219 @@
+{
+  "id": "phone-sessions-fast",
+  "version": "2.0",
+  "name": "phone-sessions-fast",
+  "url": "http://127.0.0.1:1420",
+  "tests": [
+    {
+      "id": "ps-1",
+      "name": "PS-1: open sessions show while history hasn't answered",
+      "commands": [
+        {
+          "command": "setWindowSize",
+          "target": "390x844",
+          "value": ""
+        },
+        {
+          "command": "open",
+          "target": "/tests/harness/phone.html?historyDelay=never",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=phone-session-picker]",
+          "value": "10000"
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=phone-session-picker]",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=history-open]",
+          "value": "2000"
+        },
+        {
+          "command": "assertElementPresent",
+          "target": "xpath=//*[@data-testid='history-open'][contains(., 'Fix the login bug')]",
+          "value": ""
+        },
+        {
+          "command": "assertElementNotPresent",
+          "target": "xpath=//p[normalize-space()='Loading\u2026']",
+          "value": ""
+        }
+      ]
+    },
+    {
+      "id": "ps-2",
+      "name": "PS-2: history's first prompt fills in on the open row",
+      "commands": [
+        {
+          "command": "setWindowSize",
+          "target": "390x844",
+          "value": ""
+        },
+        {
+          "command": "open",
+          "target": "/tests/harness/phone.html",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=phone-session-picker]",
+          "value": "10000"
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=phone-session-picker]",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "xpath=//*[@data-testid='history-open'][contains(., 'Make login work')]",
+          "value": "3000"
+        }
+      ]
+    },
+    {
+      "id": "ps-3",
+      "name": "PS-3: a failed history still lists the open sessions",
+      "commands": [
+        {
+          "command": "setWindowSize",
+          "target": "390x844",
+          "value": ""
+        },
+        {
+          "command": "open",
+          "target": "/tests/harness/phone.html",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "window.fake.historyFails = true; return true",
+          "value": ""
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=phone-session-picker]",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=history-open]",
+          "value": "3000"
+        },
+        {
+          "command": "pause",
+          "target": "300",
+          "value": ""
+        },
+        {
+          "command": "assertElementPresent",
+          "target": "css=[data-testid=history-open]",
+          "value": ""
+        },
+        {
+          "command": "assertElementNotPresent",
+          "target": "xpath=//p[contains(., 'Nothing is open on your Mac')]",
+          "value": ""
+        }
+      ]
+    },
+    {
+      "id": "ps-4",
+      "name": "PS-4: History shows last time's list while the Mac hasn't answered",
+      "commands": [
+        {
+          "command": "setWindowSize",
+          "target": "390x844",
+          "value": ""
+        },
+        {
+          "command": "open",
+          "target": "/tests/harness/phone.html",
+          "value": ""
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=phone-session-picker]",
+          "value": ""
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=sessions-tab-history]",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "xpath=//*[@data-testid='history-recent'][contains(., 'Old refactor')]",
+          "value": "3000"
+        },
+        {
+          "command": "open",
+          "target": "/tests/harness/phone.html?historyDelay=never",
+          "value": ""
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=phone-session-picker]",
+          "value": ""
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=sessions-tab-history]",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "xpath=//*[@data-testid='history-recent'][contains(., 'Old refactor')]",
+          "value": "1000"
+        },
+        {
+          "command": "assertElementNotPresent",
+          "target": "xpath=//p[normalize-space()='Loading\u2026']",
+          "value": ""
+        }
+      ]
+    },
+    {
+      "id": "ps-5",
+      "name": "PS-5: the Mac's past sessions show at once from last time",
+      "commands": [
+        {
+          "command": "setWindowSize",
+          "target": "1100x700",
+          "value": ""
+        },
+        {
+          "command": "open",
+          "target": "/tests/harness/knowledge.html?show=sidebar",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=sidebar-past-row]",
+          "value": "5000"
+        },
+        {
+          "command": "open",
+          "target": "/tests/harness/knowledge.html?show=sidebar&historyDelay=never",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=sidebar-past-row]",
+          "value": "1000"
+        },
+        {
+          "command": "assertElementNotPresent",
+          "target": "xpath=//*[@data-testid='sidebar-past']/p[normalize-space()='Loading\u2026']",
+          "value": ""
+        }
+      ]
+    }
+  ],
+  "suites": []
+}

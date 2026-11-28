@@ -17,6 +17,7 @@ import { newKind } from "./newDefault";
 import { appKeys, isApple } from "./format";
 import { shortcutFor } from "./shortcuts";
 import { setSurface, track } from "./pwa/track";
+import { NoAgentBanner } from "./components/NoAgentBanner";
 
 // Screens you open later load on demand, so the first window paints sooner
 // (the file editor alone is a large part of the app's code). They are fetched
@@ -416,6 +417,7 @@ function SessionsShell(): React.JSX.Element {
           </button>
         </div>
       )}
+      {settings && <NoAgentBanner claudePath={settings.claude_path} onSetUp={() => openSettings("general")} />}
       {switching && (
         <div data-testid="mode-switching" className="flex items-center gap-2 border-b border-line bg-accent-soft px-4 py-2 text-[length:calc(12.5px*var(--cs-text,1))] text-fg">
           <span className="size-1.5 rounded-full bg-accent cs-pulse" /> Restarting open sessions in the new mode…

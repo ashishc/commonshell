@@ -6,7 +6,7 @@ pub mod appium;
 pub mod browse;
 pub mod cdp;
 pub mod driver;
-pub mod external;
+pub mod remote;
 #[cfg(test)]
 mod fake_webdriver;
 pub mod movie;
@@ -221,10 +221,9 @@ pub async fn run(store: &mut Store, router: &Router, cfg: &TestConfig, req: &Tes
 
 async fn run_tests(store: &mut Store, router: &Router, cfg: &TestConfig, req: &TestRequest) -> Result<Vec<TestReport>> {
     let phone = match &req.target {
-        Target::External { tab } => {
-            // A tab of the person's own Chrome, after they click Allow there.
-            let opts = external::ExternalOptions::from_config(cfg);
-            let link = external::connect(&external_run_name(req)?, tab.as_deref(), &opts).await?;
+        Target::Remote { browser } => {
+            // A tab of Chrome on another computer, after the person there clicks Allow.
+            let link = remote::connect(&run_name(req)?, browser.as_deref(), remote::allow_timeout(cfg)).await?;
             let session = Session::external(link);
             let result = run_in_session(store, router, cfg, req, &session, Mode::Web).await;
             session.close().await.ok();
@@ -278,7 +277,7 @@ async fn run_tests(store: &mut Store, router: &Router, cfg: &TestConfig, req: &T
 }
 
 /// The name the person sees on the extension's Allow page.
-fn external_run_name(req: &TestRequest) -> Result<String> {
+fn run_name(req: &TestRequest) -> Result<String> {
     Ok(match &req.side {
         Some((_, Some(name))) => name.clone(),
         Some((path, None)) => {

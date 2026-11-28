@@ -1,5 +1,5 @@
 //! The WebDriver-shaped commands the runner uses, done with the Chrome
-//! DevTools Protocol through the extension (`--target external`).
+//! DevTools Protocol through the extension (`--target remote`).
 //!
 //! Elements live in the page: lookups (css=, xpath=, linkText=, and id=/name=
 //! which the runner turns into CSS) run in page JavaScript and register the
@@ -15,7 +15,7 @@ use anyhow::{Context, Result, anyhow, bail};
 use base64::Engine;
 use serde_json::{Value, json};
 
-use super::external::ExtLink;
+use super::remote::ExtLink;
 use super::webdriver::{ELEMENT_KEY, Element, WdError};
 
 const CALL: Duration = Duration::from_secs(30);
@@ -67,7 +67,7 @@ const find = (using, value, root, all) => {
     const want = norm(value);
     r = [...root.querySelectorAll("a")].filter(a => using === "link text" ? norm(a.innerText) === want : norm(a.innerText).includes(want));
   } else {
-    fail("invalid argument", "the " + using + " locator is for phones (Appium); on --target external use css=, xpath=, id=, name= or linkText=");
+    fail("invalid argument", "the " + using + " locator is for phones (Appium); on --target remote use css=, xpath=, id=, name= or linkText=");
   }
   r = r.filter(Boolean);
   if (all) return r;
@@ -195,7 +195,7 @@ fn key_runs(text: &str) -> Vec<std::result::Result<String, char>> {
 
 /// The error for a command external can't do.
 pub fn unsupported(what: &str) -> anyhow::Error {
-    anyhow!("{what} isn't supported on --target external (the extension drives one desktop Chrome tab)")
+    anyhow!("{what} isn't supported on --target remote (the extension drives one desktop Chrome tab)")
 }
 
 /// Errors that mean the page was swapped mid-call (navigation): retry like a stale element.
@@ -258,7 +258,7 @@ impl ExtLink {
         loop {
             match self.run_js("return document.readyState;", vec![]).await {
                 Ok(v) if v == "complete" => return Ok(()),
-                Err(e) if e.downcast_ref::<super::external::Detached>().is_some() => return Err(e),
+                Err(e) if e.downcast_ref::<super::remote::Detached>().is_some() => return Err(e),
                 _ => {}
             }
             if Instant::now() >= deadline {
@@ -477,7 +477,7 @@ mod tests {
         assert_eq!(runs, vec![Ok("bob".into()), Err('\u{E007}'), Ok("x".into()), Err('\u{E004}'), Err('\u{E009}')]);
         assert_eq!(special_key('\u{E007}').unwrap().0, "Enter");
         assert!(special_key('\u{E009}').is_none(), "Control isn't mapped");
-        assert!(unsupported("swipeUp").to_string().contains("isn't supported on --target external"));
+        assert!(unsupported("swipeUp").to_string().contains("isn't supported on --target remote"));
         assert!(context_gone("Execution context was destroyed."));
     }
 

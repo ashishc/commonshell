@@ -206,11 +206,8 @@ pub struct TestConfig {
     pub capabilities: Option<serde_json::Value>,
     /// How long element lookups wait before failing.
     pub timeout_secs: u64,
-    /// `--target external`: how long to wait for Allow in Chrome (default 120).
-    pub external_timeout_secs: Option<u64>,
-    /// `--target external`: the program (and arguments) that opens the
-    /// extension's connect URL, given as the last argument. Default: Chrome.
-    pub external_opener: Option<Vec<String>>,
+    /// `--target remote`: how long to wait for Allow in the browser (default 120).
+    pub remote_timeout_secs: Option<u64>,
 }
 
 impl Default for TestConfig {
@@ -220,8 +217,7 @@ impl Default for TestConfig {
             browser: "chrome".into(),
             capabilities: None,
             timeout_secs: 5,
-            external_timeout_secs: None,
-            external_opener: None,
+            remote_timeout_secs: None,
         }
     }
 }
@@ -231,15 +227,37 @@ impl Default for TestConfig {
 pub struct SyncConfig {
     /// Shown on other devices; defaults to the host name.
     pub device_name: Option<String>,
-    /// Use public relay and address-lookup servers so devices on different
+    /// Use relay and address-lookup servers so devices on different
     /// networks can reach each other. They only see encrypted traffic. When
     /// off, devices only connect over addresses they already know (same LAN).
     pub relay: bool,
+    /// Your own iroh relays (`https://relay.example.com`) instead of the public
+    /// ones run by n0. With these set, nothing goes to n0: no public relay and
+    /// no public address lookup; devices find each other through the relay
+    /// and the addresses in pairing codes. Every device that talks to this one
+    /// needs the same relay (phones and browsers get it from the pairing code).
+    pub relay_urls: Vec<String>,
+    /// Token for a relay that only lets clients with it in (iroh-relay
+    /// `access.shared_token`). `COMMONSHELL_RELAY_TOKEN` overrides it.
+    pub relay_token: Option<String>,
+    /// PEM file of extra CA certificates to trust for the relay's TLS (a
+    /// company's private CA). Public CAs are trusted already.
+    pub relay_ca_file: Option<std::path::PathBuf>,
+}
+
+impl SyncConfig {
+    /// The relay access token: `COMMONSHELL_RELAY_TOKEN`, else `relay_token`.
+    pub fn relay_token(&self) -> Option<String> {
+        std::env::var("COMMONSHELL_RELAY_TOKEN")
+            .ok()
+            .filter(|t| !t.is_empty())
+            .or_else(|| self.relay_token.clone().filter(|t| !t.is_empty()))
+    }
 }
 
 impl Default for SyncConfig {
     fn default() -> Self {
-        Self { device_name: None, relay: true }
+        Self { device_name: None, relay: true, relay_urls: vec![], relay_token: None, relay_ca_file: None }
     }
 }
 
@@ -249,6 +267,46 @@ pub struct Config {
     pub llm: LlmConfig,
     pub test: TestConfig,
     pub sync: SyncConfig,
+}
+
+/// Set `[sync]` relay settings in config.toml, keeping everything else (but
+/// not its comments). `urls` empty goes back to n0's public relays.
+pub fn set_relay(urls: &[String], token: Option<&str>, ca_file: Option<&Path>) -> Result<PathBuf> {
+    let path = data_dir()?.join("config.toml");
+    let text = match std::fs::read_to_string(&path) {
+        Ok(t) => t,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::new(),
+        Err(e) => return Err(e).with_context(|| format!("reading {}", path.display())),
+    };
+    let mut doc: toml::Table = toml::from_str(&text).with_context(|| format!("parsing {}", path.display()))?;
+    let sync = doc
+        .entry("sync")
+        .or_insert_with(|| toml::Value::Table(toml::Table::new()))
+        .as_table_mut()
+        .context("[sync] in config.toml is not a table")?;
+    for k in ["relay_urls", "relay_token", "relay_ca_file"] {
+        sync.remove(k);
+    }
+    if !urls.is_empty() {
+        sync.insert("relay".into(), toml::Value::Boolean(true));
+        sync.insert("relay_urls".into(), toml::Value::Array(urls.iter().map(|u| toml::Value::String(u.clone())).collect()));
+        if let Some(t) = token.filter(|t| !t.is_empty()) {
+            sync.insert("relay_token".into(), toml::Value::String(t.into()));
+        }
+        if let Some(ca) = ca_file {
+            sync.insert("relay_ca_file".into(), toml::Value::String(ca.to_string_lossy().into_owned()));
+        }
+    }
+    let out = toml::to_string(&doc)?;
+    // The token is a credential: keep the file to this user.
+    std::fs::create_dir_all(path.parent().context("no config folder")?)?;
+    std::fs::write(&path, out).with_context(|| format!("writing {}", path.display()))?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600))?;
+    }
+    Ok(path)
 }
 
 impl Config {

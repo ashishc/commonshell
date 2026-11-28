@@ -5,16 +5,38 @@ import { appKeys, prettyPath, timeAgo } from "../format";
 import { sessions, type HistoryEntry } from "../sessions";
 import { STATUS_DOT, STATUS_LABEL } from "./TitleBar";
 
-/** Load the Sessions list; `reload` after opening or forgetting one. */
+/** Where the last Sessions list is kept, so it shows at once on the next start. */
+const HISTORY_CACHE = "cs.history.last";
+
+function readHistory(): HistoryEntry[] | null {
+  try {
+    const raw = localStorage.getItem(HISTORY_CACHE);
+    return raw ? (JSON.parse(raw) as HistoryEntry[]) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Load the Sessions list; `reload` after opening or forgetting one. The list
+ * from last time shows at once (reading every past conversation takes a
+ * moment), then the fresh one replaces it. A failed read keeps what is shown. */
 export function useHistory(deps: unknown[] = []): { entries: HistoryEntry[] | null; reload: () => void } {
-  const [entries, setEntries] = useState<HistoryEntry[] | null>(null);
+  const [entries, setEntries] = useState<HistoryEntry[] | null>(readHistory);
   const [tick, setTick] = useState(0);
   useEffect(() => {
     let alive = true;
     sessions
       .history()
-      .then((e) => alive && setEntries(e))
-      .catch(() => alive && setEntries([]));
+      .then((e) => {
+        if (!alive) return;
+        setEntries(e);
+        try {
+          localStorage.setItem(HISTORY_CACHE, JSON.stringify(e));
+        } catch {
+          // storage full or unavailable: only a convenience
+        }
+      })
+      .catch(() => alive && setEntries((p) => p ?? []));
     return () => {
       alive = false;
     };

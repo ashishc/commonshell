@@ -100,17 +100,7 @@ fn remote_browser(app: &AppHandle, event: &Value) -> Value {
         return serde_json::json!({"ok": false, "error": "remote browsers aren't ready yet"});
     };
     let browsers = browsers.inner().clone();
-    let action = event["action"].as_str().unwrap_or_default();
-    if action == "list" {
-        return serde_json::json!({"ok": true, "value": {"browsers": browsers.list()}});
-    }
-    let browser = event["browser"].as_str();
-    let args = event.get("args").cloned().unwrap_or_else(|| serde_json::json!({}));
-    let limit = cs_remote::RemoteBrowsers::CALL_TIMEOUT;
-    match tauri::async_runtime::block_on(browsers.call(browser, action, args, limit)) {
-        Ok(value) => serde_json::json!({"ok": true, "value": value}),
-        Err(e) => serde_json::json!({"ok": false, "error": format!("{e:#}")}),
-    }
+    tauri::async_runtime::block_on(browsers.serve_request(event))
 }
 
 /// Open the shared browser on `url` (unless it's open already) and show it.

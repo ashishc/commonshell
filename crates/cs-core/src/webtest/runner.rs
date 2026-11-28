@@ -422,7 +422,7 @@ impl<'a> Runner<'a> {
                     self.shot(&format!("step-{index}-failed")).await;
                 }
                 // verify* failures are soft: record and continue. A run the
-                // browser ended (--target external: tab closed, stopped) is over.
+                // browser ended (--target remote: tab closed, stopped) is over.
                 if !cmd.command.starts_with("verify") || self.wd.ended().is_some() {
                     failed_hard = true;
                     break;
@@ -795,12 +795,12 @@ impl<'a> Runner<'a> {
             }
             "pause" => {
                 let until = Instant::now() + Duration::from_millis(target.trim().parse().unwrap_or(1000));
-                // Wake early if the browser ends the run (--target external).
+                // Wake early if the browser ends the run (--target remote).
                 while Instant::now() < until && self.wd.ended().is_none() {
                     tokio::time::sleep(until.saturating_duration_since(Instant::now()).min(Duration::from_millis(100))).await;
                 }
                 if let Some(why) = self.wd.ended() {
-                    return Err(super::external::Detached(why).into());
+                    return Err(super::remote::Detached(why).into());
                 }
             }
             "setWindowSize" => {

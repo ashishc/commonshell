@@ -1,125 +1,67 @@
-// connect.html: the person approves (or denies) one Commonshell test run.
-//
-// URL: connect.html?relay=<ws url>&run=<test name>&nonce=<random>
-// Nothing connects or attaches until Allow is clicked. Each run asks again.
+// connect.html?nonce=…: the person allows (or denies) one test run that a paired Mac asked for.
 
-import { checkRelay, checkNonce, checkRunName, isAllowedTabUrl } from "./policy.js";
+import { isAllowedTabUrl } from "./policy.js";
 
 const $ = (id) => document.getElementById(id);
-const params = new URLSearchParams(location.search);
-const relay = params.get("relay");
-const runName = params.get("run");
-const nonce = params.get("nonce");
-
-// Buttons stay disabled for a moment so a click meant for something else
-// can't land on Allow as the page appears.
-const ARM_DELAY_MS = 400;
-
-function show(id) {
-  for (const s of ["refused", "busy", "ask", "status"]) $(s).hidden = s !== id;
-}
-
-function refuse(reason) {
-  $("refused-reason").textContent = `Refused: ${reason}.`;
-  show("refused");
-}
-
-function status(text) {
-  $("status-text").textContent = text;
-  show("status");
-}
-
-async function start() {
-  const err = checkRelay(relay) ?? checkNonce(nonce) ?? checkRunName(runName);
-  if (err) return refuse(err);
-
-  const res = await chrome.runtime.sendMessage({ type: "status" });
-  if (res?.run) return showBusy(res.run);
-
-  $("ask-title").textContent = `Commonshell wants to run the test "${runName}".`;
-  $("ask-relay").textContent = `Runner: ${new URL(relay).host}`;
-  await listTabs();
-  show("ask");
-  setTimeout(() => { armed = true; updateAllow(); }, ARM_DELAY_MS);
-}
-
-function showBusy(r) {
-  $("busy-run").textContent = `"${r.run}"`;
-  $("busy-tab").textContent = `${r.title || "(untitled)"} (${r.url})`;
-  show("busy");
-}
-
+const nonce = new URLSearchParams(location.search).get("nonce");
 let armed = false;
 let decided = false;
 
-function selected() {
+function say(text) {
+  $("ask").hidden = true;
+  $("message").hidden = false;
+  $("message").textContent = text;
+}
+
+function picked() {
   return document.querySelector('input[name="tab"]:checked')?.value ?? null;
 }
 
-function updateAllow() {
-  $("allow").disabled = !armed || decided || selected() == null;
+function update() {
+  $("allow").disabled = !armed || decided || picked() == null;
   $("deny").disabled = decided;
-}
-
-async function listTabs() {
-  const ul = $("tabs");
-  ul.textContent = "";
-  ul.append(tabItem("new", "New tab", "about:blank"));
-  const tabs = await chrome.tabs.query({});
-  for (const t of tabs) {
-    const url = t.pendingUrl || t.url;
-    if (!isAllowedTabUrl(url)) continue; // no chrome://, edge://, devtools://, chrome-extension:// ...
-    ul.append(tabItem(String(t.id), t.title || "(untitled)", url));
-  }
 }
 
 function tabItem(value, title, url) {
   const li = document.createElement("li");
-  const label = document.createElement("label");
-  const input = document.createElement("input");
-  input.type = "radio";
-  input.name = "tab";
+  li.innerHTML = `<label><input type="radio" name="tab"><span class="t"><span></span><span class="muted"></span></span></label>`;
+  const input = li.querySelector("input");
   input.value = value;
   input.id = `tab-${value}`;
-  input.addEventListener("change", updateAllow);
-  const text = document.createElement("span");
-  text.className = "t";
-  const a = document.createElement("span");
-  a.textContent = title;
-  const b = document.createElement("span");
-  b.className = "muted";
-  b.textContent = url;
-  text.append(a, b);
-  label.append(input, text);
-  li.append(label);
+  input.addEventListener("change", update);
+  li.querySelector(".t > span").textContent = title;
+  li.querySelector(".muted").textContent = url;
   return li;
 }
 
+async function start() {
+  const ask = await chrome.runtime.sendMessage({ type: "ask", nonce });
+  if (!ask?.ok) return say(`Refused: ${ask?.error}. Nothing was connected.`);
+  if (ask.busy) return say(`A test is already running ("${ask.busy}"). Stop it from the toolbar icon, then run the new one again.`);
+  $("ask-title").textContent = `Commonshell on "${ask.mac}" wants to run the test "${ask.run}" in this browser.`;
+  $("tabs").append(tabItem("new", "New tab", "about:blank"));
+  for (const t of await chrome.tabs.query({})) {
+    const url = t.pendingUrl || t.url;
+    if (isAllowedTabUrl(url)) $("tabs").append(tabItem(String(t.id), t.title || "(untitled)", url));
+  }
+  $("ask").hidden = false;
+  // A click meant for something else can't land on Allow as the page appears.
+  setTimeout(() => { armed = true; update(); }, 400);
+}
+
 $("allow").addEventListener("click", async () => {
-  const tab = selected();
-  if (!armed || decided || tab == null) return;
+  if (!armed || decided || picked() == null) return;
   decided = true;
-  updateAllow();
-  status("Connecting to Commonshell…");
-  const res = await chrome.runtime.sendMessage({ type: "allow", relay, run: runName, nonce, tab });
-  // On success the worker closes this tab; if it is still here, say what happened.
-  if (res?.ok) status(`Running "${runName}". You can close this tab.`);
-  else status(`Could not start: ${res?.error ?? "unknown error"}.`);
+  update();
+  const res = await chrome.runtime.sendMessage({ type: "allow", nonce, tab: picked() });
+  if (!res?.ok) say(`Could not start: ${res?.error}.`); // on success this tab closes
 });
 
 $("deny").addEventListener("click", async () => {
   if (decided) return;
   decided = true;
-  updateAllow();
-  await chrome.runtime.sendMessage({ type: "deny", relay, nonce });
-  status("Denied. Nothing was connected. You can close this tab.");
-});
-
-$("busy-stop").addEventListener("click", async () => {
-  $("busy-stop").disabled = true;
-  await chrome.runtime.sendMessage({ type: "stop" });
-  $("busy-stop").disabled = false;
-  start();
+  await chrome.runtime.sendMessage({ type: "deny", nonce });
+  say("Denied. Nothing was connected. You can close this tab.");
 });
 
 start();
