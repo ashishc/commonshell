@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Sign up: Acme Cloud</title>
+<style>
+body{font-family:system-ui,sans-serif;background:#f6f6f2;color:#1b1d22;margin:0}
+main{max-width:560px;margin:40px auto;background:#fff;border:1px solid #e4e4dd;border-radius:12px;padding:28px}
+ol.steps{display:flex;gap:8px;list-style:none;padding:0;margin:0 0 20px}
+ol.steps li{flex:1;text-align:center;padding:6px;border-radius:8px;background:#f1f1ec;font-size:14px;color:#5d6270}
+ol.steps li[aria-current=step]{background:#2f6fdb;color:#fff;font-weight:600}
+label{display:block;font-size:14px;font-weight:600;margin:12px 0 4px}
+input,select{width:100%;box-sizing:border-box;padding:8px;border:1px solid #c9c9c0;border-radius:6px;font:inherit}
+input[type=checkbox]{width:auto}
+input[aria-invalid=true],select[aria-invalid=true]{border-color:#c0392b}
+.err{color:#c0392b;font-size:13px;min-height:0;margin:3px 0 0}
+.err:empty{display:none}
+.row{display:flex;gap:10px}.row>div{flex:1}
+.actions{display:flex;justify-content:space-between;margin-top:20px}
+button{padding:9px 16px;border-radius:8px;border:1px solid #c9c9c0;background:#fff;font:inherit;cursor:pointer}
+button.primary{background:#1b1d22;color:#fff;border-color:#1b1d22}
+#done dl{display:grid;grid-template-columns:140px 1fr;gap:4px 10px}
+</style></head><body>
+<main>
+<h1>Create your account</h1>
+<ol class="steps" aria-label="Progress">
+  <li id="ind-1" aria-current="step">1. Account</li><li id="ind-2">2. Profile</li><li id="ind-3">3. Plan</li>
+</ol>
+<form id="signup" novalidate>
+<section id="step-1" data-step="1">
+  <h2>Account</h2>
+  <label for="fullName">Full name</label><input id="fullName" name="fullName" autocomplete="name"><p class="err" id="err-fullName"></p>
+  <label for="email">Email</label><input id="email" name="email" type="email"><p class="err" id="err-email"></p>
+  <label for="confirmEmail">Confirm email</label><input id="confirmEmail" name="confirmEmail" type="email"><p class="err" id="err-confirmEmail"></p>
+  <label for="password">Password</label><input id="password" name="password" type="password"><p class="err" id="err-password"></p>
+  <label for="confirmPassword">Confirm password</label><input id="confirmPassword" name="confirmPassword" type="password"><p class="err" id="err-confirmPassword"></p>
+</section>
+<section id="step-2" data-step="2" hidden>
+  <h2>Profile</h2>
+  <label for="dob">Date of birth</label><input id="dob" name="dob" type="date"><p class="err" id="err-dob"></p>
+  <label for="country">Country</label>
+  <select id="country" name="country"><option value="">Choose…</option><option value="US">United States</option><option value="CA">Canada</option><option value="GB">United Kingdom</option><option value="IN">India</option></select><p class="err" id="err-country"></p>
+  <label for="state">State</label>
+  <select id="state" name="state"><option value="">Choose…</option><option>CA</option><option>NY</option><option>TX</option><option>WA</option></select><p class="err" id="err-state"></p>
+  <label for="postalCode">Postal code</label><input id="postalCode" name="postalCode"><p class="err" id="err-postalCode"></p>
+  <label for="phone">Phone</label><input id="phone" name="phone" type="tel"><p class="err" id="err-phone"></p>
+</section>
+<section id="step-3" data-step="3" hidden>
+  <h2>Plan</h2>
+  <label for="plan">Plan</label>
+  <select id="plan" name="plan"><option value="">Choose…</option><option value="basic">Basic</option><option value="pro">Pro</option><option value="team">Team</option></select><p class="err" id="err-plan"></p>
+  <label for="seats">Seats</label><input id="seats" name="seats" type="number" min="1" value="1"><p class="err" id="err-seats"></p>
+  <div class="row">
+    <div><label for="startDate">Start date</label><input id="startDate" name="startDate" type="date"><p class="err" id="err-startDate"></p></div>
+    <div><label for="endDate">End date</label><input id="endDate" name="endDate" type="date"><p class="err" id="err-endDate"></p></div>
+  </div>
+  <label><input id="terms" name="terms" type="checkbox"> I accept the terms</label><p class="err" id="err-terms"></p>
+</section>
+<div class="actions">
+  <button type="button" id="back" hidden>Back</button>
+  <button type="button" id="next" class="primary">Next</button>
+  <button type="submit" id="submit" class="primary" hidden>Create account</button>
+</div>
+</form>
+<section id="done" hidden>
+  <h2 id="done-title"></h2>
+  <dl id="summary"></dl>
+</section>
+</main>
+<script>
+const $=id=>document.getElementById(id), v=id=>$(id).value.trim();
+let step=1;
+const DAY=864e5;
+function today(){const d=new Date();d.setHours(0,0,0,0);return d}
+function age(dob){const t=today(),d=new Date(dob+'T00:00');let a=t.getFullYear()-d.getFullYear();const m=t.getMonth()-d.getMonth();if(m<0||(m===0&&t.getDate()<d.getDate()))a--;return a}
+const rules={
+ 1(){const e={};
+  if(v('fullName').length<2)e.fullName='Enter your full name.';
+  if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v('email')))e.email='Enter a valid email.';
+  if(!e.email&&v('confirmEmail').toLowerCase()!==v('email').toLowerCase())e.confirmEmail='Emails do not match.';
+  const p=$('password').value;
+  if(p.length<8||!/\d/.test(p)||!/[A-Za-z]/.test(p))e.password='At least 8 characters, with a letter and a number.';
+  else{const local=v('email').split('@')[0].toLowerCase();if(local.length>=3&&p.toLowerCase().includes(local))e.password='Password must not contain your email name.';}
+  if(!e.password&&$('confirmPassword').value!==p)e.confirmPassword='Passwords do not match.';
+  return e},
+ 2(){const e={},c=v('country');
+  if(!v('dob'))e.dob='Enter your date of birth.';else if(new Date(v('dob')+'T00:00')>today())e.dob='Date of birth is in the future.';else if(age(v('dob'))<18)e.dob='You must be 18 or older.';
+  if(!c)e.country='Choose a country.';
+  if(c==='US'&&!v('state'))e.state='State is required for the United States.';
+  if(c!=='US'&&v('state'))e.state='State applies to the United States only.';
+  const z=v('postalCode').toUpperCase();
+  if(!z)e.postalCode='Enter a postal code.';
+  else if(c==='US'&&!/^\d{5}$/.test(z))e.postalCode='US postal codes are 5 digits.';
+  else if(c==='CA'&&!/^[A-Z]\d[A-Z] ?\d[A-Z]\d$/.test(z))e.postalCode='Canadian postal codes look like A1A 1A1.';
+  const ph=v('phone').replace(/[\s()-]/g,'');
+  if(!/^\+\d{8,15}$/.test(ph))e.phone='Enter the phone with its country code, like +14155550100.';
+  else if((c==='US'||c==='CA')&&!ph.startsWith('+1'))e.phone='US and Canadian numbers start with +1.';
+  return e},
+ 3(){const e={},plan=v('plan'),seats=Number(v('seats'));
+  if(!plan)e.plan='Choose a plan.';
+  if(!Number.isInteger(seats)||seats<1)e.seats='Seats must be a whole number, 1 or more.';
+  else if(plan==='basic'&&seats!==1)e.seats='Basic is for 1 seat.';
+  else if(plan==='pro'&&seats>5)e.seats='Pro allows up to 5 seats.';
+  else if(plan==='team'&&seats<3)e.seats='Team needs at least 3 seats.';
+  const s=v('startDate'),en=v('endDate');
+  if(!s)e.startDate='Choose a start date.';else if(new Date(s+'T00:00')<today())e.startDate='Start date cannot be in the past.';
+  if(!en)e.endDate='Choose an end date.';
+  else if(s&&new Date(en)<=new Date(s))e.endDate='End date must be after the start date.';
+  else if(s&&plan==='basic'&&(new Date(en)-new Date(s))/DAY>365)e.endDate='Basic plans last up to one year.';
+  if(!$('terms').checked)e.terms='Accept the terms to continue.';
+  return e}
+};
+function show(n){step=n;for(const i of [1,2,3]){$('step-'+i).hidden=i!==n;$('ind-'+i).toggleAttribute('aria-current',false);}$('ind-'+n).setAttribute('aria-current','step');$('back').hidden=n===1;$('next').hidden=n===3;$('submit').hidden=n!==3;}
+function check(n){const e=rules[n]();for(const el of $('step-'+n).querySelectorAll('input,select')){const m=e[el.id]||'';$('err-'+el.id).textContent=m;el.setAttribute('aria-invalid',m?'true':'false');}const first=Object.keys(e)[0];if(first)$(first).focus();return !first}
+$('next').onclick=()=>{if(check(step))show(step+1)};
+$('back').onclick=()=>show(step-1);
+$('signup').onsubmit=ev=>{ev.preventDefault();if(!check(3))return;
+  $('signup').hidden=true;document.querySelector('ol.steps').hidden=true;$('done').hidden=false;
+  $('done-title').textContent='Welcome, '+v('fullName')+'!';
+  const rows=[['Email',v('email')],['Country',v('country')+(v('state')?' / '+v('state'):'')],['Plan',v('plan')+' × '+v('seats')],['Dates',v('startDate')+' to '+v('endDate')]];
+  $('summary').innerHTML=rows.map(([k,x])=>`<dt>${k}</dt><dd data-field="${k.toLowerCase()}">${x.replace(/</g,'&lt;')}</dd>`).join('')};
+</script>
+</body></html>
