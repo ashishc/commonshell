@@ -17,6 +17,10 @@ use crate::notify::Notifier;
 pub type Events = broadcast::Sender<SessionEvent>;
 
 pub fn init(app: &tauri::App) -> Result<(Manager, Events), Box<dyn std::error::Error>> {
+    // Elsewhere the page handles the shortcuts (Ctrl+Shift+T, …; see the
+    // desktop's shortcuts.ts): WebView2 keeps key presses from a native menu,
+    // and its Ctrl+letter would take keys from terminals.
+    #[cfg(target_os = "macos")]
     app.set_menu(menu(app.handle())?)?;
     app.on_menu_event(|app, event| {
         // Session actions are handled by the window, which knows the active tab.
@@ -144,6 +148,7 @@ fn apply_saved_theme(app: &tauri::App, theme: cs_session::Theme) {
 
 /// The default macOS menu binds Cmd+W to Close Window; here it closes a tab,
 /// like Warp. The Edit menu stays so copy and paste work in the web view.
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 fn menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
     let item =
         |id: &str, label: &str, accel: &str| MenuItem::with_id(app, id, label, true, Some(accel));

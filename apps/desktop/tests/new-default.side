@@ -43,7 +43,7 @@
         },
         {
           "command": "executeScript",
-          "target": "const t=document.querySelector('[data-testid=session-new]').title; if(t!=='New Commonshell agent (\u2318T)') throw new Error(t); return t",
+          "target": "const t=document.querySelector('[data-testid=session-new]').title.replace('(Ctrl+Shift+T)','(\u2318T)'); if(t!=='New Commonshell agent (\u2318T)') throw new Error(t); return t",
           "value": "title"
         }
       ]
@@ -148,7 +148,7 @@
         },
         {
           "command": "executeScript",
-          "target": "const t=document.querySelector('[data-testid=session-new]').title; if(t!=='New Kiro session (\u2318T)') throw new Error(t); if(document.querySelector('[data-testid=agent-menu-list]')) throw new Error('menu still open'); return t",
+          "target": "const t=document.querySelector('[data-testid=session-new]').title.replace('(Ctrl+Shift+T)','(\u2318T)'); if(t!=='New Kiro session (\u2318T)') throw new Error(t); if(document.querySelector('[data-testid=agent-menu-list]')) throw new Error('menu still open'); return t",
           "value": "title"
         },
         {

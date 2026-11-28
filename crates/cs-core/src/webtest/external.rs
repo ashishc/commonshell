@@ -117,7 +117,27 @@ pub fn open_in_chrome(url: &str) -> Result<()> {
         }
         bail!("no Chrome found (tried google-chrome, google-chrome-stable, chromium, chromium-browser)");
     }
-    bail!("--target external can't open Chrome on this system; set COMMONSHELL_EXTERNAL_OPENER to a program that opens a URL in Chrome")
+    #[cfg(windows)]
+    {
+        let chrome = ["ProgramFiles", "ProgramFiles(x86)", "LOCALAPPDATA"]
+            .iter()
+            .filter_map(std::env::var_os)
+            .map(|root| std::path::Path::new(&root).join(r"Google\Chrome\Application\chrome.exe"))
+            .find(|p| p.is_file())
+            .context("Google Chrome isn't installed (no chrome.exe under Program Files or AppData)")?;
+        std::process::Command::new(&chrome)
+            .arg(url)
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .spawn()
+            .with_context(|| format!("starting {}", chrome.display()))?;
+        return Ok(());
+    }
+    #[cfg(not(windows))]
+    bail!(
+        "--target external can't open Chrome on this system; set COMMONSHELL_EXTERNAL_OPENER to a program that opens a URL in Chrome"
+    )
 }
 
 /// 32 random bytes as URL-safe base64 (43 characters of `A-Z a-z 0-9 - _`).

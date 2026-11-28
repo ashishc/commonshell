@@ -249,7 +249,11 @@ mod tests {
         // An opener that opens nothing, so nobody clicks Allow.
         let cfg = crate::config::TestConfig {
             external_timeout_secs: Some(1),
-            external_opener: Some(vec!["true".into()]),
+            external_opener: Some(if cfg!(windows) {
+                vec!["cmd".into(), "/c".into(), "rem".into()]
+            } else {
+                vec!["true".into()]
+            }),
             ..Default::default()
         };
         let err = super::super::run(&mut store, &router, &cfg, &req).await.unwrap_err().to_string();

@@ -1,0 +1,3 @@
+# Shipped skills are hashed byte for byte (crates/cs-core/src/bundled_skills.rs):
+# keep LF on Windows checkouts too.
+skills/** text eol=lf

@@ -14,6 +14,8 @@ import { onSessionEvent, sessions, sessionsAvailable, type SessionInfo, type Set
 import { applyTextScale, applyTheme, desktopTextScale } from "./theme";
 import { startUpdateChecks } from "./update";
 import { newKind } from "./newDefault";
+import { appKeys, isApple } from "./format";
+import { shortcutFor } from "./shortcuts";
 import { setSurface, track } from "./pwa/track";
 
 // Screens you open later load on demand, so the first window paints sooner
@@ -277,36 +279,48 @@ function SessionsShell(): React.JSX.Element {
     }
   }, []);
 
-  // Native menu: ⌘T, ⌘W, ⌘O, ⌘1–9, ⌘⇧[ ], ⌘,
+  // Native menu: ⌘T, ⌘W, ⌘O, ⌘1–9, ⌘⇧[ ], ⌘, (on Windows and Linux, the same
+  // from the keyboard: see shortcuts.ts).
   useEffect(() => {
     let unlisten: (() => void) | undefined;
     let alive = true;
+    const onMenu = (payload: string) => {
+      const { list: current, activeId: active } = state.current;
+      const at = current.findIndex((s) => s.id === active);
+      if (payload === "session:new") void create();
+      else if (payload === "session:shell") void create(undefined, "shell");
+      else if (payload === "session:list") setSessionsOpen((v) => !v);
+      else if (payload === "session:sidebar") sidebarShortcut();
+      else if (payload === "session:close") {
+        if (active) void close(active);
+      } else if (payload === "session:settings") setView("settings");
+      else if (payload === "session:next" || payload === "session:prev") {
+        if (current.length === 0) return;
+        const step = payload === "session:next" ? 1 : -1;
+        select(current[(at + step + current.length) % current.length].id);
+      } else if (payload.startsWith("session:goto:")) {
+        const n = Number(payload.slice("session:goto:".length));
+        // ⌘9 is the last tab, as in browsers and Warp.
+        const target = n === 9 ? current[current.length - 1] : current[n - 1];
+        if (target) select(target.id);
+      }
+    };
     void import("@tauri-apps/api/event").then(({ listen }) =>
-      listen<string>("menu", ({ payload }) => {
-        const { list: current, activeId: active } = state.current;
-        const at = current.findIndex((s) => s.id === active);
-        if (payload === "session:new") void create();
-        else if (payload === "session:shell") void create(undefined, "shell");
-        else if (payload === "session:list") setSessionsOpen((v) => !v);
-        else if (payload === "session:sidebar") sidebarShortcut();
-        else if (payload === "session:close") {
-          if (active) void close(active);
-        } else if (payload === "session:settings") setView("settings");
-        else if (payload === "session:next" || payload === "session:prev") {
-          if (current.length === 0) return;
-          const step = payload === "session:next" ? 1 : -1;
-          select(current[(at + step + current.length) % current.length].id);
-        } else if (payload.startsWith("session:goto:")) {
-          const n = Number(payload.slice("session:goto:".length));
-          // ⌘9 is the last tab, as in browsers and Warp.
-          const target = n === 9 ? current[current.length - 1] : current[n - 1];
-          if (target) select(target.id);
-        }
-      }).then((off) => (alive ? (unlisten = off) : off())),
+      listen<string>("menu", ({ payload }) => onMenu(payload)).then((off) => (alive ? (unlisten = off) : off())),
     );
+    // Before the terminal sees it (capture), so Ctrl+Shift+T opens a tab from anywhere.
+    const onKey = (e: KeyboardEvent) => {
+      const item = shortcutFor(e);
+      if (!item) return;
+      e.preventDefault();
+      e.stopPropagation();
+      if (!e.repeat || item === "session:next" || item === "session:prev") onMenu(item);
+    };
+    if (!isApple) window.addEventListener("keydown", onKey, true);
     return () => {
       alive = false;
       unlisten?.();
+      window.removeEventListener("keydown", onKey, true);
     };
   }, [create, close, select, sidebarShortcut]);
 
@@ -574,7 +588,7 @@ function Welcome(props: { onNew: () => void; onFolder: (cwd: string) => void; on
           <Logo size={40} />
           <div>
             <h1 className="text-[length:calc(22px*var(--cs-text,1))] font-semibold tracking-tight text-balance">Start a Claude session</h1>
-            <p className="mt-1 text-[length:calc(13.5px*var(--cs-text,1))] text-dim">Each tab runs Claude Code in a folder. Switch tabs any time with ⌘1–9.</p>
+            <p className="mt-1 text-[length:calc(13.5px*var(--cs-text,1))] text-dim">Each tab runs Claude Code in a folder. Switch tabs any time with {appKeys("⌘1–9")}.</p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <button
@@ -583,7 +597,7 @@ function Welcome(props: { onNew: () => void; onFolder: (cwd: string) => void; on
               onClick={props.onNew}
               className="flex items-center gap-1.5 rounded-lg bg-ink px-3.5 py-2 text-[length:calc(13px*var(--cs-text,1))] font-medium text-ink-fg hover:opacity-90"
             >
-              <Plus size={15} strokeWidth={2} /> New session <kbd className="ml-1 border-transparent bg-white/15 text-ink-fg">⌘T</kbd>
+              <Plus size={15} strokeWidth={2} /> New session <kbd className="ml-1 border-transparent bg-white/15 text-ink-fg">{appKeys("⌘T")}</kbd>
             </button>
             <form
               onSubmit={(e) => {

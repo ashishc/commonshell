@@ -49,13 +49,13 @@ pub fn claude_bin() -> Option<std::path::PathBuf> {
     if let Some(p) = std::env::var_os("CS_CLAUDE_BIN").map(std::path::PathBuf::from) {
         return p.is_file().then_some(p);
     }
-    let on_path = std::env::var_os("PATH")
-        .map(|p| std::env::split_paths(&p).map(|d| d.join("claude")).collect::<Vec<_>>())
-        .unwrap_or_default();
+    if let Some(p) = std::env::var_os("PATH").and_then(|p| cs_core::platform::find_program("claude", &p)) {
+        return Some(p);
+    }
     let home = std::env::home_dir().unwrap_or_default();
-    on_path
-        .into_iter()
-        .chain([home.join(".local/bin/claude"), home.join(".claude/local/claude"), home.join(".toolbox/bin/claude")])
+    let exe = std::env::consts::EXE_SUFFIX;
+    std::iter::empty()
+        .chain([".local/bin", ".claude/local", ".toolbox/bin"].map(|d| home.join(d).join(format!("claude{exe}"))))
         .chain(["/opt/homebrew/bin/claude", "/usr/local/bin/claude"].map(std::path::PathBuf::from))
         .find(|p| p.is_file())
 }
@@ -68,6 +68,7 @@ pub fn claude_cli(model: &str, system: &str, user: &str, timeout: std::time::Dur
     use std::process::{Command, Stdio};
     let bin = claude_bin().context("Claude Code is not installed")?;
     let mut cmd = Command::new(bin);
+    cs_core::platform::no_window(&mut cmd);
     cmd.args(["-p", "--model", model, "--no-session-persistence", "--strict-mcp-config", "--tools", ""])
         .args(["--setting-sources", "", "--system-prompt", system, "--output-format", "json"])
         .current_dir(std::env::temp_dir())
@@ -96,7 +97,7 @@ pub fn claude_cli(model: &str, system: &str, user: &str, timeout: std::time::Dur
     let out = match rx.recv_timeout(timeout) {
         Ok(out) => out?,
         Err(_) => {
-            let _ = Command::new("kill").arg(pid.to_string()).status();
+            cs_core::platform::kill_pid(pid);
             bail!("claude did not answer within {}s", timeout.as_secs());
         }
     };

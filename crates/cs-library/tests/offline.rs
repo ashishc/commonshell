@@ -79,4 +79,5 @@ fn add_search_read_remove() {
         "tombstone waits for upload"
     );
     assert!(search::search(&lib, "refund", 5, None).unwrap().is_empty());
+    assert_eq!(lib.store.chunk_count().unwrap(), 0, "a removed collection's chunks aren't counted");
 }

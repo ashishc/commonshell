@@ -463,7 +463,7 @@ fn member_name_or_default(given: Option<String>) -> Result<String> {
     if let Some(n) = given.filter(|n| !n.trim().is_empty()) {
         return Ok(n);
     }
-    let git = std::process::Command::new("git")
+    let git = cs_core::platform::no_window(&mut std::process::Command::new("git"))
         .args(["config", "--global", "user.name"])
         .output()
         .ok()

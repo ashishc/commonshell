@@ -16,6 +16,7 @@ const SYSTEMD_INHIBIT: &str = "/usr/bin/systemd-inhibit";
 /// Whether this system can be kept awake.
 pub fn supported() -> bool {
     cfg!(target_os = "macos")
+        || cfg!(windows)
         || (cfg!(target_os = "linux") && std::path::Path::new(SYSTEMD_INHIBIT).is_file())
 }
 
@@ -46,6 +47,23 @@ impl KeepAwake {
                     "-f",
                     "/dev/null",
                 ])
+                .stdin(Stdio::null())
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .spawn()
+                .ok();
+        }
+        if on && cfg!(windows) {
+            // ES_CONTINUOUS | ES_SYSTEM_REQUIRED, held by this PowerShell's
+            // thread until this app ends or the child is killed.
+            let script = format!(
+                "Add-Type -Namespace Cs -Name Power -MemberDefinition \
+                 '[DllImport(\"kernel32.dll\")] public static extern uint SetThreadExecutionState(uint f);'; \
+                 [void][Cs.Power]::SetThreadExecutionState(0x80000001); Wait-Process -Id {}",
+                std::process::id()
+            );
+            *slot = crate::spawn::no_window(&mut Command::new("powershell"))
+                .args(["-NoProfile", "-NonInteractive", "-Command", &script])
                 .stdin(Stdio::null())
                 .stdout(Stdio::null())
                 .stderr(Stdio::null())
@@ -83,8 +101,22 @@ pub struct WakeTarget {
 }
 
 /// This computer's wakeable interfaces: from `ifconfig` on a Mac; on Linux
-/// from `ip` (most systems no longer ship `ifconfig`) and /sys/class/net.
+/// from `ip` (most systems no longer ship `ifconfig`) and /sys/class/net; on
+/// Windows from PowerShell's network cmdlets.
 pub fn wake_targets() -> Vec<WakeTarget> {
+    if cfg!(windows) {
+        let script = "Get-NetIPAddress -AddressFamily IPv4 | ForEach-Object { \
+                      $a = Get-NetAdapter -InterfaceIndex $_.InterfaceIndex -ErrorAction SilentlyContinue; \
+                      if ($a -and $a.Status -eq 'Up') { '{0} {1} {2}' -f $a.MacAddress, $_.IPAddress, $_.PrefixLength } }";
+        let Ok(out) = crate::spawn::no_window(&mut Command::new("powershell"))
+            .args(["-NoProfile", "-NonInteractive", "-Command", script])
+            .stdin(Stdio::null())
+            .output()
+        else {
+            return Vec::new();
+        };
+        return parse_windows_addresses(&String::from_utf8_lossy(&out.stdout));
+    }
     if cfg!(target_os = "linux") {
         let Ok(out) = Command::new("ip").args(["-o", "-4", "addr", "show"]).output() else {
             return Vec::new();
@@ -117,6 +149,30 @@ fn parse_ip_addr(text: &str, mac_of: impl Fn(&str) -> Option<String>) -> Vec<Wak
             continue;
         };
         let t = WakeTarget { mac, broadcast: broadcast.to_string() };
+        if !targets.contains(&t) {
+            targets.push(t);
+        }
+    }
+    targets
+}
+
+/// `MAC IPv4 PREFIX` lines (`D8-43-AE-12-34-56 192.168.1.9 24`), as PowerShell
+/// prints them above.
+fn parse_windows_addresses(text: &str) -> Vec<WakeTarget> {
+    let mut targets: Vec<WakeTarget> = Vec::new();
+    for line in text.lines() {
+        let words: Vec<&str> = line.split_whitespace().collect();
+        let [mac, ip, prefix] = words[..] else { continue };
+        let (Ok(ip), Ok(prefix)) = (ip.parse::<std::net::Ipv4Addr>(), prefix.parse::<u32>()) else { continue };
+        if ip.is_loopback() || ip.is_link_local() || prefix == 0 || prefix > 30 {
+            continue;
+        }
+        let mac = mac.replace('-', ":").to_lowercase();
+        if mac.len() != 17 || mac == "00:00:00:00:00:00" {
+            continue;
+        }
+        let broadcast = std::net::Ipv4Addr::from(u32::from(ip) | (u32::MAX >> prefix)).to_string();
+        let t = WakeTarget { mac, broadcast };
         if !targets.contains(&t) {
             targets.push(t);
         }
@@ -172,6 +228,19 @@ en1: flags=8863<UP> mtu 1500\n\tether aa:bb:cc:dd:ee:ff\n\tstatus: inactive\n";
                 mac: "6c:b1:33:a2:d9:ad".into(),
                 broadcast: "192.168.68.255".into()
             }]
+        );
+    }
+
+    #[test]
+    fn reads_windows_addresses() {
+        let text = "D8-43-AE-12-34-56 192.168.68.20 22\r\n00-15-5D-00-00-01 172.20.0.1 20\r\n\
+                    D8-43-AE-12-34-56 169.254.3.4 16\r\nAA-BB-CC-DD-EE-FF 127.0.0.1 8\r\n";
+        assert_eq!(
+            parse_windows_addresses(text),
+            [
+                WakeTarget { mac: "d8:43:ae:12:34:56".into(), broadcast: "192.168.71.255".into() },
+                WakeTarget { mac: "00:15:5d:00:00:01".into(), broadcast: "172.20.15.255".into() },
+            ]
         );
     }
 

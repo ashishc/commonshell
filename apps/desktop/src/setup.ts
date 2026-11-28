@@ -1,4 +1,4 @@
-// What Commonshell needs on this Mac (desktop only). Mirrors
+// What Commonshell needs on this computer (desktop only). Mirrors
 // apps/desktop/src-tauri/src/setup.rs; keep in sync.
 
 import { sessionsAvailable } from "./sessions";
@@ -6,7 +6,7 @@ import { sessionsAvailable } from "./sessions";
 export const setupAvailable = sessionsAvailable;
 
 export interface SetupStatus {
-  macos: { name?: "Linux"; version: string; supported: boolean; minimum: number };
+  macos: { name?: "Linux" | "Windows"; version: string; supported: boolean; minimum: number };
   claude: { found: boolean; path?: string; version?: string | null; installer: string };
   /** Kiro CLI, optional: tabs can run it instead of Claude Code. */
   kiro?: { found: boolean; path?: string; version?: string | null; signed_in?: boolean };
@@ -26,8 +26,8 @@ export const setup = {
   status: (claudePath: string | null) => invoke<SetupStatus>("setup_status", { claudePath }),
   /** Runs Anthropic's Claude Code installer; resolves with its last lines of output. */
   installClaude: () => invoke<string>("setup_install_claude"),
-  /** Links ~/.local/bin/cs to the cs launcher inside the app. */
-  linkPf: () => invoke<{ link: string; dir_on_path: boolean }>("setup_link_cs"),
+  /** Links ~/.local/bin/cs to the cs launcher inside the app (on Windows: adds its folder to the PATH). */
+  linkPf: () => invoke<{ link: string; dir_on_path: boolean; added?: boolean }>("setup_link_cs"),
 };
 
 export async function openUrl(url: string): Promise<void> {

@@ -1,7 +1,7 @@
 import { SavingsChip } from "./SavingsChip";
 import { Clock, FolderOpen, MoreHorizontal, Plus, Search, Trash2, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { prettyPath, timeAgo } from "../format";
+import { appKeys, prettyPath, timeAgo } from "../format";
 import { sessions, type HistoryEntry } from "../sessions";
 import { STATUS_DOT, STATUS_LABEL } from "./TitleBar";
 
@@ -198,7 +198,7 @@ export function SessionsPanel(props: {
         {entries === null && <p className="px-3 py-6 text-center text-[length:calc(12.5px*var(--cs-text,1))] text-subtle">Loading sessions…</p>}
         {entries !== null && ordered.length === 0 && (
           <p className="px-3 py-8 text-center text-[length:calc(12.5px*var(--cs-text,1))] text-subtle">
-            {query ? `No sessions match “${query}”.` : "No sessions yet. Start one with ⌘T."}
+            {query ? `No sessions match “${query}”.` : `No sessions yet. Start one with ${appKeys("⌘T")}.`}
           </p>
         )}
         {open.length > 0 && <GroupLabel>Open</GroupLabel>}
@@ -234,7 +234,7 @@ export function SessionsPanel(props: {
           onClick={props.onNew}
           className="flex items-center gap-1 rounded-md px-2 py-1 font-medium text-fg hover:bg-raised"
         >
-          <Plus size={13} strokeWidth={2} /> New session <kbd className="ml-1">⌘T</kbd>
+          <Plus size={13} strokeWidth={2} /> New session <kbd className="ml-1">{appKeys("⌘T")}</kbd>
         </button>
       </div>
     </div>

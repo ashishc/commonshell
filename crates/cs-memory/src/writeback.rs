@@ -474,6 +474,7 @@ mod tests {
         assert!(similar(&l, &new, SIMILAR).unwrap().is_empty());
     }
 
+    #[cfg(unix)] // a shell-script stand-in for `claude`
     #[test]
     fn work_is_summarised_once_it_adds_up_with_the_claude_login() {
         use std::os::unix::fs::PermissionsExt;

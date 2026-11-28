@@ -389,7 +389,12 @@ impl Store {
     pub fn chunk_count(&self) -> Result<usize> {
         Ok(self
             .conn
-            .query_row("SELECT COUNT(*) FROM chunks", [], |r| r.get::<_, i64>(0))?
+            .query_row(
+                // Chunks of files still in a collection (not of removed ones).
+                "SELECT COUNT(*) FROM chunks WHERE sha256 IN (SELECT sha256 FROM files)",
+                [],
+                |r| r.get::<_, i64>(0),
+            )?
             as usize)
     }
 

@@ -1,6 +1,9 @@
 //! Terminal tabs take the title interactive Claude Code writes into its
 //! transcript. Own test binary: it points CLAUDE_CONFIG_DIR at a temp dir.
 
+// A shell-script stand-in for Claude Code.
+#![cfg(unix)]
+
 use std::fs;
 use std::sync::Arc;
 use std::thread;

@@ -74,6 +74,7 @@ impl Conn {
     ) -> Result<Arc<Self>> {
         let (bin, args) = argv.split_first().context("the agent has no command")?;
         let mut command = Command::new(bin);
+        crate::spawn::no_window(&mut command);
         for var in crate::spawn::PARENT_SESSION_VARS {
             command.env_remove(var);
         }
@@ -673,7 +674,8 @@ mod tests {
         assert_eq!((input["_kind"].as_str(), input["path"].as_str()), (Some("edit"), Some("/p/hello.txt")));
         // Not seen: from Kiro's own details.
         let ChatItem::Permission { input, .. } = permission_item(&json!(1), &ask, None) else { panic!() };
-        assert_eq!((input["_kind"].as_str(), input["path"].as_str()), (Some("edit"), Some("/p/hello.txt")));
+        let joined = std::path::Path::new("/p").join("hello.txt").display().to_string(); // `\` on Windows
+        assert_eq!((input["_kind"].as_str(), input["path"].as_str()), (Some("edit"), Some(joined.as_str())));
         let run = json!({"toolCall": {"toolCallId": "c1", "title": "ls"},
             "_meta": {"kiro": {"toolId": "run_command", "command": "ls", "consent": {"capability": "shell", "resource": "ls"}}}});
         let ChatItem::Permission { input, .. } = permission_item(&json!(2), &run, None) else { panic!() };

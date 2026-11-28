@@ -22,23 +22,23 @@ const COUNTED: { event: string; what: string }[] = [
   { event: "session_started", what: "A coding-agent session was started." },
   { event: "turn_finished", what: "An agent finished a turn (done), or its session closed in the middle of one (exited)." },
   { event: "learning_flagged", what: "A learning was marked wrong after an agent checked it." },
-  { event: "team_created", what: "A team was created on this Mac." },
-  { event: "team_joined", what: "This Mac joined a team with an invite." },
+  { event: "team_created", what: "A team was created on this computer." },
+  { event: "team_joined", what: "This computer joined a team with an invite." },
 ];
 
 const PHONE: string[] = [
   "Page loads of the phone web app, and whether it was opened from the home screen.",
   "Showing the install prompt, and accepting it.",
-  "Pairing with a Mac: attempted, succeeded or failed.",
+  "Pairing with a computer: attempted, succeeded or failed.",
   "Which phone tab was opened, and that a message was sent (never its text).",
-  "Each count carries a random ID kept in that browser, separate from the Mac's.",
+  "Each count carries a random ID kept in that browser, separate from the computer's.",
 ];
 
 const NEVER: string[] = [
   "What you type or ask: prompts, replies, and the text of learnings.",
   "Code, file contents, and the names of files, folders, projects, sessions or teams.",
   "Paths, web addresses you visit, keys and tokens.",
-  "Who you are: your name, email, accounts, teams, or anything about your Mac. The install ID is random and made from none of these.",
+  "Who you are: your name, email, accounts, teams, or anything about your computer. The install ID is random and made from none of these.",
 ];
 
 const body = "text-[length:calc(13.5px*var(--cs-text,1))] leading-relaxed";
@@ -73,9 +73,9 @@ export function AboutPanel(props: { /** On a paired phone: no Mac app updater. *
             A coding agent that remembers what worked on your project, and spends fewer tokens doing it.
           </p>
           <p className={`${body} text-dim`}>
-            It runs Claude Code and Kiro in tabs on your Mac, records what worked, what failed and why on each project,
+            It runs Claude Code and Kiro in tabs on your computer, records what worked, what failed and why on each project,
             and gives that back to the next session. Every tab starts with settings that cut tokens. Everything stays on
-            your Mac.
+            your computer.
           </p>
         </div>
       </header>
@@ -151,7 +151,7 @@ export function AboutPanel(props: { /** On a paired phone: no Mac app updater. *
             be traced back to you.
           </p>
           <p>
-            Counting is always on, in the Mac app, the phone web app and the Android and iPhone apps. It never includes
+            Counting is always on, in the desktop app, the phone web app and the Android and iPhone apps. It never includes
             anything you type, and nothing in it names you, your files or your projects.
           </p>
         </div>

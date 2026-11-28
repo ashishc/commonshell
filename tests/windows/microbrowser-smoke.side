@@ -1,0 +1,19 @@
+{
+  "id": "windows-microbrowser-smoke",
+  "version": "2.0",
+  "name": "windows microbrowser smoke",
+  "url": "https://commonshell.com",
+  "tests": [
+    {
+      "id": "t1",
+      "name": "site opens in the microbrowser",
+      "commands": [
+        { "id": "c1", "command": "open", "target": "/", "value": "" },
+        { "id": "c2", "command": "assertTitle", "target": "Commonshell: the coding agent that remembers what worked", "value": "" },
+        { "id": "c3", "command": "assertText", "target": "css=h1", "value": "A coding agent that remembers what worked on your project." },
+        { "id": "c4", "command": "verifyElementPresent", "target": "css=a.btn-primary", "value": "" }
+      ]
+    }
+  ],
+  "suites": []
+}

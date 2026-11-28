@@ -1,6 +1,6 @@
 import { Clock, GitBranch, PanelLeftClose, Search, Sparkles, SquareTerminal, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { prettyPath, timeAgo } from "../format";
+import { appKeys, prettyPath, timeAgo } from "../format";
 import { onSessionEvent, type SessionInfo } from "../sessions";
 import { HistoryResults, useHistorySearch } from "./HistorySearch";
 import { useHistory } from "./SessionsPanel";
@@ -127,7 +127,7 @@ export function SessionsSidebar(props: {
         <button
           type="button"
           aria-label="Hide the sidebar"
-          title="Hide the sidebar (⌘B)"
+          title={`Hide the sidebar (${appKeys("⌘B")})`}
           data-testid="sidebar-hide"
           onClick={props.onHide}
           className="grid size-6 place-items-center rounded-md text-subtle hover:bg-raised hover:text-fg"
@@ -136,7 +136,7 @@ export function SessionsSidebar(props: {
         </button>
       </div>
       <div data-testid="sidebar-active" role="list" className="max-h-[45%] shrink-0 overflow-y-auto px-1.5 pb-2">
-        {props.sessions.length === 0 && <p className="px-2 py-3 text-[length:calc(12px*var(--cs-text,1))] text-subtle">No open sessions. Start one with ⌘T.</p>}
+        {props.sessions.length === 0 && <p className="px-2 py-3 text-[length:calc(12px*var(--cs-text,1))] text-subtle">No open sessions. Start one with {appKeys("⌘T")}.</p>}
         {props.sessions.map((s, i) => {
           const active = props.showingSession && s.id === props.activeId;
           const led: Led = s.status === "ready" && props.done.has(s.id) ? "done" : s.status;
@@ -148,7 +148,7 @@ export function SessionsSidebar(props: {
               aria-current={active ? "true" : undefined}
               data-testid={`sidebar-session-${i}`}
               data-id={s.id}
-              title={`${folder}${s.worktree ? ` · branch ${s.worktree.branch}` : ""} · ${s.shell ? (s.status === "exited" ? "Exited" : "Running") : STATUS_LABEL[led]}${i < 9 ? ` · ⌘${i + 1}` : ""}`}
+              title={`${folder}${s.worktree ? ` · branch ${s.worktree.branch}` : ""} · ${s.shell ? (s.status === "exited" ? "Exited" : "Running") : STATUS_LABEL[led]}${i < 9 ? ` · ${appKeys(`⌘${i + 1}`)}` : ""}`}
               onClick={() => props.onSelect(s.id)}
               onDoubleClick={() => setEditing(s.id)}
               onAuxClick={(e) => e.button === 1 && props.onClose(s.id)}
@@ -202,7 +202,7 @@ export function SessionsSidebar(props: {
               <button
                 type="button"
                 aria-label={`Close ${s.title}`}
-                title="Close session (⌘W)"
+                title={`Close session (${appKeys("⌘W")})`}
                 data-testid={`sidebar-close-${i}`}
                 onClick={(e) => {
                   e.stopPropagation();

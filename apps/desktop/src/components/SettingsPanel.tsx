@@ -1,5 +1,6 @@
 import { Bot, Brain, Info, Minus, MessageSquare, Monitor, Moon, Plus, ShieldCheck, SlidersHorizontal, Smartphone, SquareTerminal, Sun, Users, X } from "lucide-react";
 import { useEffect, useState } from "react";
+import { computer } from "../format";
 import { sessions, type AgentInfo, type Mode, type Settings } from "../sessions";
 import { teamAvailable } from "../team";
 import { telemetryPanel } from "../telemetry";
@@ -114,9 +115,9 @@ function DefaultAgentRow(props: { value: string | null; onChange: (agent: string
   const hint =
     picked?.description ||
     (missing
-      ? "This agent isn't on this Mac anymore."
+      ? `This agent isn't on this ${computer} anymore.`
       : agents !== null && known.length === 0
-        ? "No agents on this Mac yet. Add them in ~/.claude/agents, or install a plugin that has some."
+        ? `No agents on this ${computer} yet. Add them in ~/.claude/agents, or install a plugin that has some.`
         : "New Claude tabs start as this agent.");
   return (
     <Row label="Default agent" hint={hint} htmlFor="default-agent">
@@ -237,7 +238,7 @@ export function SettingsPanel(props: {
             </Card>
 
             <Card title="Appearance">
-              <Row label="Theme" hint="System follows your Mac's light and dark setting.">
+              <Row label="Theme" hint={`System follows your ${computer}'s light and dark setting.`}>
                 <div role="radiogroup" aria-label="Theme" className="flex rounded-lg bg-raised p-0.5">
                   {THEMES.map(({ value, label, icon: Icon }) => (
                     <button

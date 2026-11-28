@@ -135,7 +135,7 @@ fn changeable(root: &Path, path: &Path) -> Result<()> {
 /// Relative to the root, as shown to the person (`.` for the root itself).
 pub fn display(root: &Path, path: &Path) -> String {
     match path.strip_prefix(root) {
-        Ok(rel) if !rel.as_os_str().is_empty() => rel.display().to_string(),
+        Ok(rel) if !rel.as_os_str().is_empty() => crate::files::slashed(rel),
         _ => ".".into(),
     }
 }
@@ -1195,7 +1195,7 @@ mod tests {
             .unwrap()
             .path
             .unwrap();
-        assert!(both.ends_with("up/a 2.txt"));
+        assert!(Path::new(&both).ends_with("up/a 2.txt"), "{both}");
         upload(
             &root,
             "up/a.txt",
