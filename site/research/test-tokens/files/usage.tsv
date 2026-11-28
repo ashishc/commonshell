@@ -1,0 +1,8 @@
+run	arm	phase	harness_tokens	tool_calls	seconds	turns	uncached_in	cache_write	cache_read	output	billed_input_total	peak_context
+A0	standard	authoring (invalid: driver killed)	53954	41	550.3	29	58	106001	1045194	8090	1151253	53375
+A1	standard	authoring	60237	82	157.8	28	56	52194	1184548	11628	1236798	59698
+A2	standard	regression 1	47921	69	142.9	30	60	33841	1066049	9822	1099950	47312
+A3	standard	regression 2	57217	73	131.2	25	50	49146	984348	10081	1033544	56650
+B1	side	authoring	40820	7	147.0	8	16	32765	245034	5865	277815	40269
+B2	side	regression 1	35620	5	60.2	6	12	27632	148629	1754	176273	35136
+B3	side	regression 2	36736	4	55.5	5	10	22860	133653	1475	156523	36283

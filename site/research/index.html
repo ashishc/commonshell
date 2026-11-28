@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Research on coding agent testing and memory: Commonshell</title>
+  <meta name="description" content="Commonshell&#x27;s research papers and notes: what agent testing and agent memory cost, what they save, and how we measured it.">
+  <meta name="robots" content="index, follow, max-image-preview:large">
+  <meta name="author" content="Commonshell">
+  <meta name="theme-color" content="#fafaf7">
+  <link rel="canonical" href="https://commonshell.com/research/">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="icon" href="/icon-192.png" type="image/png" sizes="192x192">
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Commonshell">
+  <meta property="og:title" content="Research on coding agent testing and memory: Commonshell">
+  <meta property="og:description" content="Commonshell&#x27;s research papers and notes: what agent testing and agent memory cost, what they save, and how we measured it.">
+  <meta property="og:url" content="https://commonshell.com/research/">
+  <meta property="og:image" content="https://commonshell.com/og/commonshell.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:locale" content="en_US">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Research on coding agent testing and memory: Commonshell">
+  <meta name="twitter:description" content="Commonshell&#x27;s research papers and notes: what agent testing and agent memory cost, what they save, and how we measured it.">
+  <meta name="twitter:image" content="https://commonshell.com/og/commonshell.png">
+  <script type="application/ld+json">{"@type": "CollectionPage", "name": "Commonshell research", "description": "Papers and notes on the cost and benefit of agent-driven testing and agent memory.", "hasPart": [{"@type": "ScholarlyArticle", "headline": "Token cost of agent-driven UI testing", "url": "https://commonshell.com/research/test-tokens/"}, {"@type": "Article", "headline": "Does memory help coding agents work faster?", "url": "https://commonshell.com/research/memory-for-agents/"}], "publisher": {"@type": "Organization", "name": "Commonshell", "url": "https://commonshell.com/", "logo": "https://commonshell.com/icon-192.png"}, "@context": "https://schema.org", "url": "https://commonshell.com/research/", "inLanguage": "en", "mainEntityOfPage": "https://commonshell.com/research/"}</script>
+  <script type="application/ld+json">{"@context": "https://schema.org", "@type": "BreadcrumbList", "itemListElement": [{"@type": "ListItem", "position": 1, "name": "Commonshell", "item": "https://commonshell.com/"}, {"@type": "ListItem", "position": 2, "name": "Research", "item": "https://commonshell.com/research/"}]}</script>
+  <style>
+    :root { --ink: #1b1d22; --muted: #5d6270; --paper: #fafaf7; --line: #e4e4dd; --accent: #2f6fdb; }
+    * { box-sizing: border-box; }
+    body { margin: 0; font: 17px/1.65 system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--ink); background: var(--paper); }
+    a { color: var(--accent); }
+    .wrap { max-width: 820px; margin: 0 auto; padding: 0 24px; }
+    header { padding: 24px 0; border-bottom: 1px solid var(--line); }
+    header .wrap { max-width: 960px; display: flex; justify-content: space-between; align-items: center; }
+    .brand { font-weight: 700; font-size: 20px; text-decoration: none; color: var(--ink); }
+    nav a { margin-left: 20px; color: var(--muted); text-decoration: none; font-size: 15px; }
+    h1 { font-size: 36px; line-height: 1.2; margin: 48px 0 8px; letter-spacing: -0.02em; }
+    .lead { color: var(--muted); margin: 0 0 32px; }
+    h2 { font-size: 22px; margin: 40px 0 14px; }
+    .papers { list-style: none; padding: 0; margin: 0; display: grid; gap: 16px; }
+    .paper { background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 20px 22px; }
+    .paper h3 { font-size: 19px; line-height: 1.35; margin: 4px 0 8px; }
+    .paper h3 a { color: var(--ink); text-decoration: none; }
+    .paper h3 a:hover { text-decoration: underline; }
+    .kind { font-size: 13px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; }
+    .paper p { margin: 0 0 10px; }
+    .facts { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 12px; padding: 0; list-style: none; }
+    .facts li { font-size: 14px; background: #eef3fc; color: #1d4fa8; border-radius: 999px; padding: 2px 10px; }
+    .more { font-size: 15px; }
+    .next { color: var(--muted); font-size: 15px; }
+    footer { padding: 32px 0; color: var(--muted); font-size: 14px; border-top: 1px solid var(--line); margin-top: 48px; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="wrap">
+      <a class="brand" href="/">Commonshell</a>
+      <nav>
+        <a href="/">Product</a>
+        <a href="/research/" aria-current="page">Research</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <h1>Research</h1>
+    <p class="lead">What coding agents spend, and what they save, when they test and remember. Every paper gives its method, its data and its limits, including results that go against us.</p>
+
+    <h2 id="testing">Testing series</h2>
+    <ul class="papers" id="testing-papers">
+      <li class="paper" id="paper-test-tokens">
+        <span class="kind">Paper 1 · 24 November 2026</span>
+        <h3><a href="/research/test-tokens/">Token cost of agent-driven UI testing: interactive browser execution versus executable Selenium IDE scripts</a></h3>
+        <p>Agents ran the same 13 test cases on a 3-step, 15-field form in two ways: one browser action per tool call, or a saved Selenium IDE script that a runner executes. Both found the same results. A script regression run cost 3.8 times fewer input-equivalent tokens and took less than half the time.</p>
+        <ul class="facts">
+          <li>3.8× fewer tokens per regression run</li>
+          <li>68–82% fewer testing tokens a month</li>
+          <li>Paid for itself on the first run</li>
+        </ul>
+        <p class="more"><a href="/research/test-tokens/">Read the paper</a> · <a href="/research/test-tokens/files/paper.pdf">PDF</a> · <a href="/research/test-tokens/files/usage.tsv">Data</a></p>
+      </li>
+    </ul>
+    <p class="next">Next in this series: the same comparison on a larger form with 50+ test cases.</p>
+
+    <h2 id="memory">Memory series</h2>
+    <ul class="papers" id="memory-papers">
+      <li class="paper" id="paper-memory">
+        <span class="kind">Research note · 13 November 2026 · draft</span>
+        <h3><a href="/research/memory-for-agents/">Does memory help coding agents work faster?</a></h3>
+        <p>What published work says about persistent memory for AI agents, what Commonshell has measured so far, and the experiment we are running next.</p>
+        <p class="more"><a href="/research/memory-for-agents/">Read the note</a></p>
+      </li>
+    </ul>
+  </main>
+
+  <footer>
+    <div class="wrap">© 2026 Commonshell. <a href="/">Product</a> · <a href="/research/">Research</a> · <a href="/docs/mcp/">MCP API</a></div>
+  </footer>
+</body>
+</html>
