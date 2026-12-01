@@ -142,14 +142,21 @@ fn home() -> Option<PathBuf> {
     std::env::var_os("HOME").map(PathBuf::from)
 }
 
+/// A relative path as the UI and the phone show it: `/` between folders on
+/// every system (the Files tree splits on it).
+pub(crate) fn slashed(rel: &Path) -> String {
+    let s = rel.display().to_string();
+    if cfg!(windows) { s.replace('\\', "/") } else { s }
+}
+
 fn display(path: &Path, cwd: &Path) -> String {
     if let Ok(rel) = path.strip_prefix(cwd)
         && !rel.as_os_str().is_empty()
     {
-        return rel.display().to_string();
+        return slashed(rel);
     }
     match home().and_then(|h| path.strip_prefix(h).ok().map(Path::to_path_buf)) {
-        Some(rel) => format!("~/{}", rel.display()),
+        Some(rel) => format!("~/{}", slashed(&rel)),
         None => path.display().to_string(),
     }
 }
@@ -437,9 +444,7 @@ pub(crate) fn repo_of(path: &Path) -> Option<PathBuf> {
 }
 
 pub(crate) fn rel_in(root: &Path, path: &Path) -> Option<String> {
-    path.strip_prefix(root)
-        .ok()
-        .map(|r| r.display().to_string())
+    path.strip_prefix(root).ok().map(slashed)
 }
 
 /// `git`, if usable without prompting: on a Mac without the developer
@@ -447,9 +452,7 @@ pub(crate) fn rel_in(root: &Path, path: &Path) -> Option<String> {
 pub(crate) fn git_bin() -> Option<&'static Path> {
     static GIT: OnceLock<Option<PathBuf>> = OnceLock::new();
     GIT.get_or_init(|| {
-        let found = std::env::split_paths(crate::spawn::login_path())
-            .map(|d| d.join("git"))
-            .find(|p| p.is_file())?;
+        let found = crate::engines::resolve("git", crate::spawn::login_path())?;
         if cfg!(target_os = "macos") && found == Path::new("/usr/bin/git") {
             let tools = Command::new("/usr/bin/xcode-select")
                 .arg("-p")
@@ -470,7 +473,7 @@ pub(crate) fn git_bin() -> Option<&'static Path> {
 /// `ok_codes`: exit codes that still count as success (`diff --no-index`
 /// exits 1 when files differ).
 pub(crate) fn git(root: &Path, args: &[&str], ok_codes: &[i32]) -> Option<Vec<u8>> {
-    let mut child = Command::new(git_bin()?)
+    let mut child = crate::spawn::no_window(&mut Command::new(git_bin()?))
         .arg("-C")
         .arg(root)
         .args(args)
@@ -746,6 +749,11 @@ mod tests {
 
     use super::*;
 
+    /// An absolute test path as this system writes it (`\\work\\app` on Windows).
+    fn native(p: &str) -> String {
+        Path::new(p).components().collect::<PathBuf>().display().to_string()
+    }
+
     /// A tool call and its result (`ok`: whether it succeeded).
     fn call(n: usize, name: &str, input: serde_json::Value, ok: bool) -> [ChatItem; 2] {
         let id = format!("t{n}");
@@ -785,7 +793,7 @@ mod tests {
         let names: Vec<_> = files.iter().map(|f| f.display.as_str()).collect();
         assert_eq!(names, ["src/a.rs", "notes.md", "src/b.rs"]);
         assert!(files[0].read && files[0].edited && !files[0].written);
-        assert!(files[1].written && files[1].path == "/work/app/notes.md");
+        assert!(files[1].written && files[1].path == native("/work/app/notes.md"));
     }
 
     #[test]
@@ -849,24 +857,13 @@ mod tests {
         )
         .into();
         // Asked, never answered.
-        log.push(ChatItem::ToolUse {
-            id: "t1".into(),
-            name: "Read".into(),
-            input: json!({"file_path": "/etc/hosts"}),
-        });
-        log.extend(call(
-            2,
-            "Read",
-            json!({"file_path": "/work/app/ok.rs"}),
-            true,
-        ));
+        log.push(ChatItem::ToolUse { id: "t1".into(), name: "Read".into(), input: json!({"file_path": "/etc/hosts"}) });
+        log.extend(call(2, "Read", json!({"file_path": "/work/app/ok.rs"}), true));
         let files = touched_in(&log, cwd);
-        assert_eq!(
-            files.iter().map(|f| f.path.as_str()).collect::<Vec<_>>(),
-            ["/work/app/ok.rs"]
-        );
+        assert_eq!(files.iter().map(|f| f.path.as_str()).collect::<Vec<_>>(), [native("/work/app/ok.rs")]);
         assert!(view(&log, cwd, "s", "/Users/me/.aws/credentials").is_err());
     }
+
 
     #[test]
     fn views_only_touched_files_and_shows_git_changes() {

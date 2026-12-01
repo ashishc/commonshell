@@ -1,0 +1,229 @@
+{
+  "id": "site-research",
+  "version": "2.0",
+  "name": "site-research",
+  "url": "http://127.0.0.1:4317",
+  "tests": [
+    {
+      "id": "SR-1",
+      "name": "SR-1 desktop research index, token paper, downloads and links at 1280x900",
+      "commands": [
+        {
+          "command": "open",
+          "target": "/research/",
+          "value": "",
+          "id": "c1"
+        },
+        {
+          "command": "setWindowSize",
+          "target": "1280x900",
+          "value": "",
+          "id": "c2"
+        },
+        {
+          "command": "assertTitle",
+          "target": "Research on coding agent testing and memory: Commonshell",
+          "value": "",
+          "id": "c3"
+        },
+        {
+          "command": "assertText",
+          "target": "css=h1",
+          "value": "Research",
+          "id": "c4"
+        },
+        {
+          "command": "executeScript",
+          "target": "const h=[...document.querySelectorAll('main h2')].map(x=>x.textContent);if(h.join('|')!=='Testing series|Memory series')throw new Error('h2 '+h);return 1;",
+          "value": "",
+          "id": "c5"
+        },
+        {
+          "command": "open",
+          "target": "/research/",
+          "value": "",
+          "id": "c6"
+        },
+        {
+          "command": "executeScript",
+          "target": "const p=document.querySelector('#testing-papers > li');if(p.id!=='paper-test-tokens')throw new Error('first '+p.id);if(p.querySelector('.kind').textContent!=='Paper 1 · 24 November 2026')throw new Error('kind');const a=p.querySelector('h3 a');if(a.getAttribute('href')!=='/research/test-tokens/'||!a.textContent.startsWith('Token cost of agent-driven UI testing:'))throw new Error('link');if(![...p.querySelectorAll('.facts li')].some(l=>l.textContent==='3.8× fewer tokens per regression run'))throw new Error('fact');return 1;",
+          "value": "",
+          "id": "c7"
+        },
+        {
+          "command": "open",
+          "target": "/research/",
+          "value": "",
+          "id": "c8"
+        },
+        {
+          "command": "assertElementPresent",
+          "target": "css=#memory-papers #paper-memory",
+          "value": "",
+          "id": "c9"
+        },
+        {
+          "command": "executeScript",
+          "target": "if(document.querySelector('#paper-memory h3 a').getAttribute('href')!=='/research/memory-for-agents/')throw new Error('href');return 1;",
+          "value": "",
+          "id": "c10"
+        },
+        {
+          "command": "open",
+          "target": "/research/",
+          "value": "",
+          "id": "c11"
+        },
+        {
+          "command": "click",
+          "target": "css=#paper-test-tokens h3 a",
+          "value": "",
+          "id": "c12"
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=nav.toc",
+          "value": "10000",
+          "id": "c13"
+        },
+        {
+          "command": "executeScript",
+          "target": "if(location.pathname!=='/research/test-tokens/')throw new Error(location.pathname);if(!document.querySelector('h1').textContent.startsWith('Token cost of agent-driven UI testing'))throw new Error('h1');const t=[...document.querySelectorAll('nav.toc li')].map(l=>l.textContent);if(t.length!==10||t[0]!=='Abstract'||t[9]!=='Appendix B. Incidental findings')throw new Error('toc '+t);return 1;",
+          "value": "",
+          "id": "c14"
+        },
+        {
+          "command": "open",
+          "target": "/research/test-tokens/",
+          "value": "",
+          "id": "c15"
+        },
+        {
+          "command": "executeScript",
+          "target": "if(document.querySelectorAll('main table').length<6)throw new Error('tables '+document.querySelectorAll('main table').length);const h=document.getElementById('appendix-a-artifacts');let n=h.nextElementSibling;while(n&&n.tagName!=='UL')n=n.nextElementSibling;const l=[...n.querySelectorAll('a')].map(a=>a.getAttribute('href'));for(const f of ['files/usage.tsv','files/signup-form.side','files/signup-form.md','files/form.html','files/bt.py','files/prompts.md','files/monthly.py'])if(!l.includes(f))throw new Error('missing '+f+' in '+l);return 1;",
+          "value": "",
+          "id": "c16"
+        },
+        {
+          "command": "open",
+          "target": "/research/test-tokens/",
+          "value": "",
+          "id": "c17"
+        },
+        {
+          "command": "executeScript",
+          "target": "const out=[];for(const f of ['files/paper.pdf','files/usage.tsv','files/signup-form.side','files/signup-form.md']){const x=new XMLHttpRequest();x.open('GET',f,false);x.send();if(x.status!==200)throw new Error(f+' '+x.status);if(f.endsWith('.tsv')&&!x.responseText.startsWith('run\\tarm\\tphase'))throw new Error('tsv header');}return 1;",
+          "value": "",
+          "id": "c18"
+        },
+        {
+          "command": "open",
+          "target": "/research/test-tokens/",
+          "value": "",
+          "id": "c19"
+        },
+        {
+          "command": "executeScript",
+          "target": "const bad=/\\/Users\\/|~\\/formlab/;if(bad.test(document.documentElement.outerHTML))throw new Error('page leaks');const x=new XMLHttpRequest();x.open('GET','files/prompts.md',false);x.send();if(bad.test(x.responseText))throw new Error('prompts leak');if(!x.responseText.includes('<lab>/'))throw new Error('no <lab>');return 1;",
+          "value": "",
+          "id": "c20"
+        },
+        {
+          "command": "open",
+          "target": "/",
+          "value": "",
+          "id": "c21"
+        },
+        {
+          "command": "executeScript",
+          "target": "const r=[...document.querySelectorAll('a')].filter(a=>/research/i.test(a.textContent)||/\\/research/.test(a.getAttribute('href')||''));if(r.length<3)throw new Error('links '+r.length);for(const a of r)if(a.getAttribute('href')!=='/research/')throw new Error('href '+a.getAttribute('href'));const f=document.querySelector('#download a[href=\"/research/\"]');if(!f||f.textContent!=='Read the research')throw new Error('cta');if(!/3\\.8 times/.test(document.querySelector('#download').textContent))throw new Error('3.8');return 1;",
+          "value": "",
+          "id": "c22"
+        },
+        {
+          "command": "open",
+          "target": "/research/memory-for-agents/",
+          "value": "",
+          "id": "c23"
+        },
+        {
+          "command": "click",
+          "target": "css=header nav a[href='/research/']",
+          "value": "",
+          "id": "c24"
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=#testing-papers",
+          "value": "10000",
+          "id": "c25"
+        },
+        {
+          "command": "executeScript",
+          "target": "if(location.pathname!=='/research/')throw new Error(location.pathname);return 1;",
+          "value": "",
+          "id": "c26"
+        }
+      ]
+    },
+    {
+      "id": "SR-2",
+      "name": "SR-2 phone research pages fit the width (run with --mobile)",
+      "commands": [
+        {
+          "command": "open",
+          "target": "/research/test-tokens/",
+          "value": "",
+          "id": "c27"
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=nav.toc",
+          "value": "10000",
+          "id": "c28"
+        },
+        {
+          "command": "executeScript",
+          "target": "if(innerWidth>500)throw new Error('not phone width '+innerWidth);if(document.documentElement.scrollWidth>innerWidth)throw new Error('sideways '+document.documentElement.scrollWidth+' > '+innerWidth);return 1;",
+          "value": "",
+          "id": "c29"
+        },
+        {
+          "command": "open",
+          "target": "/research/",
+          "value": "",
+          "id": "c30"
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=#testing-papers",
+          "value": "10000",
+          "id": "c31"
+        },
+        {
+          "command": "executeScript",
+          "target": "if(document.documentElement.scrollWidth>innerWidth)throw new Error('sideways');for(const c of document.querySelectorAll('.paper')){const r=c.getBoundingClientRect();if(r.left<0||r.right>innerWidth)throw new Error('card outside');}return 1;",
+          "value": "",
+          "id": "c32"
+        }
+      ]
+    }
+  ],
+  "suites": [
+    {
+      "id": "all",
+      "name": "all",
+      "tests": [
+        "SR-1",
+        "SR-2"
+      ],
+      "persistSession": false,
+      "parallel": false,
+      "timeout": 300
+    }
+  ],
+  "urls": [
+    "http://127.0.0.1:4317"
+  ],
+  "plugins": []
+}

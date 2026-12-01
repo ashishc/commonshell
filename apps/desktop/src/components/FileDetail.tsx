@@ -1,6 +1,7 @@
 import { ChevronLeft, FileText, MoreHorizontal } from "lucide-react";
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { dropDraft, getDraft, setDraft } from "../fileDrafts";
+import { keys } from "../format";
 import { sessions, type FileView } from "../sessions";
 import type { Jump } from "./FileEditor";
 
@@ -227,7 +228,7 @@ export function FileDetail(props: {
             data-testid="file-save"
             disabled={!dirty || busy}
             onClick={() => void save()}
-            title={phone ? undefined : "Save (⌘S)"}
+            title={phone ? undefined : `Save (${keys("⌘S")})`}
             className={`rounded-lg bg-ink font-medium text-ink-fg hover:opacity-90 disabled:bg-raised disabled:text-subtle ${
               phone ? "px-4 py-2 text-[length:calc(15px*var(--cs-text,1))]" : "px-2.5 py-1 text-[length:calc(12.5px*var(--cs-text,1))]"
             }`}

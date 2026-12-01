@@ -11,6 +11,7 @@ pub mod learn;
 pub mod legacy;
 pub mod llm;
 pub mod model;
+pub mod platform;
 mod models;
 pub mod planner;
 pub mod replica;

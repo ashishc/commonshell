@@ -120,7 +120,7 @@ fn main() -> anyhow::Result<()> {
     // Like the desktop app: `cs test` streams live progress to this socket.
     let live_path = cs_core::webtest::live_socket_path()?;
     let _ = std::fs::remove_file(&live_path);
-    let live = std::os::unix::net::UnixListener::bind(&live_path)?;
+    let live = cs_core::platform::UnixListener::bind(&live_path)?;
     let live_fanout = clients.clone();
     let feed = cs_remote::LiveFeed::new();
     let live_feed = feed.clone();

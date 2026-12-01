@@ -1,0 +1,1285 @@
+{
+ "version": "2.0",
+ "name": "signup-form",
+ "url": "http://127.0.0.1:4391",
+ "tests": [
+  {
+   "id": "tc-1",
+   "name": "TC-1",
+   "commands": [
+    {
+     "command": "open",
+     "target": "/",
+     "value": ""
+    },
+    {
+     "command": "click",
+     "target": "css=#next",
+     "value": ""
+    },
+    {
+     "command": "waitForElementVisible",
+     "target": "css=#step-1",
+     "value": "2000"
+    },
+    {
+     "command": "executeScript",
+     "target": "if(document.getElementById('ind-1').getAttribute('aria-current')!=='step')throw new Error('ind-1 not current')",
+     "value": ""
+    },
+    {
+     "command": "assertText",
+     "target": "css=#err-fullName",
+     "value": "Enter your full name."
+    },
+    {
+     "command": "assertText",
+     "target": "css=#err-email",
+     "value": "Enter a valid email."
+    },
+    {
+     "command": "assertText",
+     "target": "css=#err-password",
+     "value": "At least 8 characters, with a letter and a number."
+    },
+    {
+     "command": "waitForElementNotVisible",
+     "target": "css=#err-confirmEmail",
+     "value": "2000"
+    },
+    {
+     "command": "waitForElementNotVisible",
+     "target": "css=#err-confirmPassword",
+     "value": "2000"
+    }
+   ]
+  },
+  {
+   "id": "tc-2",
+   "name": "TC-2",
+   "commands": [
+    {
+     "command": "open",
+     "target": "/",
+     "value": ""
+    },
+    {
+     "command": "type",
+     "target": "css=#fullName",
+     "value": "Sam Rivera"
+    },
+    {
+     "command": "type",
+     "target": "css=#email",
+     "value": "sam@example.com"
+    },
+    {
+     "command": "type",
+     "target": "css=#confirmEmail",
+     "value": "sam@example.org"
+    },
+    {
+     "command": "type",
+     "target": "css=#password",
+     "value": "Blue2026sky"
+    },
+    {
+     "command": "type",
+     "target": "css=#confirmPassword",
+     "value": "Blue2026sky"
+    },
+    {
+     "command": "click",
+     "target": "css=#next",
+     "value": ""
+    },
+    {
+     "command": "waitForElementVisible",
+     "target": "css=#step-1",
+     "value": "2000"
+    },
+    {
+     "command": "executeScript",
+     "target": "if(document.getElementById('ind-1').getAttribute('aria-current')!=='step')throw new Error('ind-1 not current')",
+     "value": ""
+    },
+    {
+     "command": "assertText",
+     "target": "css=#err-confirmEmail",
+     "value": "Emails do not match."
+    }
+   ]
+  },
+  {
+   "id": "tc-3",
+   "name": "TC-3",
+   "commands": [
+    {
+     "command": "open",
+     "target": "/",
+     "value": ""
+    },
+    {
+     "command": "type",
+     "target": "css=#fullName",
+     "value": "Sam Rivera"
+    },
+    {
+     "command": "type",
+     "target": "css=#email",
+     "value": "sam@example.com"
+    },
+    {
+     "command": "type",
+     "target": "css=#confirmEmail",
+     "value": "sam@example.com"
+    },
+    {
+     "command": "type",
+     "target": "css=#password",
+     "value": "sam12345xyz"
+    },
+    {
+     "command": "type",
+     "target": "css=#confirmPassword",
+     "value": "sam12345xyz"
+    },
+    {
+     "command": "click",
+     "target": "css=#next",
+     "value": ""
+    },
+    {
+     "command": "waitForElementVisible",
+     "target": "css=#step-1",
+     "value": "2000"
+    },
+    {
+     "command": "executeScript",
+     "target": "if(document.getElementById('ind-1').getAttribute('aria-current')!=='step')throw new Error('ind-1 not current')",
+     "value": ""
+    },
+    {
+     "command": "assertText",
+     "target": "css=#err-password",
+     "value": "Password must not contain your email name."
+    }
+   ]
+  },
+  {
+   "id": "tc-4",
+   "name": "TC-4",
+   "commands": [
+    {
+     "command": "open",
+     "target": "/",
+     "value": ""
+    },
+    {
+     "command": "type",
+     "target": "css=#fullName",
+     "value": "Sam Rivera"
+    },
+    {
+     "command": "type",
+     "target": "css=#email",
+     "value": "sam@example.com"
+    },
+    {
+     "command": "type",
+     "target": "css=#confirmEmail",
+     "value": "sam@example.com"
+    },
+    {
+     "command": "type",
+     "target": "css=#password",
+     "value": "Blue2026sky"
+    },
+    {
+     "command": "type",
+     "target": "css=#confirmPassword",
+     "value": "Blue2026sk"
+    },
+    {
+     "command": "click",
+     "target": "css=#next",
+     "value": ""
+    },
+    {
+     "command": "waitForElementVisible",
+     "target": "css=#step-1",
+     "value": "2000"
+    },
+    {
+     "command": "executeScript",
+     "target": "if(document.getElementById('ind-1').getAttribute('aria-current')!=='step')throw new Error('ind-1 not current')",
+     "value": ""
+    },
+    {
+     "command": "assertText",
+     "target": "css=#err-confirmPassword",
+     "value": "Passwords do not match."
+    }
+   ]
+  },
+  {
+   "id": "tc-5",
+   "name": "TC-5",
+   "commands": [
+    {
+     "command": "open",
+     "target": "/",
+     "value": ""
+    },
+    {
+     "command": "type",
+     "target": "css=#fullName",
+     "value": "Sam Rivera"
+    },
+    {
+     "command": "type",
+     "target": "css=#email",
+     "value": "sam@example.com"
+    },
+    {
+     "command": "type",
+     "target": "css=#confirmEmail",
+     "value": "sam@example.com"
+    },
+    {
+     "command": "type",
+     "target": "css=#password",
+     "value": "Blue2026sky"
+    },
+    {
+     "command": "type",
+     "target": "css=#confirmPassword",
+     "value": "Blue2026sky"
+    },
+    {
+     "command": "click",
+     "target": "css=#next",
+     "value": ""
+    },
+    {
+     "command": "waitForElementVisible",
+     "target": "css=#step-2",
+     "value": "2000"
+    },
+    {
+     "command": "executeScript",
+     "target": "if(document.getElementById('ind-2').getAttribute('aria-current')!=='step')throw new Error('ind-2 not current')",
+     "value": ""
+    },
+    {
+     "command": "waitForElementNotVisible",
+     "target": "css=#step-1",
+     "value": "2000"
+    },
+    {
+     "command": "waitForElementVisible",
+     "target": "css=#back",
+     "value": "2000"
+    }
+   ]
+  },
+  {
+   "id": "tc-6",
+   "name": "TC-6",
+   "commands": [
+    {
+     "command": "open",
+     "target": "/",
+     "value": ""
+    },
+    {
+     "command": "type",
+     "target": "css=#fullName",
+     "value": "Sam Rivera"
+    },
+    {
+     "command": "type",
+     "target": "css=#email",
+     "value": "sam@example.com"
+    },
+    {
+     "command": "type",
+     "target": "css=#confirmEmail",
+     "value": "sam@example.com"
+    },
+    {
+     "command": "type",
+     "target": "css=#password",
+     "value": "Blue2026sky"
+    },
+    {
+     "command": "type",
+     "target": "css=#confirmPassword",
+     "value": "Blue2026sky"
+    },
+    {
+     "command": "click",
+     "target": "css=#next",
+     "value": ""
+    },
+    {
+     "command": "waitForElementVisible",
+     "target": "css=#step-2",
+     "value": "2000"
+    },
+    {
+     "command": "executeScript",
+     "target": "if(document.getElementById('ind-2').getAttribute('aria-current')!=='step')throw new Error('ind-2 not current')",
+     "value": ""
+    },
+    {
+     "command": "executeScript",
+     "target": "document.getElementById('dob').value='1990-05-14'",
+     "value": ""
+    },
+    {
+     "command": "select",
+     "target": "css=#country",
+     "value": "label=United States"
+    },
+    {
+     "command": "type",
+     "target": "css=#postalCode",
+     "value": "98101"
+    },
+    {
+     "command": "type",
+     "target": "css=#phone",
+     "value": "+12065550100"
+    },
+    {
+     "command": "click",
+     "target": "css=#next",
+     "value": ""
+    },
+    {
+     "command": "waitForElementVisible",
+     "target": "css=#step-2",
+     "value": "2000"
+    },
+    {
+     "command": "executeScript",
+     "target": "if(document.getElementById('ind-2').getAttribute('aria-current')!=='step')throw new Error('ind-2 not current')",
+     "value": ""
+    },
+    {
+     "command": "assertText",
+     "target": "css=#err-state",
+     "value": "State is required for the United States."
+    }
+   ]
+  },
+  {
+   "id": "tc-7",
+   "name": "TC-7",
+   "commands": [
+    {
+     "command": "open",
+     "target": "/",
+     "value": ""
+    },
+    {
+     "command": "type",
+     "target": "css=#fullName",
+     "value": "Sam Rivera"
+    },
+    {
+     "command": "type",
+     "target": "css=#email",
+     "value": "sam@example.com"
+    },
+    {
+     "command": "type",
+     "target": "css=#confirmEmail",
+     "value": "sam@example.com"
+    },
+    {
+     "command": "type",
+     "target": "css=#password",
+     "value": "Blue2026sky"
+    },
+    {
+     "command": "type",
+     "target": "css=#confirmPassword",
+     "value": "Blue2026sky"
+    },
+    {
+     "command": "click",
+     "target": "css=#next",
+     "value": ""
+    },
+    {
+     "command": "waitForElementVisible",
+     "target": "css=#step-2",
+     "value": "2000"
+    },
+    {
+     "command": "executeScript",
+     "target": "if(document.getElementById('ind-2').getAttribute('aria-current')!=='step')throw new Error('ind-2 not current')",
+     "value": ""
+    },
+    {
+     "command": "executeScript",
+     "target": "document.getElementById('dob').value='1990-05-14'",
+     "value": ""
+    },
+    {
+     "command": "select",
+     "target": "css=#country",
+     "value": "label=Canada"
+    },
+    {
+     "command": "select",
+     "target": "css=#state",
+     "value": "label=WA"
+    },
+    {
+     "command": "type",
+     "target": "css=#postalCode",
+     "value": "98101"
+    },
+    {
+     "command": "type",
+     "target": "css=#phone",
+     "value": "+12065550100"
+    },
+    {
+     "command": "click",
+     "target": "css=#next",
+     "value": ""
+    },
+    {
+     "command": "waitForElementVisible",
+     "target": "css=#step-2",
+     "value": "2000"
+    },
+    {
+     "command": "executeScript",
+     "target": "if(document.getElementById('ind-2').getAttribute('aria-current')!=='step')throw new Error('ind-2 not current')",
+     "value": ""
+    },
+    {
+     "command": "assertText",
+     "target": "css=#err-state",
+     "value": "State applies to the United States only."
+    },
+    {
+     "command": "assertText",
+     "target": "css=#err-postalCode",
+     "value": "Canadian postal codes look like A1A 1A1."
+    }
+   ]
+  },
+  {
+   "id": "tc-8",
+   "name": "TC-8",
+   "commands": [
+    {
+     "command": "open",
+     "target": "/",
+     "value": ""
+    },
+    {
+     "command": "type",
+     "target": "css=#fullName",
+     "value": "Sam Rivera"
+    },
+    {
+     "command": "type",
+     "target": "css=#email",
+     "value": "sam@example.com"
+    },
+    {
+     "command": "type",
+     "target": "css=#confirmEmail",
+     "value": "sam@example.com"
+    },
+    {
+     "command": "type",
+     "target": "css=#password",
+     "value": "Blue2026sky"
+    },
+    {
+     "command": "type",
+     "target": "css=#confirmPassword",
+     "value": "Blue2026sky"
+    },
+    {
+     "command": "click",
+     "target": "css=#next",
+     "value": ""
+    },
+    {
+     "command": "waitForElementVisible",
+     "target": "css=#step-2",
+     "value": "2000"
+    },
+    {
+     "command": "executeScript",
+     "target": "if(document.getElementById('ind-2').getAttribute('aria-current')!=='step')throw new Error('ind-2 not current')",
+     "value": ""
+    },
+    {
+     "command": "select",
+     "target": "css=#country",
+     "value": "label=United Kingdom"
+    },
+    {
+     "command": "type",
+     "target": "css=#postalCode",
+     "value": "SW1A 1AA"
+    },
+    {
+     "command": "type",
+     "target": "css=#phone",
+     "value": "2065550100"
+    },
+    {
+     "command": "executeScript",
+     "target": "document.getElementById('dob').value='2015-03-01'",
+     "value": ""
+    },
+    {
+     "command": "click",
+     "target": "css=#next",
+     "value": ""
+    },
+    {
+     "command": "waitForElementVisible",
+     "target": "css=#step-2",
+     "value": "2000"
+    },
+    {
+     "command": "executeScript",
+     "target": "if(document.getElementById('ind-2').getAttribute('aria-current')!=='step')throw new Error('ind-2 not current')",
+     "value": ""
+    },
+    {
+     "command": "waitForElementNotVisible",
+     "target": "css=#err-state",
+     "value": "2000"
+    },
+    {
+     "command": "assertText",
+     "target": "css=#err-dob",
+     "value": "You must be 18 or older."
+    },
+    {
+     "command": "assertText",
+     "target": "css=#err-phone",
+     "value": "Enter the phone with its country code, like +14155550100."
+    }
+   ]
+  },
+  {
+   "id": "tc-9",
+   "name": "TC-9",
+   "commands": [
+    {
+     "command": "open",
+     "target": "/",
+     "value": ""
+    },
+    {
+     "command": "type",
+     "target": "css=#fullName",
+     "value": "Sam Rivera"
+    },
+    {
+     "command": "type",
+     "target": "css=#email",
+     "value": "sam@example.com"
+    },
+    {
+     "command": "type",
+     "target": "css=#confirmEmail",
+     "value": "sam@example.com"
+    },
+    {
+     "command": "type",
+     "target": "css=#password",
+     "value": "Blue2026sky"
+    },
+    {
+     "command": "type",
+     "target": "css=#confirmPassword",
+     "value": "Blue2026sky"
+    },
+    {
+     "command": "click",
+     "target": "css=#next",
+     "value": ""
+    },
+    {
+     "command": "waitForElementVisible",
+     "target": "css=#step-2",
+     "value": "2000"
+    },
+    {
+     "command": "executeScript",
+     "target": "if(document.getElementById('ind-2').getAttribute('aria-current')!=='step')throw new Error('ind-2 not current')",
+     "value": ""
+    },
+    {
+     "command": "executeScript",
+     "target": "document.getElementById('dob').value='1990-05-14'",
+     "value": ""
+    },
+    {
+     "command": "select",
+     "target": "css=#country",
+     "value": "label=United States"
+    },
+    {
+     "command": "select",
+     "target": "css=#state",
+     "value": "label=WA"
+    },
+    {
+     "command": "type",
+     "target": "css=#postalCode",
+     "value": "98101"
+    },
+    {
+     "command": "type",
+     "target": "css=#phone",
+     "value": "+12065550100"
+    },
+    {
+     "command": "click",
+     "target": "css=#next",
+     "value": ""
+    },
+    {
+     "command": "waitForElementVisible",
+     "target": "css=#step-3",
+     "value": "2000"
+    },
+    {
+     "command": "executeScript",
+     "target": "if(document.getElementById('ind-3').getAttribute('aria-current')!=='step')throw new Error('ind-3 not current')",
+     "value": ""
+    },
+    {
+     "command": "click",
+     "target": "css=#back",
+     "value": ""
+    },
+    {
+     "command": "waitForElementVisible",
+     "target": "css=#step-2",
+     "value": "2000"
+    },
+    {
+     "command": "executeScript",
+     "target": "if(document.getElementById('ind-2').getAttribute('aria-current')!=='step')throw new Error('ind-2 not current')",
+     "value": ""
+    },
+    {
+     "command": "assertValue",
+     "target": "css=#postalCode",
+     "value": "98101"
+    },
+    {
+     "command": "click",
+     "target": "css=#next",
+     "value": ""
+    },
+    {
+     "command": "waitForElementVisible",
+     "target": "css=#step-3",
+     "value": "2000"
+    },
+    {
+     "command": "executeScript",
+     "target": "if(document.getElementById('ind-3').getAttribute('aria-current')!=='step')throw new Error('ind-3 not current')",
+     "value": ""
+    }
+   ]
+  },
+  {
+   "id": "tc-10",
+   "name": "TC-10",
+   "commands": [
+    {
+     "command": "open",
+     "target": "/",
+     "value": ""
+    },
+    {
+     "command": "type",
+     "target": "css=#fullName",
+     "value": "Sam Rivera"
+    },
+    {
+     "command": "type",
+     "target": "css=#email",
+     "value": "sam@example.com"
+    },
+    {
+     "command": "type",
+     "target": "css=#confirmEmail",
+     "value": "sam@example.com"
+    },
+    {
+     "command": "type",
+     "target": "css=#password",
+     "value": "Blue2026sky"
+    },
+    {
+     "command": "type",
+     "target": "css=#confirmPassword",
+     "value": "Blue2026sky"
+    },
+    {
+     "command": "click",
+     "target": "css=#next",
+     "value": ""
+    },
+    {
+     "command": "waitForElementVisible",
+     "target": "css=#step-2",
+     "value": "2000"
+    },
+    {
+     "command": "executeScript",
+     "target": "if(document.getElementById('ind-2').getAttribute('aria-current')!=='step')throw new Error('ind-2 not current')",
+     "value": ""
+    },
+    {
+     "command": "executeScript",
+     "target": "document.getElementById('dob').value='1990-05-14'",
+     "value": ""
+    },
+    {
+     "command": "select",
+     "target": "css=#country",
+     "value": "label=United States"
+    },
+    {
+     "command": "select",
+     "target": "css=#state",
+     "value": "label=WA"
+    },
+    {
+     "command": "type",
+     "target": "css=#postalCode",
+     "value": "98101"
+    },
+    {
+     "command": "type",
+     "target": "css=#phone",
+     "value": "+12065550100"
+    },
+    {
+     "command": "click",
+     "target": "css=#next",
+     "value": ""
+    },
+    {
+     "command": "waitForElementVisible",
+     "target": "css=#step-3",
+     "value": "2000"
+    },
+    {
+     "command": "executeScript",
+     "target": "if(document.getElementById('ind-3').getAttribute('aria-current')!=='step')throw new Error('ind-3 not current')",
+     "value": ""
+    },
+    {
+     "command": "select",
+     "target": "css=#plan",
+     "value": "label=Team"
+    },
+    {
+     "command": "executeScript",
+     "target": "document.getElementById('seats').value='2'",
+     "value": ""
+    },
+    {
+     "command": "executeScript",
+     "target": "document.getElementById('startDate').value='2027-01-04'",
+     "value": ""
+    },
+    {
+     "command": "executeScript",
+     "target": "document.getElementById('endDate').value='2027-06-30'",
+     "value": ""
+    },
+    {
+     "command": "check",
+     "target": "css=#terms",
+     "value": ""
+    },
+    {
+     "command": "click",
+     "target": "css=#submit",
+     "value": ""
+    },
+    {
+     "command": "waitForElementVisible",
+     "target": "css=#step-3",
+     "value": "2000"
+    },
+    {
+     "command": "executeScript",
+     "target": "if(document.getElementById('ind-3').getAttribute('aria-current')!=='step')throw new Error('ind-3 not current')",
+     "value": ""
+    },
+    {
+     "command": "assertText",
+     "target": "css=#err-seats",
+     "value": "Team needs at least 3 seats."
+    }
+   ]
+  },
+  {
+   "id": "tc-11",
+   "name": "TC-11",
+   "commands": [
+    {
+     "command": "open",
+     "target": "/",
+     "value": ""
+    },
+    {
+     "command": "type",
+     "target": "css=#fullName",
+     "value": "Sam Rivera"
+    },
+    {
+     "command": "type",
+     "target": "css=#email",
+     "value": "sam@example.com"
+    },
+    {
+     "command": "type",
+     "target": "css=#confirmEmail",
+     "value": "sam@example.com"
+    },
+    {
+     "command": "type",
+     "target": "css=#password",
+     "value": "Blue2026sky"
+    },
+    {
+     "command": "type",
+     "target": "css=#confirmPassword",
+     "value": "Blue2026sky"
+    },
+    {
+     "command": "click",
+     "target": "css=#next",
+     "value": ""
+    },
+    {
+     "command": "waitForElementVisible",
+     "target": "css=#step-2",
+     "value": "2000"
+    },
+    {
+     "command": "executeScript",
+     "target": "if(document.getElementById('ind-2').getAttribute('aria-current')!=='step')throw new Error('ind-2 not current')",
+     "value": ""
+    },
+    {
+     "command": "executeScript",
+     "target": "document.getElementById('dob').value='1990-05-14'",
+     "value": ""
+    },
+    {
+     "command": "select",
+     "target": "css=#country",
+     "value": "label=United States"
+    },
+    {
+     "command": "select",
+     "target": "css=#state",
+     "value": "label=WA"
+    },
+    {
+     "command": "type",
+     "target": "css=#postalCode",
+     "value": "98101"
+    },
+    {
+     "command": "type",
+     "target": "css=#phone",
+     "value": "+12065550100"
+    },
+    {
+     "command": "click",
+     "target": "css=#next",
+     "value": ""
+    },
+    {
+     "command": "waitForElementVisible",
+     "target": "css=#step-3",
+     "value": "2000"
+    },
+    {
+     "command": "executeScript",
+     "target": "if(document.getElementById('ind-3').getAttribute('aria-current')!=='step')throw new Error('ind-3 not current')",
+     "value": ""
+    },
+    {
+     "command": "select",
+     "target": "css=#plan",
+     "value": "label=Basic"
+    },
+    {
+     "command": "executeScript",
+     "target": "document.getElementById('seats').value='1'",
+     "value": ""
+    },
+    {
+     "command": "executeScript",
+     "target": "document.getElementById('startDate').value='2027-01-04'",
+     "value": ""
+    },
+    {
+     "command": "executeScript",
+     "target": "document.getElementById('endDate').value='2028-02-01'",
+     "value": ""
+    },
+    {
+     "command": "check",
+     "target": "css=#terms",
+     "value": ""
+    },
+    {
+     "command": "click",
+     "target": "css=#submit",
+     "value": ""
+    },
+    {
+     "command": "waitForElementVisible",
+     "target": "css=#step-3",
+     "value": "2000"
+    },
+    {
+     "command": "executeScript",
+     "target": "if(document.getElementById('ind-3').getAttribute('aria-current')!=='step')throw new Error('ind-3 not current')",
+     "value": ""
+    },
+    {
+     "command": "assertText",
+     "target": "css=#err-endDate",
+     "value": "Basic plans last up to one year."
+    },
+    {
+     "command": "executeScript",
+     "target": "document.getElementById('endDate').value='2027-01-03'",
+     "value": ""
+    },
+    {
+     "command": "click",
+     "target": "css=#submit",
+     "value": ""
+    },
+    {
+     "command": "waitForElementVisible",
+     "target": "css=#step-3",
+     "value": "2000"
+    },
+    {
+     "command": "executeScript",
+     "target": "if(document.getElementById('ind-3').getAttribute('aria-current')!=='step')throw new Error('ind-3 not current')",
+     "value": ""
+    },
+    {
+     "command": "assertText",
+     "target": "css=#err-endDate",
+     "value": "End date must be after the start date."
+    }
+   ]
+  },
+  {
+   "id": "tc-12",
+   "name": "TC-12",
+   "commands": [
+    {
+     "command": "open",
+     "target": "/",
+     "value": ""
+    },
+    {
+     "command": "type",
+     "target": "css=#fullName",
+     "value": "Sam Rivera"
+    },
+    {
+     "command": "type",
+     "target": "css=#email",
+     "value": "sam@example.com"
+    },
+    {
+     "command": "type",
+     "target": "css=#confirmEmail",
+     "value": "sam@example.com"
+    },
+    {
+     "command": "type",
+     "target": "css=#password",
+     "value": "Blue2026sky"
+    },
+    {
+     "command": "type",
+     "target": "css=#confirmPassword",
+     "value": "Blue2026sky"
+    },
+    {
+     "command": "click",
+     "target": "css=#next",
+     "value": ""
+    },
+    {
+     "command": "waitForElementVisible",
+     "target": "css=#step-2",
+     "value": "2000"
+    },
+    {
+     "command": "executeScript",
+     "target": "if(document.getElementById('ind-2').getAttribute('aria-current')!=='step')throw new Error('ind-2 not current')",
+     "value": ""
+    },
+    {
+     "command": "executeScript",
+     "target": "document.getElementById('dob').value='1990-05-14'",
+     "value": ""
+    },
+    {
+     "command": "select",
+     "target": "css=#country",
+     "value": "label=United States"
+    },
+    {
+     "command": "select",
+     "target": "css=#state",
+     "value": "label=WA"
+    },
+    {
+     "command": "type",
+     "target": "css=#postalCode",
+     "value": "98101"
+    },
+    {
+     "command": "type",
+     "target": "css=#phone",
+     "value": "+12065550100"
+    },
+    {
+     "command": "click",
+     "target": "css=#next",
+     "value": ""
+    },
+    {
+     "command": "waitForElementVisible",
+     "target": "css=#step-3",
+     "value": "2000"
+    },
+    {
+     "command": "executeScript",
+     "target": "if(document.getElementById('ind-3').getAttribute('aria-current')!=='step')throw new Error('ind-3 not current')",
+     "value": ""
+    },
+    {
+     "command": "select",
+     "target": "css=#plan",
+     "value": "label=Pro"
+    },
+    {
+     "command": "executeScript",
+     "target": "document.getElementById('seats').value='2'",
+     "value": ""
+    },
+    {
+     "command": "executeScript",
+     "target": "document.getElementById('startDate').value='2027-01-04'",
+     "value": ""
+    },
+    {
+     "command": "executeScript",
+     "target": "document.getElementById('endDate').value='2027-06-30'",
+     "value": ""
+    },
+    {
+     "command": "click",
+     "target": "css=#submit",
+     "value": ""
+    },
+    {
+     "command": "waitForElementVisible",
+     "target": "css=#step-3",
+     "value": "2000"
+    },
+    {
+     "command": "executeScript",
+     "target": "if(document.getElementById('ind-3').getAttribute('aria-current')!=='step')throw new Error('ind-3 not current')",
+     "value": ""
+    },
+    {
+     "command": "assertText",
+     "target": "css=#err-terms",
+     "value": "Accept the terms to continue."
+    }
+   ]
+  },
+  {
+   "id": "tc-13",
+   "name": "TC-13",
+   "commands": [
+    {
+     "command": "open",
+     "target": "/",
+     "value": ""
+    },
+    {
+     "command": "type",
+     "target": "css=#fullName",
+     "value": "Sam Rivera"
+    },
+    {
+     "command": "type",
+     "target": "css=#email",
+     "value": "sam@example.com"
+    },
+    {
+     "command": "type",
+     "target": "css=#confirmEmail",
+     "value": "sam@example.com"
+    },
+    {
+     "command": "type",
+     "target": "css=#password",
+     "value": "Blue2026sky"
+    },
+    {
+     "command": "type",
+     "target": "css=#confirmPassword",
+     "value": "Blue2026sky"
+    },
+    {
+     "command": "click",
+     "target": "css=#next",
+     "value": ""
+    },
+    {
+     "command": "waitForElementVisible",
+     "target": "css=#step-2",
+     "value": "2000"
+    },
+    {
+     "command": "executeScript",
+     "target": "if(document.getElementById('ind-2').getAttribute('aria-current')!=='step')throw new Error('ind-2 not current')",
+     "value": ""
+    },
+    {
+     "command": "executeScript",
+     "target": "document.getElementById('dob').value='1990-05-14'",
+     "value": ""
+    },
+    {
+     "command": "select",
+     "target": "css=#country",
+     "value": "label=United States"
+    },
+    {
+     "command": "select",
+     "target": "css=#state",
+     "value": "label=WA"
+    },
+    {
+     "command": "type",
+     "target": "css=#postalCode",
+     "value": "98101"
+    },
+    {
+     "command": "type",
+     "target": "css=#phone",
+     "value": "+12065550100"
+    },
+    {
+     "command": "click",
+     "target": "css=#next",
+     "value": ""
+    },
+    {
+     "command": "waitForElementVisible",
+     "target": "css=#step-3",
+     "value": "2000"
+    },
+    {
+     "command": "executeScript",
+     "target": "if(document.getElementById('ind-3').getAttribute('aria-current')!=='step')throw new Error('ind-3 not current')",
+     "value": ""
+    },
+    {
+     "command": "select",
+     "target": "css=#plan",
+     "value": "label=Pro"
+    },
+    {
+     "command": "executeScript",
+     "target": "document.getElementById('seats').value='2'",
+     "value": ""
+    },
+    {
+     "command": "executeScript",
+     "target": "document.getElementById('startDate').value='2027-01-04'",
+     "value": ""
+    },
+    {
+     "command": "executeScript",
+     "target": "document.getElementById('endDate').value='2027-06-30'",
+     "value": ""
+    },
+    {
+     "command": "check",
+     "target": "css=#terms",
+     "value": ""
+    },
+    {
+     "command": "click",
+     "target": "css=#submit",
+     "value": ""
+    },
+    {
+     "command": "waitForElementVisible",
+     "target": "css=#done",
+     "value": "2000"
+    },
+    {
+     "command": "assertText",
+     "target": "css=#done-title",
+     "value": "Welcome, Sam Rivera!"
+    },
+    {
+     "command": "assertText",
+     "target": "css=#summary dd[data-field=email]",
+     "value": "sam@example.com"
+    },
+    {
+     "command": "assertText",
+     "target": "css=#summary dd[data-field=country]",
+     "value": "US / WA"
+    },
+    {
+     "command": "assertText",
+     "target": "css=#summary dd[data-field=plan]",
+     "value": "pro × 2"
+    },
+    {
+     "command": "assertText",
+     "target": "css=#summary dd[data-field=dates]",
+     "value": "2027-01-04 to 2027-06-30"
+    }
+   ]
+  }
+ ]
+}

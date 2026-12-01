@@ -108,8 +108,7 @@ pub fn install(cfg: &Config) -> Result<()> {
 
 /// `.env` holds keys: owner-only.
 fn restrict(path: &Path) -> Result<()> {
-    use std::os::unix::fs::PermissionsExt;
-    std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600))?;
+    cs_core::platform::owner_only(path)?;
     Ok(())
 }
 
@@ -129,16 +128,19 @@ fn compose(cfg: &Config) -> Command {
 /// standalone `docker-compose` (Homebrew + Colima).
 fn compose_command() -> Command {
     let docker = find_bin("docker");
-    let has_plugin = Command::new(&docker)
+    let has_plugin = cs_core::platform::no_window(&mut Command::new(&docker))
         .args(["compose", "version"])
         .output()
         .is_ok_and(|o| o.status.success());
     if has_plugin {
         let mut c = Command::new(docker);
+        cs_core::platform::no_window(&mut c);
         c.arg("compose");
         c
     } else {
-        Command::new(find_bin("docker-compose"))
+        let mut c = Command::new(find_bin("docker-compose"));
+        cs_core::platform::no_window(&mut c);
+        c
     }
 }
 
@@ -148,10 +150,10 @@ fn find_bin(name: &str) -> PathBuf {
         "/opt/homebrew/bin",
         "/usr/local/bin",
         "/Applications/Docker.app/Contents/Resources/bin",
+        r"C:\Program Files\Docker\Docker\resources\bin",
     ]
     .iter()
-    .map(|d| PathBuf::from(d).join(name))
-    .find(|p| p.is_file())
+    .find_map(|d| cs_core::platform::find_program(name, std::ffi::OsStr::new(d)))
     .unwrap_or_else(|| PathBuf::from(name))
 }
 

@@ -1,0 +1,123 @@
+{
+  "id": "site-seo",
+  "version": "2.0",
+  "name": "commonshell.com SEO tags",
+  "url": "http://127.0.0.1:4317",
+  "urls": [
+    "http://127.0.0.1:4317"
+  ],
+  "plugins": [],
+  "suites": [],
+  "tests": [
+    {
+      "id": "seo-1",
+      "name": "SEO-1 desktop subpage titles, descriptions, canonical, Open Graph, Twitter and JSON-LD",
+      "commands": [
+        {
+          "command": "open",
+          "target": "/muse/",
+          "value": "",
+          "id": "c1",
+          "comment": "case 1"
+        },
+        {
+          "command": "executeScript",
+          "target": "var q=function(s){var e=document.querySelector(s);return e?(e.content||e.href):''};var u='https://commonshell.com/muse/';var f=[];if(document.title.length>65)f.push('title len '+document.title.length);var d=q('meta[name=description]');if(d.length<50||d.length>160)f.push('desc len '+d.length);if(q('link[rel=canonical]')!==u)f.push('canonical '+q('link[rel=canonical]'));if(q('meta[property=\"og:url\"]')!==u)f.push('og:url');if(!q('meta[property=\"og:title\"]')||!q('meta[property=\"og:description\"]')||!q('meta[property=\"og:image\"]'))f.push('og');if(q('meta[name=\"twitter:card\"]')!=='summary_large_image')f.push('twitter');if(q('meta[name=robots]').indexOf('index, follow')!==0)f.push('robots');var ld=[].map.call(document.querySelectorAll('script[type=\"application/ld+json\"]'),function(s){return JSON.parse(s.textContent)});var ty=ld.map(function(o){return o['@type']});[\"SoftwareApplication\", \"BreadcrumbList\"].forEach(function(x){if(ty.indexOf(x)<0)f.push('no '+x)});var bc=ld.filter(function(o){return o['@type']==='BreadcrumbList'})[0];if(!bc||bc.itemListElement[0].name!=='Commonshell'||bc.itemListElement[bc.itemListElement.length-1].item!==u)f.push('breadcrumb');if(document.title!==\"cs-muse: connect any AI agent or MCP client to Commonshell\")f.push('title '+document.title);if(f.length)throw new Error(f.join('; '));return 1;",
+          "value": "",
+          "id": "c2",
+          "comment": ""
+        },
+        {
+          "command": "open",
+          "target": "/muse/",
+          "value": "",
+          "id": "c3",
+          "comment": "case 2"
+        },
+        {
+          "command": "executeScript",
+          "target": "['header nav','footer'].forEach(function(s){['/research/','/docs/mcp/'].forEach(function(h){if(!document.querySelector(s+' a[href=\"'+h+'\"]'))throw new Error(s+' lacks '+h)})});return 1;",
+          "value": "",
+          "id": "c4",
+          "comment": ""
+        },
+        {
+          "command": "open",
+          "target": "/research/",
+          "value": "",
+          "id": "c5",
+          "comment": "case 3"
+        },
+        {
+          "command": "executeScript",
+          "target": "var q=function(s){var e=document.querySelector(s);return e?(e.content||e.href):''};var u='https://commonshell.com/research/';var f=[];if(document.title.length>65)f.push('title len '+document.title.length);var d=q('meta[name=description]');if(d.length<50||d.length>160)f.push('desc len '+d.length);if(q('link[rel=canonical]')!==u)f.push('canonical '+q('link[rel=canonical]'));if(q('meta[property=\"og:url\"]')!==u)f.push('og:url');if(!q('meta[property=\"og:title\"]')||!q('meta[property=\"og:description\"]')||!q('meta[property=\"og:image\"]'))f.push('og');if(q('meta[name=\"twitter:card\"]')!=='summary_large_image')f.push('twitter');if(q('meta[name=robots]').indexOf('index, follow')!==0)f.push('robots');var ld=[].map.call(document.querySelectorAll('script[type=\"application/ld+json\"]'),function(s){return JSON.parse(s.textContent)});var ty=ld.map(function(o){return o['@type']});[\"CollectionPage\", \"BreadcrumbList\"].forEach(function(x){if(ty.indexOf(x)<0)f.push('no '+x)});var bc=ld.filter(function(o){return o['@type']==='BreadcrumbList'})[0];if(!bc||bc.itemListElement[0].name!=='Commonshell'||bc.itemListElement[bc.itemListElement.length-1].item!==u)f.push('breadcrumb');if(f.length)throw new Error(f.join('; '));return 1;",
+          "value": "",
+          "id": "c6",
+          "comment": ""
+        },
+        {
+          "command": "open",
+          "target": "/research/test-tokens/",
+          "value": "",
+          "id": "c7",
+          "comment": "case 4"
+        },
+        {
+          "command": "executeScript",
+          "target": "var q=function(s){var e=document.querySelector(s);return e?(e.content||e.href):''};var u='https://commonshell.com/research/test-tokens/';var f=[];if(document.title.length>65)f.push('title len '+document.title.length);var d=q('meta[name=description]');if(d.length<50||d.length>160)f.push('desc len '+d.length);if(q('link[rel=canonical]')!==u)f.push('canonical '+q('link[rel=canonical]'));if(q('meta[property=\"og:url\"]')!==u)f.push('og:url');if(!q('meta[property=\"og:title\"]')||!q('meta[property=\"og:description\"]')||!q('meta[property=\"og:image\"]'))f.push('og');if(q('meta[name=\"twitter:card\"]')!=='summary_large_image')f.push('twitter');if(q('meta[name=robots]').indexOf('index, follow')!==0)f.push('robots');var ld=[].map.call(document.querySelectorAll('script[type=\"application/ld+json\"]'),function(s){return JSON.parse(s.textContent)});var ty=ld.map(function(o){return o['@type']});[\"ScholarlyArticle\", \"BreadcrumbList\"].forEach(function(x){if(ty.indexOf(x)<0)f.push('no '+x)});var bc=ld.filter(function(o){return o['@type']==='BreadcrumbList'})[0];if(!bc||bc.itemListElement[0].name!=='Commonshell'||bc.itemListElement[bc.itemListElement.length-1].item!==u)f.push('breadcrumb');if(document.title!==\"Token cost of agent-driven UI testing: Commonshell research\")f.push('title '+document.title);if(q('meta[property=\"og:type\"]')!==\"article\")f.push('og:type');if(ld[0].datePublished!==\"2026-11-24\")f.push('date');if(f.length)throw new Error(f.join('; '));return 1;",
+          "value": "",
+          "id": "c8",
+          "comment": ""
+        },
+        {
+          "command": "open",
+          "target": "/research/memory-for-agents/",
+          "value": "",
+          "id": "c9",
+          "comment": "case 5"
+        },
+        {
+          "command": "executeScript",
+          "target": "var q=function(s){var e=document.querySelector(s);return e?(e.content||e.href):''};var u='https://commonshell.com/research/memory-for-agents/';var f=[];if(document.title.length>65)f.push('title len '+document.title.length);var d=q('meta[name=description]');if(d.length<50||d.length>160)f.push('desc len '+d.length);if(q('link[rel=canonical]')!==u)f.push('canonical '+q('link[rel=canonical]'));if(q('meta[property=\"og:url\"]')!==u)f.push('og:url');if(!q('meta[property=\"og:title\"]')||!q('meta[property=\"og:description\"]')||!q('meta[property=\"og:image\"]'))f.push('og');if(q('meta[name=\"twitter:card\"]')!=='summary_large_image')f.push('twitter');if(q('meta[name=robots]').indexOf('index, follow')!==0)f.push('robots');var ld=[].map.call(document.querySelectorAll('script[type=\"application/ld+json\"]'),function(s){return JSON.parse(s.textContent)});var ty=ld.map(function(o){return o['@type']});[\"Article\", \"BreadcrumbList\"].forEach(function(x){if(ty.indexOf(x)<0)f.push('no '+x)});var bc=ld.filter(function(o){return o['@type']==='BreadcrumbList'})[0];if(!bc||bc.itemListElement[0].name!=='Commonshell'||bc.itemListElement[bc.itemListElement.length-1].item!==u)f.push('breadcrumb');if(f.length)throw new Error(f.join('; '));return 1;",
+          "value": "",
+          "id": "c10",
+          "comment": ""
+        },
+        {
+          "command": "open",
+          "target": "/docs/mcp/",
+          "value": "",
+          "id": "c11",
+          "comment": "case 6"
+        },
+        {
+          "command": "executeScript",
+          "target": "var q=function(s){var e=document.querySelector(s);return e?(e.content||e.href):''};var u='https://commonshell.com/docs/mcp/';var f=[];if(document.title.length>65)f.push('title len '+document.title.length);var d=q('meta[name=description]');if(d.length<50||d.length>160)f.push('desc len '+d.length);if(q('link[rel=canonical]')!==u)f.push('canonical '+q('link[rel=canonical]'));if(q('meta[property=\"og:url\"]')!==u)f.push('og:url');if(!q('meta[property=\"og:title\"]')||!q('meta[property=\"og:description\"]')||!q('meta[property=\"og:image\"]'))f.push('og');if(q('meta[name=\"twitter:card\"]')!=='summary_large_image')f.push('twitter');if(q('meta[name=robots]').indexOf('index, follow')!==0)f.push('robots');var ld=[].map.call(document.querySelectorAll('script[type=\"application/ld+json\"]'),function(s){return JSON.parse(s.textContent)});var ty=ld.map(function(o){return o['@type']});[\"TechArticle\", \"BreadcrumbList\"].forEach(function(x){if(ty.indexOf(x)<0)f.push('no '+x)});var bc=ld.filter(function(o){return o['@type']==='BreadcrumbList'})[0];if(!bc||bc.itemListElement[0].name!=='Commonshell'||bc.itemListElement[bc.itemListElement.length-1].item!==u)f.push('breadcrumb');if(document.title!==\"Commonshell MCP server: tools for coding agents\")f.push('title '+document.title);if(f.length)throw new Error(f.join('; '));return 1;",
+          "value": "",
+          "id": "c12",
+          "comment": ""
+        }
+      ]
+    },
+    {
+      "id": "seo-2",
+      "name": "SEO-2 phone /muse/ header fits the width (run with --mobile)",
+      "commands": [
+        {
+          "command": "open",
+          "target": "/muse/",
+          "value": "",
+          "id": "c1",
+          "comment": "case 7"
+        },
+        {
+          "command": "executeScript",
+          "target": "if(innerWidth>500)throw new Error('width '+innerWidth);if(document.documentElement.scrollWidth>innerWidth)throw new Error('sideways '+document.documentElement.scrollWidth);[].forEach.call(document.querySelectorAll('header nav a'),function(a){var r=a.getBoundingClientRect();if(r.right>innerWidth)throw new Error('nav off screen: '+a.textContent+' '+r.right)});return 1;",
+          "value": "",
+          "id": "c2",
+          "comment": ""
+        }
+      ]
+    }
+  ]
+}

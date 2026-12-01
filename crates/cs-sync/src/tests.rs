@@ -23,6 +23,7 @@ async fn dev(name: &str) -> Dev {
     let cfg = SyncConfig {
         device_name: Some(name.into()),
         relay: false,
+        ..Default::default()
     };
     let node = Node::start(store.clone(), &dir, &cfg).await.unwrap();
     Dev { node, store, dir }

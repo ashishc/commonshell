@@ -8,6 +8,8 @@
 //     --intel Commonshell_0.2.0_universal.app.tar.gz --out dist-release
 // The archive's name is the URL path under --base-url. Upload the archives and latest.json
 // there (the release bucket). Never reuse a version number: installed apps compare versions.
+// --merge OLD.json keeps the platforms OLD.json already lists for the same version
+// (scripts/release-windows.sh adds Windows to the Mac release this way).
 
 import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
@@ -23,17 +25,30 @@ const baseUrl = opt("base-url")?.replace(/\/$/, "");
 const notes = opt("notes") ?? "";
 const arm = opt("arm");
 const intel = opt("intel");
+const windows = opt("windows"); // the NSIS setup .exe; Tauri's Windows updater runs it
 const outDir = opt("out") ?? "dist-release";
+const merge = opt("merge");
 
-if (!version || !baseUrl || (!arm && !intel)) {
-  console.error("usage: --version X --base-url URL (--arm FILE | --intel FILE | both) [--notes TEXT] [--out DIR]");
+if (!version || !baseUrl || (!arm && !intel && !windows)) {
+  console.error("usage: --version X --base-url URL (--arm FILE | --intel FILE | --windows FILE, any mix) [--notes TEXT] [--out DIR]");
   process.exit(1);
 }
 
 const platforms = {};
+let mergedNotes;
+if (merge) {
+  const old = JSON.parse(readFileSync(merge, "utf8"));
+  if (old.version !== version) {
+    console.error(`${merge} is for ${old.version}, not ${version}: release that version for every platform first`);
+    process.exit(1);
+  }
+  Object.assign(platforms, old.platforms);
+  mergedNotes = old.notes;
+}
 for (const [key, file] of [
   ["darwin-aarch64", arm],
   ["darwin-x86_64", intel],
+  ["windows-x86_64", windows],
 ]) {
   if (!file) continue;
   // Tauri writes the signature next to each archive; the app refuses any archive it does not verify.
@@ -44,7 +59,7 @@ for (const [key, file] of [
   copyFileSync(file, join(outDir, name));
 }
 
-const manifest = { version, notes, pub_date: new Date().toISOString(), platforms };
+const manifest = { version, notes: notes || mergedNotes || "", pub_date: new Date().toISOString(), platforms };
 mkdirSync(outDir, { recursive: true });
 writeFileSync(join(outDir, "latest.json"), `${JSON.stringify(manifest, null, 2)}\n`);
 console.log(`wrote ${join(outDir, "latest.json")} for ${version} (${Object.keys(platforms).join(", ")})`);

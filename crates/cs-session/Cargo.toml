@@ -21,6 +21,14 @@ vt100 = "0.18.1"
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
 trash = "=5.2.9"
 
+# Finding Claude Code or Kiro started by hand in a shell tab (see `cli`).
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = [
+  "Win32_Foundation",
+  "Win32_System_Diagnostics_ToolHelp",
+  "Win32_System_Threading",
+] }
+
 [dev-dependencies]
 tempfile = "3"
 # The test bridge (examples/bridge.rs) also serves test history and the

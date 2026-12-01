@@ -79,6 +79,7 @@ async function render() {
     $("code").value = s.code;
     setup(s.code);
   }
+  renderRelay(s?.relay);
 }
 
 // The relay in a connection code, e.g. https://use1-1.relay.n0.iroh.link (public).

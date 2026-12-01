@@ -1462,6 +1462,7 @@ dependencies = [
  "tokenizers",
  "tokio",
  "toml 1.2.1+spec-1.1.0",
+ "uds_windows",
 ]
 
 [[package]]
@@ -1537,11 +1538,14 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "base64 0.23.1",
+ "chrono",
  "cs-core",
  "cs-session",
  "cs-sync",
  "iroh",
+ "rand 0.10.3",
  "reqwest",
+ "serde",
  "serde_json",
  "tempfile",
  "tokio",
@@ -1569,6 +1573,7 @@ dependencies = [
  "trash",
  "uuid",
  "vt100",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -1582,6 +1587,7 @@ dependencies = [
  "iroh",
  "qrcode",
  "rand 0.10.3",
+ "rustls-pki-types",
  "serde",
  "serde_json",
  "tokio",
@@ -1619,8 +1625,10 @@ dependencies = [
  "cs-session",
  "cs-sync",
  "iroh",
+ "iroh-relay",
  "js-sys",
  "n0-future",
+ "rustls-pki-types",
  "serde",
  "serde_json",
  "tempfile",
@@ -3709,6 +3717,7 @@ version = "1.4.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e3689cab508af9bcef7816c1201b403595ec6aa20e7d15e1f9683bb4be4a5b17"
 dependencies = [
+ "axum",
  "backon",
  "blake3",
  "bytes",
@@ -3741,6 +3750,7 @@ dependencies = [
  "rustls",
  "rustls-pki-types",
  "serde",
+ "simple-dns",
  "smallvec",
  "strum",
  "time",

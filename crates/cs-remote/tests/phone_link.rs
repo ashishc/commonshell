@@ -59,6 +59,7 @@ fn cfg(name: &str) -> SyncConfig {
     SyncConfig {
         device_name: Some(name.into()),
         relay: false,
+        ..Default::default()
     }
 }
 

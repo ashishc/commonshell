@@ -202,7 +202,7 @@ pub fn parse_sessions(json: &str) -> Vec<Saved> {
 
 /// The conversations Kiro has saved for `cwd` (none if it can't say).
 pub fn saved_sessions(bin: &Path, cwd: &Path, path_env: &std::ffi::OsStr) -> Vec<Saved> {
-    std::process::Command::new(bin)
+    crate::spawn::no_window(&mut std::process::Command::new(bin))
         .args(["chat", "--list-sessions", "-f", "json"])
         .current_dir(cwd)
         .env("PATH", path_env)

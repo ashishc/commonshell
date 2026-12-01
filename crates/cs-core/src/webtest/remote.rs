@@ -88,7 +88,7 @@ pub fn detached_reason(reason: &str) -> String {
         }
         "stopped_by_user" => "stopped by user (Stop in the Commonshell extension)".into(),
         "target_closed" => "target closed (Chrome detached the debugger; did the page crash?)".into(),
-        "link_lost" => "link lost (the browser's connection to this Mac dropped)".into(),
+        "link_lost" => "link lost (the browser's connection to this computer dropped)".into(),
         "not_running" | "closed" => "the run is no longer active in the browser".into(),
         other => format!("detached ({other})"),
     }

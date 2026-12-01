@@ -99,18 +99,26 @@ pub fn find(custom: &[Engine], id: &str) -> Option<Engine> {
 /// Where `program` is: itself if it is a path that can be run, else the
 /// first match on `path`.
 pub fn resolve(program: &str, path: &std::ffi::OsStr) -> Option<std::path::PathBuf> {
-    use std::os::unix::fs::PermissionsExt;
-    let runnable = |p: &std::path::Path| {
-        p.metadata()
-            .is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
+    let names: Vec<String> = if cfg!(windows) && std::path::Path::new(program).extension().is_none() {
+        // `claude` is `claude.exe` on Windows; npm's programs are `.cmd`.
+        ["exe", "cmd", "bat", "com"].iter().map(|ext| format!("{program}.{ext}")).chain([program.to_string()]).collect()
+    } else {
+        vec![program.to_string()]
     };
-    if program.contains('/') {
+    let runnable = |p: &std::path::Path| {
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            p.metadata().is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
+        }
+        #[cfg(not(unix))]
+        p.is_file()
+    };
+    if program.contains('/') || program.contains('\\') {
         let p = std::path::PathBuf::from(program);
-        return runnable(&p).then_some(p);
+        return names.iter().map(|n| p.with_file_name(std::path::Path::new(n).file_name().unwrap_or_default())).find(|p| runnable(p));
     }
-    std::env::split_paths(path)
-        .map(|dir| dir.join(program))
-        .find(|p| runnable(p))
+    std::env::split_paths(path).flat_map(|dir| names.iter().map(move |n| dir.join(n))).find(|p| runnable(p))
 }
 
 /// Whether `program` can be run.
@@ -166,10 +174,13 @@ mod tests {
     #[test]
     fn detection_looks_on_the_path() {
         let dir = tempfile::tempdir().unwrap();
-        let bin = dir.path().join("opencode");
+        let bin = dir.path().join(if cfg!(windows) { "opencode.cmd" } else { "opencode" });
         std::fs::write(&bin, "#!/bin/sh\n").unwrap();
-        use std::os::unix::fs::PermissionsExt;
-        std::fs::set_permissions(&bin, std::fs::Permissions::from_mode(0o755)).unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(&bin, std::fs::Permissions::from_mode(0o755)).unwrap();
+        }
         let v = views(&[], dir.path().as_os_str());
         assert_eq!(v[0].id, CLAUDE);
         let find = |id: &str| v.iter().find(|e| e.id == id).unwrap().installed;

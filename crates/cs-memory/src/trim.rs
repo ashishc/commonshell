@@ -76,6 +76,7 @@ mod tests {
         }
     }
 
+    #[cfg(unix)] // runs the rewrite in bash with make and seq
     #[test]
     fn the_rewritten_command_runs_and_keeps_failures() {
         let run = |inner: &str| {

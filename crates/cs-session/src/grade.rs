@@ -91,10 +91,17 @@ pub enum Action {
 /// Paths no agent may write without the person: Commonshell's own state,
 /// every agent's hooks and settings, memory files, keys, git internals.
 /// (The MemoryTrap lesson: memory and hooks must not be agent-writable.)
-fn protected(path: &Path, home: &Path) -> bool {
+/// A path as text for the checks below: on Windows with `/` between folders
+/// and in lower case (its file system ignores case, so `.GIT` is `.git`).
+fn path_text(path: &Path) -> String {
     let p = path.to_string_lossy();
-    let h = home.to_string_lossy();
-    let under = |rel: &str| p.starts_with(&format!("{h}/{rel}"));
+    if cfg!(windows) { p.replace('\\', "/").to_lowercase() } else { p.into_owned() }
+}
+
+fn protected(path: &Path, home: &Path) -> bool {
+    let p = path_text(path);
+    let h = path_text(home);
+    let under = |rel: &str| p.starts_with(&path_text(Path::new(&format!("{h}/{rel}"))));
     under(".commonshell")
         // The data folder from before the rename (or its link to the new one).
         || under(&format!(".{}", crate::legacy::APP_NAME))
@@ -119,11 +126,12 @@ fn protected(path: &Path, home: &Path) -> bool {
 
 /// Files that hold secrets: reading them is not routine.
 fn secret(path: &Path) -> bool {
-    let p = path.to_string_lossy();
+    let p = path_text(path);
     let name = path
         .file_name()
         .map(|n| n.to_string_lossy().to_string())
         .unwrap_or_default();
+    let name = if cfg!(windows) { name.to_lowercase() } else { name };
     name == ".env"
         || name.starts_with(".env.")
         || name.ends_with(".pem")

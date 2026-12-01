@@ -1,6 +1,6 @@
 import { Check, Copy, FolderPlus, LogOut, RefreshCw, Search, Trash2, UserPlus, Users } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
-import { timeAgo } from "../format";
+import { computer, timeAgo } from "../format";
 import { library, teamAvailable, type Collection, type Hit } from "../team";
 import { teams, type Role, type Team, type TeamInvite, type TeamMember } from "../teams";
 import { Card, Row, inputClass } from "./SettingsPanel";
@@ -223,7 +223,7 @@ function StartCard(props: {
           className="mt-3 flex flex-col gap-2"
         >
           <p className="text-[length:calc(12px*var(--cs-text,1))] text-dim">
-            Lost every Mac in the team? Point at the backup folder and paste the recovery key.
+            Lost every computer in the team? Point at the backup folder and paste the recovery key.
           </p>
           <input
             data-testid="team-restore-path"
@@ -350,7 +350,7 @@ function TeamCard({
             disabled={busy}
             className={quietButtonClass}
           >
-            <Trash2 size={14} /> Remove from this Mac
+            <Trash2 size={14} /> Remove from this {computer}
           </button>
         </div>
       </Card>
@@ -511,7 +511,7 @@ function BackupSection(props: {
           <p className="text-[length:calc(13px*var(--cs-text,1))] font-medium text-fg">Backup</p>
           <p data-testid="team-backup-status" className="mt-0.5 text-[length:calc(12px*var(--cs-text,1))] text-dim">
             {!b
-              ? "Off. Back up to a folder your cloud drive syncs; it's encrypted on this Mac first."
+              ? `Off. Back up to a folder your cloud drive syncs; it's encrypted on this ${computer} first.`
               : b.last_error
                 ? `Last backup failed: ${b.last_error}`
                 : `To ${b.dir}${b.last_at ? ` · last ${timeAgo(Date.parse(b.last_at) / 1000)}` : ""}`}
@@ -532,7 +532,7 @@ function BackupSection(props: {
               type="button"
               data-testid="team-backup-off"
               disabled={busy}
-              onClick={() => void act(() => teams.backupSet(team.id, null), "Backup is off on this Mac.")}
+              onClick={() => void act(() => teams.backupSet(team.id, null), `Backup is off on this ${computer}.`)}
               className={quietButtonClass}
             >
               Turn off
@@ -607,7 +607,7 @@ function MemberRow(props: {
 }): React.JSX.Element {
   const m = props.member;
   const status = m.this_device
-    ? "This Mac"
+    ? `This ${computer}`
     : m.last_error
       ? "Not reachable right now"
       : m.last_sync_at

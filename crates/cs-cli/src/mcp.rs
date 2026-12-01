@@ -942,7 +942,7 @@ pub(crate) fn notify_user(title: Option<&str>, message: &str) -> Result<Value> {
         .ok()
         .filter(|s| !s.is_empty())
         .context("notifications work only in sessions started in Commonshell")?;
-    let mut stream = std::os::unix::net::UnixStream::connect(cs_core::webtest::live_socket_path()?)
+    let mut stream = cs_core::platform::UnixStream::connect(cs_core::webtest::live_socket_path()?)
         .context("Commonshell isn't running, so it can't show a notification")?;
     stream.set_read_timeout(Some(std::time::Duration::from_secs(3)))?;
     let request = json!({"type": "notify", "session": session, "title": title, "message": message});

@@ -92,7 +92,6 @@ pub fn log(cfg: &Config, msg: &str) {
 /// Start `cs memory worker --phase <phase>` detached from the hook, so the
 /// hook returns immediately and Claude Code never waits on it.
 pub fn spawn_worker(cfg: &Config, cs_bin: &Path, phase: Phase) {
-    use std::os::unix::process::CommandExt;
     let _ = std::fs::create_dir_all(&cfg.home);
     let log = OpenOptions::new()
         .create(true)
@@ -110,8 +109,8 @@ pub fn spawn_worker(cfg: &Config, cs_bin: &Path, phase: Phase) {
         },
     ])
     .stdin(Stdio::null())
-    .stdout(Stdio::null())
-    .process_group(0);
+    .stdout(Stdio::null());
+    cs_core::platform::detach(&mut cmd);
     match log {
         Ok(f) => cmd.stderr(f),
         Err(_) => cmd.stderr(Stdio::null()),
@@ -410,7 +409,6 @@ pub fn turn_end(cfg: &Config, input: &HookInput, cs_bin: &Path) -> Result<()> {
 
 /// Start `cs memory summarise-turn` detached, so the turn ends at once.
 fn spawn_summary(cfg: &Config, cs_bin: &Path, session_id: &str, transcript: &Path, cwd: &Path) {
-    use std::os::unix::process::CommandExt;
     let log_file = OpenOptions::new().create(true).append(true).open(cfg.log_path());
     let mut cmd = Command::new(cs_bin);
     cmd.args(["memory", "summarise-turn", "--session", session_id])
@@ -419,8 +417,8 @@ fn spawn_summary(cfg: &Config, cs_bin: &Path, session_id: &str, transcript: &Pat
         .arg("--cwd")
         .arg(cwd)
         .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .process_group(0);
+        .stdout(Stdio::null());
+    cs_core::platform::detach(&mut cmd);
     match log_file {
         Ok(f) => cmd.stderr(f),
         Err(_) => cmd.stderr(Stdio::null()),

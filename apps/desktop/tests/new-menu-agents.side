@@ -346,8 +346,8 @@
           "id": "NA-4-19"
         },
         {
-          "command": "storeAttribute",
-          "target": "css=[data-testid=session-new]@title",
+          "command": "executeScript",
+          "target": "return document.querySelector('[data-testid=session-new]').title.replace('(Ctrl+Shift+T)', '(⌘T)')",
           "value": "t",
           "id": "NA-4-20"
         },
@@ -466,8 +466,8 @@
           "id": "NA-4-39"
         },
         {
-          "command": "storeAttribute",
-          "target": "css=[data-testid=session-new]@title",
+          "command": "executeScript",
+          "target": "return document.querySelector('[data-testid=session-new]').title.replace('(Ctrl+Shift+T)', '(⌘T)')",
           "value": "t",
           "id": "NA-4-40"
         },

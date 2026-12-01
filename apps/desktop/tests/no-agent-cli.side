@@ -1,0 +1,122 @@
+{
+  "version": "2.0",
+  "name": "No agent CLI banner",
+  "url": "http://localhost:1420",
+  "tests": [
+    {
+      "name": "neither installed: banner shows, Set up opens Setup",
+      "commands": [
+        {
+          "command": "open",
+          "target": "/tests/harness/no-agent.html",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=no-agent-cli]",
+          "value": "15000"
+        },
+        {
+          "command": "assertText",
+          "target": "css=[data-testid=no-agent-cli] > span",
+          "value": "Neither Claude Code nor Kiro CLI is installed. Sessions need one of them to run."
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=no-agent-setup]",
+          "value": ""
+        },
+        {
+          "command": "assertElementNotPresent",
+          "target": "css=[data-testid=no-agent-cli]",
+          "value": ""
+        },
+        {
+          "command": "assertElementPresent",
+          "target": "css=body[data-setup='1']",
+          "value": ""
+        }
+      ]
+    },
+    {
+      "name": "dismiss closes it without Set up",
+      "commands": [
+        {
+          "command": "open",
+          "target": "/tests/harness/no-agent.html",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=no-agent-cli]",
+          "value": "15000"
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=no-agent-dismiss]",
+          "value": ""
+        },
+        {
+          "command": "assertElementNotPresent",
+          "target": "css=[data-testid=no-agent-cli]",
+          "value": ""
+        },
+        {
+          "command": "assertElementNotPresent",
+          "target": "css=body[data-setup]",
+          "value": ""
+        }
+      ]
+    },
+    {
+      "name": "only Claude Code installed: no banner",
+      "commands": [
+        {
+          "command": "open",
+          "target": "/tests/harness/no-agent.html?claude",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "id=loaded",
+          "value": "15000"
+        },
+        {
+          "command": "pause",
+          "target": "1000",
+          "value": ""
+        },
+        {
+          "command": "assertElementNotPresent",
+          "target": "css=[data-testid=no-agent-cli]",
+          "value": ""
+        }
+      ]
+    },
+    {
+      "name": "only Kiro CLI installed: no banner",
+      "commands": [
+        {
+          "command": "open",
+          "target": "/tests/harness/no-agent.html?kiro",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "id=loaded",
+          "value": "15000"
+        },
+        {
+          "command": "pause",
+          "target": "1000",
+          "value": ""
+        },
+        {
+          "command": "assertElementNotPresent",
+          "target": "css=[data-testid=no-agent-cli]",
+          "value": ""
+        }
+      ]
+    }
+  ]
+}
