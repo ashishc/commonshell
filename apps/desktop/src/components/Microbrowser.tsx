@@ -22,6 +22,7 @@ import {
 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { keys } from "../format";
 
 // The microbrowser: one desktop browser, shared by the user (who uses it
 // like any browser, full screen) and Claude (whose .side tests run in it with
@@ -965,7 +966,7 @@ function BrowseView(props: { source: RunSource; suggestUrl: string; phone: boole
           <ArrowRight size={15} strokeWidth={2} />
         </button>
       )}
-      <button type="button" title="Reload (⌘R)" aria-label="Reload" disabled={!open} onClick={() => void act({ action: "reload" })} className={iconButton}>
+      <button type="button" title={`Reload (${keys("⌘R")})`} aria-label="Reload" disabled={!open} onClick={() => void act({ action: "reload" })} className={iconButton}>
         <RotateCw size={14} strokeWidth={2} />
       </button>
       <input

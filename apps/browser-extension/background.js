@@ -11,7 +11,7 @@
 //    agent's calls (test_call) there, under the rules in policy.js.
 
 import init, { CsDevice } from "./pkg/cs_web.js";
-import { checkNonce, checkRunName, checkFrom, isAllowedPage, isAllowedCommand, parseDomains } from "./policy.js";
+import { checkNonce, checkRunName, checkFrom, isAllowedPage, isAllowedCommand, parseDomains, checkRelayUrl } from "./policy.js";
 import { BINDING, RECORDER, RECORDER_OFF, RECORDER_ON, addStep } from "./recorder.js";
 
 const KEEPALIVE_MS = 20_000;
@@ -63,6 +63,12 @@ async function count(event, props = {}) {
 }
 
 // ------------------------------------------------------------------ device
+
+// Which relays the link uses: n0's public ones, or your own
+// ({mode: "own", urls: [...], token?}). Stored in chrome.storage.local.relay.
+async function getRelay() {
+  return (await chrome.storage.local.get("relay")).relay ?? { mode: "n0" };
+}
 
 let device = null;
 let deviceObj = null; // the started device, for relay_up()
@@ -516,7 +522,8 @@ async function handle(msg) {
       let myRelay = now.myRelay;
       if (msg.myRelay !== undefined) {
         myRelay = String(msg.myRelay ?? "").trim().replace(/\/+$/, "");
-        if (myRelay && !/^https?:\/\/[^\s/]+/.test(myRelay)) throw new Error("a relay URL starts with https:// (or http:// for one on your network)");
+        const bad = myRelay && checkRelayUrl(myRelay);
+        if (bad) throw new Error(bad);
       }
       if (mode === "custom" && !myRelay) throw new Error("put in your relay's URL first");
       if (mode !== "remote" && tunnelPort) { await chrome.storage.local.set({ tunnelOn: false }); tunnelStop(); }

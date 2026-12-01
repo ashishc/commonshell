@@ -376,6 +376,9 @@ enum Proc {
         master: Box<dyn MasterPty + Send>,
         writer: Box<dyn Write + Send>,
         killer: Box<dyn ChildKiller + Send + Sync>,
+        /// The program the tab started (its shell, in a shell tab).
+        #[cfg_attr(not(windows), allow(dead_code))]
+        pid: Option<u32>,
     },
     Chat {
         stdin: Option<ChildStdin>,
@@ -1820,7 +1823,7 @@ impl Manager {
                 id,
                 generation,
                 &bin,
-                &["-l".into()],
+                &spawn::shell_tab_args(),
                 &spawn::usable_cwd(&cwd),
                 size,
             );
@@ -1942,6 +1945,7 @@ impl Manager {
         let reader = pair.master.try_clone_reader().map_err(|e| anyhow!("{e}"))?;
         let writer = pair.master.take_writer().map_err(|e| anyhow!("{e}"))?;
         let killer = child.clone_killer();
+        let pid = child.process_id();
 
         {
             let mut inner = self.lock();
@@ -1961,6 +1965,7 @@ impl Manager {
                 master: pair.master,
                 writer,
                 killer,
+                pid,
             });
         }
         (self.sink)(SessionEvent::PtyReset { id: id.into() });
@@ -1971,13 +1976,31 @@ impl Manager {
         thread::spawn(move || {
             let mut reader = reader;
             let mut buf = [0u8; 16 * 1024];
+            // Windows' ConPTY first asks where the cursor is and starts the
+            // program only once answered. The tab's terminal may not be on
+            // screen to answer (a tab in the background, or restored at
+            // launch), so answer here, once, and keep the question from it.
+            let mut asked = !cfg!(windows);
             loop {
                 match reader.read(&mut buf) {
                     Ok(0) | Err(_) => break,
                     Ok(n) => {
                         let mut inner = me.lock();
                         match inner.get(&sid) {
-                            Ok(s) if s.generation == generation => push_pty(&me.sink, s, &buf[..n]),
+                            Ok(s) if s.generation == generation => {
+                                let mut out = &buf[..n];
+                                let rest;
+                                if !asked && let Some(at) = out.windows(4).position(|w| w == b"\x1b[6n") {
+                                    asked = true;
+                                    if let Some(Proc::Pty { writer, .. }) = &mut s.proc {
+                                        let _ = writer.write_all(b"\x1b[1;1R");
+                                        let _ = writer.flush();
+                                    }
+                                    rest = [&out[..at], &out[at + 4..]].concat();
+                                    out = &rest;
+                                }
+                                push_pty(&me.sink, s, out)
+                            }
                             _ => break,
                         }
                     }
@@ -2018,6 +2041,7 @@ impl Manager {
     ) -> Result<()> {
         let history = chat::load_history(id);
         let mut command = Command::new(bin);
+        crate::spawn::no_window(&mut command);
         for var in spawn::PARENT_SESSION_VARS {
             command.env_remove(var);
         }
@@ -2783,11 +2807,23 @@ fn watch_cli(inner: &Mutex<Inner>, events: &mut Vec<SessionEvent>) {
     // Each shell's foreground process, its folder, and the agent seen there last time.
     let (shells, gone): (Vec<(String, i32, String, Option<i32>)>, Vec<String>) = {
         let inner = lock();
+        #[cfg(windows)]
+        let procs = inner
+            .sessions
+            .iter()
+            .any(|s| s.info.shell)
+            .then(cli::win::processes)
+            .unwrap_or_default();
         let mut shells = Vec::new();
         let mut gone = Vec::new();
         for s in inner.sessions.iter().filter(|s| s.info.shell) {
             let leader = match &s.proc {
+                #[cfg(unix)]
                 Some(Proc::Pty { master, .. }) => master.process_group_leader(),
+                // Windows consoles have no foreground process group: look
+                // for an agent among the shell's children.
+                #[cfg(windows)]
+                Some(Proc::Pty { pid: Some(shell), .. }) => cli::win::agent_child(&procs, *shell).map(|p| p as i32),
                 _ => None,
             };
             match leader {
@@ -3045,6 +3081,7 @@ fn stop(proc: Option<Proc>) {
             mut killer,
             master,
             writer,
+            ..
         }) => {
             let _ = killer.kill();
             drop(writer);
@@ -3248,6 +3285,7 @@ esac
         .into_owned()
     }
 
+    #[cfg(unix)] // runs the shell-script `fake_claude`
     #[test]
     fn terminal_session_runs_and_takes_input() {
         let dir = tempfile::tempdir().unwrap();
@@ -3307,6 +3345,7 @@ esac
         assert!(m.reopen(&agent.id).unwrap().agent);
     }
 
+    #[cfg(unix)] // runs the shell-script `fake_claude`
     #[test]
     fn parent_session_markers_are_not_inherited() {
         // SAFETY: tests in this module don't read this variable concurrently
@@ -3329,6 +3368,7 @@ esac
         );
     }
 
+    #[cfg(unix)] // runs the shell-script `fake_claude`
     #[test]
     fn chat_mode_asks_before_starting_in_an_untrusted_folder() {
         let dir = tempfile::tempdir().unwrap();
@@ -3366,6 +3406,7 @@ esac
         assert_eq!((s2.status, s2.prompt), (Status::Ready, None));
     }
 
+    #[cfg(unix)] // runs the shell-script `fake_claude`
     #[test]
     fn chat_session_round_trip() {
         let dir = tempfile::tempdir().unwrap();
@@ -3414,6 +3455,7 @@ esac
         assert_eq!(seqs, [0, 1, 2]);
     }
 
+    #[cfg(unix)] // runs the shell-script `fake_claude`
     #[test]
     fn mode_switch_restarts_running_sessions() {
         let dir = tempfile::tempdir().unwrap();
@@ -3483,6 +3525,29 @@ esac
     }
 
     #[test]
+    fn a_shell_tab_runs_the_systems_shell() {
+        let dir = tempfile::tempdir().unwrap();
+        let (m, _) = manager(dir.path());
+        let s = m.create_shell(Some(dir.path().to_string_lossy().into())).unwrap();
+        assert!(s.shell);
+        // PowerShell on Windows (cmd when $SHELL says so, as over SSH), the login shell elsewhere.
+        let shell = spawn::login_shell().file_name().unwrap_or_default().to_string_lossy().to_lowercase();
+        let sum: &[u8] = match shell.as_str() {
+            "powershell.exe" | "pwsh.exe" => b"6*7\r",
+            "cmd.exe" => b"set /a 6*7\r",
+            _ => b"echo $((6 * 7))\r",
+        };
+        m.write(&s.id, sum).unwrap();
+        // PowerShell can take several seconds to start on a cold machine.
+        let start = std::time::Instant::now();
+        while !pty_text(&m, &s.id).contains("42") {
+            assert!(start.elapsed() < Duration::from_secs(30), "no 42 in: {:?}", pty_text(&m, &s.id));
+            thread::sleep(Duration::from_millis(100));
+        }
+    }
+
+    #[cfg(unix)] // runs the shell-script `fake_claude`
+    #[test]
     fn shell_tabs_run_the_shell_and_ignore_the_mode() {
         let dir = tempfile::tempdir().unwrap();
         let (m, _) = manager(dir.path());
@@ -3524,6 +3589,7 @@ esac
         assert!(m.history().is_empty());
     }
 
+    #[cfg(unix)] // a shell-script stand-in for Claude Code
     #[test]
     fn terminal_menus_are_seen_and_answered_by_option() {
         let dir = tempfile::tempdir().unwrap();
@@ -3605,6 +3671,7 @@ esac
         wait_for(|| m.chat_log(&s.id).unwrap().iter().any(|i| matches!(i, ChatItem::Done { .. })));
     }
 
+    #[cfg(unix)] // runs the shell-script `fake_claude`
     #[test]
     fn tabs_and_settings_persist_and_restore_stopped() {
         let dir = tempfile::tempdir().unwrap();
@@ -3764,6 +3831,7 @@ esac
         m2.shutdown();
     }
 
+    #[cfg(unix)] // runs the shell-script `fake_claude`
     #[test]
     fn chat_sessions_name_themselves_and_manual_names_stick() {
         let dir = tempfile::tempdir().unwrap();
@@ -3803,6 +3871,7 @@ esac
         m.shutdown();
     }
 
+    #[cfg(unix)] // runs the shell-script `fake_claude`
     #[test]
     fn chat_permission_requests_wait_for_an_answer() {
         let dir = tempfile::tempdir().unwrap();
@@ -3862,6 +3931,7 @@ esac
         m.shutdown();
     }
 
+    #[cfg(unix)] // runs the shell-script `fake_claude`
     #[test]
     fn naming_can_be_turned_off() {
         let dir = tempfile::tempdir().unwrap();

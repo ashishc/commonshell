@@ -80,6 +80,7 @@ done
     let cfg = SyncConfig {
         device_name: Some("Test Mac".into()),
         relay: true,
+        ..Default::default()
     };
     let browsers = RemoteBrowsers::new();
     #[cfg(unix)]

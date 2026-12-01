@@ -1,0 +1,242 @@
+# Commonshell P2P protocol
+
+How a phone, a browser, another Mac or an AI agent (Muse) talks to a
+Commonshell Mac. Everything here is peer to peer: there is no Commonshell
+server, no account and no hosted API. The only third-party infrastructure is
+an optional **relay**, which forwards encrypted packets it cannot read.
+
+Code: `crates/cs-sync` (endpoint, pairing, device sync), `crates/cs-remote`
+(session and agent protocols, Mac side), `crates/cs-web` (the client the phone
+web app, the browser extension and `cs-muse` share), `crates/cs-team` (teams),
+`crates/cs-muse` (the agent CLI and MCP server).
+
+## 1. Transport: iroh
+
+Every device runs one [iroh](https://iroh.computer) endpoint (iroh 1.4).
+
+- **Identity.** Each device has an Ed25519 key pair. The public key is its
+  **endpoint ID** (peer ID), shown as 64 hex characters. The Mac's key is
+  `<data dir>/sync/device.key` (mode 0600), the phone web app's is in the
+  page's `localStorage`, the browser extension's in `chrome.storage.local`, and
+  `cs-muse`'s in `~/.config/commonshell-muse/identity.json` (0600).
+- **Encryption and authentication.** Connections are QUIC with TLS 1.3, where
+  each side authenticates with its raw Ed25519 key (no certificate
+  authorities). Dialling an endpoint ID pins that key: only the holder of the
+  private key can complete the handshake, and both sides learn the other's
+  ID (`conn.remote_id()`), which is what every trust check below uses.
+- **Protocols.** Each protocol is a QUIC ALPN on the same endpoint:
+
+  | ALPN | Purpose | Who may connect |
+  |---|---|---|
+  | `commonshell/pair/1` | Pairing with a one-time code | anyone holding a valid code |
+  | `commonshell/sync/1` | Automerge sync of the store between a person's devices | paired devices |
+  | `commonshell/session/1` | Phone/browser controlling sessions | paired devices |
+  | `commonshell/team/1` | Team learnings and member logs | team members (own signed member log) |
+  | `commonshell/agent/1` | AI agents submitting tasks | pairing (with a code), then paired agents only |
+
+  The first four also answer their old names (`pathfinder/pair/1` and so on,
+  `cs_core::legacy`) for devices on versions from before the rename. The agent
+  protocol is new and has no old name, on purpose (see §5).
+- **Addresses.** An `EndpointAddr` is the endpoint ID plus how to reach it:
+  zero or more **relay URLs** (its home relay) and zero or more **direct IP
+  addresses** (`ip:port`, LAN and public as discovered by iroh). The Mac keeps
+  its UDP port across restarts (`<data dir>/sync/port`), so a peer that only
+  knows a direct address can still reach it.
+- **Connecting.** iroh dials the direct addresses and the relay at the same
+  time. Traffic starts over whichever works first (usually the relay across
+  networks), then iroh **hole punches** and moves the connection to a direct
+  UDP path when it can. If the network blocks that (strict NAT, UDP blocked,
+  a browser, which can't send UDP), it stays on the relay. Either way the
+  traffic is the same end-to-end encrypted QUIC.
+- **Relays.** By default n0's public relays and n0's address lookup
+  (`presets::N0`), so devices on different networks find each other by ID.
+  With `sync.relay = false` only direct addresses are used. With
+  `sync.relay_urls` set (your own `iroh-relay`), nothing goes to n0: no public
+  relay and no public address lookup; the relay's access token
+  (`sync.relay_token` / `COMMONSHELL_RELAY_TOKEN`) is carried in pairing codes
+  so phones, browsers and agents use the same relay. A relay sees only
+  endpoint IDs and ciphertext.
+- **HTTP proxies.** Native clients (`cs-muse`) honour `HTTP_PROXY` /
+  `HTTPS_PROXY` (with `user:password@` if the proxy needs it): relay and
+  address lookup then go through the proxy as HTTPS (`CONNECT`), so a peer
+  with no UDP and only a proxy (an agent sandbox, a corporate network) still
+  connects over the relay. The proxy, like the relay, sees only ciphertext.
+
+## 2. Framing
+
+All protocols here use the same framing on one bidirectional QUIC stream:
+a 4-byte big-endian length, then that many bytes. Session and agent frames
+are UTF-8 JSON, at most 16 MiB; sync frames are Automerge sync messages, at
+most 64 MiB.
+
+## 3. Pairing (`commonshell/pair/1`)
+
+**The pairing code.** Settings → Phone on the Mac (or `Node::invite`) makes
+an invite and shows it as a QR code, a link
+(`https://app.commonshell.com/#pair=<code>`) and a copyable code:
+
+```
+cs1.<base64url, no padding, of this JSON>
+{
+  "addr":  {"id": "<Mac endpoint ID>", "addrs": [{"Relay": "https://…"}, {"Ip": "192.168.1.20:51234"}, …]},
+  "token": "<32 hex characters: 128 random bits>",
+  "name":  "<Mac's device name>",
+  "relay_token": "<only with your own relay>"
+}
+```
+
+So the code carries the **peer ID** (`addr.id`), the **relay address**
+(`Relay` entries) and the **direct IP addresses** (`Ip` entries) of the Mac,
+plus the one-time **token**. Old codes start with `pf1.`.
+
+**Rules for the token** (`cs_sync::Inner::take_token`):
+
+- valid for **10 minutes**, kept in memory only (a Mac restart voids it);
+- pairs **one** device: the first endpoint ID that presents it owns it; the
+  same ID may present it again (a phone retrying after a lost reply), any
+  other ID is refused;
+- compared in constant time;
+- given back if recording the pairing fails.
+
+**Exchange.** The new device dials `addr` on `commonshell/pair/1` (this pins
+the Mac's key) and sends one frame:
+
+```json
+{"token": "…", "name": "Pixel 9", "session_only": true}
+```
+
+The Mac replies `{"ok": true, "name": "Studio", "error": null}` (or `ok:
+false` with an error) and both close. On success the Mac adds the device's ID
+and name to the **device registry**, a list inside the replicated Automerge
+document (`<data dir>/sync/replica.automerge`). Every device trusts the
+registry's devices that are not revoked; removing a device marks it revoked,
+and a revoked device pairing again with a fresh code is let back in.
+
+- A native app (another Mac, the Android app) pairs with `session_only:
+  false`: it also syncs the store with the Mac (`commonshell/sync/1`).
+- The phone web app and browser extension pair with `session_only: true`
+  (listed in `sync/session-only.json`): trusted, but never synced with.
+
+After pairing, a device needs nothing but its own key and the Mac's
+`EndpointAddr`: the code is used up and is no longer a secret. What lets a
+device in from then on is its private key.
+
+## 4. Sessions (`commonshell/session/1`): phone ↔ Mac
+
+The phone opens one connection and one bidirectional stream. The Mac checks
+that the caller is a trusted device on connect and again on **every
+request**; a device revoked mid-connection is cut off (close code 2,
+`revoked`); an unpaired one is closed with code 2, `not paired`.
+
+Requests and replies:
+
+```json
+→ {"id": 7, "name": "send", "args": {"id": "<session id>", "text": "hi"}}
+← {"id": 7, "ok": true,  "value": {…}}
+← {"id": 7, "ok": false, "error": "…"}
+```
+
+Pushed events (no `id`):
+
+```json
+← {"event": {"type": "chat", "id": "<session>", "seq": 12, "item": {…}}}
+← {"event": {"type": "status", …}} / "title" / "sessions_changed" / "notify" / "files" / "resync"
+← {"event": {"type": "microbrowser", "event": {…}}}   (web test progress)
+← {"event": {"type": "browser_call", …}}             (browser extension only)
+```
+
+Terminal bytes are never pushed. The commands a phone may run are the
+allowlist `cs_remote::PHONE_COMMANDS`: listing, reading and reopening
+sessions and their history; sending messages, answering permission prompts
+and interrupting; creating and closing tabs; the session's files (inside its
+folder); permissions, settings (except `claude_path`, `app_start` and
+`phone_web_url`, which the Mac keeps), Terminal/Chat mode; test runs and
+screenshots; teams, schedules, projects, learning memory; web push
+subscription (`push_*`); Wake-on-LAN info (`wake_info`); and the browser
+extension's `remote_browser_*`. Anything else is refused.
+
+Other links on the same endpoint: **sync** (`commonshell/sync/1`, Automerge
+sync rounds between paired native devices), **teams** (`commonshell/team/1`,
+signed member logs and learnings; trust comes from the team's own log, not
+the device registry), and **web push** (the Mac sends notifications to a
+paired web app's browser push service, RFC 8291/8292; not peer to peer, but
+end-to-end encrypted for that browser, and only to known push hosts).
+
+## 5. Agents (`commonshell/agent/1`): Muse ↔ Mac
+
+An AI agent is a peer like the phone, with its own key, on the same endpoint,
+encryption and relay/direct logic, but it is **not a device**. It can submit
+tasks and read the results of its own tasks, and nothing else.
+
+**Pairing.** The agent takes the same one-time code (Settings → Phone →
+Copy pairing code) but pairs *on the agent protocol*, not on
+`commonshell/pair/1`:
+
+```json
+→ {"id": 1, "name": "pair", "args": {"token": "<from the code>", "name": "Muse"}}
+← {"id": 1, "ok": true, "value": {"name": "Studio"}}
+```
+
+The Mac uses the token up exactly as in §3, then records the agent in
+`<data dir>/sync/agents.json` (0600; local, not replicated). It is **never**
+added to the device registry, so sync, sessions and teams don't trust it.
+Pairing on a separate ALPN means a Mac that doesn't know about agents
+refuses the connection, rather than pairing the agent as a full device.
+A key that already belongs to a paired device can't pair as an agent.
+
+**Requests.** Same framing and request/reply shape as §4; no events are ever
+pushed. On every request other than `pair`, the caller's endpoint ID must be
+in `agents.json` (read from disk each time, so removing an agent cuts it off
+at once); otherwise the Mac replies with an error and closes (code 2,
+`not paired`). The allowlist is `cs_remote::AGENT_COMMANDS`:
+
+| Name | Args | Value |
+|---|---|---|
+| `pair` | `{token, name}` | `{name}`: the Mac's name |
+| `submit` | `{title, prompt, context?}` | the task's status (below) |
+| `status` | `{task}` | the task's status |
+| `tasks` | `{}` | `{tasks: [status, …]}` (this agent's only) |
+
+A status is
+`{"task", "title", "created_at", "status", "result"?}`, where `status` is
+`running`, `waiting` (Claude is waiting for a permission answer on the
+Mac), `done`, `failed` or `closed` (the person closed the tab), and `result`
+is the agent's reply text once it ended.
+
+**What a task does on the Mac.** `submit` creates an empty folder
+`<data dir>/agents/work/<task id>/`, opens a chat tab there named
+`<agent name>: <title>`, and sends `prompt`, followed by
+`<context>…</context>` if given. It is an ordinary Claude Code session: the
+person sees it in their tabs, and Claude asks the person on the Mac (or their
+phone) before using tools as usual. The agent cannot answer permission
+prompts, read other sessions, see events, browse files, or change settings.
+Task ownership is the agent's endpoint ID (`<data dir>/agents/tasks.json`):
+asking about another agent's task reads as "no task". Title is at most 120
+characters; prompt and context together at most 256 KB. Tasks need the Mac in
+Chat mode (Settings), since results are read from the chat log.
+
+**Adding an agent by key, without a code** (like SSH `authorized_keys`, for
+when nobody is at the Mac to copy a code): the agent makes its key and prints
+its public agent ID (`cs-muse init --mac <Mac peer ID>`); the Mac's owner adds
+`{"id": "<agent ID>", "name": "Muse", "added_at": "<RFC 3339>"}` to
+`<data dir>/sync/agents.json` (mode 0600). Nothing secret travels: the agent's
+private key never leaves it, and both IDs are public. With only the Mac's ID,
+iroh finds its relay and addresses through address lookup (n0's, or your own
+relay's).
+
+Remove an agent: delete its entry from `<data dir>/sync/agents.json`
+(`Trust::remove_agent`). Its tabs stay on the Mac.
+
+## 6. Security summary
+
+| Secret | Where | Lifetime |
+|---|---|---|
+| Pairing code / token | shown on the Mac, pasted once | 10 min, one device, memory only |
+| Device / agent private key | its own storage (0600 files on Mac and agent) | until removed; this is what lets it in |
+| Own relay token | config, and in pairing codes | until changed |
+
+- No listening HTTP server and no hosted API anywhere; the only network
+  services involved are iroh relays (and address lookup) that see ciphertext.
+- Trust is checked on the Mac, per request, by the authenticated endpoint ID.
+- `cs-muse` reads the code from stdin or `COMMONSHELL_PAIR_CODE`, never from
+  the command line, and never prints or logs it or its key.

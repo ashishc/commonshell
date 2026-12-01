@@ -189,7 +189,7 @@ pub fn check_settings(mut s: Settings) -> Result<Settings> {
     }
     s.default_folder = s.default_folder.trim().to_string();
     if !s.default_folder.is_empty() && !Path::new(&s.default_folder).is_dir() {
-        bail!("{} is not a folder on this Mac", s.default_folder);
+        bail!("{} is not a folder on this computer", s.default_folder);
     }
     Ok(s)
 }
@@ -258,7 +258,7 @@ pub fn validate(
         bail!("close after between {MIN_IDLE} and {MAX_IDLE} idle minutes");
     }
     if !Path::new(cwd).is_dir() {
-        bail!("{cwd} is not a folder on this Mac");
+        bail!("{cwd} is not a folder on this computer");
     }
     if repeat != Repeat::Once {
         let tod = time_of_day.context("pick the time of day")?;

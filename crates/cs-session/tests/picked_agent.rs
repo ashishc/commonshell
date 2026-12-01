@@ -1,6 +1,9 @@
 //! A tab started from the New menu with one of the Claude Code agents runs
 //! that agent (`--agent`), not the default one, and keeps it after a restart.
 
+// Shell-script stand-ins for the agents.
+#![cfg(unix)]
+
 use std::fs;
 use std::path::Path;
 use std::sync::Arc;

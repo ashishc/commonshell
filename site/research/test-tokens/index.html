@@ -1,0 +1,183 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Token cost of agent-driven UI testing: Commonshell research</title>
+  <meta name="description" content="Agents testing a web form step by step through a browser tool spent 3.8 times the tokens per run of agents running a saved Selenium IDE script.">
+  <meta name="robots" content="index, follow, max-image-preview:large">
+  <meta name="author" content="Commonshell">
+  <meta name="theme-color" content="#fafaf7">
+  <link rel="canonical" href="https://commonshell.com/research/test-tokens/">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="icon" href="/icon-192.png" type="image/png" sizes="192x192">
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+  <meta property="og:type" content="article">
+  <meta property="og:site_name" content="Commonshell">
+  <meta property="og:title" content="Token cost of agent-driven UI testing: Commonshell research">
+  <meta property="og:description" content="Agents testing a web form step by step through a browser tool spent 3.8 times the tokens per run of agents running a saved Selenium IDE script.">
+  <meta property="og:url" content="https://commonshell.com/research/test-tokens/">
+  <meta property="og:image" content="https://commonshell.com/og/commonshell.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:locale" content="en_US">
+  <meta property="article:published_time" content="2026-11-24">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Token cost of agent-driven UI testing: Commonshell research">
+  <meta name="twitter:description" content="Agents testing a web form step by step through a browser tool spent 3.8 times the tokens per run of agents running a saved Selenium IDE script.">
+  <meta name="twitter:image" content="https://commonshell.com/og/commonshell.png">
+  <script type="application/ld+json">{"@type": "ScholarlyArticle", "headline": "Token cost of agent-driven UI testing: browser execution versus Selenium IDE scripts", "description": "Coding agents that test a web form step by step through a browser tool spent 3.8 times the tokens per run of agents running a saved Selenium IDE script. Method, data and a monthly projection.", "datePublished": "2026-11-24", "keywords": "AI coding agents, UI testing, Selenium IDE, token cost, prompt caching, regression testing", "author": {"@type": "Organization", "name": "Commonshell", "url": "https://commonshell.com/", "logo": "https://commonshell.com/icon-192.png"}, "publisher": {"@type": "Organization", "name": "Commonshell", "url": "https://commonshell.com/", "logo": "https://commonshell.com/icon-192.png"}, "image": "https://commonshell.com/og/commonshell.png", "@context": "https://schema.org", "url": "https://commonshell.com/research/test-tokens/", "inLanguage": "en", "mainEntityOfPage": "https://commonshell.com/research/test-tokens/"}</script>
+  <script type="application/ld+json">{"@context": "https://schema.org", "@type": "BreadcrumbList", "itemListElement": [{"@type": "ListItem", "position": 1, "name": "Commonshell", "item": "https://commonshell.com/"}, {"@type": "ListItem", "position": 2, "name": "Research", "item": "https://commonshell.com/research/"}, {"@type": "ListItem", "position": 3, "name": "Token cost of agent-driven UI testing", "item": "https://commonshell.com/research/test-tokens/"}]}</script>
+  <style>
+    :root { --ink: #1b1d22; --muted: #5d6270; --paper: #fafaf7; --line: #e4e4dd; --accent: #2f6fdb; }
+    * { box-sizing: border-box; }
+    body { margin: 0; font: 17px/1.65 system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--ink); background: var(--paper); }
+    a { color: var(--accent); }
+    .wrap { max-width: 820px; margin: 0 auto; padding: 0 24px; }
+    header { padding: 24px 0; border-bottom: 1px solid var(--line); }
+    header .wrap { max-width: 960px; display: flex; justify-content: space-between; align-items: center; }
+    .brand { font-weight: 700; font-size: 20px; text-decoration: none; color: var(--ink); }
+    nav a { margin-left: 20px; color: var(--muted); text-decoration: none; font-size: 15px; }
+    h1 { font-size: 34px; line-height: 1.2; margin: 48px 0 8px; letter-spacing: -0.02em; }
+    .meta { color: var(--muted); font-size: 15px; margin-bottom: 20px; }
+    .downloads { display: flex; flex-wrap: wrap; gap: 10px; margin: 0 0 28px; }
+    .downloads a { font-size: 15px; padding: 7px 14px; border: 1px solid var(--line); border-radius: 8px; background: #fff; text-decoration: none; }
+    .toc { background: #fff; border: 1px solid var(--line); border-radius: 10px; padding: 14px 20px; font-size: 15px; margin-bottom: 8px; }
+    .toc ol { margin: 6px 0 0; padding-left: 20px; } .toc li { margin: 2px 0; }
+    h2 { font-size: 24px; margin: 48px 0 12px; }
+    h3 { font-size: 19px; margin: 28px 0 8px; }
+    .tw { overflow-x: auto; margin: 16px 0 4px; }
+    table { border-collapse: collapse; width: 100%; font-size: 14px; background: #fff; }
+    th, td { border: 1px solid var(--line); padding: 6px 8px; text-align: left; vertical-align: top; }
+    th { font-weight: 600; background: #f1f1ec; }
+    code { font: .86em ui-monospace, Menlo, monospace; background: #f0f0ea; padding: 1px 4px; border-radius: 3px; }
+    .cap { font-size: 14px; color: var(--muted); font-style: italic; margin-top: 2px; }
+    li { margin-bottom: 6px; }
+    footer { padding: 32px 0; color: var(--muted); font-size: 14px; border-top: 1px solid var(--line); margin-top: 48px; }
+    @media print { header, footer, .downloads, .toc { display: none; } body { font-size: 11pt; background: #fff; } h2 { break-after: avoid; } table { break-inside: avoid; } }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="wrap">
+      <a class="brand" href="/">Commonshell</a>
+      <nav>
+        <a href="/">Product</a>
+        <a href="/research/">Research</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <p class="meta"><a href="/research/">Research</a> · Paper 1 of the testing series</p>
+    <h1>Token cost of agent-driven UI testing: interactive browser execution versus executable Selenium IDE scripts</h1>
+    <p class="meta">Commonshell research paper · 24 November 2026 · one form, one model, small sample (see Threats to validity)</p>
+    <div class="downloads">
+      <a id="dl-pdf" href="files/paper.pdf">PDF</a>
+      <a href="files/usage.tsv">Per-run token data (TSV)</a>
+      <a href="files/signup-form.side">The .side script</a>
+      <a href="files/signup-form.md">The 13 test cases</a>
+    </div>
+    <nav class="toc" aria-label="Contents"><strong>Contents</strong><ol><li><a href="#abstract">Abstract</a></li><li><a href="#1-introduction">1. Introduction</a></li><li><a href="#2-method">2. Method</a></li><li><a href="#3-results">3. Results</a></li><li><a href="#4-discussion">4. Discussion</a></li><li><a href="#5-projected-monthly-savings-for-a-team">5. Projected monthly savings for a team</a></li><li><a href="#6-threats-to-validity">6. Threats to validity</a></li><li><a href="#7-conclusion">7. Conclusion</a></li><li><a href="#appendix-a-artifacts">Appendix A. Artifacts</a></li><li><a href="#appendix-b-incidental-findings">Appendix B. Incidental findings</a></li></ol></nav>
+<h2 id="abstract">Abstract</h2>
+<p>We compared two ways a coding agent can test a web UI. Both used the same 13 manual test cases for a 3-step, 15-field sign-up form with cross-field validation:</p>
+<ul><li><strong>Interactive execution:</strong> the agent drives a browser one action at a time and reads a page snapshot after each action.</li><li><strong>Executable script:</strong> the agent checks each case by running it, saves the cases as a Selenium IDE <code>.side</code> file, and replays that file with a runner.</li></ul>
+<p>Every valid run passed all 13 cases. The costs, in input-equivalent tokens (cache reads at 0.1×, cache writes at 1.25×, output at 5×), were:</p>
+<div class="tw"><table><thead><tr><th></th><th>Interactive</th><th>Script</th><th>Script saving</th></tr></thead><tbody><tr><td>Authoring (first run)</td><td>242k</td><td>95k</td><td>2.6×</td></tr><tr><td>Regression run, agent-supervised</td><td>204k</td><td>54k</td><td>3.8×</td></tr><tr><td>Regression run, runner alone</td><td>—</td><td>0</td><td>—</td></tr></tbody></table></div>
+<ul><li><strong>Billed input:</strong> the interactive arm consumed 1.24M input tokens to author and about 1.07M per regression run. The script arm consumed 0.28M and 0.17M.</li><li><strong>Speed:</strong> script regression runs took 58 s, against 137 s for interactive runs. The runner alone took 16 s.</li><li><strong>Break-even:</strong> the script approach was cheaper from the very first run, with no break-even point to wait for. After 10 regression runs, the interactive arm would have consumed about 3.6× the script arm's tokens; after 50, about 3.8×.</li><li><strong>Fidelity:</strong> all three interactive agents also took shortcuts the script could not, carrying page state between cases instead of resetting it.</li></ul>
+<p>Applied to the run rate measured on one developer's machine (about 1,500 test-case executions a month, 57% of them re-runs), scripts would save 68–82% of testing tokens: 17–21M input-equivalent tokens per developer per month, or 172–207M for a team of 10. Under a conservative fixed-overhead model, the saving is 41–72%. We describe one invalidated run caused by the test runner killing other WebDriver sessions, and the threats to validity of a small-sample study.</p>
+<h2 id="1-introduction">1. Introduction</h2>
+<p>Coding agents increasingly test the web interfaces they build. The common approach is to give the agent a browser tool (in the style of Playwright MCP or computer-use tools): the agent performs one action per tool call (open, fill, select, click) and receives a snapshot of the page after each action, which it reads to decide whether the expected result holds. We call this <strong>interactive execution</strong>. Every action costs a model round trip, and every snapshot is input tokens. The cost recurs in full every time the tests are run again.</p>
+<p>An alternative is for the agent to write the test cases down as an <strong>executable script</strong>, here a Selenium IDE <code>.side</code> file. A runner then executes the script without the model. The agent spends tokens to write and check the script once. After that, a regression run costs one tool call and a pass/fail summary.</p>
+<p>This note measures both approaches on the same task: 13 manual test cases for a 3-step, 15-field sign-up form with cross-field validation. It reports tokens, tool calls and wall-clock time for the first run (authoring) and for later regression runs. Our question is practical: when is it worth having the agent write the script, and by how much?</p>
+<h2 id="2-method">2. Method</h2>
+<h3 id="2-1-system-under-test">2.1 System under test</h3>
+<p>The page is a single static HTML page (8.6 KB, no framework), served on <code>127.0.0.1:4391</code> and titled "Sign up: Acme Cloud". It has three steps:</p>
+<ul><li><strong>Account:</strong> full name, email, confirm email, password, confirm password.</li><li><strong>Profile:</strong> date of birth, country, state, postal code, phone.</li><li><strong>Plan:</strong> plan, seats, start date, end date, terms checkbox.</li></ul>
+<p>That makes 15 fields. <strong>Next</strong> validates the current step. <strong>Back</strong> keeps the values already entered. <strong>Create account</strong> validates step 3 and shows a summary. Each field's error appears in <code>#err-&lt;id&gt;</code>.</p>
+<p>The cross-field rules are:</p>
+<ul><li>The confirmation fields must match their originals.</li><li>The password must not contain the local part of the email.</li><li>The applicant must be at least 18, based on the date of birth.</li><li>State is required when the country is the United States, and not allowed for any other country.</li><li>The postal code format depends on the country (US: 5 digits; Canada: A1A 1A1).</li><li>The phone number needs a country code, and US or Canadian numbers must start with +1.</li><li>The seat range depends on the plan: Basic allows exactly 1, Pro up to 5, Team at least 3.</li><li>The end date must be after the start date, and a Basic plan may last at most 365 days.</li></ul>
+<h3 id="2-2-test-cases">2.2 Test cases</h3>
+<p>There are 13 manual test cases (TC-1 to TC-13), written in plain language with numbered steps and expected results (<code>tests/commonshell/signup-form.md</code>). Both arms received the same cases:</p>
+<ul><li>11 cases check a validation rule, most of them cross-field.</li><li>1 case (TC-9) checks navigation and that values are kept.</li><li>1 case (TC-13) completes the whole form.</li></ul>
+<p>Each case starts from a fresh page and fills in any earlier steps it needs.</p>
+<h3 id="2-3-arms">2.3 Arms</h3>
+<p><strong>A. Interactive execution.</strong> The agent drives headless Chrome through a command-line browser tool (<code>tools/bt.py</code>, raw WebDriver over chromedriver 158, with a temporary profile). It has <code>start</code>, <code>open</code>, <code>snapshot</code>, <code>fill</code>, <code>select</code>, <code>click</code> and <code>stop</code>. Every action prints a compact page snapshot afterwards: headings, the current step, fields with their values and invalid state, visible errors and buttons. This is the observation a Playwright-style tool returns. The agent was told to use one tool call per browser action and not to chain actions in scripts.</p>
+<p><strong>B. Executable script.</strong> The agent follows a write-then-check workflow:</p>
+<ol><li>Write each manual case as one test in a scratch <code>.side</code> file.</li><li>Run it with Commonshell's runner (<code>cs test --side … --no-visual --no-reflect</code>) and fix the test until it matches the page.</li><li>Append the checked test to <code>tests/commonshell/signup-form.side</code>.</li><li>Finally, run the whole file.</li></ol>
+<p>The runner executes in its own headless Chrome and prints one line per command with ok or FAILED.</p>
+<p><strong>Regression runs.</strong> After authoring, each arm was run again on the unchanged page by a fresh agent with no memory of the first run:</p>
+<ul><li><strong>Arm A</strong> re-executes all 13 cases interactively, because it has no other artifact to reuse.</li><li><strong>Arm B</strong> runs the saved <code>.side</code> file once and reports the result.</li></ul>
+<h3 id="2-4-agents-and-measurement">2.4 Agents and measurement</h3>
+<p>Every run is a fresh general-purpose sub-agent of the same model (the session's default sub-agent model) with a short task prompt (<code>paper/prompts.md</code>), and none sees another's context. We record the harness's own per-agent report:</p>
+<ul><li>total tokens (input + output across all turns),</li><li>the number of tool calls,</li><li>wall-clock duration.</li></ul>
+<p>No arm was told what the other arm does. Both were told not to edit the page or the test cases.</p>
+<p>We also timed the runner on its own, with no agent: one <code>cs test</code> invocation of the saved file, which uses no model tokens.</p>
+<p><strong>Input-equivalent tokens.</strong> Prompt caching makes raw token counts misleading. A cache read is billed at a tenth of an uncached input token, so we also report a weighted figure using Anthropic's published price ratios: uncached input ×1, cache write ×1.25, cache read ×0.1, output ×5. The harness's own per-agent "tokens" figure tracks each agent's <em>peak context</em>, not its total consumption, so we computed totals from the per-turn <code>usage</code> records in each agent's transcript.</p>
+<h2 id="3-results">3. Results</h2>
+<h3 id="3-1-correctness">3.1 Correctness</h3>
+<p>Every valid run, authoring and regression, in both arms, reported 13 of 13 cases passing, and none found a defect in the form. The script arm also checked that its assertions can fail: it ran a copy of TC-10 with a wrong expected message, and that copy failed as it should. Two of the three interactive agents (A1, A2) also reported a minor usability issue that no test case covers: an error stays on screen after the field is fixed, until the next Next or Create account click. No script-arm agent reported it.</p>
+<h3 id="3-2-cost-per-run">3.2 Cost per run</h3>
+<p>Table 1 reports every run. Billed input is uncached input plus cache writes plus cache reads.</p>
+<div class="tw"><table><thead><tr><th>Run</th><th>Arm</th><th>Phase</th><th>Tool calls</th><th>Model turns</th><th>Wall time (s)</th><th>Billed input</th><th>Output</th><th>Input-equivalent</th><th>Peak context</th></tr></thead><tbody><tr><td>A1</td><td>Interactive</td><td>Authoring</td><td>82</td><td>28</td><td>158</td><td>1,236,798</td><td>11,628</td><td>241.9k</td><td>59.7k</td></tr><tr><td>A2</td><td>Interactive</td><td>Regression 1</td><td>69</td><td>30</td><td>143</td><td>1,099,950</td><td>9,822</td><td>198.1k</td><td>47.3k</td></tr><tr><td>A3</td><td>Interactive</td><td>Regression 2</td><td>73</td><td>25</td><td>131</td><td>1,033,544</td><td>10,081</td><td>210.3k</td><td>56.7k</td></tr><tr><td>B1</td><td>Script</td><td>Authoring</td><td>7</td><td>8</td><td>147</td><td>277,815</td><td>5,865</td><td>94.8k</td><td>40.3k</td></tr><tr><td>B2</td><td>Script</td><td>Regression 1</td><td>5</td><td>6</td><td>60</td><td>176,273</td><td>1,754</td><td>58.2k</td><td>35.1k</td></tr><tr><td>B3</td><td>Script</td><td>Regression 2</td><td>4</td><td>5</td><td>56</td><td>156,523</td><td>1,475</td><td>49.3k</td><td>36.3k</td></tr><tr><td>R</td><td>Runner only</td><td>Regression</td><td>1</td><td>0</td><td>16</td><td>0</td><td>0</td><td>0</td><td>0</td></tr><tr><td>A0</td><td>Interactive</td><td>Authoring, invalid</td><td>41</td><td>29</td><td>550</td><td>1,151,253</td><td>8,090</td><td>—</td><td>53.4k</td></tr></tbody></table></div>
+<p class="cap">Table 1. Per-run usage. A0 was invalidated (§3.5) and is excluded from all averages.</p>
+<p>Table 2 summarises the two arms.</p>
+<div class="tw"><table><thead><tr><th></th><th>Interactive</th><th>Script</th><th>Ratio</th></tr></thead><tbody><tr><td>Authoring, billed input</td><td>1.24M</td><td>0.28M</td><td>4.5×</td></tr><tr><td>Authoring, input-equivalent</td><td>242k</td><td>95k</td><td>2.6×</td></tr><tr><td>Regression mean, billed input</td><td>1.07M</td><td>0.17M</td><td>6.4×</td></tr><tr><td>Regression mean, input-equivalent</td><td>204k</td><td>54k</td><td>3.8×</td></tr><tr><td>Regression mean, output tokens</td><td>9.95k</td><td>1.61k</td><td>6.2×</td></tr><tr><td>Regression mean, tool calls</td><td>71</td><td>4.5</td><td>16×</td></tr><tr><td>Regression mean, wall time</td><td>137 s</td><td>58 s (16 s for the runner alone)</td><td>2.4× (8.6×)</td></tr></tbody></table></div>
+<p class="cap">Table 2. Arm means.</p>
+<p>The fixed cost of starting an agent explains most of the script arm's regression cost. Its peak context of about 35k tokens is mostly the system prompt and tool definitions: the cache writes in B2 and B3 were 23–28k tokens, for only 4–5 tool calls. The test content itself is small. The runner's pass/fail lines are under 1 KB, and its full log is about 19 KB.</p>
+<h3 id="3-3-cumulative-cost">3.3 Cumulative cost</h3>
+<p>The interactive arm has no artifact to reuse, so its cost recurs on every run. Table 3 extends the means to N regression runs after authoring, in input-equivalent tokens.</p>
+<div class="tw"><table><thead><tr><th>Regression runs N</th><th>Interactive</th><th>Script, agent-supervised</th><th>Script, runner alone</th><th>Interactive ÷ supervised script</th></tr></thead><tbody><tr><td>0 (authoring only)</td><td>242k</td><td>95k</td><td>95k</td><td>2.6×</td></tr><tr><td>1</td><td>446k</td><td>149k</td><td>95k</td><td>3.0×</td></tr><tr><td>10</td><td>2.28M</td><td>633k</td><td>95k</td><td>3.6×</td></tr><tr><td>50</td><td>10.45M</td><td>2.78M</td><td>95k</td><td>3.8×</td></tr></tbody></table></div>
+<p class="cap">Table 3. Projected cumulative input-equivalent tokens: authoring + N × regression mean.</p>
+<p>The script arm is cheaper at every N, including N = 0. As N grows, the ratio between the two agent-driven arms tends to the per-run ratio of 3.8×. The runner-alone column shows the limit. When the runner is wired into CI or a hook that only calls the agent on a failure, regression runs cost no model tokens at all.</p>
+<h3 id="3-4-process-observations">3.4 Process observations</h3>
+<ul><li><strong>Interactive agents shortened their own procedure.</strong> Each of the three valid interactive runs reset the page less often than the prompt asked. They carried state from one case to the next (for example, "TC-5 to TC-13 in one session") and only changed the fields each case named. This lowers their cost, so the interactive figures are, if anything, an underestimate of the cost of the procedure as written. It also weakens the tests, because a later case can pass on data left over from an earlier one. The script arm cannot take this shortcut: every test starts with <code>open</code> and fills the earlier steps itself.</li><li><strong>The script arm batched its authoring.</strong> Instead of one scratch run per manual step, B1 wrote a small generator for the 13 per-case scratch files and ran them case by case. It used 7 tool calls in total, which is fewer round trips than a strict step-by-step workflow would make. A stricter protocol would raise B1's cost but would not change regression costs.</li><li><strong>Both arms changed the input method for some fields.</strong> All interactive agents hit a bug in our browser tool: the date fill fell back to key presses, so <code>1990-05-14</code> became <code>0514-12-09</code>. Each agent worked around it by typing MMDDYYYY, which cost a few extra calls. The script arm set the dates and seat count with <code>executeScript</code> instead of typing. Both regression agents in that arm pointed out that this does not test typing or picking those values. Our form validates on Next and Create account, so the results hold here, but it would matter for a form that validates as the user types.</li></ul>
+<h3 id="3-5-invalidated-run">3.5 Invalidated run</h3>
+<p>The first interactive authoring run (A0) ran at the same time as the script authoring run (B1). The interactive agent's chromedriver kept dying about 5 seconds after each start, and A0 completed only TC-1 to TC-3. Afterwards we reproduced the cause: a single <code>cs test</code> run terminated a chromedriver that was running independently on another port. Commonshell's runner cleans up chromedriver processes it did not start. All later runs ran one at a time. A0 is reported in Table 1 for completeness only. It spent 1.15M billed input tokens without producing a usable result, a cost of fragile interactive tooling that a single-command runner does not risk in the same way.</p>
+<h2 id="4-discussion">4. Discussion</h2>
+<p>The difference comes from where the page observations go. In interactive execution, every action returns a page snapshot that becomes part of the agent's context and is re-read on every later turn. Prompt caching softens this but does not remove it: cache reads were over 95% of the interactive arm's billed input. In the script arm, the runner consumes the observations and returns only a verdict. The agent's context grows with the number of <em>tests</em>, not the number of <em>actions</em>: 240 recorded commands produced about 1 KB of summary.</p>
+<p>Authoring costs the script arm something extra, because it has to write and debug JSON. Even so, it cost less than interactive execution of the same cases. The interactive arm needed 82 tool calls to perform 13 cases, while the script arm needed 7 to author and run all of them.</p>
+<p>The interactive arm is not without merit. Its agents looked at the page after every action, so they noticed things outside the expected results. Two of the three interactive runs reported the stale-error usability issue (§3.1), and no script-arm agent did. That is a real advantage: a script only checks what it was told to check. For exploratory testing, interactive execution remains the natural tool. For tests that will be run more than once, the measurements favour writing them down.</p>
+<h2 id="5-projected-monthly-savings-for-a-team">5. Projected monthly savings for a team</h2>
+<h3 id="5-1-how-often-the-tool-is-run">5.1 How often the tool is run</h3>
+<p>We have no team-wide counts. Commonshell's usage counting started on 2026-11-22, it sends no per-user IDs, and it does not record individual test runs. We therefore measured the run rate of one developer's machine from its own run history (<code>cs runs</code>, 2026-11-17 to 2026-11-24), excluding this study's runs:</p>
+<div class="tw"><table><thead><tr><th>Measure</th><th>Value</th></tr></thead><tbody><tr><td>Test-case executions</td><td>428</td></tr><tr><td>Active days</td><td>6 (of 8 calendar days)</td></tr><tr><td>Executions per active day</td><td>71.3</td></tr><tr><td>Runner invocations</td><td>118 (3.6 test cases each)</td></tr><tr><td>Distinct tests</td><td>182 (2.35 runs each)</td></tr><tr><td>First runs / re-runs</td><td>43% / 57%</td></tr><tr><td>Failure rate</td><td>15.4%</td></tr></tbody></table></div>
+<p class="cap">Table 4. Observed test activity on one developer's machine.</p>
+<p>This developer was building a testing product and worked with agents all day, so the rate is high. We report two scenarios:</p>
+<ul><li><strong>Observed:</strong> the measured rate over 21 working days, which gives <strong>about 1,500 test-case executions per developer per month</strong> (637 first runs and 861 re-runs).</li><li><strong>Typical:</strong> a quarter of that, about <strong>370 per developer per month</strong>. This is an assumption, not a measurement.</li></ul>
+<h3 id="5-2-per-case-cost">5.2 Per-case cost</h3>
+<p>We divided each run in Table 1 by its 13 cases. In input-equivalent tokens, one test case cost:</p>
+<div class="tw"><table><thead><tr><th></th><th>Interactive</th><th>Script, agent-supervised</th><th>Script, runner only</th></tr></thead><tbody><tr><td>First run (authoring)</td><td>18.6k</td><td>7.3k</td><td>7.3k</td></tr><tr><td>Re-run</td><td>15.7k</td><td>4.1k</td><td>0</td></tr><tr><td>Raw tokens, first run / re-run</td><td>96.0k / 82.8k</td><td>21.8k / 12.9k</td><td>21.8k / 0</td></tr><tr><td>Time, first run / re-run</td><td>12.1 s / 10.5 s</td><td>11.3 s / 4.5 s</td><td>11.3 s / 1.2 s</td></tr></tbody></table></div>
+<p class="cap">Table 5. Per-case cost derived from Table 1.</p>
+<h3 id="5-3-monthly-totals">5.3 Monthly totals</h3>
+<p>Monthly cost = first runs × first-run cost + re-runs × re-run cost (<code>paper/monthly.py</code>):</p>
+<div class="tw"><table><thead><tr><th>Team size</th><th>Interactive</th><th>Script, agent-supervised</th><th>Saving</th><th>Script + runner</th><th>Saving</th><th>Agent hours: interactive / supervised / runner</th></tr></thead><tbody><tr><td>1</td><td>25.4M</td><td>8.2M</td><td>17.2M (68%)</td><td>4.6M</td><td>20.7M (82%)</td><td>4.7 / 3.1 / 2.3</td></tr><tr><td>5</td><td>127M</td><td>41M</td><td>86M (68%)</td><td>23M</td><td>104M (82%)</td><td>23 / 15 / 11</td></tr><tr><td>10</td><td>254M</td><td>82M</td><td>172M (68%)</td><td>46M</td><td>207M (82%)</td><td>47 / 31 / 23</td></tr><tr><td>25</td><td>634M</td><td>205M</td><td>429M (68%)</td><td>116M</td><td>518M (82%)</td><td>117 / 77 / 57</td></tr></tbody></table></div>
+<p class="cap">Table 6. Observed scenario, input-equivalent tokens per month. In raw tokens, a team of 10 would use 1.33B (interactive), 0.25B (supervised script) or 0.14B (script + runner) per month.</p>
+<p>In the <strong>typical</strong> scenario, every figure in Table 6 scales by 0.25. A team of 10 would save about 43M input-equivalent tokens a month with supervised scripts, or 52M with the runner doing re-runs, and about 4–6 agent-hours.</p>
+<h3 id="5-4-conservative-bound">5.4 Conservative bound</h3>
+<p>Table 6 scales costs from 13-case runs. Real invocations are smaller (3.6 cases on average), and if each one starts a fresh agent, that agent's fixed start-up cost is spread over fewer cases. We measured this fixed cost as 53.8k input-equivalent tokens, which is essentially the whole of a script regression run. Per-case marginal costs are then:</p>
+<div class="tw"><table><thead><tr><th>Interactive, first run</th><th>Interactive, re-run</th><th>Script, first run</th><th>Script, re-run</th></tr></thead><tbody><tr><td>14.5k</td><td>11.6k</td><td>3.2k</td><td>≈0</td></tr></tbody></table></div>
+<p>This gives 413 invocations per developer per month in the observed scenario, and these per-developer costs:</p>
+<div class="tw"><table><thead><tr><th></th><th>Interactive</th><th>Script, agent-supervised</th><th>Script + runner</th></tr></thead><tbody><tr><td>Per developer per month</td><td>41.4M</td><td>24.2M</td><td>11.5M</td></tr><tr><td>Saving vs interactive</td><td>—</td><td><strong>41%</strong></td><td><strong>72%</strong></td></tr><tr><td>Team of 10, saving</td><td>—</td><td>172M</td><td>299M</td></tr></tbody></table></div>
+<p>In the runner column, an agent is involved only in invocations that author tests. So even under this bound, scripts save between two-fifths and nearly three-quarters of the tokens. The saving grows with the number of cases per run.</p>
+<h3 id="5-5-reading-the-numbers">5.5 Reading the numbers</h3>
+<ul><li><strong>Tokens are the main saving, not time.</strong> One developer at the observed rate saves about 1.6–2.4 agent-hours a month. A team of 10 saves about 16–24 agent-hours, most of which the developer would otherwise spend waiting. The token saving is 68–82% in the per-case model and 41–72% in the conservative model.</li><li><strong>Most of the saving comes from re-runs.</strong> Re-runs are 57% of executions, and a re-run costs almost nothing once the runner handles it.</li><li><strong>To convert to money,</strong> multiply input-equivalent tokens by the model's price for uncached input tokens.</li></ul>
+<h2 id="6-threats-to-validity">6. Threats to validity</h2>
+<ul><li><strong>Sample size.</strong> There was one authoring run and two regression runs per arm. The per-run variation was modest (A2/A3 within ±3% of their mean in input-equivalent tokens, B2/B3 within ±9%), but we give no confidence intervals.</li><li><strong>Our own browser tool.</strong> Arm A used a purpose-built tool whose snapshot is compact: a field list rather than a full accessibility tree. Accessibility-tree snapshots from tools such as Playwright MCP are typically larger, which would widen the gap. Its date-fill bug added a few calls to arm A.</li><li><strong>One page, one model.</strong> The form is a single small static page, and every run used the same model. Larger pages make snapshots bigger, which raises interactive costs. A different model may take a different number of turns.</li><li><strong>Prompt differences.</strong> Arm B's prompts included runner-specific advice, such as setting dates by script and how <code>executeScript</code> reports values. Arm A's tool handled dates itself, at least as documented. We tried to give each arm what it needed, not the same words.</li><li><strong>Pricing weights.</strong> The input-equivalent figure assumes Anthropic's standard price ratios. Raw billed tokens are given alongside, so readers can apply other weights.</li><li><strong>Monthly projection.</strong> The run rate comes from one developer's machine over 8 days, during heavy agent-driven development, so the typical scenario's 25% factor is an assumption. Per-case costs come from one form whose cases averaged 18 commands. Run history may also be trimmed, which would make the observed rate an underestimate.</li><li><strong>Metric source.</strong> Totals come from the per-turn <code>usage</code> records in each agent's transcript. The harness's own per-agent token figure is close to peak context, and we do not use it as a total.</li></ul>
+<h2 id="7-conclusion">7. Conclusion</h2>
+<p>Every valid run in both arms passed all 13 test cases. For a 13-case, 3-step form test, having the agent write a <code>.side</code> file and replay it cost:</p>
+<ul><li><strong>2.6× fewer</strong> input-equivalent tokens to author,</li><li><strong>3.8× fewer</strong> per agent-supervised regression run,</li><li><strong>none</strong> when the runner runs on its own.</li></ul>
+<p>It was also faster per regression run and kept each test independent. At the run rate measured on one developer's machine, this means 68–82% fewer testing tokens each month (41–72% in the conservative model). For a team of 10, that is 172–207M input-equivalent tokens and 16–24 agent-hours a month. The script approach paid for itself on the first run. Our recommendation for agent workflows is:</p>
+<ol><li>Use interactive execution to explore.</li><li>Turn checked manual cases into an executable script as soon as they are settled.</li><li>Let the runner, not the model, carry the repeated runs.</li></ol>
+<h2 id="appendix-a-artifacts">Appendix A. Artifacts</h2>
+<ul><li><a href="files/form.html"><code>form.html</code></a>: the form (8.6 KB).</li><li><a href="files/signup-form.md"><code>signup-form.md</code></a>: the 13 manual test cases.</li><li><a href="files/signup-form.side"><code>signup-form.side</code></a>: arm B's script (13 tests, 240 commands, 27.9 KB).</li><li><a href="files/bt.py"><code>bt.py</code></a>: arm A's browser tool.</li><li><a href="files/prompts.md"><code>prompts.md</code></a>: the agent prompts.</li><li><a href="files/usage.tsv"><code>usage.tsv</code></a>: per-run token data.</li><li><a href="files/monthly.py"><code>monthly.py</code></a>: the monthly projection (§5).</li></ul>
+<p>Environment: macOS 26.7.3, Google Chrome 158.0.8127.88, chromedriver 158, Commonshell <code>cs</code> 0.1.0.</p>
+<h2 id="appendix-b-incidental-findings">Appendix B. Incidental findings</h2>
+<ol><li>Commonshell's <code>cs test</code> terminates chromedriver processes it did not start (§3.5). It should track and stop only its own drivers.</li><li>The runner does not support <code>assertVisible</code> or <code>assertNotVisible</code>. <code>waitForElementVisible</code> and <code>waitForElementNotVisible</code> work instead.</li><li>Sometimes the runner prints a stray <code>kill: NNN: No such process</code> line before its result.</li><li>In <code>tools/bt.py</code>, <code>fill</code> does not recognise date inputs, so it falls back to key presses, which Chrome reads in month/day/year order. The root cause is not confirmed.</li></ol>
+  </main>
+
+  <footer>
+    <div class="wrap">© 2026 Commonshell. <a href="/">Product</a> · <a href="/research/">Research</a></div>
+  </footer>
+</body>
+</html>

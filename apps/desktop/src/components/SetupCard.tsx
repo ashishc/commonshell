@@ -1,6 +1,7 @@
 import { CircleAlert, CircleCheck, CircleMinus, RefreshCw } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { openUrl, setup, setupAvailable, type SetupStatus } from "../setup";
+import { computer } from "../format";
 import { Card, Row } from "./SettingsPanel";
 
 type Level = "ok" | "missing" | "optional";
@@ -24,7 +25,7 @@ function Badge(props: { id: string; level: Level; label: string }): React.JSX.El
   );
 }
 
-/** What Commonshell needs on this Mac, and buttons to get what's missing. */
+/** What Commonshell needs on this computer, and buttons to get what's missing. */
 export function SetupCard(props: { claudePath: string | null }): React.JSX.Element | null {
   return setupAvailable ? <Setup claudePath={props.claudePath} /> : null;
 }
@@ -72,6 +73,7 @@ function Setup(props: { claudePath: string | null }): React.JSX.Element {
   const linkPf = () =>
     act("cs", async () => {
       const r = await setup.linkPf();
+      if (r.added) return `Added ${r.link} to your PATH. Open a new terminal to use cs.`;
       return r.dir_on_path ? `Linked ${r.link}` : `Linked ${r.link}. Add ~/.local/bin to your PATH to use it in a terminal.`;
     });
 
@@ -104,7 +106,7 @@ function Setup(props: { claudePath: string | null }): React.JSX.Element {
   if (!status) {
     return (
       <Card title="Setup">
-        <Row label="Checking this Mac…">
+        <Row label={`Checking this ${computer}…`}>
           <span />
         </Row>
         {footer}
@@ -125,7 +127,13 @@ function Setup(props: { claudePath: string | null }): React.JSX.Element {
 
   return (
     <Card title="Setup">
-      {macos.name === "Linux" ? (
+      {macos.name === "Windows" ? (
+        <Row label="Windows" hint="Commonshell needs Windows 10 (version 1809) or later, 64-bit.">
+          <div className="flex items-center gap-2">
+            <Badge id="macos" level={macos.supported ? "ok" : "missing"} label={macos.supported ? macos.version : `${macos.version}: please update`} />
+          </div>
+        </Row>
+      ) : macos.name === "Linux" ? (
         <Row label="Linux" hint="Commonshell runs on Linux with WebKitGTK 4.1 (Ubuntu 22.04 or later).">
           <div className="flex items-center gap-2">
             <Badge id="macos" level="ok" label={macos.version} />
@@ -216,7 +224,7 @@ function Setup(props: { claudePath: string | null }): React.JSX.Element {
               type="button"
               data-testid="setup-docker-get"
               disabled={busy !== null}
-              onClick={() => void openUrl("https://docs.docker.com/desktop/setup/install/mac-install/")}
+              onClick={() => void openUrl(`https://docs.docker.com/desktop/setup/install/${computer === "Mac" ? "mac" : "windows"}-install/`)}
               className={buttonClass}
             >
               Get Docker

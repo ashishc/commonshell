@@ -23,7 +23,7 @@ pub fn claim(dir: &Path) -> std::io::Result<Option<File>> {
 
 /// Ask the copy that holds the lock to show its window (best effort).
 pub fn hand_off(live_sock: &Path) {
-    if let Ok(mut stream) = std::os::unix::net::UnixStream::connect(live_sock) {
+    if let Ok(mut stream) = cs_core::platform::UnixStream::connect(live_sock) {
         let _ = writeln!(stream, "{}", serde_json::json!({"type": "show"}));
     }
 }

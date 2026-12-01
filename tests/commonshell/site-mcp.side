@@ -1,0 +1,193 @@
+{
+  "id": "site-mcp",
+  "version": "2.0",
+  "name": "site-mcp",
+  "url": "http://127.0.0.1:4317",
+  "tests": [
+    {
+      "id": "SM-1",
+      "name": "SM-1 desktop MCP API list at 1280x900",
+      "commands": [
+        {
+          "command": "open",
+          "target": "/docs/mcp/",
+          "value": "",
+          "id": "c1"
+        },
+        {
+          "command": "setWindowSize",
+          "target": "1280x900",
+          "value": "",
+          "id": "c2"
+        },
+        {
+          "command": "assertTitle",
+          "target": "Commonshell MCP server: tools for coding agents",
+          "value": "",
+          "id": "c3"
+        },
+        {
+          "command": "assertText",
+          "target": "css=h1",
+          "value": "MCP API",
+          "id": "c4"
+        },
+        {
+          "command": "assertText",
+          "target": "id=tool-count",
+          "value": "18",
+          "id": "c5"
+        },
+        {
+          "command": "open",
+          "target": "/docs/mcp/",
+          "value": "",
+          "id": "c6"
+        },
+        {
+          "command": "executeScript",
+          "target": "const h=[...document.querySelectorAll('main section > h2')].map(x=>x.textContent).join('|');if(h!=='Memory|Goals and tasks|Testing|Team library|Browser and notifications')throw new Error(h);const n=document.querySelectorAll('article.tool').length;if(n!==18)throw new Error('tools '+n);return 1;",
+          "value": "",
+          "id": "c7"
+        },
+        {
+          "command": "open",
+          "target": "/docs/mcp/",
+          "value": "",
+          "id": "c8"
+        },
+        {
+          "command": "assertElementPresent",
+          "target": "css=#memory_record h3 .pill",
+          "value": "",
+          "id": "c9"
+        },
+        {
+          "command": "executeScript",
+          "target": "const rows=[...document.querySelectorAll('#memory_record tbody tr')].map(r=>[r.cells[0].textContent,r.cells[2].textContent]);const g=k=>rows.find(r=>r[0].startsWith(k));if(!g('text')[0].includes('required')||!g('kind')[0].includes('required'))throw new Error('required');if(!g('space')[1].includes('Default: \"private\"'))throw new Error('default '+g('space')[1]);return 1;",
+          "value": "",
+          "id": "c10"
+        },
+        {
+          "command": "open",
+          "target": "/docs/mcp/",
+          "value": "",
+          "id": "c11"
+        },
+        {
+          "command": "assertElementNotPresent",
+          "target": "css=#get_next_task h3 .pill",
+          "value": "",
+          "id": "c12"
+        },
+        {
+          "command": "executeScript",
+          "target": "const r=[...document.querySelectorAll('#run_web_test tbody tr')].find(r=>r.cells[0].textContent==='target');const t=r.cells[1].textContent;for(const k of ['microbrowser','headless','external','android','ios'])if(!t.includes(k))throw new Error(t);return 1;",
+          "value": "",
+          "id": "c13"
+        },
+        {
+          "command": "open",
+          "target": "/docs/mcp/",
+          "value": "",
+          "id": "c14"
+        },
+        {
+          "command": "click",
+          "target": "css=#toc a[href='#run_web_test']",
+          "value": "",
+          "id": "c15"
+        },
+        {
+          "command": "executeScript",
+          "target": "if(location.hash!=='#run_web_test')throw new Error(location.hash);const r=document.getElementById('run_web_test').getBoundingClientRect();if(Math.abs(r.top)>5)throw new Error('top '+r.top);return 1;",
+          "value": "",
+          "id": "c16"
+        },
+        {
+          "command": "open",
+          "target": "/docs/mcp/",
+          "value": "",
+          "id": "c17"
+        },
+        {
+          "command": "executeScript",
+          "target": "const s=document.getElementById('setup').textContent;if(!/Claude Code and Kiro tabs/.test(s))throw new Error('setup');if(!document.getElementById('config').textContent.includes('\"mcp\"'))throw new Error('config');const x=new XMLHttpRequest();x.open('GET','tools.json',false);x.send();if(x.status!==200)throw new Error(x.status);const names=JSON.parse(x.responseText).tools.map(t=>t.name).sort().join();const page=[...document.querySelectorAll('article.tool')].map(a=>a.id).sort().join();if(names!==page)throw new Error('mismatch');return 1;",
+          "value": "",
+          "id": "c18"
+        },
+        {
+          "command": "open",
+          "target": "/",
+          "value": "",
+          "id": "c19"
+        },
+        {
+          "command": "assertElementPresent",
+          "target": "css=footer a[href='/docs/mcp/']",
+          "value": "",
+          "id": "c20"
+        },
+        {
+          "command": "assertText",
+          "target": "css=footer a[href='/docs/mcp/']",
+          "value": "MCP API",
+          "id": "c21"
+        },
+        {
+          "command": "open",
+          "target": "/research/",
+          "value": "",
+          "id": "c22"
+        },
+        {
+          "command": "assertElementPresent",
+          "target": "css=footer a[href='/docs/mcp/']",
+          "value": "",
+          "id": "c23"
+        }
+      ]
+    },
+    {
+      "id": "SM-2",
+      "name": "SM-2 phone MCP API list fits the width (run with --mobile)",
+      "commands": [
+        {
+          "command": "open",
+          "target": "/docs/mcp/",
+          "value": "",
+          "id": "c24"
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=#toc",
+          "value": "10000",
+          "id": "c25"
+        },
+        {
+          "command": "executeScript",
+          "target": "if(innerWidth>500)throw new Error('width '+innerWidth);if(document.documentElement.scrollWidth>innerWidth)throw new Error('sideways '+document.documentElement.scrollWidth);return 1;",
+          "value": "",
+          "id": "c26"
+        }
+      ]
+    }
+  ],
+  "suites": [
+    {
+      "id": "all",
+      "name": "all",
+      "tests": [
+        "SM-1",
+        "SM-2"
+      ],
+      "persistSession": false,
+      "parallel": false,
+      "timeout": 300
+    }
+  ],
+  "urls": [
+    "http://127.0.0.1:4317"
+  ],
+  "plugins": []
+}

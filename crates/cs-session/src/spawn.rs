@@ -86,6 +86,19 @@ fn usual_bin_dirs(home: &Path) -> Vec<PathBuf> {
 }
 
 /// PATH as the user's shell sets it. Apps launched from Finder get a bare
+/// On Windows, start `cmd` without a console window flashing up (the app
+/// has none). Elsewhere a no-op.
+pub fn no_window(cmd: &mut Command) -> &mut Command {
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        cmd.creation_flags(CREATE_NO_WINDOW)
+    }
+    #[cfg(not(windows))]
+    cmd
+}
+
 /// PATH without Homebrew, nvm, ~/.local/bin or ~/.toolbox/bin, where `claude`
 /// lives. A login shell alone misses directories added in `~/.zshrc`, so the
 /// interactive login shell is asked too (with a time limit).
@@ -96,8 +109,12 @@ pub fn login_path() -> &'static OsString {
         let shell = std::env::var("SHELL").unwrap_or_else(|_| default_shell().display().to_string());
         let limit = std::time::Duration::from_secs(3);
         // Both at once, so a slow rc file costs at most `limit`.
-        let asks: Vec<_> = [&["-i", "-l"][..], &["-l"][..]]
-            .into_iter()
+        // Windows apps get the person's whole PATH already, and PowerShell has
+        // no login mode to ask.
+        let flags: &[&[&str]] = if cfg!(windows) { &[] } else { &[&["-i", "-l"], &["-l"]] };
+        let asks: Vec<_> = flags
+            .iter()
+            .copied()
             .map(|flags| {
                 let shell = shell.clone();
                 std::thread::spawn(move || shell_path(&shell, flags, limit))
@@ -127,7 +144,25 @@ pub fn login_shell() -> PathBuf {
         .unwrap_or_else(default_shell)
 }
 
+/// PowerShell on Windows: PowerShell 7 (`pwsh`) when installed, else the
+/// Windows PowerShell every Windows has.
+#[cfg(windows)]
+fn default_shell() -> PathBuf {
+    let path = std::env::var_os("PATH").unwrap_or_default();
+    crate::engines::resolve("pwsh", &path).unwrap_or_else(|| {
+        let root = std::env::var_os("SystemRoot").unwrap_or_else(|| "C:\\Windows".into());
+        PathBuf::from(root).join("System32\\WindowsPowerShell\\v1.0\\powershell.exe")
+    })
+}
+
+/// Arguments a shell tab starts its shell with: a login shell on macOS and
+/// Linux; PowerShell has no such thing.
+pub fn shell_tab_args() -> Vec<String> {
+    if cfg!(windows) { vec!["-NoLogo".into()] } else { vec!["-l".into()] }
+}
+
 /// zsh (the macOS default), else bash (most Linux systems have no zsh).
+#[cfg(not(windows))]
 fn default_shell() -> PathBuf {
     ["/bin/zsh", "/bin/bash"]
         .into_iter()
@@ -150,9 +185,7 @@ pub fn claude_bin(settings: &Settings) -> Result<PathBuf> {
             Err(anyhow!("claude not found at {}", p.display()))
         };
     }
-    std::env::split_paths(login_path())
-        .map(|d| d.join("claude"))
-        .find(|p| p.is_file())
+    crate::engines::resolve("claude", login_path())
         .context("could not find the `claude` CLI on PATH; install Claude Code or set its path in Settings")
 }
 
@@ -285,6 +318,7 @@ pub fn usable_cwd(cwd: &str) -> PathBuf {
 
 #[cfg(test)]
 mod tests {
+    #[cfg(unix)] // shell-script stand-ins
     #[test]
     fn shell_path_reads_past_banners_and_gives_up_on_a_hung_shell() {
         use std::os::unix::fs::PermissionsExt;

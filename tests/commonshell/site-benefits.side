@@ -1,0 +1,125 @@
+{
+  "id": "site-benefits",
+  "version": "2.0",
+  "name": "site-benefits",
+  "url": "http://127.0.0.1:4317",
+  "tests": [
+    {
+      "id": "sb-1",
+      "name": "SB-1 desktop hero, before/after and What you get at 1280x900",
+      "commands": [
+        {
+          "command": "open",
+          "target": "/",
+          "value": ""
+        },
+        {
+          "command": "setWindowSize",
+          "target": "1280x900",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=#benefits",
+          "value": "10000"
+        },
+        {
+          "command": "executeScript",
+          "target": "const h=document.querySelector('h1').textContent;if(h!=='Stop re-explaining your project to your coding agent.')throw new Error('h1 '+h);const a=[...document.querySelectorAll('.hero .actions a')].map(x=>x.textContent);if(!a.includes('Download for macOS')||!a.includes('Download for Windows'))throw new Error('buttons '+a);const n=document.querySelector('.hero .note');if(!/^Free preview/.test(n.textContent.trim())||!/your own Claude Code or Kiro account/.test(n.textContent)||!n.querySelector('a[href=\"#install\"]'))throw new Error('note '+n.textContent);return 1;",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "const f=document.querySelector('figure.hero-shots'),m=f.querySelector('img.shot-mac'),p=f.querySelector('img.shot-phone');if(!m.src.endsWith('/img/app-desktop.png')||!p.src.endsWith('/img/app-phone-chat.png'))throw new Error('src');if(!m.complete||!m.naturalWidth||!p.complete||!p.naturalWidth)throw new Error('not loaded');const a=m.getBoundingClientRect(),b=p.getBoundingClientRect();if(!(b.left<a.right&&b.right>=a.right&&b.bottom>=a.bottom-5&&b.top>a.top))throw new Error('phone not over lower right '+JSON.stringify([a.right,a.bottom,b.left,b.top]));if(/Not a screenshot/.test(document.body.textContent))throw new Error('old caption');return 1;",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "const m=document.querySelector('.mac-wrap').getBoundingClientRect(),t=document.querySelector('.recall-tag'),tr=t.getBoundingClientRect(),c=document.querySelector('.hero-shots figcaption'),cr=c.getBoundingClientRect(),cs=getComputedStyle(c),pr=document.querySelector('img.shot-phone').getBoundingClientRect();if(t.textContent!=='Remembered from earlier sessions')throw new Error('tag '+t.textContent);if(tr.left<m.left||tr.right>m.right||tr.top<m.top||tr.bottom>m.bottom)throw new Error('tag outside the Mac image');const textRight=cr.right-parseFloat(cs.paddingRight);if(textRight>pr.left&&cr.top<pr.bottom)throw new Error('caption under the phone '+textRight+' '+pr.left);return 1;",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "const s=document.querySelector('#before-after');const h=[...s.querySelectorAll('.ba h3')].map(x=>x.textContent);if(h.join('|')!=='Without it|With Commonshell')throw new Error('cols '+h);for(const d of s.querySelectorAll('.ba > div')){if(d.querySelectorAll('li').length!==4)throw new Error('points');}const r=s.querySelectorAll('.ba > div');if(Math.abs(r[0].getBoundingClientRect().top-r[1].getBoundingClientRect().top)>2)throw new Error('not two columns');if(document.getElementById('problem-h'))throw new Error('problem section still there');return 1;",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "if(document.querySelector('#benefits-h').textContent!=='Less repeating yourself. More finished work.')throw new Error('h2');const rows=[...document.querySelectorAll('#benefits .benefit')];const want=['It starts where the last session stopped','See what it learned, and how far to trust it','Step away. Your sessions come with you.','Agents made for your jobs'];const got=rows.map(r=>r.querySelector('h3').textContent);if(got.join('|')!==want.join('|'))throw new Error('titles '+got);const im=['app-desktop','app-memory','app-phone-list','app-new-menu'];rows.forEach((r,i)=>{const g=r.querySelectorAll('img');if(g.length!==1||!g[0].getAttribute('src').endsWith('/'+im[i]+'.png'))throw new Error('img row '+i)});return 1;",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "const r=document.querySelectorAll('#benefits .benefit');const t0=r[0].querySelector('.benefit-text').getBoundingClientRect(),i0=r[0].querySelector('img').getBoundingClientRect(),t1=r[1].querySelector('.benefit-text').getBoundingClientRect(),i1=r[1].querySelector('img').getBoundingClientRect();if(!(t0.right<=i0.left))throw new Error('row1 text not left');if(!(t1.left>=i1.right))throw new Error('row2 text not right');return 1;",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "window.scrollTo(0,document.body.scrollHeight);return 1;",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "const k=[...document.querySelectorAll('main > *')];const i=k.findIndex(e=>e.classList.contains('hero'));const ids=k.slice(i+1,i+5).map(e=>e.id||e.getAttribute('aria-labelledby'));if(ids.join('|')!=='features|proof|before-after|benefits')throw new Error('order '+ids.join('|'));return 1;",
+          "value": ""
+        },
+        {
+          "command": "pause",
+          "target": "1500",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "const bad=[];for(const g of document.querySelectorAll('.hero img, #benefits img')){const lazy=g.getAttribute('loading')==='lazy',inB=!!g.closest('#benefits');if(!g.alt.trim())bad.push('alt '+g.src);if(!g.naturalWidth)bad.push('load '+g.src);if(inB!==lazy)bad.push('lazy '+g.src)}if(bad.length)throw new Error(bad.join(', '));return 1;",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "const e=document.documentElement;if(e.scrollWidth>window.innerWidth)throw new Error('sideways '+e.scrollWidth);return 1;",
+          "value": ""
+        }
+      ]
+    },
+    {
+      "id": "sb-2",
+      "name": "SB-2 phone at 390x844 (run with --mobile)",
+      "commands": [
+        {
+          "command": "open",
+          "target": "/",
+          "value": ""
+        },
+        {
+          "command": "setWindowSize",
+          "target": "390x844",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=#benefits",
+          "value": "10000"
+        },
+        {
+          "command": "executeScript",
+          "target": "if(window.innerWidth!==390)throw new Error('width '+window.innerWidth);const m=document.querySelector('img.shot-mac').getBoundingClientRect(),p=document.querySelector('img.shot-phone').getBoundingClientRect();if(m.right>390||p.right>390||p.left<0)throw new Error('hero out '+JSON.stringify([m.right,p.left,p.right]));if(!(p.left<m.right&&p.top<m.bottom+30))throw new Error('phone not at lower right');return 1;",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "const m=document.querySelector('.mac-wrap').getBoundingClientRect(),t=document.querySelector('.recall-tag'),tr=t.getBoundingClientRect(),c=document.querySelector('.hero-shots figcaption'),cr=c.getBoundingClientRect(),cs=getComputedStyle(c),pr=document.querySelector('img.shot-phone').getBoundingClientRect();if(t.textContent!=='Remembered from earlier sessions')throw new Error('tag '+t.textContent);if(tr.left<m.left||tr.right>m.right||tr.top<m.top||tr.bottom>m.bottom)throw new Error('tag outside the Mac image');const textRight=cr.right-parseFloat(cs.paddingRight);if(textRight>pr.left&&cr.top<pr.bottom)throw new Error('caption under the phone '+textRight+' '+pr.left);return 1;",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "for(const r of document.querySelectorAll('#benefits .benefit')){const t=r.querySelector('.benefit-text').getBoundingClientRect(),i=r.querySelector('img').getBoundingClientRect();if(!(t.bottom<=i.top))throw new Error('not stacked: '+r.querySelector('h3').textContent);if(t.width<300)throw new Error('text narrow '+t.width)}return 1;",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "const e=document.documentElement;if(e.scrollWidth>window.innerWidth)throw new Error('sideways '+e.scrollWidth);return 1;",
+          "value": ""
+        }
+      ]
+    }
+  ]
+}

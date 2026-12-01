@@ -185,7 +185,14 @@ fn kiro_kind(tool: &str) -> Option<&'static str> {
 /// What a command line runs: Claude Code or Kiro's chat, and the
 /// conversation it names, if any. `args` as `ps` shows them.
 pub fn classify(args: &[&str]) -> Option<(Engine, Option<String>)> {
-    let base = |s: &str| s.rsplit('/').next().unwrap_or(s).trim_start_matches('-').to_string();
+    let base = |s: &str| {
+        let name = s.rsplit(['/', '\\']).next().unwrap_or(s).trim_start_matches('-');
+        // Windows: `C:\…\claude.exe`, `Claude.EXE`.
+        match name.len().checked_sub(4).filter(|&i| cfg!(windows) && name[i..].eq_ignore_ascii_case(".exe")) {
+            Some(i) => name[..i].to_lowercase(),
+            None => name.to_string(),
+        }
+    };
     let (first, rest) = args.split_first()?;
     let mut name = base(first);
     let mut rest = rest;
@@ -245,6 +252,19 @@ pub struct ProcInfo {
 }
 
 /// `ps` for these processes, in one call.
+#[cfg(windows)]
+pub fn ps(pids: &[i32]) -> HashMap<i32, ProcInfo> {
+    pids.iter()
+        .filter_map(|&pid| {
+            let started = win::started(pid as u32)?;
+            let args = win::command_line(pid as u32)?;
+            Some((pid, ProcInfo { args, started }))
+        })
+        .collect()
+}
+
+/// `ps` for these processes, in one call.
+#[cfg(not(windows))]
 pub fn ps(pids: &[i32]) -> HashMap<i32, ProcInfo> {
     if pids.is_empty() {
         return HashMap::new();
@@ -291,7 +311,15 @@ fn parse_etime(s: &str) -> Option<Duration> {
     Some(Duration::from_secs(days * 86400 + secs))
 }
 
+/// A process's working folder (the person may have `cd`'d before starting the
+/// agent). Windows doesn't say; the tab's folder stands in.
+#[cfg(windows)]
+pub fn proc_cwd(_pid: i32) -> Option<PathBuf> {
+    None
+}
+
 /// A process's working folder (the person may have `cd`'d before starting the agent).
+#[cfg(not(windows))]
 pub fn proc_cwd(pid: i32) -> Option<PathBuf> {
     let out = std::process::Command::new("/usr/sbin/lsof")
         .args(["-a", "-p", &pid.to_string(), "-d", "cwd", "-Fn"])
@@ -302,6 +330,124 @@ pub fn proc_cwd(pid: i32) -> Option<PathBuf> {
     String::from_utf8_lossy(&out.stdout)
         .lines()
         .find_map(|l| l.strip_prefix('n').map(PathBuf::from))
+}
+
+/// Windows has no foreground process group to read from a console, so a shell
+/// tab's agent is found among its shell's child processes.
+#[cfg(windows)]
+pub mod win {
+    use std::collections::HashMap;
+    use std::sync::Mutex;
+    use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
+    use windows_sys::Win32::Foundation::{CloseHandle, FILETIME, INVALID_HANDLE_VALUE};
+    use windows_sys::Win32::System::Diagnostics::ToolHelp::{
+        CreateToolhelp32Snapshot, PROCESSENTRY32W, Process32FirstW, Process32NextW, TH32CS_SNAPPROCESS,
+    };
+    use windows_sys::Win32::System::Threading::{GetProcessTimes, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION};
+
+    /// Every running process: pid -> (parent pid, program file name).
+    pub fn processes() -> HashMap<u32, (u32, String)> {
+        let mut out = HashMap::new();
+        // SAFETY: a snapshot handle we close, and an entry sized as the API asks.
+        unsafe {
+            let snap = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+            if snap == INVALID_HANDLE_VALUE {
+                return out;
+            }
+            let mut e: PROCESSENTRY32W = std::mem::zeroed();
+            e.dwSize = std::mem::size_of::<PROCESSENTRY32W>() as u32;
+            let mut ok = Process32FirstW(snap, &mut e) != 0;
+            while ok {
+                let len = e.szExeFile.iter().position(|&c| c == 0).unwrap_or(e.szExeFile.len());
+                out.insert(e.th32ProcessID, (e.th32ParentProcessID, String::from_utf16_lossy(&e.szExeFile[..len])));
+                ok = Process32NextW(snap, &mut e) != 0;
+            }
+            CloseHandle(snap);
+        }
+        out
+    }
+
+    /// The agent the shell `shell` started (Claude Code or Kiro), if any.
+    pub fn agent_child(procs: &HashMap<u32, (u32, String)>, shell: u32) -> Option<u32> {
+        procs
+            .iter()
+            .filter(|(_, (parent, exe))| {
+                *parent == shell
+                    && ["claude.exe", "kiro-cli.exe", "kiro-cli-chat.exe"].iter().any(|n| exe.eq_ignore_ascii_case(n))
+            })
+            .map(|(pid, _)| *pid)
+            .min()
+    }
+
+    /// When `pid` started.
+    pub fn started(pid: u32) -> Option<SystemTime> {
+        // SAFETY: a process handle we close; FILETIMEs the call fills in.
+        unsafe {
+            let h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
+            if h.is_null() {
+                return None;
+            }
+            let zero = FILETIME { dwLowDateTime: 0, dwHighDateTime: 0 };
+            let (mut created, mut exited, mut kernel, mut user) = (zero, zero, zero, zero);
+            let ok = GetProcessTimes(h, &mut created, &mut exited, &mut kernel, &mut user) != 0;
+            CloseHandle(h);
+            if !ok {
+                return None;
+            }
+            // 100 ns steps since 1601.
+            let ticks = ((created.dwHighDateTime as u64) << 32) | created.dwLowDateTime as u64;
+            Some(UNIX_EPOCH + Duration::from_micros(ticks.checked_sub(116_444_736_000_000_000)? / 10))
+        }
+    }
+
+    /// `pid`'s command line split into words, asked once per process (it
+    /// doesn't change) because it takes a PowerShell to read.
+    pub fn command_line(pid: u32) -> Option<Vec<String>> {
+        static SEEN: Mutex<Option<HashMap<(u32, SystemTime), Vec<String>>>> = Mutex::new(None);
+        let key = (pid, started(pid)?);
+        let mut seen = SEEN.lock().unwrap_or_else(|e| e.into_inner());
+        let seen = seen.get_or_insert_with(HashMap::new);
+        if let Some(args) = seen.get(&key) {
+            return Some(args.clone());
+        }
+        let out = crate::spawn::no_window(&mut std::process::Command::new("powershell"))
+            .args(["-NoProfile", "-NonInteractive", "-Command"])
+            .arg(format!("(Get-CimInstance Win32_Process -Filter 'ProcessId={pid}').CommandLine"))
+            .stdin(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .output()
+            .ok()?;
+        let args = split_command_line(String::from_utf8_lossy(&out.stdout).trim());
+        if args.is_empty() {
+            return None;
+        }
+        seen.retain(|(p, _), _| started(*p).is_some());
+        seen.insert(key, args.clone());
+        Some(args)
+    }
+
+    /// Words of a Windows command line: spaces split them, except inside
+    /// double quotes, which are dropped.
+    pub fn split_command_line(line: &str) -> Vec<String> {
+        let (mut words, mut word, mut quoted, mut any) = (Vec::new(), String::new(), false, false);
+        for c in line.chars() {
+            match c {
+                '"' => (quoted, any) = (!quoted, true),
+                c if c.is_whitespace() && !quoted => {
+                    if any || !word.is_empty() {
+                        words.push(std::mem::take(&mut word));
+                    }
+                    any = false;
+                }
+                c => word.push(c),
+            }
+        }
+        if any || !word.is_empty() {
+            words.push(word);
+        }
+        words
+    }
 }
 
 /// Claude Code's folder name for a project: the path with every character
@@ -377,6 +523,18 @@ mod tests {
         let _ = fs::remove_dir_all(&d);
         fs::create_dir_all(&d).unwrap();
         d
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn reads_windows_command_lines() {
+        let words = win::split_command_line(r#""C:\Users\me\.local\bin\claude.exe" --resume "a b" -x"#);
+        assert_eq!(words, [r"C:\Users\me\.local\bin\claude.exe", "--resume", "a b", "-x"]);
+        let args: Vec<&str> = words.iter().map(String::as_str).collect();
+        assert_eq!(classify(&args), Some((Engine::Claude, Some("a b".into()))));
+        assert_eq!(classify(&["Claude.EXE", "-p", "hi"]), None);
+        assert_eq!(classify(&["kiro-cli.exe", "chat"]), Some((Engine::Kiro, None)));
+        assert_eq!(win::split_command_line(r#"a "" b"#), ["a", "", "b"]);
     }
 
     #[test]

@@ -5,7 +5,7 @@
 //! `~/.commonshell/drivers`, then a download from Chrome for Testing that
 //! matches the installed Chrome.
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 
@@ -42,31 +42,86 @@ impl Drop for Driver {
 /// temporary profile) goes too: macOS hands clicked links to any running
 /// Google Chrome, so a hidden one swallows the person's links.
 pub async fn stop_orphans() {
-    #[cfg(unix)]
-    {
-        let Ok(data) = config::data_dir() else { return };
-        let drivers = data.join("drivers").to_string_lossy().into_owned();
-        let profile = format!("--user-data-dir={}", data.join("browser-profile").display());
-        let Ok(out) = Command::new("ps").args(["-axo", "pid=,ppid=,command="]).output() else { return };
-        let http = reqwest::Client::new();
-        for line in String::from_utf8_lossy(&out.stdout).lines() {
-            let mut fields = line.split_whitespace();
-            let (Some(pid), Some("1")) = (fields.next(), fields.next()) else { continue };
-            let args: Vec<&str> = fields.collect();
-            let driver = args.first().is_some_and(|exe| exe.starts_with(&drivers));
-            // The profile's path may hold spaces: match the whole command line.
-            let browser = line.contains(&profile)
-                || (line.contains("--test-type=webdriver") && line.contains("org.chromium.Chromium.scoped_dir"));
-            if !driver && !browser {
-                continue;
-            }
-            // Asked to shut down, chromedriver quits the browsers it started.
-            if let Some(port) = args.iter().find_map(|a| a.strip_prefix("--port=")).filter(|_| driver) {
-                let _ = http.get(format!("http://127.0.0.1:{port}/shutdown")).timeout(Duration::from_secs(3)).send().await;
-            }
-            let _ = Command::new("kill").arg(pid).status();
+    let Ok(data) = config::data_dir() else { return };
+    let drivers = data.join("drivers").to_string_lossy().into_owned();
+    let profile = format!("--user-data-dir={}", data.join("browser-profile").display());
+    let http = reqwest::Client::new();
+    for (pid, line) in orphans() {
+        // The command line may quote the program and hold spaces: match it whole.
+        let exe = line.trim_start_matches('"');
+        let driver = if cfg!(windows) {
+            exe.to_lowercase().starts_with(&drivers.to_lowercase())
+        } else {
+            exe.starts_with(&drivers)
+        };
+        let browser = line.contains(&profile)
+            || (line.contains("--test-type=webdriver")
+                && (line.contains("org.chromium.Chromium.scoped_dir")
+                    || (cfg!(windows) && line.contains("scoped_dir"))));
+        if !driver && !browser {
+            continue;
         }
+        // Asked to shut down, chromedriver quits the browsers it started.
+        if let Some(port) = line.split_whitespace().find_map(|a| a.strip_prefix("--port=")).filter(|_| driver) {
+            let _ = http.get(format!("http://127.0.0.1:{port}/shutdown")).timeout(Duration::from_secs(3)).send().await;
+        }
+        crate::platform::kill_pid(pid);
     }
+}
+
+/// Processes whose parent has gone, as (pid, command line).
+#[cfg(unix)]
+fn orphans() -> Vec<(u32, String)> {
+    // An orphan is handed to launchd/init, pid 1.
+    let Ok(out) = Command::new("ps").args(["-axo", "pid=,ppid=,command="]).output() else { return Vec::new() };
+    String::from_utf8_lossy(&out.stdout)
+        .lines()
+        .filter_map(|line| {
+            let line = line.trim_start();
+            let (pid, rest) = line.split_once(char::is_whitespace)?;
+            let (ppid, command) = rest.trim_start().split_once(char::is_whitespace)?;
+            if ppid != "1" {
+                return None;
+            }
+            Some((pid.parse().ok()?, command.trim_start().to_string()))
+        })
+        .collect()
+}
+
+/// Processes whose parent has gone, as (pid, command line). Windows hands
+/// orphans to no one and reuses ids, so a parent counts as gone when no
+/// process has its id or the one that has it started later than the child.
+#[cfg(windows)]
+fn orphans() -> Vec<(u32, String)> {
+    let script = "Get-CimInstance Win32_Process | ForEach-Object { \"{0}`t{1}`t{2}`t{3}\" -f $_.ProcessId, \
+                  $_.ParentProcessId, $_.CreationDate.ToFileTimeUtc(), $_.CommandLine }";
+    let Ok(out) = crate::platform::no_window(&mut Command::new("powershell"))
+        .args(["-NoProfile", "-NonInteractive", "-Command", script])
+        .output()
+    else {
+        return Vec::new();
+    };
+    parse_windows_processes(&String::from_utf8_lossy(&out.stdout))
+}
+
+/// The orphans in PowerShell's `pid<TAB>ppid<TAB>started<TAB>command` lines.
+#[cfg_attr(not(windows), allow(dead_code))]
+fn parse_windows_processes(text: &str) -> Vec<(u32, String)> {
+    let procs: Vec<(u32, u32, u64, &str)> = text
+        .lines()
+        .filter_map(|l| {
+            let mut f = l.splitn(4, '\t');
+            Some((f.next()?.parse().ok()?, f.next()?.parse().ok()?, f.next()?.parse().ok()?, f.next().unwrap_or("")))
+        })
+        .collect();
+    let started: std::collections::HashMap<u32, u64> = procs.iter().map(|p| (p.0, p.2)).collect();
+    procs
+        .iter()
+        .filter(|(_, ppid, at, command)| {
+            !command.is_empty() && started.get(ppid).is_none_or(|parent_at| parent_at > at)
+        })
+        .map(|(pid, _, _, command)| (*pid, command.to_string()))
+        .collect()
 }
 
 pub async fn start(cfg: &TestConfig) -> Result<Driver> {
@@ -83,7 +138,7 @@ pub async fn start(cfg: &TestConfig) -> Result<Driver> {
         None => ensure_chromedriver().await?,
     };
     let port = std::net::TcpListener::bind("127.0.0.1:0")?.local_addr()?.port();
-    let child = Command::new(&exe)
+    let child = crate::platform::no_window(&mut Command::new(&exe))
         .arg(format!("--port={port}"))
         .stdout(Stdio::null())
         .stderr(Stdio::null())
@@ -136,10 +191,29 @@ pub fn capabilities(cfg: &TestConfig, browser: &str, headed: bool, mobile: bool)
 }
 
 fn which(name: &str) -> Option<PathBuf> {
-    std::env::var_os("PATH")?.to_str()?.split(':').map(|d| Path::new(d).join(name)).find(|p| p.is_file())
+    crate::platform::find_program(name, &std::env::var_os("PATH")?)
 }
 
 fn chrome_version() -> Result<String> {
+    // Windows' chrome.exe opens a window rather than print its version, but its
+    // install folder holds one folder per version (`Application\142.0.7444.60`).
+    #[cfg(windows)]
+    {
+        let roots = ["ProgramFiles", "ProgramFiles(x86)", "LOCALAPPDATA"];
+        for root in roots.iter().filter_map(std::env::var_os) {
+            let app = std::path::Path::new(&root).join(r"Google\Chrome\Application");
+            let Ok(entries) = std::fs::read_dir(&app) else { continue };
+            let mut versions: Vec<Vec<u32>> = entries
+                .filter_map(|e| e.ok()?.file_name().into_string().ok())
+                .filter_map(|n| n.split('.').map(|p| p.parse().ok()).collect::<Option<Vec<u32>>>())
+                .filter(|v| v.len() == 4)
+                .collect();
+            versions.sort();
+            if let Some(v) = versions.last() {
+                return Ok(v.iter().map(u32::to_string).collect::<Vec<_>>().join("."));
+            }
+        }
+    }
     let candidates: &[&str] = if cfg!(target_os = "macos") {
         &["/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"]
     } else {
@@ -183,7 +257,8 @@ async fn ensure_chromedriver() -> Result<PathBuf> {
         None => config::data_dir()?.join("drivers"),
     };
     let dir = root.join(format!("chromedriver-{version}"));
-    let exe = dir.join(format!("chromedriver-{platform}")).join("chromedriver");
+    let exe =
+        dir.join(format!("chromedriver-{platform}")).join(format!("chromedriver{}", std::env::consts::EXE_SUFFIX));
     if exe.is_file() {
         return Ok(exe);
     }
@@ -211,14 +286,13 @@ async fn ensure_chromedriver() -> Result<PathBuf> {
     std::fs::create_dir_all(&dir)?;
     let zip_path = dir.join("chromedriver.zip");
     std::fs::write(&zip_path, &zip)?;
-    let status = Command::new("unzip")
-        .arg("-o")
-        .arg("-q")
-        .arg(&zip_path)
-        .arg("-d")
-        .arg(&dir)
-        .status()
-        .context("running unzip")?;
+    // Windows 10 and later ship bsdtar, which reads zip files.
+    let status = if cfg!(windows) {
+        crate::platform::no_window(Command::new("tar").arg("-xf").arg(&zip_path).arg("-C").arg(&dir)).status()
+    } else {
+        Command::new("unzip").arg("-o").arg("-q").arg(&zip_path).arg("-d").arg(&dir).status()
+    }
+    .context("unpacking chromedriver")?;
     if !status.success() {
         bail!("unzipping chromedriver failed");
     }
@@ -229,4 +303,22 @@ async fn ensure_chromedriver() -> Result<PathBuf> {
         std::fs::set_permissions(&exe, std::fs::Permissions::from_mode(0o755))?;
     }
     Ok(exe)
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn a_windows_process_is_an_orphan_when_its_parent_is_gone_or_newer() {
+        let text = "10\t4\t100\tC:\\app.exe\r\n\
+                    20\t10\t200\t\"C:\\drivers\\chromedriver.exe\" --port=1\r\n\
+                    30\t99\t300\tchrome.exe --test-type=webdriver\r\n\
+                    40\t50\t400\tlost.exe\r\n\
+                    50\t1\t500\treused.exe\r\n\
+                    60\t1\t600\t\r\n";
+        let pids: Vec<u32> = super::parse_windows_processes(text).iter().map(|p| p.0).collect();
+        // 20's parent 10 is alive and older. The rest have no living, older
+        // parent (4, 99 and 1 aren't listed; 50 started after 40); 60 has no
+        // command line to judge, so it's left alone.
+        assert_eq!(pids, vec![10, 30, 40, 50]);
+    }
 }

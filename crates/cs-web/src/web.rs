@@ -37,15 +37,17 @@ pub struct CsDevice(Rc<Device>);
 #[wasm_bindgen]
 impl CsDevice {
     /// Start with the saved key (hex), or a new identity when there's none.
-    /// `relay_url`: a relay you host; none: n0's public relays.
-    pub fn start(secret_hex: Option<String>, relay_url: Option<String>) -> Promise {
+    /// `relay`: a relay you host, by its URL, or `{"urls": [...], "token"?}`
+    /// JSON (the Mac's own relay); none: n0's public relays.
+    pub fn start(secret_hex: Option<String>, relay: Option<String>) -> Promise {
         future_to_promise(async move {
             let secret = secret_hex.as_deref().and_then(unhex);
-            let relay = match relay_url.map(|u| u.trim().to_string()).filter(|u| !u.is_empty()) {
-                Some(url) => crate::Relay::Own(url),
-                None => crate::Relay::Public,
+            let relays = match relay.map(|u| u.trim().to_string()).filter(|u| !u.is_empty()) {
+                None => crate::RelayChoice::N0,
+                Some(j) if j.starts_with('{') => crate::RelayChoice::Own(serde_json::from_str(&j).map_err(|e| js_err(e.into()))?),
+                Some(url) => crate::RelayChoice::Own(crate::Relays { urls: vec![url], token: None }),
             };
-            let device = Device::start_on(secret, relay).await.map_err(js_err)?;
+            let device = Device::start_relays(secret, relays).await.map_err(js_err)?;
             Ok(CsDevice(Rc::new(device)).into())
         })
     }
@@ -64,6 +66,23 @@ impl CsDevice {
         let device = self.0.clone();
         future_to_promise(async move {
             device.shutdown().await;
+            Ok(JsValue::UNDEFINED)
+        })
+    }
+
+    /// The own relay a pairing code's Mac uses (`{"urls", "token"?}` JSON), or
+    /// `undefined` when it's on n0's public relays or the code isn't valid.
+    pub fn relays_in_code(code: String) -> Option<String> {
+        let invite = crate::Invite::decode(&code).ok()?;
+        let relays = crate::own_relays_of(&invite.addr, invite.relay_token)?;
+        serde_json::to_string(&relays).ok()
+    }
+
+    /// Leave the network (before starting again on other relays).
+    pub fn close(&self) -> Promise {
+        let device = self.0.clone();
+        future_to_promise(async move {
+            device.close().await;
             Ok(JsValue::UNDEFINED)
         })
     }
