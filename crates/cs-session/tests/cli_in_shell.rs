@@ -2,6 +2,9 @@
 //! conversation reads as chat (for the phone). Own test binary: it points
 //! HOME, CLAUDE_CONFIG_DIR and SHELL at stand-ins.
 
+// Shell-script stand-ins for the agents.
+#![cfg(unix)]
+
 use std::fs;
 use std::path::Path;
 use std::sync::{Arc, Mutex};

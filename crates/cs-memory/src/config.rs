@@ -281,10 +281,7 @@ pub(crate) fn write_env_keys(path: &Path, updates: &[(String, String)]) -> Resul
     }
     let tmp = path.with_extension("tmp");
     std::fs::write(&tmp, lines.join("\n") + "\n")?;
-    {
-        use std::os::unix::fs::PermissionsExt;
-        std::fs::set_permissions(&tmp, std::fs::Permissions::from_mode(0o600))?;
-    }
+    cs_core::platform::owner_only(&tmp)?;
     std::fs::rename(&tmp, path)?;
     Ok(())
 }
@@ -430,11 +427,11 @@ mod tests {
         assert_eq!(shown["CS_MEMORY_TOKEN"], serde_json::json!({"set": false}));
         assert!(update_env_file(&p, &[("PATH".into(), "x".into())]).is_err());
         assert!(update_env_file(&p, &[("CS_TEAM_ID".into(), "a\nb".into())]).is_err());
-        use std::os::unix::fs::PermissionsExt;
-        assert_eq!(
-            std::fs::metadata(&p).unwrap().permissions().mode() & 0o777,
-            0o600
-        );
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            assert_eq!(std::fs::metadata(&p).unwrap().permissions().mode() & 0o777, 0o600);
+        }
     }
 
     #[test]

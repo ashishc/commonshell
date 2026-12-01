@@ -18,7 +18,7 @@ import {
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { APPS, loadBrowserPin, loadPins, saveBrowserPin, savePins, type AppId } from "../apps";
-import { macWindow, prettyPath } from "../format";
+import { appKeys, computer, macWindow, prettyPath } from "../format";
 import { sessions, type AgentInfo, type EngineInfo, type SessionInfo, type SessionStatus } from "../sessions";
 import { saveNewDefault, useNewDefault, type NewDefault } from "../newDefault";
 import { Logo } from "./Logo";
@@ -150,16 +150,6 @@ export function TitleBar(props: {
           </span>
         </div>
 
-        {props.onSidebar && (
-          <ToolbarButton
-            testid="sidebar-toggle"
-            label={props.sidebarOpen ? "Hide the sidebar" : "Show the sidebar"}
-            hint="⌘B"
-            pressed={props.sidebarOpen}
-            onClick={props.onSidebar}
-            icon={<PanelLeft size={15} strokeWidth={1.8} />}
-          />
-        )}
         <TokensSavedButton onClick={props.onUsage ?? props.onMemory} />
 
         <div data-tauri-drag-region className="min-w-0 flex-1" />
@@ -216,7 +206,7 @@ export function TitleBar(props: {
           <ToolbarButton
             testid="view-settings"
             label="Settings"
-            hint="⌘,"
+            hint={appKeys("⌘,")}
             pressed={props.view === "settings"}
             onClick={() => props.onView("settings")}
             icon={<Settings size={15} strokeWidth={1.8} />}
@@ -225,6 +215,16 @@ export function TitleBar(props: {
         <UpdateButton />
       </header>
       <div className="flex min-w-0 items-center gap-2 border-b border-line bg-canvas px-2">
+          {props.onSidebar && (
+            <ToolbarButton
+              testid="sidebar-toggle"
+              label={props.sidebarOpen ? "Hide the sidebar" : "Show the sidebar"}
+              hint={appKeys("⌘B")}
+              pressed={props.sidebarOpen}
+              onClick={props.onSidebar}
+              icon={<PanelLeft size={15} strokeWidth={1.8} />}
+            />
+          )}
           <div data-tauri-drag-region role="tablist" className="flex min-w-0 shrink items-center gap-1 overflow-x-auto overflow-y-hidden py-1 cs-no-scrollbar">
             {props.sessions.map((s, i) => {
               const active = props.view === "session" && s.id === props.activeId;
@@ -235,7 +235,7 @@ export function TitleBar(props: {
                   role="tab"
                   aria-selected={active}
                   data-testid={`session-tab-${i}`}
-                  title={`${prettyPath(s.worktree?.repo ?? s.cwd)}${s.worktree ? ` · branch ${s.worktree.branch}` : ""}${s.agent ? " · Commonshell agent" : ""}${s.shell ? " · Shell" : ""} · ${s.shell ? (s.status === "exited" ? "Exited" : "Running") : STATUS_LABEL[led]}${i < 9 ? ` · ⌘${i + 1}` : ""}`}
+                  title={`${prettyPath(s.worktree?.repo ?? s.cwd)}${s.worktree ? ` · branch ${s.worktree.branch}` : ""}${s.agent ? " · Commonshell agent" : ""}${s.shell ? " · Shell" : ""} · ${s.shell ? (s.status === "exited" ? "Exited" : "Running") : STATUS_LABEL[led]}${i < 9 ? ` · ${appKeys(`⌘${i + 1}`)}` : ""}`}
                   onClick={() => props.onSelect(s.id)}
                   onDoubleClick={() => setEditing(s.id)}
                   onAuxClick={(e) => e.button === 1 && props.onClose(s.id)}
@@ -310,7 +310,7 @@ export function TitleBar(props: {
             type="button"
             data-testid="session-new"
             aria-label="New session"
-            title={`New ${newLabel(defaultNew, engineLabels, props.defaultAgent)} (⌘T)`}
+            title={`New ${newLabel(defaultNew, engineLabels, props.defaultAgent)} (${appKeys("⌘T")})`}
             onClick={() => props.onNew()}
             className="flex h-7 items-center gap-1.5 rounded-l-md pr-2 pl-2 text-[length:calc(12.5px*var(--cs-text,1))] font-medium text-fg hover:bg-raised"
           >
@@ -485,7 +485,7 @@ function AgentMenu(props: {
               <SquareTerminal size={14} strokeWidth={1.8} className="shrink-0 text-dim" />
               New shell
             </span>
-            <kbd className="text-[length:calc(11px*var(--cs-text,1))] text-subtle">⌥⌘T</kbd>
+            <kbd className="text-[length:calc(11px*var(--cs-text,1))] text-subtle">{appKeys("⌥⌘T")}</kbd>
           </button>
           <button
             type="button"
@@ -546,7 +546,7 @@ function AgentMenu(props: {
           ))}
           <div className="my-1 h-px bg-line" />
           <label className="flex flex-col gap-1 px-2 pt-1 pb-1.5 text-[length:calc(11.5px*var(--cs-text,1))] text-dim">
-            <span>New and ⌘T open</span>
+            <span>New and {appKeys("⌘T")} open</span>
             <select
               data-testid="new-default"
               value={choice}
@@ -732,7 +732,7 @@ function ToolsMenu(props: {
           ))}
           <div className="mx-1.5 my-1 h-px bg-line" />
           <p className="px-2.5 pt-1 pb-1 text-[length:calc(11px*var(--cs-text,1))] font-semibold tracking-[0.08em] text-subtle uppercase">
-            This Mac
+            This {computer}
           </p>
           <MenuTool
             pin={{ testid: "tools-pin-browser", pinned: props.browser.pinned, onPin: props.browser.onPin }}

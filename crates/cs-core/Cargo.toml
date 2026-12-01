@@ -24,6 +24,10 @@ tokenizers = { version = "0.23.2", default-features = false, features = ["fancy-
 tokio = { version = "1.54.1", features = ["macros", "net", "rt", "sync", "time"] }
 toml = "1.2.1"
 
+[target.'cfg(windows)'.dependencies]
+# Unix domain sockets on Windows 10+ (the app's live.sock; see platform.rs).
+uds_windows = "1"
+
 [features]
 # Read the embedding and reranking models from a `models` folder beside the
 # binary (the Mac app's Resources) instead of compiling them in (see models.rs).

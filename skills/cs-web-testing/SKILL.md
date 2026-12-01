@@ -3,7 +3,7 @@ name: cs-web-testing
 description: Use when testing a web app or web page with Commonshell, either in the Commonshell microbrowser (the shared browser the person watches and can take over) or in headless Chrome, including mobile-web emulation, local fixtures, picking real selectors, and turning the person's own clicks (the browser recording) into a test.
 metadata:
   managed-by: commonshell
-  version: "3"
+  version: "4"
 ---
 
 # Web testing with Commonshell

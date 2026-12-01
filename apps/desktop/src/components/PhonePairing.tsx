@@ -1,7 +1,7 @@
 import { Check, Copy, RefreshCw, Smartphone, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "../api";
-import { timeAgo } from "../format";
+import { computer, timeAgo } from "../format";
 import type { Device } from "../types";
 
 /** Where the phone web app is hosted unless set in Settings. */
@@ -102,7 +102,7 @@ export function PhonePairing(props: {
           <div className="min-w-0">
             <p className="text-[length:calc(13px*var(--cs-text,1))] font-medium text-fg">Continue sessions from your phone</p>
             <p className="mt-0.5 max-w-md text-[length:calc(12px*var(--cs-text,1))] text-dim">
-              In your phone's browser, on iPhone or Android: no app store. It connects straight to this Mac, end-to-end
+              In your phone's browser, on iPhone or Android: no app store. It connects straight to this {computer}, end-to-end
               encrypted, from any network. No account or server.
             </p>
           </div>
@@ -217,11 +217,12 @@ export function PhonePairing(props: {
         <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 px-4 py-3">
           <div className="min-w-0">
             <label htmlFor="keep-awake" className="block text-[length:calc(13px*var(--cs-text,1))] font-medium text-fg">
-              Keep this Mac awake while plugged in
+              {computer === "Mac" ? "Keep this Mac awake while plugged in" : `Keep this ${computer} awake`}
             </label>
             <p className="mt-0.5 max-w-md text-[length:calc(12px*var(--cs-text,1))] text-dim">
-              A sleeping Mac can't answer your phone. The screen still turns off; on battery the Mac sleeps as usual. On
-              the same Wi-Fi, your phone can also wake a sleeping Mac.
+              {computer === "Mac"
+                ? "A sleeping Mac can't answer your phone. The screen still turns off; on battery the Mac sleeps as usual. On the same Wi-Fi, your phone can also wake a sleeping Mac."
+                : `A sleeping ${computer} can't answer your phone. The screen still turns off. On the same Wi-Fi, your phone can also wake a sleeping ${computer} if its network card allows it.`}
             </p>
           </div>
           <button

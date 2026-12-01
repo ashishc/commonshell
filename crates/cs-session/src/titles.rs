@@ -134,6 +134,7 @@ pub fn generate(claude: &Path, prompt: &str) -> Option<String> {
          Reply with the title only: no quotes, no trailing punctuation.\n\n<request>\n{request}\n</request>"
     );
     let mut cmd = Command::new(claude);
+    crate::spawn::no_window(&mut cmd);
     for var in spawn::PARENT_SESSION_VARS {
         cmd.env_remove(var);
     }

@@ -58,10 +58,9 @@ pub fn live_socket_path() -> Result<PathBuf> {
 
 /// Stream to the Commonshell app's microbrowser, if the app is running.
 /// Writes are best effort: a closed app never fails a test.
-#[cfg(unix)]
 pub fn connect_live() -> Option<Live> {
     use std::io::Write;
-    use std::os::unix::net::UnixStream;
+    use crate::platform::UnixStream;
     let stream = UnixStream::connect(live_socket_path().ok()?).ok()?;
     let stream = std::sync::Mutex::new(stream);
     Some(Live(std::sync::Arc::new(move |event: serde_json::Value| {
@@ -69,11 +68,6 @@ pub fn connect_live() -> Option<Live> {
             let _ = writeln!(s, "{event}");
         }
     })))
-}
-
-#[cfg(not(unix))]
-pub fn connect_live() -> Option<Live> {
-    None
 }
 
 impl std::fmt::Debug for Live {

@@ -510,7 +510,7 @@ mod tests {
     fn names(command: &str, cwd: &Path) -> Vec<(String, &'static str)> {
         files_of(command, cwd)
             .into_iter()
-            .map(|(p, a)| (p.strip_prefix(cwd).unwrap_or(&p).display().to_string(), a))
+            .map(|(p, a)| (crate::files::slashed(p.strip_prefix(cwd).unwrap_or(&p)), a))
             .collect()
     }
 

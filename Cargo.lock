@@ -1460,6 +1460,7 @@ dependencies = [
  "tokenizers",
  "tokio",
  "toml 1.2.1+spec-1.1.0",
+ "uds_windows",
 ]
 
 [[package]]
@@ -1570,6 +1571,7 @@ dependencies = [
  "trash",
  "uuid",
  "vt100",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]

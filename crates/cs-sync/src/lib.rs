@@ -964,6 +964,12 @@ fn default_device_name() -> String {
     if cfg!(target_os = "ios") {
         return "iPhone".into();
     }
+    // Windows names the computer in COMPUTERNAME (its `hostname` has no -s).
+    if cfg!(windows)
+        && let Some(name) = std::env::var("COMPUTERNAME").ok().filter(|n| !n.trim().is_empty())
+    {
+        return name;
+    }
     std::process::Command::new("hostname")
         .arg("-s")
         .output()

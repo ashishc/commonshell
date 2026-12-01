@@ -184,15 +184,24 @@ fn fake_engine() -> engines::Engine {
         id: "fake".into(),
         label: "Fake agent".into(),
         // The variable goes to the child only, never to this test process.
-        acp: vec![
-            "/usr/bin/env".into(),
-            "CS_FAKE_ACP_AGENT=1".into(),
-            std::env::current_exe().unwrap().display().to_string(),
+        acp: [
+            if cfg!(windows) {
+                // cmd's `set X=1&& program` sets it for that program only.
+                vec!["cmd".into(), "/c".into(), "set".into(), "CS_FAKE_ACP_AGENT=1&&".into()]
+            } else {
+                vec!["/usr/bin/env".into(), "CS_FAKE_ACP_AGENT=1".into()]
+            },
+            vec![std::env::current_exe().unwrap().display().to_string()],
+        ]
+        .concat()
+        .into_iter()
+        .chain([
             "--exact".into(),
             "acp_tests::fake_acp_agent".into(),
             "--nocapture".into(),
             "--quiet".into(),
-        ],
+        ])
+        .collect(),
         pty: Vec::new(),
         instructions: None,
     }

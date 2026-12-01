@@ -90,7 +90,11 @@ pub fn resolve_default(home: &Path) -> (PathBuf, Option<String>) {
         }
         return keep_old(format!("could not move it: {e}"));
     }
-    let note = match std::os::unix::fs::symlink(new.file_name().expect("has a name"), &old) {
+    #[cfg(unix)]
+    let linked = std::os::unix::fs::symlink(new.file_name().expect("has a name"), &old);
+    #[cfg(not(unix))]
+    let linked: std::io::Result<()> = Err(std::io::Error::other("links to folders need Unix"));
+    let note = match linked {
         Ok(()) => format!("moved {} to {}", old.display(), new.display()),
         Err(e) => format!("moved {} to {} (no link left at the old place: {e})", old.display(), new.display()),
     };
@@ -327,6 +331,9 @@ mod migration_tests {
         old
     }
 
+    // The move leaves a symlink, which Windows doesn't make (and no Windows
+    // install ever used the old folder).
+    #[cfg(unix)]
     #[test]
     fn the_old_data_folder_moves_and_leaves_a_link() {
         let home = tempfile::tempdir().unwrap();
@@ -351,6 +358,7 @@ mod migration_tests {
         assert!(old.join("memory/ledger.jsonl").is_file(), "the old folder is left alone");
     }
 
+    #[cfg(unix)]
     #[test]
     fn while_an_app_runs_on_the_old_folder_it_stays_in_use() {
         let home = tempfile::tempdir().unwrap();

@@ -16,6 +16,7 @@ import {
   X,
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { trash } from "../format";
 import { draftPaths, dropDraft, dropDraftsUnder, moveDrafts, onDrafts } from "../fileDrafts";
 import {
   onSessionEvent,
@@ -313,7 +314,7 @@ export function FilesPanel(props: {
       setOpen((o) => (o && paths.some((p) => o.path === p || o.path.startsWith(p + "/")) ? null : o));
       setSelected(new Set());
       const what = paths.length === 1 ? nameOf(paths[0]) : `${paths.length} items`;
-      changed(permanent ? `Deleted ${what}.` : phone ? `Moved ${what} to the Trash on your Mac.` : `Moved ${what} to the Trash.`);
+      changed(permanent ? `Deleted ${what}.` : phone ? `Moved ${what} to the Trash on your Mac.` : `Moved ${what} to the ${trash}.`);
     } catch (e) {
       setDialog({ kind: "delete", paths, failed: String(e) });
     }
@@ -655,7 +656,7 @@ export function FilesPanel(props: {
       )}
       {dialog?.kind === "delete" && (
         <Dialog
-          title={dialog.failed ? "Couldn't move it to the Trash" : dialog.paths.length === 1 ? `Delete ${nameOf(dialog.paths[0])}?` : `Delete ${dialog.paths.length} items?`}
+          title={dialog.failed ? `Couldn't move it to the ${phone ? "Trash" : trash}` : dialog.paths.length === 1 ? `Delete ${nameOf(dialog.paths[0])}?` : `Delete ${dialog.paths.length} items?`}
           phone={phone}
           onCancel={() => setDialog(null)}
           actions={
@@ -666,7 +667,7 @@ export function FilesPanel(props: {
                 ]
               : [
                   { label: "Cancel", onClick: () => setDialog(null) },
-                  { label: "Move to Trash", kind: "danger", testid: "delete-confirm", onClick: () => void remove(dialog.paths, false) },
+                  { label: `Move to ${phone ? "Trash" : trash}`, kind: "danger", testid: "delete-confirm", onClick: () => void remove(dialog.paths, false) },
                 ]
           }
         >
@@ -678,7 +679,7 @@ export function FilesPanel(props: {
             </p>
           ) : (
             <p>
-              {phone ? "It goes to the Trash on your Mac" : "It goes to the Trash"}, so you can put it back from there.
+              {phone ? "It goes to the Trash on your Mac" : `It goes to the ${trash}`}, so you can put it back from there.
               {dialog.paths.some((p) => drafts.has(p)) && " Its unsaved edits are thrown away."}
             </p>
           )}

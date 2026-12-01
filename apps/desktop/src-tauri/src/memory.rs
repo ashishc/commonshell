@@ -16,10 +16,7 @@ fn cs_bin() -> PathBuf {
         return cs;
     }
     // Hooks run from Claude's environment: give them a full path.
-    std::env::split_paths(cs_session::spawn::login_path())
-        .map(|d| d.join("cs"))
-        .find(|p| p.is_file())
-        .unwrap_or(cs)
+    cs_core::platform::find_program("cs", cs_session::spawn::login_path()).unwrap_or(cs)
 }
 
 /// Write the agent session config and register it with the session manager.

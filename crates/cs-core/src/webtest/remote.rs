@@ -86,7 +86,7 @@ pub fn detached_reason(reason: &str) -> String {
         }
         "stopped_by_user" => "stopped by user (Stop in the Commonshell extension)".into(),
         "target_closed" => "target closed (Chrome detached the debugger; did the page crash?)".into(),
-        "link_lost" => "link lost (the browser's connection to this Mac dropped)".into(),
+        "link_lost" => "link lost (the browser's connection to this computer dropped)".into(),
         "not_running" | "closed" => "the run is no longer active in the browser".into(),
         other => format!("detached ({other})"),
     }
@@ -294,21 +294,15 @@ async fn request(socket: &std::path::Path, req: &Value, limit: Duration) -> Resu
     Ok(reply["value"].clone())
 }
 
-#[cfg(unix)]
 fn blocking_request(socket: &std::path::Path, req: &str, limit: Duration) -> Result<Value> {
     use std::io::{BufRead, BufReader, Write};
-    let mut stream = std::os::unix::net::UnixStream::connect(socket)
-        .context("Commonshell isn't running on this Mac; remote browsers connect through the app")?;
+    let mut stream = crate::platform::UnixStream::connect(socket)
+        .context("Commonshell isn't running on this computer; remote browsers connect through the app")?;
     stream.set_read_timeout(Some(limit + SOCKET_SLACK))?;
     writeln!(stream, "{req}")?;
     let mut line = String::new();
     BufReader::new(&stream).read_line(&mut line).context("Commonshell didn't answer")?;
     serde_json::from_str(&line).context("Commonshell didn't answer (is it up to date?)")
-}
-
-#[cfg(not(unix))]
-fn blocking_request(_: &std::path::Path, _: &str, _: Duration) -> Result<Value> {
-    bail!("--target remote needs macOS or Linux")
 }
 
 #[cfg(test)]
