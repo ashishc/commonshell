@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Test editor · Commonshell Browser Link</title>
+  <link rel="stylesheet" href="ui.css">
+  <link rel="stylesheet" href="editor.css">
+  <script type="module" src="editor.js"></script>
+</head>
+<body>
+  <header class="bar">
+    <img src="icons/icon-32.png" alt="">
+    <input id="name" class="name" aria-label="Test name" spellcheck="false" placeholder="Test name">
+    <span id="pill" class="pill"></span>
+    <span id="count" class="count"></span>
+    <span class="grow"></span>
+    <button id="import" title="Open a .side file">Open…</button>
+    <button id="copy" title="Copy the .side JSON">Copy</button>
+    <button id="download" class="primary" title="Save as a .side file (⌘S)">Download .side</button>
+    <input id="file" type="file" accept=".side,application/json" hidden>
+  </header>
+
+  <main class="wide">
+    <p id="note" class="note" hidden></p>
+
+    <label class="url"><span>Base URL</span>
+      <input id="url" spellcheck="false" placeholder="https://example.com" aria-label="Base URL">
+    </label>
+
+    <div class="table" role="table" aria-label="Steps">
+      <div class="row head" role="row">
+        <span role="columnheader">#</span>
+        <span role="columnheader">Command</span>
+        <span role="columnheader">Target</span>
+        <span role="columnheader">Value</span>
+        <span role="columnheader" class="sr">Actions</span>
+      </div>
+      <div id="steps" role="rowgroup"></div>
+      <p id="empty" class="empty" hidden>No steps yet. Add one, open a .side file, or click Record in the popup and do the steps in the test tab.</p>
+    </div>
+    <div class="add"><button id="add">+ Add step</button> <span class="muted">Alt+↑/↓ moves the step you're in · ⌘S downloads</span></div>
+
+    <section class="run">
+      <h2>Run it</h2>
+      <p class="muted">Download the file, then run it in this browser from any computer with Commonshell:</p>
+      <pre id="cmd"></pre>
+      <div class="buttons"><button id="copy-cmd">Copy command</button></div>
+    </section>
+    <p id="status" class="toast" role="status"></p>
+  </main>
+
+  <datalist id="commands"></datalist>
+</body>
+</html>

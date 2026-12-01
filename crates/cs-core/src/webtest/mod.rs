@@ -6,6 +6,8 @@ pub mod appium;
 pub mod browse;
 pub mod cdp;
 pub mod driver;
+pub mod local_relay;
+pub mod tunnel_host;
 pub mod remote;
 #[cfg(test)]
 mod fake_webdriver;

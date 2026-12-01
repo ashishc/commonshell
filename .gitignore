@@ -12,3 +12,4 @@ memory/worker/.wrangler/
 apps/desktop/src/pwa/pkg/
 apps/desktop/dist-pwa/
 dist-linux/
+apps/browser-mcp/pkg/

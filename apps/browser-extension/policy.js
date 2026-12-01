@@ -19,7 +19,7 @@ export function isAllowedTabUrl(url) {
   }
 }
 
-// CDP the Mac may send. No Target.*, Browser.*, Storage.*, Fetch.*, and no
+// CDP an agent may send. No Target.*, Browser.*, Storage.*, Fetch.*, and no
 // Network.* beyond enable/disable, so no cookies or response bodies.
 const DOMAINS = ["Page", "Runtime", "DOM", "Input", "Emulation", "Log", "Overlay", "CSS"];
 const METHODS = ["Network.enable", "Network.disable", "Accessibility.getFullAXTree"];
@@ -29,9 +29,40 @@ export function isAllowedCdpMethod(method) {
   return !!m && (DOMAINS.includes(m[1]) || METHODS.includes(method));
 }
 
-// A pairing code (cs1.<base64url>), or a link with one after #pair=. Returns the code or null.
-export function parsePairCode(text) {
-  if (typeof text !== "string") return null;
-  const code = text.trim().split("#pair=").pop();
-  return /^(cs1|pf1)\.[A-Za-z0-9_-]{20,4096}={0,2}$/.test(code) ? code : null;
+// Who the agent says it is, shown on the Allow page: optional, up to 80 characters.
+export function checkFrom(from) {
+  if (from === undefined || from === null) return null;
+  return typeof from === "string" && from.trim() !== "" && from.length <= 80 ? null : "from must be 1 to 80 characters";
+}
+
+// Allowed sites, from the popup's text: "example.com, *.dev.site" → ["example.com", "dev.site"].
+// A pasted URL counts as its host. Each covers its subdomains.
+export function parseDomains(text) {
+  const out = [];
+  for (let d of String(text ?? "").split(/[\s,]+/)) {
+    d = d.trim().toLowerCase().replace(/^\*\./, "");
+    if (!d) continue;
+    try { if (d.includes("/") || d.includes(":")) d = new URL(d.includes("://") ? d : `https://${d}`).hostname; } catch { continue; }
+    d = d.replace(/^\.+|\.+$/g, "");
+    if (/^[a-z0-9.-]+$/.test(d) && !out.includes(d)) out.push(d);
+  }
+  return out;
+}
+
+// May the tab show `url`? about:blank always. Without full access only http,
+// https and file; with a list of sites, only http(s) pages on them.
+export function isAllowedPage(url, { fullAccess = false, domains = [] } = {}) {
+  if (url === "about:blank") return true;
+  if (!fullAccess && !isAllowedTabUrl(url)) return false;
+  if (!domains.length) return typeof url === "string" && url !== "";
+  let u;
+  try { u = new URL(url); } catch { return false; }
+  if (u.protocol !== "http:" && u.protocol !== "https:") return false;
+  const host = u.hostname.toLowerCase();
+  return domains.some((d) => host === d || host.endsWith("." + d));
+}
+
+// May an agent send this DevTools command?
+export function isAllowedCommand(method, { fullAccess = false } = {}) {
+  return fullAccess ? typeof method === "string" && /^[A-Za-z]+\.[A-Za-z]+$/.test(method) : isAllowedCdpMethod(method);
 }

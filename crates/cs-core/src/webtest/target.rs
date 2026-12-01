@@ -42,7 +42,7 @@ impl std::str::FromStr for TargetKind {
 
     fn from_str(s: &str) -> Result<Self> {
         let mut lower = s.to_ascii_lowercase();
-        // The old name: the user's own Chrome is a remote browser paired the same way.
+        // The old name: the user's own Chrome is a remote browser reached the same way.
         if lower == "external" {
             lower = "remote".into();
         }
@@ -63,7 +63,8 @@ pub enum Target {
     Microbrowser,
     /// A tab of Chrome on any computer (yours or an end user's), through the
     /// extension paired with the Commonshell app over the end-to-end encrypted
-    /// link (see `remote`). `browser`: its name or id, needed when several are paired.
+    /// link (see `remote`). `browser`: the connection code from the extension's popup
+    /// (else `COMMONSHELL_BROWSER_CODE`).
     Remote { browser: Option<String> },
     /// A phone through an Appium server (native app or mobile web).
     Appium(AppiumTarget),

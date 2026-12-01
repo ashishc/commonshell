@@ -350,6 +350,7 @@ impl<'a> Runner<'a> {
     }
 
     fn emit(&self, mut event: Value) {
+        self.wd.progress(&event);
         if let Some((live, run_id)) = &self.live {
             event["run_id"] = Value::String(run_id.clone());
             (live.0)(event);

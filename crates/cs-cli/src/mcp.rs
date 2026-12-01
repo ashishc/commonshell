@@ -162,17 +162,14 @@ impl McpServer {
             self.remote = None;
         }
         match action {
-            "list" => {
-                let request = json!({"type": "remote_browser", "action": "list", "browser": browser, "args": {}});
-                tokio::task::spawn_blocking(move || remote_browser(&request)).await?
-            }
             "start" => {
                 if let Some(live) = &self.remote {
                     bail!("a run is already open in {}; use stop first", live.browser);
                 }
                 let name = a.get("name").and_then(Value::as_str).unwrap_or("Commonshell session");
                 let secs = a.get("timeout_secs").and_then(Value::as_u64).unwrap_or(DEFAULT_CONNECT_TIMEOUT.as_secs());
-                let live = Live::start(name, browser, std::time::Duration::from_secs(secs.clamp(5, 600))).await?;
+                let code = a.get("code").and_then(Value::as_str).or(browser);
+                let live = Live::start(name, code, std::time::Duration::from_secs(secs.clamp(5, 600))).await?;
                 let v = json!({"started": true, "tab": live.link.hello.tab, "url": live.link.hello.url});
                 self.remote = Some(live);
                 Ok(v)
@@ -822,7 +819,7 @@ fn tools() -> Vec<Value> {
                 "appium_url": {"type": "string", "description": "target android/ios: the Appium server (default http://127.0.0.1:4723)"},
                 "device": {"type": "string", "description": "target android/ios: device or simulator name (iOS simulators need one)"},
                 "app": {"type": "string", "description": "target android/ios: native app (.apk/.app/.ipa path or URL, or an installed app's id); without it, the phone's browser"},
-                "remote_browser": {"type": "string", "description": "target remote: the paired browser's name or id (remote_browser list); needed when several are connected"},
+                "remote_browser": {"type": "string", "description": "target remote: the browser's connection code (csb1.…) from the Commonshell Browser Link popup; else COMMONSHELL_BROWSER_CODE"},
                 "shared_browser": {"type": "boolean", "default": false, "description": "Same as target microbrowser"},
             }),
             &[],
@@ -909,17 +906,17 @@ At most 2000 lines per call; use start_line/end_line for long files.",
         ),
         tool(
             "remote_browser",
-            "Use a Chrome on another computer that is paired with Commonshell through the Commonshell Browser \
-             Link extension (end-to-end encrypted, peer to peer). Actions: list (connected browsers); \
-             start {name?, timeout_secs?}: ask that browser for a run, and the person there picks a tab and clicks \
-             Allow; then, in that tab: screenshot (returns the picture and saves a PNG), record_start {fps?, 1-10, \
+            "Use a Chrome on any computer that runs the Commonshell Browser Link extension (end-to-end \
+             encrypted, peer to peer), with the connection code from its popup. Actions: \
+             start {code?, name?, timeout_secs?}: ask that browser for a run (code, else `browser`, else \
+             COMMONSHELL_BROWSER_CODE), and the person there picks a tab and clicks Allow; then, in that tab: screenshot (returns the picture and saves a PNG), record_start {fps?, 1-10, \
              default 5}, record_stop (saves the video, MP4 on macOS, and returns its path), navigate {url}, info \
              (url and title); stop ends the run (finishing a recording). One run at a time; the person can end it \
              from the extension at any time.",
             json!({
-                "action": {"type": "string", "enum": ["list", "start", "screenshot", "record_start", "record_stop", "navigate", "info", "stop"]},
-                "browser": {"type": "string", "description": "Which browser (id or name from list); optional when only one is connected"},
-                "args": {"type": "object", "description": "The action's arguments, e.g. {\"name\": \"Checkout bug\"}, {\"fps\": 5} or {\"url\": \"https://example.com\"}"},
+                "action": {"type": "string", "enum": ["start", "screenshot", "record_start", "record_stop", "navigate", "info", "stop"]},
+                "browser": {"type": "string", "description": "The browser's connection code (csb1.…), for start"},
+                "args": {"type": "object", "description": "The action's arguments, e.g. {\"code\": \"csb1.…\", \"name\": \"Checkout bug\"}, {\"fps\": 5} or {\"url\": \"https://example.com\"}"},
             }),
             &["action"],
         ),
@@ -935,24 +932,6 @@ a question: questions and permission prompts notify the user by themselves.",
             &["message"],
         ),
     ]
-}
-
-/// Run an action in a browser paired through the Commonshell extension, via the
-/// app (which holds the encrypted links), over its owner-only socket.
-fn remote_browser(request: &Value) -> Result<Value> {
-    use std::io::{BufRead, BufReader, Write};
-    let mut stream = std::os::unix::net::UnixStream::connect(cs_core::webtest::live_socket_path()?)
-        .context("Commonshell isn't running; remote browsers connect through the app")?;
-    // The app waits up to a minute for the browser.
-    stream.set_read_timeout(Some(std::time::Duration::from_secs(75)))?;
-    writeln!(stream, "{request}")?;
-    let mut line = String::new();
-    BufReader::new(&stream).read_line(&mut line).context("Commonshell didn't answer")?;
-    let reply: Value = serde_json::from_str(&line).context("Commonshell didn't answer (is it up to date?)")?;
-    if reply["ok"] != true {
-        bail!("{}", reply["error"].as_str().unwrap_or("the browser refused"));
-    }
-    Ok(reply["value"].clone())
 }
 
 /// Ask the Commonshell app to notify the user (see the app's `notify`). Only
