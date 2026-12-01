@@ -65,7 +65,8 @@ crates/
 memory/                 Docker Compose stack, Graphiti config, .env.example, hook wrapper
   worker/               Cloudflare Worker that issues scoped presigned URLs
 apps/desktop/           Tauri 2 app; React + Tailwind UI in src/, Rust shell in src-tauri/
-apps/browser-extension/ Chrome extension for `cs test --target remote`: tests in any Chrome over an encrypted p2p link (see its PROTOCOL.md)
+apps/browser-extension/ Chrome extension: agents (MCP) and `cs test --target remote` use a tab of any Chrome over an encrypted p2p link (see its PROTOCOL.md)
+apps/browser-mcp/       MCP server for that extension, for any AI agent (`npx commonshell-browser-mcp`)
   src/pwa/              the phone web app: the phone UI on the browser (pwa.html, pwa-public/)
 specs/                  specs handed to the local model (see docs/local-llm.md)
 ```

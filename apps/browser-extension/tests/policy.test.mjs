@@ -1,7 +1,7 @@
 // Unit tests for policy.js: `node --test tests/policy.test.mjs`
 import test from "node:test";
 import assert from "node:assert/strict";
-import { checkNonce, checkRunName, isAllowedTabUrl, isAllowedCdpMethod, parsePairCode } from "../policy.js";
+import { checkNonce, checkRunName, isAllowedTabUrl, isAllowedCdpMethod, checkFrom, parseDomains, isAllowedPage, isAllowedCommand } from "../policy.js";
 
 test("nonce and run name", () => {
   assert.equal(checkNonce("A".repeat(16)), null);
@@ -25,13 +25,24 @@ test("cdp allow-list", () => {
   }
 });
 
-test("pairing codes", () => {
-  const code = "cs1.eyJhZGRyIjp7ImlkIjoiYTllNDc0NWE4MTJlNTQxZWRlMDE1NmJlNmI4OGU1NmQ5";
-  assert.equal(parsePairCode(code), code);
-  assert.equal(parsePairCode(`  ${code}\n`), code);
-  assert.equal(parsePairCode(`https://app.commonshell.com/#pair=${code}`), code);
-  assert.equal(parsePairCode(code.replace("cs1.", "pf1.")), code.replace("cs1.", "pf1."));
-  for (const bad of ["", null, "cs1.", "cs1.short", "hello", "cs2." + code.slice(4), code + " x", code + "<script>"]) {
-    assert.equal(parsePairCode(bad), null, String(bad));
-  }
+test("from", () => {
+  for (const ok of [undefined, null, "Claude Code", "x".repeat(80)]) assert.equal(checkFrom(ok), null, String(ok));
+  for (const bad of ["", "  ", "x".repeat(81), 5]) assert.notEqual(checkFrom(bad), null, String(bad));
+});
+
+test("allowed sites", () => {
+  assert.deepEqual(parseDomains(" Example.com, *.dev.site\nhttps://app.foo.io/x  bad_domain! ,"), ["example.com", "dev.site", "app.foo.io"]);
+  const only = { domains: ["example.com"] };
+  for (const ok of ["https://example.com/", "http://www.example.com/a", "about:blank"]) assert.ok(isAllowedPage(ok, only), ok);
+  for (const bad of ["https://evil.com/", "https://example.com.evil.com/", "https://notexample.com/", "file:///etc/passwd", "chrome://settings"]) assert.ok(!isAllowedPage(bad, only), bad);
+  assert.ok(isAllowedPage("https://any.com/"), "no list: any site");
+  assert.ok(!isAllowedPage("chrome://settings"), "not without full access");
+  assert.ok(isAllowedPage("chrome://settings", { fullAccess: true }), "full access: any page");
+  assert.ok(!isAllowedPage("chrome://settings", { fullAccess: true, domains: ["example.com"] }), "the list applies with full access too");
+});
+
+test("full access allows any command", () => {
+  assert.ok(!isAllowedCommand("Network.getAllCookies"));
+  assert.ok(isAllowedCommand("Network.getAllCookies", { fullAccess: true }));
+  assert.ok(!isAllowedCommand("bad", { fullAccess: true }));
 });

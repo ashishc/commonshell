@@ -1,6 +1,93 @@
 /* @ts-self-types="./cs_web.d.ts" */
 
 /**
+ * An agent connected to this browser.
+ */
+export class CsAgent {
+    static __wrap(ptr) {
+        const obj = Object.create(CsAgent.prototype);
+        obj.__wbg_ptr = ptr;
+        CsAgentFinalization.register(obj, obj.__wbg_ptr, obj);
+        return obj;
+    }
+    __destroy_into_raw() {
+        const ptr = this.__wbg_ptr;
+        this.__wbg_ptr = 0;
+        CsAgentFinalization.unregister(this);
+        return ptr;
+    }
+    free() {
+        const ptr = this.__destroy_into_raw();
+        wasm.__wbg_csagent_free(ptr, 0);
+    }
+    /**
+     * @returns {string}
+     */
+    client() {
+        let deferred1_0;
+        let deferred1_1;
+        try {
+            const retptr = wasm.__wbindgen_add_to_stack_pointer(-16) >>> 0;
+            wasm.csagent_client(retptr, this.__wbg_ptr);
+            var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
+            var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
+            deferred1_0 = r0;
+            deferred1_1 = r1;
+            return getStringFromWasm0(r0, r1);
+        } finally {
+            wasm.__wbindgen_add_to_stack_pointer(16);
+            wasm.__wbindgen_export3(deferred1_0, deferred1_1, 1);
+        }
+    }
+    close() {
+        wasm.csagent_close(this.__wbg_ptr);
+    }
+    /**
+     * The next request `{"id","name","args"}` as JSON, or `undefined` when the agent left.
+     * @returns {Promise<any>}
+     */
+    next_request() {
+        const ret = wasm.csagent_next_request(this.__wbg_ptr);
+        return ret;
+    }
+    /**
+     * @returns {string}
+     */
+    peer() {
+        let deferred1_0;
+        let deferred1_1;
+        try {
+            const retptr = wasm.__wbindgen_add_to_stack_pointer(-16) >>> 0;
+            wasm.csagent_peer(retptr, this.__wbg_ptr);
+            var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
+            var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
+            deferred1_0 = r0;
+            deferred1_1 = r1;
+            return getStringFromWasm0(r0, r1);
+        } finally {
+            wasm.__wbindgen_add_to_stack_pointer(16);
+            wasm.__wbindgen_export3(deferred1_0, deferred1_1, 1);
+        }
+    }
+    /**
+     * Answer request `id`: with `ok`, `value_json` is the value; else it is the error message.
+     * @param {number} id
+     * @param {boolean} ok
+     * @param {string} value_json
+     * @returns {Promise<any>}
+     */
+    reply(id, ok, value_json) {
+        const val2 = +id;
+        const val3 = +ok;
+        const ptr0 = passStringToWasm0(value_json, wasm.__wbindgen_export, wasm.__wbindgen_export2);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.csagent_reply(this.__wbg_ptr, val2, val3, ptr0, len0);
+        return ret;
+    }
+}
+if (Symbol.dispose) CsAgent.prototype[Symbol.dispose] = CsAgent.prototype.free;
+
+/**
  * This browser on the network.
  */
 export class CsDevice {
@@ -21,6 +108,14 @@ export class CsDevice {
         wasm.__wbg_csdevice_free(ptr, 0);
     }
     /**
+     * The next agent with the current code (a `CsAgent`), or `undefined` once closed.
+     * @returns {Promise<any>}
+     */
+    accept() {
+        const ret = wasm.csdevice_accept(this.__wbg_ptr);
+        return ret;
+    }
+    /**
      * Connect to a paired Mac (its `addr` as JSON), giving up after `limit_ms`.
      * @param {string} addr_json
      * @param {number} limit_ms
@@ -31,6 +126,29 @@ export class CsDevice {
         const ptr0 = passStringToWasm0(addr_json, wasm.__wbindgen_export, wasm.__wbindgen_export2);
         const len0 = WASM_VECTOR_LEN;
         const ret = wasm.csdevice_connect(this.__wbg_ptr, ptr0, len0, val2);
+        return ret;
+    }
+    /**
+     * Connect to the browser showing `code` as `client`: `[CsSession, browser name]`.
+     * @param {string} code
+     * @param {string} client
+     * @param {number} limit_ms
+     * @returns {Promise<any>}
+     */
+    dial(code, client, limit_ms) {
+        const val3 = +limit_ms;
+        let ptr0, len0, ptr1, len1;
+        try {
+            ptr0 = passStringToWasm0(code, wasm.__wbindgen_export, wasm.__wbindgen_export2);
+            len0 = WASM_VECTOR_LEN;
+            ptr1 = passStringToWasm0(client, wasm.__wbindgen_export, wasm.__wbindgen_export2);
+            len1 = WASM_VECTOR_LEN;
+        } catch (e) {
+            if (ptr1) { wasm.__wbindgen_export3(ptr1, len1 * 1, 1); }
+            if (ptr0) { wasm.__wbindgen_export3(ptr0, len0 * 1, 1); }
+            throw e;
+        }
+        const ret = wasm.csdevice_dial(this.__wbg_ptr, ptr0, len0, ptr1, len1, val3);
         return ret;
     }
     /**
@@ -51,6 +169,27 @@ export class CsDevice {
             wasm.__wbindgen_add_to_stack_pointer(16);
             wasm.__wbindgen_export3(deferred1_0, deferred1_1, 1);
         }
+    }
+    /**
+     * Take agents' connections; this browser's connection code (`csb1.`).
+     * @param {string} token
+     * @param {string} name
+     * @returns {Promise<any>}
+     */
+    listen(token, name) {
+        let ptr0, len0, ptr1, len1;
+        try {
+            ptr0 = passStringToWasm0(token, wasm.__wbindgen_export, wasm.__wbindgen_export2);
+            len0 = WASM_VECTOR_LEN;
+            ptr1 = passStringToWasm0(name, wasm.__wbindgen_export, wasm.__wbindgen_export2);
+            len1 = WASM_VECTOR_LEN;
+        } catch (e) {
+            if (ptr1) { wasm.__wbindgen_export3(ptr1, len1 * 1, 1); }
+            if (ptr0) { wasm.__wbindgen_export3(ptr0, len0 * 1, 1); }
+            throw e;
+        }
+        const ret = wasm.csdevice_listen(this.__wbg_ptr, ptr0, len0, ptr1, len1);
+        return ret;
     }
     /**
      * Pair with the Mac showing `code`: `{"id", "name", "addr"}` as JSON.
@@ -74,6 +213,38 @@ export class CsDevice {
         return ret;
     }
     /**
+     * The relay the dialer should use to reach the browser showing `code`
+     * (its own relay's URL), or `undefined` for the public ones.
+     * @param {string} code
+     * @returns {string | undefined}
+     */
+    static relay_of(code) {
+        try {
+            const retptr = wasm.__wbindgen_add_to_stack_pointer(-16) >>> 0;
+            const ptr0 = passStringToWasm0(code, wasm.__wbindgen_export, wasm.__wbindgen_export2);
+            const len0 = WASM_VECTOR_LEN;
+            wasm.csdevice_relay_of(retptr, ptr0, len0);
+            var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
+            var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
+            let v2;
+            if (r0 !== 0) {
+                v2 = getStringFromWasm0(r0, r1);
+                wasm.__wbindgen_export3(r0, r1 * 1, 1);
+            }
+            return v2;
+        } finally {
+            wasm.__wbindgen_add_to_stack_pointer(16);
+        }
+    }
+    /**
+     * Connected to its relay now: agents can reach this browser.
+     * @returns {boolean}
+     */
+    relay_up() {
+        const ret = wasm.csdevice_relay_up(this.__wbg_ptr);
+        return ret !== 0;
+    }
+    /**
      * The key to keep (hex).
      * @returns {string}
      */
@@ -94,14 +265,33 @@ export class CsDevice {
         }
     }
     /**
-     * Start with the saved key (hex), or a new identity when there's none.
-     * @param {string | null} [secret_hex]
+     * Leave the network (before starting again on another relay).
      * @returns {Promise<any>}
      */
-    static start(secret_hex) {
-        var ptr0 = isLikeNone(secret_hex) ? 0 : passStringToWasm0(secret_hex, wasm.__wbindgen_export, wasm.__wbindgen_export2);
-        var len0 = WASM_VECTOR_LEN;
-        const ret = wasm.csdevice_start(ptr0, len0);
+    shutdown() {
+        const ret = wasm.csdevice_shutdown(this.__wbg_ptr);
+        return ret;
+    }
+    /**
+     * Start with the saved key (hex), or a new identity when there's none.
+     * `relay_url`: a relay you host; none: n0's public relays.
+     * @param {string | null} [secret_hex]
+     * @param {string | null} [relay_url]
+     * @returns {Promise<any>}
+     */
+    static start(secret_hex, relay_url) {
+        let ptr0, len0, ptr1, len1;
+        try {
+            ptr0 = isLikeNone(secret_hex) ? 0 : passStringToWasm0(secret_hex, wasm.__wbindgen_export, wasm.__wbindgen_export2);
+            len0 = WASM_VECTOR_LEN;
+            ptr1 = isLikeNone(relay_url) ? 0 : passStringToWasm0(relay_url, wasm.__wbindgen_export, wasm.__wbindgen_export2);
+            len1 = WASM_VECTOR_LEN;
+        } catch (e) {
+            if (ptr1) { wasm.__wbindgen_export3(ptr1, len1 * 1, 1); }
+            if (ptr0) { wasm.__wbindgen_export3(ptr0, len0 * 1, 1); }
+            throw e;
+        }
+        const ret = wasm.csdevice_start(ptr0, len0, ptr1, len1);
         return ret;
     }
 }
@@ -414,6 +604,10 @@ function __wbg_get_imports() {
             const ret = arg0.crypto;
             return ret;
         },
+        __wbg_csagent_new: function(arg0) {
+            const ret = CsAgent.__wrap(arg0);
+            return ret;
+        },
         __wbg_csdevice_new: function(arg0) {
             const ret = CsDevice.__wrap(arg0);
             return ret;
@@ -567,7 +761,7 @@ function __wbg_get_imports() {
                     const a = state0.a;
                     state0.a = 0;
                     try {
-                        return __wasm_bindgen_func_elem_14255(a, state0.b, arg0, arg1);
+                        return __wasm_bindgen_func_elem_14610(a, state0.b, arg0, arg1);
                     } finally {
                         state0.a = a;
                     }
@@ -803,43 +997,43 @@ function __wbg_get_imports() {
             return ret;
         },
         __wbindgen_generic_0000000000000001: function(arg0, arg1) {
-            // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [Externref], shim_idx: 1664, ret: Unit, inner_ret: Some(Unit) }, mutable: true }) -> Externref`.
-            const ret = makeMutClosure(arg0, arg1, __wasm_bindgen_func_elem_5578);
+            // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [Externref], shim_idx: 1754, ret: Unit, inner_ret: Some(Unit) }, mutable: true }) -> Externref`.
+            const ret = makeMutClosure(arg0, arg1, __wasm_bindgen_func_elem_5907);
             return ret;
         },
         __wbindgen_generic_0000000000000002: function(arg0, arg1) {
-            // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [Externref], shim_idx: 3257, ret: Result(Unit), inner_ret: Some(Result(Unit)) }, mutable: true }) -> Externref`.
-            const ret = makeMutClosure(arg0, arg1, __wasm_bindgen_func_elem_14253);
+            // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [Externref], shim_idx: 3344, ret: Result(Unit), inner_ret: Some(Result(Unit)) }, mutable: true }) -> Externref`.
+            const ret = makeMutClosure(arg0, arg1, __wasm_bindgen_func_elem_14608);
             return ret;
         },
         __wbindgen_generic_0000000000000003: function(arg0, arg1) {
-            // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [NamedExternref("CloseEvent")], shim_idx: 439, ret: Unit, inner_ret: Some(Unit) }, mutable: true }) -> Externref`.
-            const ret = makeMutClosure(arg0, arg1, __wasm_bindgen_func_elem_3091);
+            // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [NamedExternref("CloseEvent")], shim_idx: 507, ret: Unit, inner_ret: Some(Unit) }, mutable: true }) -> Externref`.
+            const ret = makeMutClosure(arg0, arg1, __wasm_bindgen_func_elem_3358);
             return ret;
         },
         __wbindgen_generic_0000000000000004: function(arg0, arg1) {
-            // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [NamedExternref("MessageEvent")], shim_idx: 2085, ret: Unit, inner_ret: Some(Unit) }, mutable: true }) -> Externref`.
-            const ret = makeMutClosure(arg0, arg1, __wasm_bindgen_func_elem_7270);
+            // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [NamedExternref("MessageEvent")], shim_idx: 2173, ret: Unit, inner_ret: Some(Unit) }, mutable: true }) -> Externref`.
+            const ret = makeMutClosure(arg0, arg1, __wasm_bindgen_func_elem_7599);
             return ret;
         },
         __wbindgen_generic_0000000000000005: function(arg0, arg1) {
-            // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [], shim_idx: 1621, ret: Unit, inner_ret: Some(Unit) }, mutable: true }) -> Externref`.
-            const ret = makeMutClosure(arg0, arg1, __wasm_bindgen_func_elem_5359);
+            // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [], shim_idx: 1711, ret: Unit, inner_ret: Some(Unit) }, mutable: true }) -> Externref`.
+            const ret = makeMutClosure(arg0, arg1, __wasm_bindgen_func_elem_5688);
             return ret;
         },
         __wbindgen_generic_0000000000000006: function(arg0, arg1) {
-            // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [], shim_idx: 1812, ret: Unit, inner_ret: Some(Unit) }, mutable: true }) -> Externref`.
-            const ret = makeMutClosure(arg0, arg1, __wasm_bindgen_func_elem_6473);
+            // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [], shim_idx: 1900, ret: Unit, inner_ret: Some(Unit) }, mutable: true }) -> Externref`.
+            const ret = makeMutClosure(arg0, arg1, __wasm_bindgen_func_elem_6802);
             return ret;
         },
         __wbindgen_generic_0000000000000007: function(arg0, arg1) {
-            // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [], shim_idx: 1814, ret: Unit, inner_ret: Some(Unit) }, mutable: false }) -> Externref`.
-            const ret = makeClosure(arg0, arg1, __wasm_bindgen_func_elem_6532);
+            // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [], shim_idx: 1902, ret: Unit, inner_ret: Some(Unit) }, mutable: false }) -> Externref`.
+            const ret = makeClosure(arg0, arg1, __wasm_bindgen_func_elem_6861);
             return ret;
         },
         __wbindgen_generic_0000000000000008: function(arg0, arg1) {
-            // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [], shim_idx: 3239, ret: Unit, inner_ret: Some(Unit) }, mutable: true }) -> Externref`.
-            const ret = makeMutClosure(arg0, arg1, __wasm_bindgen_func_elem_14097);
+            // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [], shim_idx: 3326, ret: Unit, inner_ret: Some(Unit) }, mutable: true }) -> Externref`.
+            const ret = makeMutClosure(arg0, arg1, __wasm_bindgen_func_elem_14452);
             return ret;
         },
         __wbindgen_generic_0000000000000009: function(arg0, arg1) {
@@ -867,42 +1061,42 @@ function __wbg_get_imports() {
     };
 }
 
-function __wasm_bindgen_func_elem_5359(arg0, arg1) {
-    wasm.__wasm_bindgen_func_elem_5359(arg0, arg1);
+function __wasm_bindgen_func_elem_5688(arg0, arg1) {
+    wasm.__wasm_bindgen_func_elem_5688(arg0, arg1);
 }
 
-function __wasm_bindgen_func_elem_6473(arg0, arg1) {
-    wasm.__wasm_bindgen_func_elem_6473(arg0, arg1);
+function __wasm_bindgen_func_elem_6802(arg0, arg1) {
+    wasm.__wasm_bindgen_func_elem_6802(arg0, arg1);
 }
 
-function __wasm_bindgen_func_elem_6532(arg0, arg1) {
-    wasm.__wasm_bindgen_func_elem_6532(arg0, arg1);
+function __wasm_bindgen_func_elem_6861(arg0, arg1) {
+    wasm.__wasm_bindgen_func_elem_6861(arg0, arg1);
 }
 
-function __wasm_bindgen_func_elem_14097(arg0, arg1) {
-    wasm.__wasm_bindgen_func_elem_14097(arg0, arg1);
+function __wasm_bindgen_func_elem_14452(arg0, arg1) {
+    wasm.__wasm_bindgen_func_elem_14452(arg0, arg1);
 }
 
-function __wasm_bindgen_func_elem_5578(arg0, arg1, arg2) {
-    wasm.__wasm_bindgen_func_elem_5578(arg0, arg1, arg2);
+function __wasm_bindgen_func_elem_5907(arg0, arg1, arg2) {
+    wasm.__wasm_bindgen_func_elem_5907(arg0, arg1, arg2);
 }
 
-function __wasm_bindgen_func_elem_3091(arg0, arg1, arg2) {
-    wasm.__wasm_bindgen_func_elem_3091(arg0, arg1, arg2);
+function __wasm_bindgen_func_elem_3358(arg0, arg1, arg2) {
+    wasm.__wasm_bindgen_func_elem_3358(arg0, arg1, arg2);
 }
 
-function __wasm_bindgen_func_elem_7270(arg0, arg1, arg2) {
-    wasm.__wasm_bindgen_func_elem_7270(arg0, arg1, arg2);
+function __wasm_bindgen_func_elem_7599(arg0, arg1, arg2) {
+    wasm.__wasm_bindgen_func_elem_7599(arg0, arg1, arg2);
 }
 
-function __wasm_bindgen_func_elem_14255(arg0, arg1, arg2, arg3) {
-    wasm.__wasm_bindgen_func_elem_14255(arg0, arg1, arg2, arg3);
+function __wasm_bindgen_func_elem_14610(arg0, arg1, arg2, arg3) {
+    wasm.__wasm_bindgen_func_elem_14610(arg0, arg1, arg2, arg3);
 }
 
-function __wasm_bindgen_func_elem_14253(arg0, arg1, arg2) {
+function __wasm_bindgen_func_elem_14608(arg0, arg1, arg2) {
     try {
         const retptr = wasm.__wbindgen_add_to_stack_pointer(-16) >>> 0;
-        wasm.__wasm_bindgen_func_elem_14253(retptr, arg0, arg1, arg2);
+        wasm.__wasm_bindgen_func_elem_14608(retptr, arg0, arg1, arg2);
         var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
         var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
         if (r1) {
@@ -930,6 +1124,9 @@ const __wbindgen_enum_RequestCredentials = ["omit", "same-origin", "include"];
 
 
 const __wbindgen_enum_RequestMode = ["same-origin", "no-cors", "cors", "navigate"];
+const CsAgentFinalization = (typeof FinalizationRegistry === 'undefined')
+    ? { register: () => {}, unregister: () => {} }
+    : new FinalizationRegistry(ptr => wasm.__wbg_csagent_free(ptr, 1));
 const CsDeviceFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_csdevice_free(ptr, 1));
