@@ -19,14 +19,14 @@ pub const ENV_EXAMPLE: &str = include_str!("../../../memory/.env.example");
 /// Kept short and byte-stable: it is in every request's cached prefix.
 pub const RULE: &str = "Learning memory. Use the learnings recalled for this project, and search the memory graph \
 for anything the task needs that they don't cover. Record each thing that worked, failed or was decided as soon as you \
-know it (approach, outcome, why), not at the end: a session can close when it goes idle. Private by default; team only \
-for learnings the whole team should reuse.";
+know it (approach, outcome, why), not at the end: a session can close when it goes idle. Leave out `space` unless \
+the whole team should reuse it (team) or it must stay on this machine (private).";
 
 /// [`RULE`] when the memory graph is turned off: learnings come from the local ledger.
 pub const RULE_LOCAL: &str = "Learning memory. Use the learnings recalled for this project, and search them for \
 anything the task needs that they don't cover. Record each thing that worked, failed or was decided as soon as you \
-know it (approach, outcome, why), not at the end: a session can close when it goes idle. Private by default; team only \
-for learnings the whole team should reuse.";
+know it (approach, outcome, why), not at the end: a session can close when it goes idle. Leave out `space` unless \
+the whole team should reuse it (team) or it must stay on this machine (private).";
 
 /// How every agent session works with the user and on code, whatever features
 /// are on: act on the most likely reading of a request instead of asking first,
