@@ -4,7 +4,8 @@ import { FitAddon } from "@xterm/addon-fit";
 import { WebLinksAddon } from "@xterm/addon-web-links";
 import { Terminal, type ITheme } from "@xterm/xterm";
 import "@xterm/xterm/css/xterm.css";
-import { decodeBase64, onSessionEvent, sessionEventsReady, sessions, type SessionInfo } from "../sessions";
+import { decodeBase64, HOME_QUESTION, onSessionEvent, sessionEventsReady, sessions, type SessionInfo } from "../sessions";
+import { TerminalPromptCard } from "./PermissionCard";
 import { currentTheme, onThemeChange } from "../theme";
 import { openExternal } from "./Markdown";
 
@@ -170,6 +171,12 @@ export function TerminalView({ session, active }: { session: SessionInfo; active
 
   return (
     <div className="flex h-full min-h-0 flex-col bg-surface">
+      {/* Nothing runs yet, so the card is Commonshell's, not a menu in the terminal. */}
+      {session.prompt?.question === HOME_QUESTION && (
+        <div className="mx-auto w-full max-w-xl px-4 pt-4">
+          <TerminalPromptCard key={session.prompt.question} sessionId={session.id} prompt={session.prompt} />
+        </div>
+      )}
       <div ref={hostRef} data-testid="terminal" className="min-h-0 flex-1 pt-3 pr-1 pl-4" />
       {session.status === "exited" && (
         <div className="flex items-center justify-between gap-3 border-t border-line bg-canvas px-4 py-2.5">

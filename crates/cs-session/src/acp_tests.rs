@@ -420,6 +420,7 @@ fn a_missing_agent_says_so_in_the_tab() {
     let m = trusting(Manager::open(state.path().into(), Arc::new(|_| {})).unwrap());
     let mut settings = m.settings();
     settings.mode = Mode::Chat;
+    settings.allow_home = true; // the tab opens in home (no folder given)
     settings.engines = vec![engines::Engine {
         id: "ghost".into(),
         label: "Ghost".into(),

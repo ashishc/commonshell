@@ -104,7 +104,19 @@ export interface Settings {
   app_url: string | null;
   /** How to start that app in the session's folder when it isn't up, e.g. npm run dev. */
   app_start: string | null;
+  /** Start agents in the home folder itself without asking first. */
+  allow_home: boolean;
 }
+
+/** Asked before an agent starts in the home folder (crates/cs-session/src/trust.rs). */
+export const HOME_QUESTION = "Start in your home folder?";
+/** The home card's "open a project folder" option: handled here, not sent to the agent. */
+export const HOME_FOLDER = "folder";
+export const HOME_ALWAYS = "always";
+/** Ask the app to open a new tab in a folder (`detail` is the folder). */
+export const NEW_TAB_EVENT = "cs:new-tab";
+/** Settings changed outside the Settings panel (the home card's "Always…"): reload them. */
+export const SETTINGS_CHANGED_EVENT = "cs:settings-changed";
 
 /** A Claude Code agent set up on this Mac (~/.claude/agents, or from a plugin). */
 export interface AgentInfo {

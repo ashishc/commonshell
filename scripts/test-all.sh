@@ -78,6 +78,7 @@ add stale-build "sh scripts/test-stale-build.sh"
 add pwa-update "sh scripts/test-pwa-update.sh"
 add settings "sh scripts/test-settings-ui.sh"
 add worktree "sh scripts/test-worktree-ui.sh"
+add home-folder "sh scripts/test-home-folder-ui.sh"
 add history "sh scripts/test-history-ui.sh"
 add team-panel "sh scripts/test-team-panel-ui.sh"
 for f in tests/commonshell/*.side apps/desktop/tests/phone-dark-mode.side apps/desktop/tests/phone-pairing.side \
