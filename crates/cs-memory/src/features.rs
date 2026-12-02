@@ -1,6 +1,6 @@
 //! What a Commonshell agent session does, picked at run time. Each feature is
 //! `CS_AGENT_<NAME>=on|off` in the memory `.env` (all on by default except the
-//! memory graph, which needs Docker and LLM keys), and the
+//! memory graph, which needs Docker and LLM keys, and sharing learnings on its own), and the
 //! process environment overrides the file, so one launch can differ:
 //! `CS_AGENT_RECALL=off cs ...`.
 //!
@@ -40,10 +40,14 @@ pub enum Feature {
     /// survives breaks, earlier compaction, a short skill list, long command
     /// output kept in a file (`stack::TOKEN_SETTINGS`).
     SaveTokens,
+    /// New learnings that are technical, with nothing personal in them, go to
+    /// the team without being asked (see `share`). Off by default: what is
+    /// shared can't be taken back.
+    AutoShare,
 }
 
 impl Feature {
-    pub const ALL: [Feature; 9] = [
+    pub const ALL: [Feature; 10] = [
         Feature::Recall,
         Feature::PromptRecall,
         Feature::Writeback,
@@ -53,6 +57,7 @@ impl Feature {
         Feature::Goals,
         Feature::WebTests,
         Feature::SaveTokens,
+        Feature::AutoShare,
     ];
 
     pub fn name(self) -> &'static str {
@@ -66,6 +71,7 @@ impl Feature {
             Feature::Goals => "goals",
             Feature::WebTests => "web_tests",
             Feature::SaveTokens => "save_tokens",
+            Feature::AutoShare => "auto_share",
         }
     }
 
@@ -83,6 +89,9 @@ impl Feature {
             Feature::WebTests => "Web tests in the microbrowser",
             Feature::SaveTokens => {
                 "Save tokens in every Claude tab: keep the cache warm across breaks, compact long conversations early, shorten the skill list"
+            }
+            Feature::AutoShare => {
+                "Share new technical learnings with your team automatically; anything that looks personal stays on this device"
             }
         }
     }
@@ -125,10 +134,10 @@ pub struct Features {
 }
 
 impl Default for Features {
-    /// Everything on but the memory graph.
+    /// Everything on but the memory graph and automatic sharing.
     fn default() -> Self {
         Self {
-            off: bit(Feature::MemoryGraph),
+            off: bit(Feature::MemoryGraph) | bit(Feature::AutoShare),
         }
     }
 }
@@ -207,12 +216,12 @@ mod tests {
     use super::*;
 
     #[test]
-    fn on_by_default_but_the_graph_and_switchable_by_key() {
+    fn on_by_default_but_the_graph_and_sharing_and_switchable_by_key() {
         let f = Features::from_vars(&HashMap::new());
         assert!(
             Feature::ALL
                 .iter()
-                .all(|x| f.on(*x) == (*x != Feature::MemoryGraph))
+                .all(|x| f.on(*x) == !matches!(x, Feature::MemoryGraph | Feature::AutoShare))
         );
         let graph = HashMap::from([("CS_AGENT_MEMORY_GRAPH".to_string(), "on".to_string())]);
         assert!(Features::from_vars(&graph).on(Feature::MemoryGraph));

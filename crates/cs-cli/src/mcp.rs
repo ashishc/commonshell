@@ -385,7 +385,7 @@ impl McpServer {
                 // Agents often guess `content` for the text (seen in real sessions).
                 let key = if !args.contains_key("text") && args.contains_key("content") { "content" } else { "text" };
                 let text = req_str(args, key)?;
-                let space = cs_memory::Space::parse(opt_str(args, "space")?.unwrap_or("private"))?;
+                let space = opt_str(args, "space")?.map(cs_memory::Space::parse).transpose()?;
                 let kind = cs_memory::Kind::parse(opt_str(args, "kind")?.unwrap_or("note"));
                 let project = opt_str(args, "project")?.map(str::to_string);
                 let reason =
@@ -625,7 +625,7 @@ fn search_memory(
 }
 
 fn record_learning(
-    space: cs_memory::Space,
+    space: Option<cs_memory::Space>,
     kind: cs_memory::Kind,
     project: Option<String>,
     text: &str,
@@ -633,7 +633,6 @@ fn record_learning(
     team: Option<&str>,
     supersedes: &[String],
 ) -> Result<Value> {
-    let (team, sync) = crate::teams::team_for_learning(space, team)?;
     let cfg = cs_memory::Config::load()?;
     let ledger = cs_memory::Ledger::open(&cfg.ledger_path())?;
     let project = project.or_else(|| {
@@ -642,16 +641,21 @@ fn record_learning(
             .map(|d| cs_memory::project_name(&d))
     });
     let session = std::env::var("CLAUDE_CODE_SESSION_ID").ok();
+    let new = cs_memory::Episode::new(&cfg.user_id, cs_memory::Space::Private, kind, project, text).with_reason(reason);
+    let (new, team, sync) = crate::teams::route(&cfg, space, team, new)?;
     let mut e = cs_memory::writeback::record(
         &cfg,
         &ledger,
-        space,
-        kind,
-        project,
-        text,
-        reason,
+        new.space,
+        new.kind,
+        new.project,
+        &new.text,
+        cs_memory::Reason::new(new.why.as_deref(), new.instead.as_deref()),
         session.as_deref(),
     )?;
+    if space == Some(cs_memory::Space::Private) {
+        cs_memory::share::keep_private(&ledger, &e.uuid)?;
+    }
     // Which coding agent this MCP server serves (set for agents other than Claude).
     let agent = std::env::var("CS_AGENT_ENGINE").ok().filter(|a| !a.is_empty() && a != "claude");
     if team.is_some() || agent.is_some() {
@@ -837,15 +841,16 @@ fn tools() -> Vec<Value> {
             "memory_record",
             "Record a learning in Commonshell's learning memory: an approach that worked, one that failed and why, \
 a decision, or an environment fact. A failed learning must give `why` (what made it fail) and should give `instead` \
-when known; it is kept even after a later fix. Use space=private by default; team only for learnings the whole team \
-should reuse (team episodes are shared with your teammates peer to peer).",
+when known; it is kept even after a later fix. Leave out space by default: it stays private, or goes to the team when \
+automatic sharing is on and nothing in it is personal. Use team for learnings the whole team should reuse (shared with \
+your teammates peer to peer), private for what must stay on this machine.",
             json!({
                 "text": {"type": "string", "description": "Self-contained: approach taken, outcome, and why"},
                 "why": {"type": "string", "description": "kind=failed (required): what made the approach fail"},
                 "instead": {"type": "string", "description": "kind=failed: what worked or should be done instead"},
                 "team": {"type": "string", "description": "space=team: which team (name), when you're in several"},
                 "kind": {"type": "string", "enum": ["worked", "failed", "decision", "environment", "note"]},
-                "space": {"type": "string", "enum": ["private", "team"], "default": "private"},
+                "space": {"type": "string", "enum": ["private", "team"]},
                 "project": {"type": "string", "description": "Defaults to the current repository"},
                 "supersedes": {"type": "array", "items": {"type": "string"}, "description": "IDs of learnings this one replaces (from memory_search or a memory_record reply's similar list): they rank as older and stop being recalled"},
             }),

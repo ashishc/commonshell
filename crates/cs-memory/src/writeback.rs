@@ -2,8 +2,9 @@
 //! transcript into the ones Claude did not record itself — approaches that
 //! worked, approaches that failed and why, decisions, environment facts.
 //!
-//! Summaries go to the private space. Team episodes are only ever recorded
-//! deliberately (by Claude via `memory_record`, or `cs memory record --space team`).
+//! Summaries go to the private space. Team episodes are recorded
+//! deliberately (by Claude via `memory_record`, or `cs memory record --space team`), or by
+//! those two when automatic sharing is on and the learning is clearly not personal (`share`).
 
 use std::path::Path;
 

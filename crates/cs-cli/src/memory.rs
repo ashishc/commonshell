@@ -21,8 +21,9 @@ pub enum MemoryAction {
     /// Record a learning
     Record {
         text: String,
-        #[arg(long, value_enum, default_value_t = SpaceArg::Private)]
-        space: SpaceArg,
+        /// Default: private, or team for technical learnings when `auto_share` is on
+        #[arg(long, value_enum)]
+        space: Option<SpaceArg>,
         /// worked, failed, decision, environment or note
         #[arg(long, default_value = "note")]
         kind: String,
@@ -220,23 +221,20 @@ fn run_blocking(action: MemoryAction) -> Result<()> {
             team,
             supersedes,
         } => {
-            let (team, sync) = crate::teams::team_for_learning(space.into(), team.as_deref())?;
             let ledger = Ledger::open(&cfg.ledger_path())?;
             let project = project.or_else(|| {
                 std::env::current_dir()
                     .ok()
                     .map(|d| cs_memory::project_name(&d))
             });
-            let mut e = writeback::record(
-                &cfg,
-                &ledger,
-                space.into(),
-                Kind::parse(&kind),
-                project,
-                &text,
-                cs_memory::Reason::new(why.as_deref(), instead.as_deref()),
-                None,
-            )?;
+            let new = cs_memory::Episode::new(&cfg.user_id, Space::Private, Kind::parse(&kind), project, &text)
+                .with_reason(cs_memory::Reason::new(why.as_deref(), instead.as_deref()));
+            let (new, team, sync) = crate::teams::route(&cfg, space.map(Into::into), team.as_deref(), new)?;
+            let reason = cs_memory::Reason::new(new.why.as_deref(), new.instead.as_deref());
+            let mut e = writeback::record(&cfg, &ledger, new.space, new.kind, new.project, &new.text, reason, None)?;
+            if matches!(space, Some(SpaceArg::Private)) {
+                cs_memory::share::keep_private(&ledger, &e.uuid)?;
+            }
             if team.is_some() {
                 e.team = team;
                 ledger.update(&e)?;

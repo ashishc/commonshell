@@ -71,6 +71,15 @@ pub enum TeamAction {
         #[arg(long)]
         team: Option<String>,
     },
+    /// Share the learnings you already have that are technical and not personal.
+    /// Lists them; sends nothing without --yes
+    Share {
+        #[arg(long)]
+        team: Option<String>,
+        /// Share them (they can't be taken back)
+        #[arg(long)]
+        yes: bool,
+    },
     /// Sync your teams with every member now
     Sync {
         #[arg(long)]
@@ -259,6 +268,26 @@ pub async fn run(action: TeamAction) -> Result<()> {
                 t.name
             );
         }
+        TeamAction::Share { team, yes } => {
+            let t = pick(&teams, team.as_deref())?;
+            let ledger = cs_memory::Ledger::open(&cs_memory::Config::load()?.ledger_path())?;
+            let plan = cs_memory::share::plan(&ledger, &me(&teams))?;
+            if !yes {
+                for (_, e) in &plan.share {
+                    println!("[{}] {}: {}", e.kind.as_str(), e.project.as_deref().unwrap_or("-"), e.full_text());
+                }
+                println!();
+            }
+            for (why, n) in &plan.keep {
+                println!("{n:>5} stay private: {why}");
+            }
+            if yes {
+                cs_memory::share::apply(&ledger, &plan.share, &t.id)?;
+                println!("{:>5} shared with {}; they go out with the next sync.", plan.share.len(), t.name);
+            } else {
+                println!("{:>5} would be shared with {}. Share them with `cs team share --yes`.", plan.share.len(), t.name);
+            }
+        }
         TeamAction::Sync { team } => {
             let node = start(&teams).await?;
             let results = match team {
@@ -433,6 +462,59 @@ pub fn team_for_learning(
             "kept for your team: shared once you create or join one".into(),
         ),
     })
+}
+
+/// The person here, so that what names them isn't shared on its own.
+fn me(teams: &Teams) -> cs_memory::share::Me {
+    let home = std::env::var("HOME").or_else(|_| std::env::var("USERPROFILE")).unwrap_or_default();
+    let home = std::path::Path::new(&home).file_name().map(|n| n.to_string_lossy().into_owned());
+    let mut names: Vec<String> = member_name_or_default(None).into_iter().collect();
+    names.extend(["USER", "USERNAME"].into_iter().filter_map(|k| std::env::var(k).ok()));
+    names.extend(cs_memory::Config::load().map(|c| c.user_id));
+    for t in teams.list().unwrap_or_default() {
+        names.extend(t.members.into_iter().filter(|m| m.this_device).map(|m| m.name));
+    }
+    cs_memory::share::Me::new(home.as_deref(), &names.iter().map(String::as_str).collect::<Vec<_>>())
+}
+
+/// A learning about to be recorded: `space` is `None` when whoever records it
+/// didn't say. Then it goes to the team, without home folders, when automatic
+/// sharing is on, this device is in one team and nothing in it looks personal.
+/// Returns what to record, its team, and a line on where it goes.
+pub fn route(
+    cfg: &cs_memory::Config,
+    space: Option<cs_memory::Space>,
+    team: Option<&str>,
+    e: cs_memory::Episode,
+) -> Result<(cs_memory::Episode, Option<String>, String)> {
+    if let Some(space) = space {
+        let (team, sync) = team_for_learning(space, team)?;
+        return Ok((cs_memory::Episode { space, ..e }, team, sync));
+    }
+    match auto_share(cfg, &e, team) {
+        Ok(copy) => {
+            let (team, sync) = team_for_learning(cs_memory::Space::Team, team)?;
+            Ok((copy, team, format!("{sync} (automatic: technical, nothing personal found)")))
+        }
+        Err(why) => Ok((e, None, why)),
+    }
+}
+
+/// The copy of `e` to share, or why it stays private.
+fn auto_share(
+    cfg: &cs_memory::Config,
+    e: &cs_memory::Episode,
+    team: Option<&str>,
+) -> std::result::Result<cs_memory::Episode, String> {
+    if !cfg.features.on(cs_memory::Feature::AutoShare) {
+        return Err("private: stays on this machine".into());
+    }
+    let teams = open_teams().map_err(|e| format!("private: {e:#}"))?;
+    match teams.team_for_learning(team) {
+        Ok(Some(_)) => cs_memory::share::draft(e, &me(&teams)).map_err(|why| format!("private, stays on this machine: {why}")),
+        Ok(None) => Err("private: you're not in a team".into()),
+        Err(e) => Err(format!("private: {e:#}")),
+    }
 }
 
 /// The team a command is about: `which` (a name or id), or the only one.
