@@ -70,6 +70,8 @@ pub const SHIPPED: &[(&str, u32, &str, &str)] = &[
     ("cs-selenium-testing", 3, "references/locators.md", "008a8f2b556515b62787dd9bc76bd2edc0e446980a98a67045638fb3860fb114"),
     ("cs-web-testing", 4, "SKILL.md", "c18d218dcd362d2f71aa86e8afe335af985886acc232d2eac70a49b4e5d4e175"),
     ("cs-web-testing", 4, "references/web-recipes.md", "debe71632a660c4b872ffc3f5cc63e404e9af1db0938d0b3bb10713abdb528f4"),
+    ("cs-web-testing", 5, "SKILL.md", "3bebd6ecfb2cccb672dcd64e5e8903cbeffb42ce70bbef0550b1ed2d8dbd3d39"),
+    ("cs-web-testing", 5, "references/web-recipes.md", "debe71632a660c4b872ffc3f5cc63e404e9af1db0938d0b3bb10713abdb528f4"),
 ];
 
 /// The value `metadata.managed-by` holds in Commonshell's skills.

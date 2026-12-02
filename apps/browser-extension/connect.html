@@ -12,8 +12,10 @@
     <section id="ask" hidden>
       <p id="ask-title"></p>
       <p class="muted">Pick the tab it may control. It can read and change that tab's page until the test ends or you click Stop in the toolbar. Other tabs stay private.</p>
+      <p id="full" class="error" hidden>Full access is on: it may use any DevTools command in that tab, including its cookies and storage (at your own risk).</p>
+      <p id="sites" class="muted" hidden></p>
       <ul class="tabs" id="tabs"></ul>
-      <p class="muted">The Mac reaches this browser over an end-to-end encrypted peer-to-peer link.</p>
+      <p class="muted">It reached this browser with your connection code, over an end-to-end encrypted peer-to-peer link. If you didn't expect this, Deny, and make a new code in the toolbar popup.</p>
       <div class="buttons">
         <button id="deny">Deny</button>
         <button id="allow" class="primary" disabled>Allow</button>

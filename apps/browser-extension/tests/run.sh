@@ -35,8 +35,8 @@ export CS_CHROMEDRIVER
 echo "Chrome:       $("$CS_CHROME" --version)"
 echo "chromedriver: $CS_CHROMEDRIVER"
 
-echo "== policy unit tests"
-node --test --test-reporter=spec "$here/policy.test.mjs"
+echo "== unit tests (policy, popup tool list, recorder)"
+node --test --test-reporter=spec "$here/policy.test.mjs" "$here/tools.test.mjs" "$here/recorder.test.mjs"
 
-echo "== end-to-end (cs test --target remote over the encrypted link)"
+echo "== end-to-end (cs test and the MCP server over the encrypted link)"
 cd "$here/../../.." && CS_PREBUILT=${CS_PREBUILT:-} sh scripts/test-remote.sh "$@"

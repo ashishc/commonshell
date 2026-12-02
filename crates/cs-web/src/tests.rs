@@ -258,6 +258,40 @@ fn old_names_agree_with_cs_core() {
     assert_eq!(core::old_alpn(crate::ALPN_SESSION), Some(core::ALPN_SESSION));
 }
 
+#[tokio::test]
+async fn an_agent_with_the_code_reaches_the_browser_and_others_are_refused() {
+    let browser = Arc::new(Device::start_with(None, false).await.unwrap());
+    let code = browser.listen("s3cret-token", "Ana's Chrome").await.unwrap();
+    assert!(code.starts_with(LINK_PREFIX));
+    let server = {
+        let browser = browser.clone();
+        tokio::spawn(async move {
+            let agent = browser.accept().await.unwrap();
+            assert_eq!(agent.client(), "Claude Code");
+            let req = agent.next_request().await.unwrap();
+            assert_eq!(req["name"], "test_call");
+            agent.reply(req["id"].as_u64().unwrap(), Ok(json!({"echo": req["args"]}))).await.unwrap();
+            assert!(agent.next_request().await.is_none(), "the agent left");
+        })
+    };
+
+    // A wrong token is refused (the accept loop keeps waiting).
+    let mut bad = LinkCode::decode(&code).unwrap();
+    bad.token = "guess".into();
+    let intruder = Device::start_with(None, false).await.unwrap();
+    let err = intruder.dial(&bad.encode(), "x", Duration::from_secs(10)).await.err().unwrap();
+    assert!(format!("{err:#}").contains("wrong connection code"), "{err:#}");
+
+    let agent = Device::start_with(None, false).await.unwrap();
+    let (session, name) = agent.dial(&code, "Claude Code", Duration::from_secs(10)).await.unwrap();
+    assert_eq!(name, "Ana's Chrome");
+    let v = session.call("test_call", json!({"x": 1}), None).await.unwrap();
+    assert_eq!(v["echo"]["x"], 1);
+    session.close();
+    tokio::time::timeout(Duration::from_secs(10), server).await.unwrap().unwrap();
+    assert!(LinkCode::decode("cs1.abc").is_err());
+}
+
 /// An iroh relay on this machine that only lets in clients with `token`,
 /// behind a certificate from a private CA, and that CA as a PEM file.
 async fn own_relay(dir: &Path, token: &str) -> (iroh_relay::server::Server, String, std::path::PathBuf) {

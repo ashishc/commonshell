@@ -173,7 +173,8 @@ enum Command {
         #[arg(long)]
         device: Option<String>,
         /// Mobile browser for android/ios without --app (default Chrome on Android, Safari on iOS);
-        /// with --target remote, the paired browser's name (needed when several are connected)
+        /// with --target remote, the browser's connection code from the Commonshell Browser Link popup
+        /// (else COMMONSHELL_BROWSER_CODE)
         #[arg(long)]
         browser: Option<String>,
     },
@@ -183,10 +184,12 @@ enum Command {
         #[arg(short = 'n', long, default_value_t = 10)]
         count: usize,
     },
-    /// Use your own iroh relay instead of n0's public ones, or go back to them
+    /// With no action: run the relay for Browser Link's "This computer" and
+    /// "Over SSH" (127.0.0.1:3340, this computer only). Or use your own iroh
+    /// relay instead of n0's public ones, or go back to them.
     Relay {
         #[command(subcommand)]
-        action: RelayAction,
+        action: Option<RelayAction>,
     },
     /// Manage the Anthropic API key in the OS keychain
     Auth {
@@ -231,6 +234,11 @@ enum Command {
     },
     /// Where your Claude Code tokens go: billed totals and the sources filling the context
     Usage(usage::UsageArgs),
+    /// Browser Link: let the extension open the SSH tunnel for "Over SSH" (once per computer)
+    BrowserLink {
+        #[command(subcommand)]
+        action: BrowserLinkAction,
+    },
     /// Notify the user on their Mac and phone (from a Commonshell session, when they asked to be told)
     Notify {
         message: String,
@@ -335,6 +343,17 @@ where
     T: Into<std::ffi::OsString> + Clone,
 {
     let args: Vec<std::ffi::OsString> = args.into_iter().map(Into::into).collect();
+    // Chrome starting us for the Browser Link extension ("Over SSH").
+    if let Some(origin) = cs_core::webtest::tunnel_host::launched_by_chrome(&args) {
+        let rt = tokio::runtime::Builder::new_multi_thread().enable_all().build();
+        return match rt.map_err(anyhow::Error::from).and_then(|rt| rt.block_on(cs_core::webtest::tunnel_host::serve(&origin))) {
+            Ok(()) => std::process::ExitCode::SUCCESS,
+            Err(e) => {
+                eprintln!("Error: {e:?}");
+                std::process::ExitCode::FAILURE
+            }
+        };
+    }
     let cli = Cli::parse_from(args);
     let runtime = tokio::runtime::Builder::new_multi_thread()
         .enable_all()
@@ -620,7 +639,7 @@ async fn run(cli: Cli) -> Result<()> {
                 }
             }
         }
-        Command::Relay { action } => relay(action).await?,
+        Command::Relay { action: Some(action) } => relay(action).await?,
         Command::Auth { action } => auth(action)?,
         Command::Llm => llm_status().await?,
         Command::Mcp => {
@@ -642,12 +661,36 @@ async fn run(cli: Cli) -> Result<()> {
         Command::Usage(args) => usage::run(args)?,
         Command::Agent { action } => agent::run(action)?,
         Command::Skills { action } => skills::run(action)?,
+        Command::Relay { action: None } => {
+            let addr = cs_core::webtest::local_relay::addr(cs_core::webtest::local_relay::URL).expect("a local URL");
+            match cs_core::webtest::local_relay::ensure(addr).await? {
+                None => println!("A relay already runs on {addr}."),
+                Some(_server) => {
+                    println!("Relay for Browser Link (\"This computer\") on {}, this computer only. Ctrl-C stops it.", cs_core::webtest::local_relay::URL);
+                    tokio::signal::ctrl_c().await?;
+                }
+            }
+        }
+        Command::BrowserLink { action: BrowserLinkAction::Install } => {
+            let exe = std::env::current_exe()?;
+            let exe = exe.canonicalize().unwrap_or(exe);
+            for f in cs_core::webtest::tunnel_host::install(&exe, &cs_core::webtest::tunnel_host::manifest_dirs())? {
+                println!("Registered with Chrome: {}", f.display());
+            }
+            println!("Reload Browser Link in chrome://extensions, then use Over SSH → Connect.");
+        }
         Command::Notify { message, title } => {
             mcp::notify_user(title.as_deref(), &message)?;
             println!("Sent.");
         }
     }
     Ok(())
+}
+
+#[derive(Subcommand)]
+pub enum BrowserLinkAction {
+    /// Register this cs with Chrome so the extension can start the tunnel
+    Install,
 }
 
 fn patterns(action: PatternAction) -> Result<()> {

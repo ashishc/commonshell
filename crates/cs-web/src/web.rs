@@ -8,7 +8,7 @@ use js_sys::Promise;
 use wasm_bindgen::prelude::*;
 use wasm_bindgen_futures::future_to_promise;
 
-use crate::{Device, Session};
+use crate::{Device, Incoming, Session};
 
 fn js_err(e: anyhow::Error) -> JsValue {
     JsError::new(&format!("{e:#}")).into()
@@ -37,17 +37,36 @@ pub struct CsDevice(Rc<Device>);
 #[wasm_bindgen]
 impl CsDevice {
     /// Start with the saved key (hex), or a new identity when there's none.
-    /// `relays_json` (`{"urls": [...], "token"?}`) uses your own relay instead
-    /// of n0's public ones.
-    pub fn start(secret_hex: Option<String>, relays_json: Option<String>) -> Promise {
+    /// `relay`: a relay you host, by its URL, or `{"urls": [...], "token"?}`
+    /// JSON (the Mac's own relay); none: n0's public relays.
+    pub fn start(secret_hex: Option<String>, relay: Option<String>) -> Promise {
         future_to_promise(async move {
             let secret = secret_hex.as_deref().and_then(unhex);
-            let relays = match relays_json.as_deref().filter(|j| !j.is_empty()) {
+            let relays = match relay.map(|u| u.trim().to_string()).filter(|u| !u.is_empty()) {
                 None => crate::RelayChoice::N0,
-                Some(j) => crate::RelayChoice::Own(serde_json::from_str(j).map_err(|e| js_err(e.into()))?),
+                Some(j) if j.starts_with('{') => crate::RelayChoice::Own(serde_json::from_str(&j).map_err(|e| js_err(e.into()))?),
+                Some(url) => crate::RelayChoice::Own(crate::Relays { urls: vec![url], token: None }),
             };
             let device = Device::start_relays(secret, relays).await.map_err(js_err)?;
             Ok(CsDevice(Rc::new(device)).into())
+        })
+    }
+
+    /// The relay the dialer should use to reach the browser showing `code`
+    /// (its own relay's URL), or `undefined` for the public ones.
+    pub fn relay_of(code: String) -> Option<String> {
+        match crate::Relay::of_code(&code) {
+            crate::Relay::Own(url) => Some(url),
+            _ => None,
+        }
+    }
+
+    /// Leave the network (before starting again on another relay).
+    pub fn shutdown(&self) -> Promise {
+        let device = self.0.clone();
+        future_to_promise(async move {
+            device.shutdown().await;
+            Ok(JsValue::UNDEFINED)
         })
     }
 
@@ -66,6 +85,11 @@ impl CsDevice {
             device.close().await;
             Ok(JsValue::UNDEFINED)
         })
+    }
+
+    /// Connected to its relay now: agents can reach this browser.
+    pub fn relay_up(&self) -> bool {
+        self.0.relay_up()
     }
 
     /// The key to keep (hex).
@@ -99,6 +123,83 @@ impl CsDevice {
                 .map_err(js_err)?;
             Ok(CsSession(Rc::new(session)).into())
         })
+    }
+}
+
+#[wasm_bindgen]
+impl CsDevice {
+    /// Take agents' connections; this browser's connection code (`csb1.`).
+    pub fn listen(&self, token: String, name: String) -> Promise {
+        let device = self.0.clone();
+        future_to_promise(async move { Ok(JsValue::from_str(&device.listen(&token, &name).await.map_err(js_err)?)) })
+    }
+
+    /// The next agent with the current code (a `CsAgent`), or `undefined` once closed.
+    pub fn accept(&self) -> Promise {
+        let device = self.0.clone();
+        future_to_promise(async move {
+            Ok(match device.accept().await {
+                Some(agent) => CsAgent(Rc::new(agent)).into(),
+                None => JsValue::UNDEFINED,
+            })
+        })
+    }
+
+    /// Connect to the browser showing `code` as `client`: `[CsSession, browser name]`.
+    pub fn dial(&self, code: String, client: String, limit_ms: u32) -> Promise {
+        let device = self.0.clone();
+        future_to_promise(async move {
+            let (session, name) =
+                device.dial(&code, &client, Duration::from_millis(limit_ms.into())).await.map_err(js_err)?;
+            let out = js_sys::Array::new();
+            out.push(&CsSession(Rc::new(session)).into());
+            out.push(&JsValue::from_str(&name));
+            Ok(out.into())
+        })
+    }
+}
+
+/// An agent connected to this browser.
+#[wasm_bindgen]
+pub struct CsAgent(Rc<Incoming>);
+
+#[wasm_bindgen]
+impl CsAgent {
+    pub fn peer(&self) -> String {
+        self.0.peer().to_string()
+    }
+
+    pub fn client(&self) -> String {
+        self.0.client().to_string()
+    }
+
+    /// The next request `{"id","name","args"}` as JSON, or `undefined` when the agent left.
+    pub fn next_request(&self) -> Promise {
+        let agent = self.0.clone();
+        future_to_promise(async move {
+            Ok(match agent.next_request().await {
+                Some(v) => JsValue::from_str(&v.to_string()),
+                None => JsValue::UNDEFINED,
+            })
+        })
+    }
+
+    /// Answer request `id`: with `ok`, `value_json` is the value; else it is the error message.
+    pub fn reply(&self, id: u32, ok: bool, value_json: String) -> Promise {
+        let agent = self.0.clone();
+        future_to_promise(async move {
+            let answer = if ok {
+                Ok(serde_json::from_str(&value_json).map_err(|e| js_err(e.into()))?)
+            } else {
+                Err(value_json)
+            };
+            agent.reply(id.into(), answer).await.map_err(js_err)?;
+            Ok(JsValue::UNDEFINED)
+        })
+    }
+
+    pub fn close(&self) {
+        self.0.close();
     }
 }
 
