@@ -29,6 +29,7 @@ pub mod recall;
 pub mod research;
 pub mod search;
 pub mod secrets;
+pub mod share;
 pub mod stack;
 pub mod sync;
 pub mod tokens;

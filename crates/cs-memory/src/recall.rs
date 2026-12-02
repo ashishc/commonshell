@@ -411,8 +411,8 @@ text with prior_work):\n",
     }
     if !follow_up {
         text.push_str(
-            "Record what worked and what didn't with the memory_record tool (space: private by default, team only \
-for learnings the whole team should reuse; for an approach that failed, give why it failed and what to do instead). \
+            "Record what worked and what didn't with the memory_record tool (leave out space unless the whole \
+team should reuse it, team, or it must stay on this machine, private; for an approach that failed, give why it failed and what to do instead). \
 Search for more with the memory_search tool.",
         );
     }
