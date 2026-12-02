@@ -93,6 +93,14 @@ impl Session {
         self.ext.as_ref().and_then(|x| x.ended())
     }
 
+    /// Show the run's progress in the remote browser's extension (no-op elsewhere).
+    pub fn progress(&self, event: &serde_json::Value) {
+        let shown = matches!(event["type"].as_str(), Some("run_start" | "step" | "run_end"));
+        if let (Some(x), true) = (&self.ext, shown) {
+            x.progress(event.clone());
+        }
+    }
+
     /// A Chrome DevTools Protocol command (chromedriver, or the extension).
     pub async fn cdp(&self, cmd: &str, params: Value) -> Result<Value> {
         if let Some(x) = &self.ext {

@@ -26,6 +26,8 @@ mod web;
 
 pub const ALPN_PAIR: &[u8] = b"commonshell/pair/1";
 pub const ALPN_SESSION: &[u8] = b"commonshell/session/1";
+/// Agents connecting to a browser that shows a connection code (`browser` below).
+pub const ALPN_BROWSER: &[u8] = b"commonshell/browser/1";
 /// AI agents handing the Mac tasks (`cs_remote::AgentServer`). New, so no
 /// old name: a Mac without it refuses the connection.
 pub const ALPN_AGENT: &[u8] = b"commonshell/agent/1";
@@ -99,6 +101,46 @@ struct PairReply {
     error: Option<String>,
 }
 
+/// Which relay helps peers find each other through firewalls. It forwards
+/// end-to-end encrypted packets only.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Relay {
+    /// n0's public relays (the default; a third party).
+    Public,
+    /// A relay you run (`iroh-relay`), by its URL.
+    Own(String),
+    /// None: direct addresses only (tests on one machine).
+    Off,
+}
+
+impl Relay {
+    /// The relay a connection code's browser is on: the one to dial through.
+    pub fn of_code(code: &str) -> Self {
+        let Ok(c) = LinkCode::decode(code) else { return Relay::Public };
+        match c.addr.relay_urls().next() {
+            Some(url) if !is_public(url.as_str()) => Relay::Own(url.to_string()),
+            _ => Relay::Public,
+        }
+    }
+}
+
+/// "This computer": the relay Commonshell runs on the same computer
+/// (`cs relay`; `cs test` starts it too), so nothing leaves it.
+pub const LOCAL_RELAY: &str = "http://127.0.0.1:3340";
+
+/// A relay on this computer (127.0.0.1, ::1 or localhost).
+pub fn is_local(url: &str) -> bool {
+    let rest = url.split("://").nth(1).unwrap_or(url);
+    let host = if let Some(v6) = rest.strip_prefix('[') { v6.split(']').next().unwrap_or("") } else { rest.split(['/', ':']).next().unwrap_or("") };
+    matches!(host.trim_end_matches('.'), "127.0.0.1" | "::1" | "localhost")
+}
+
+/// One of n0's public relays (`*.relay.n0.iroh.link` and the like).
+pub fn is_public(url: &str) -> bool {
+    let host = url.split("://").nth(1).unwrap_or(url).split(['/', ':']).next().unwrap_or("").trim_end_matches('.');
+    host.ends_with(".iroh.link") || host.ends_with(".iroh.network")
+}
+
 /// Your own iroh relay instead of n0's public ones: its URLs, and the token it
 /// asks for (iroh-relay `access.shared_token`), if any.
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
@@ -153,6 +195,11 @@ pub enum RelayChoice {
 /// This browser's identity on the network (its key is kept by the page).
 pub struct Device {
     endpoint: Endpoint,
+    relay: bool,
+    /// The relay the person hosts, when not the public ones.
+    own: Option<String>,
+    /// The connection code's token and the name agents see (`listen`).
+    link: StdMutex<Option<(String, String)>>,
 }
 
 impl Device {
@@ -165,6 +212,16 @@ impl Device {
     /// `relay: false` for tests on one machine (direct addresses only).
     pub async fn start_with(secret: Option<[u8; 32]>, relay: bool) -> Result<Self> {
         Self::start_relays(secret, if relay { RelayChoice::N0 } else { RelayChoice::Off }).await
+    }
+
+    /// On `relay`: n0's public relays, a relay you host (its URL), or none.
+    pub async fn start_on(secret: Option<[u8; 32]>, relay: Relay) -> Result<Self> {
+        Self::start_relays(secret, match relay {
+            Relay::Public => RelayChoice::N0,
+            Relay::Off => RelayChoice::Off,
+            Relay::Own(url) => RelayChoice::Own(Relays { urls: vec![url], token: None }),
+        })
+        .await
     }
 
     /// Start on the given relays.
@@ -183,6 +240,9 @@ impl Device {
             Some(bytes) => SecretKey::from_bytes(&bytes),
             None => SecretKey::generate(),
         };
+        // A relay of your own goes in connection codes at once (see `listen`).
+        let own = match &relays { RelayChoice::Own(r) => r.urls.first().cloned(), _ => None };
+        let relay = !matches!(relays, RelayChoice::Off);
         let builder = match relays {
             RelayChoice::N0 => Endpoint::builder(presets::N0),
             RelayChoice::Off => Endpoint::builder(presets::Minimal).relay_mode(RelayMode::Disabled),
@@ -203,7 +263,12 @@ impl Device {
             .bind()
             .await
             .context("starting the secure link")?;
-        Ok(Self { endpoint })
+        Ok(Self { endpoint, relay, own, link: StdMutex::new(None) })
+    }
+
+    /// Leave the network: connections end and `accept` returns `None`.
+    pub async fn shutdown(&self) {
+        self.endpoint.close().await;
     }
 
     /// Close the endpoint and its connections.
@@ -447,6 +512,168 @@ async fn read_frame(recv: &mut RecvStream) -> Result<Option<Vec<u8>>> {
     let mut buf = vec![0u8; len];
     recv.read_exact(&mut buf).await.context("connection lost")?;
     Ok(Some(buf))
+}
+
+// ------------------------------------------------------------ browser link
+//
+// The Commonshell Browser Link extension shows a connection code: `csb1.` and
+// base64url JSON `{addr, token, name}`. Whoever has it (an agent's MCP server,
+// `cs test --target remote`) dials the browser on ALPN_BROWSER and says
+// `hello {token}` first; then it calls the extension like a session
+// (`{"id","name","args"}` → `{"id","ok","value"|"error"}`). The browser still
+// asks its person before any run.
+
+pub const LINK_PREFIX: &str = "csb1.";
+const HELLO_TIMEOUT: Duration = Duration::from_secs(10);
+
+/// What a browser's connection code holds.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct LinkCode {
+    pub addr: EndpointAddr,
+    pub token: String,
+    pub name: String,
+}
+
+impl LinkCode {
+    pub fn encode(&self) -> String {
+        format!("{LINK_PREFIX}{}", URL_SAFE_NO_PAD.encode(serde_json::to_vec(self).unwrap_or_default()))
+    }
+
+    pub fn decode(code: &str) -> Result<Self> {
+        let body = code
+            .trim()
+            .strip_prefix(LINK_PREFIX)
+            .context("not a browser connection code (it starts with csb1.)")?;
+        let bytes = URL_SAFE_NO_PAD.decode(body).context("the connection code is damaged")?;
+        serde_json::from_slice(&bytes).context("the connection code is damaged")
+    }
+}
+
+/// An agent connected to this browser, after its `hello` matched the token.
+pub struct Incoming {
+    conn: Connection,
+    send: Mutex<SendStream>,
+    recv: Mutex<RecvStream>,
+    peer: String,
+    client: String,
+}
+
+impl Device {
+    /// Connected to its relay now (agents can reach it through it).
+    pub fn relay_up(&self) -> bool {
+        self.endpoint.addr().relay_urls().next().is_some()
+    }
+
+    /// Take agents' connections, and return this browser's connection code
+    /// (`token` is the secret in it). Calling it again with a new token makes
+    /// old codes useless for new connections.
+    pub async fn listen(&self, token: &str, name: &str) -> Result<String> {
+        *self.link.lock().unwrap() = Some((token.to_string(), name.to_string()));
+        self.endpoint.set_alpns(vec![ALPN_BROWSER.to_vec()]);
+        let mut addr = self.endpoint.addr();
+        if let Some(url) = &self.own {
+            // A relay of your own goes in the code at once, answering or not:
+            // agents dial it, and the extension shows whether it's up.
+            addr = addr.with_relay_url(url.parse().with_context(|| format!("bad relay URL {url}"))?);
+        } else if self.relay {
+            // The code should carry the home relay, the way in from anywhere.
+            let _ = timeout(Duration::from_secs(10), self.endpoint.online()).await;
+        }
+        Ok(LinkCode { addr, token: token.to_string(), name: name.to_string() }.encode())
+    }
+
+    /// The next agent whose `hello` carries the current token; others are
+    /// refused and skipped. `None` once the endpoint is closed.
+    pub async fn accept(&self) -> Option<Incoming> {
+        loop {
+            let incoming = self.endpoint.accept().await?;
+            let hello = async {
+                let conn = incoming.await?;
+                let (mut send, mut recv) = conn.accept_bi().await?;
+                let frame: Value =
+                    serde_json::from_slice(&read_frame(&mut recv).await?.context("closed before hello")?)?;
+                let id = frame["id"].clone();
+                let (token, name) = self.link.lock().unwrap().clone().context("not listening")?;
+                let ok = frame["name"] == "hello" && same(frame["args"]["token"].as_str().unwrap_or_default(), &token);
+                let reply = if ok {
+                    json!({"id": id, "ok": true, "value": {"name": name, "version": 1}})
+                } else {
+                    json!({"id": id, "ok": false, "error": "wrong connection code (the browser may have made a new one)"})
+                };
+                write_frame(&mut send, &serde_json::to_vec(&reply)?).await?;
+                if !ok {
+                    let _ = send.finish();
+                    n0_future::time::sleep(Duration::from_millis(200)).await;
+                    conn.close(1u32.into(), b"wrong code");
+                    bail!("wrong code");
+                }
+                let peer = conn.remote_id().to_string();
+                let client: String =
+                    frame["args"]["client"].as_str().unwrap_or_default().trim().chars().take(80).collect();
+                let client = if client.is_empty() { "An agent".to_string() } else { client };
+                anyhow::Ok(Incoming { conn, send: Mutex::new(send), recv: Mutex::new(recv), peer, client })
+            };
+            if let Ok(Ok(agent)) = timeout(HELLO_TIMEOUT, hello).await {
+                return Some(agent);
+            }
+        }
+    }
+
+    /// Connect to the browser showing `code`, as `client` (the name its person
+    /// sees, e.g. "Claude Code"); also the browser's name.
+    pub async fn dial(&self, code: &str, client: &str, limit: Duration) -> Result<(Session, String)> {
+        let code = LinkCode::decode(code)?;
+        let run = async {
+            let conn = self.endpoint.connect(code.addr.clone(), ALPN_BROWSER).await?;
+            let (send, recv) = conn.open_bi().await.context("opening the stream")?;
+            anyhow::Ok(Session::start(conn, send, recv))
+        };
+        let session = timeout(limit, run).await.context("timed out reaching the browser (is it online?)")??;
+        let hello = session.call("hello", json!({"token": code.token, "client": client}), Some(limit)).await?;
+        Ok((session, hello["name"].as_str().unwrap_or(&code.name).to_string()))
+    }
+}
+
+impl Incoming {
+    /// The agent's device id.
+    pub fn peer(&self) -> &str {
+        &self.peer
+    }
+
+    /// What the agent calls itself (from its hello).
+    pub fn client(&self) -> &str {
+        &self.client
+    }
+
+    /// The next request `{"id","name","args"}`, or `None` when the agent left.
+    pub async fn next_request(&self) -> Option<Value> {
+        loop {
+            let bytes = read_frame(&mut *self.recv.lock().await).await.ok()??;
+            if let Ok(v) = serde_json::from_slice::<Value>(&bytes)
+                && v["id"].is_u64()
+            {
+                return Some(v);
+            }
+        }
+    }
+
+    /// Answer request `id`: `Ok(value)` or `Err(message)`.
+    pub async fn reply(&self, id: u64, answer: Result<Value, String>) -> Result<()> {
+        let frame = match answer {
+            Ok(value) => json!({"id": id, "ok": true, "value": value}),
+            Err(error) => json!({"id": id, "ok": false, "error": error}),
+        };
+        write_frame(&mut *self.send.lock().await, &serde_json::to_vec(&frame)?).await
+    }
+
+    pub fn close(&self) {
+        self.conn.close(0u32.into(), b"bye");
+    }
+}
+
+/// Compare secrets in time that doesn't depend on where they differ.
+fn same(a: &str, b: &str) -> bool {
+    a.len() == b.len() && a.bytes().zip(b.bytes()).fold(0u8, |acc, (x, y)| acc | (x ^ y)) == 0
 }
 
 #[cfg(test)]

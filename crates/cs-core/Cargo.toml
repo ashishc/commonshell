@@ -8,6 +8,8 @@ license.workspace = true
 anyhow = "1.0.104"
 automerge = "0.12"
 base64 = "0.23.1"
+cs-web = { path = "../cs-web" }
+iroh-relay = { version = "1.4", default-features = false, features = ["server", "tls-ring"] }
 candle-core = "0.11.1"
 candle-nn = "0.11.1"
 candle-transformers = "0.11.1"
@@ -21,7 +23,7 @@ serde_json = "1.0.154"
 sha2 = "0.11.1"
 sqlite-vec = "0.1.9"
 tokenizers = { version = "0.23.2", default-features = false, features = ["fancy-regex"] }
-tokio = { version = "1.54.1", features = ["macros", "net", "rt", "sync", "time"] }
+tokio = { version = "1.54.1", features = ["io-util", "macros", "net", "process", "rt", "sync", "time"] }
 toml = "1.2.1"
 
 [target.'cfg(windows)'.dependencies]

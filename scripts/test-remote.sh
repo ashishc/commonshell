@@ -1,10 +1,10 @@
 #!/bin/sh
-# End-to-end test of `cs test --target remote`: the real runner, a stand-in Mac
-# (crates/cs-web/examples/test_mac, with remote browsers and the app's
-# live.sock) and the Commonshell Browser Link extension in a throwaway Chrome,
-# paired over the end-to-end encrypted link. The link goes through the public
-# iroh relays (outbound only), so this needs the internet.
-# Cases: pass, deny, page_closed, tab_closed, forged
+# End-to-end test of the Commonshell Browser Link: the extension in a
+# throwaway Chrome, reached with its connection code over the end-to-end
+# encrypted link by `cs test --target remote` and by the agents' MCP server
+# (apps/browser-mcp). The link goes through the public iroh relays (outbound
+# only), so this needs the internet.
+# Cases: pass, deny, page_closed, tab_closed, forged, mcp, access, new_code
 # (apps/browser-extension/tests/cs-remote-e2e.mjs).
 #
 #   scripts/test-remote.sh [case ...]      CS_HEADED=1 to watch
@@ -20,9 +20,7 @@ CS_CHROMEDRIVER=${CS_CHROMEDRIVER:-$(command -v chromedriver || true)}
 [ -n "$CS_CHROMEDRIVER" ] || { echo "skip: no chromedriver"; exit 77; }
 export CS_CHROMEDRIVER
 if [ -z "${CS_PREBUILT:-}" ]; then
-  # Two builds: with --example, cargo builds only the example.
   cargo build -q -p cs-cli
-  cargo build -q -p cs-web --example test_mac
   [ -f apps/browser-extension/pkg/cs_web_bg.wasm ] || sh scripts/build-extension.sh
 fi
 CS_BIN="$CS" node apps/browser-extension/tests/cs-remote-e2e.mjs "$@"

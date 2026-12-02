@@ -3,7 +3,7 @@ name: cs-web-testing
 description: Use when testing a web app or web page with Commonshell, either in the Commonshell microbrowser (the shared browser the person watches and can take over) or in headless Chrome, including mobile-web emulation, local fixtures, picking real selectors, and turning the person's own clicks (the browser recording) into a test.
 metadata:
   managed-by: commonshell
-  version: "4"
+  version: "5"
 ---
 
 # Web testing with Commonshell
@@ -21,14 +21,13 @@ The file format and every command are in `cs-selenium-testing`.
 | Mobile web (emulated) | add `--mobile` | Phone-sized 390×844 screen, touch, mobile user agent. |
 
 `--headed` and `--mobile` go with `--target headless` only. `--target remote` runs in a
-tab of Chrome on any computer (the person's own or an end user's) that is paired with Commonshell
-through the Commonshell Browser Link extension, over an end-to-end encrypted peer-to-peer link.
-The extension opens an Allow page there and Commonshell waits up to 120 s, so tell the person
-before you run it; `--browser <name>` picks one when several are paired. Each run asks again; if
-they close the tab or press Stop, the run fails with that reason and doesn't reconnect. Desktop
-web commands only (no swipes or `hideKeyboard`). If no browser is connected: load
-`apps/browser-extension` unpacked (chrome://extensions, Developer mode) and pair it from its
-toolbar icon with the code from Commonshell → Settings → Phone. Run one test with `--test "<name>"`; `cs runs` lists past runs and `cs runs <id>`
+tab of Chrome on any computer (the person's own or an end user's) that runs the Commonshell
+Browser Link extension, over an end-to-end encrypted peer-to-peer link: pass the connection code
+from the extension's popup with `--browser csb1.…` (or set `COMMONSHELL_BROWSER_CODE`). The
+extension opens an Allow page there and Commonshell waits up to 120 s, so tell the person before
+you run it. Each run asks again; if they close the tab or press Stop, the run fails with that
+reason and doesn't reconnect. Desktop web commands only (no swipes or `hideKeyboard`). To install:
+load `apps/browser-extension` unpacked (chrome://extensions, Developer mode). Run one test with `--test "<name>"`; `cs runs` lists past runs and `cs runs <id>`
 shows one in detail.
 
 **Microbrowser.** The .side file runs in the browser shown in Commonshell

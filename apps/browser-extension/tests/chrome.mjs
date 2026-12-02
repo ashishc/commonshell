@@ -9,7 +9,7 @@
 //
 // Always uses a new temporary --user-data-dir; never a real profile.
 
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import net from "node:net";
 import os from "node:os";
@@ -20,8 +20,13 @@ export const EXTENSION_ID = "fgififcapjiaemdealhicdjabofplffh";
 
 export const CHROME = process.env.CS_CHROME ?? "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
 
-export async function launchChrome({ extensionDir, headless = true, env = process.env }) {
+export async function launchChrome({ extensionDir, headless = true, env = process.env, nativeHost }) {
   const profile = fs.mkdtempSync(path.join(os.tmpdir(), "cs-ext-test-"));
+  // The Commonshell helper ("Over SSH" → Connect), registered with this profile only.
+  if (nativeHost) {
+    const r = spawnSync(nativeHost, ["browser-link", "install"], { env: { ...process.env, COMMONSHELL_CHROME_NMH_DIR: path.join(profile, "NativeMessagingHosts") }, encoding: "utf8" });
+    if (r.status !== 0) throw new Error(`cs browser-link install: ${r.stderr || r.stdout}`);
+  }
   const args = [
     `--user-data-dir=${profile}`,
     "--no-first-run",
@@ -65,7 +70,8 @@ export async function launchChrome({ extensionDir, headless = true, env = proces
       sleep(15_000).then(() => { throw new Error("Extensions.loadUnpacked timed out\n" + stderr); }),
     ]));
     // The manifest's `key` pins the ID, so the runner can know it in advance.
-    if (extId !== EXTENSION_ID) throw new Error(`extension loaded as ${extId}, expected ${EXTENSION_ID}`);
+    // The store package has no key, so its ID differs.
+    if (JSON.parse(fs.readFileSync(path.join(extensionDir, "manifest.json"), "utf8")).key && extId !== EXTENSION_ID) throw new Error(`extension loaded as ${extId}, expected ${EXTENSION_ID}`);
     // DevToolsActivePort holds the port chosen for --remote-debugging-port=0.
     const portFile = path.join(profile, "DevToolsActivePort");
     const deadline = Date.now() + 10_000;
