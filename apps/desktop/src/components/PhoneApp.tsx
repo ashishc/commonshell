@@ -2,7 +2,7 @@ import { AppWindow, Check, ChevronDown, FileCode2, Globe, Laptop, LayoutGrid, Li
 import { Suspense, lazy, useCallback, useEffect, useRef, useState } from "react";
 import { APPS, type AppId } from "../apps";
 import type { NewKind } from "./PhoneNewSession";
-import { onSessionEvent, sessions, type HistoryEntry, type SessionInfo } from "../sessions";
+import { NEW_TAB_EVENT, onSessionEvent, sessions, type HistoryEntry, type SessionInfo } from "../sessions";
 import { applyTextScale, applyTheme, phoneTextScale, phoneTheme } from "../theme";
 import { ChatView } from "./ChatView";
 import { type BrowseState, Microbrowser, type LiveEvent, type RunSource, useLiveRun } from "./Microbrowser";
@@ -661,6 +661,14 @@ function PhoneSessions(props: {
       setError(String(e));
     }
   };
+  // "Open a project folder instead" on a tab that would start in home.
+  const createRef = useRef(create);
+  createRef.current = create;
+  useEffect(() => {
+    const open = (e: Event) => void createRef.current({ kind: "agent" }, (e as CustomEvent<string>).detail);
+    window.addEventListener(NEW_TAB_EVENT, open);
+    return () => window.removeEventListener(NEW_TAB_EVENT, open);
+  }, []);
 
   const retry = () => {
     setLink((l) => ({ ...l, state: "connecting" }));

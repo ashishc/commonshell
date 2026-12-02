@@ -354,6 +354,27 @@ export function SettingsPanel(props: {
                   />
                 </button>
               </Row>
+              <Row
+                label="Start agents in the home folder"
+                hint="Off: a tab in your home folder asks first, since an agent there reads Photos, Music, Documents and Downloads and macOS asks you about each."
+                htmlFor="allow-home"
+              >
+                <button
+                  id="allow-home"
+                  type="button"
+                  role="switch"
+                  aria-checked={form.allow_home}
+                  data-testid="allow-home"
+                  onClick={() => set("allow_home", !form.allow_home)}
+                  className={`relative h-[22px] w-[38px] shrink-0 rounded-full transition-colors ${form.allow_home ? "bg-ok" : "bg-line-strong"}`}
+                >
+                  <span
+                    className={`absolute top-[3px] left-[3px] size-4 rounded-full bg-white shadow transition-transform ${
+                      form.allow_home ? "translate-x-4" : ""
+                    }`}
+                  />
+                </button>
+              </Row>
               <Row label="Default folder" hint="Where new sessions start." htmlFor="default-cwd">
                 <input id="default-cwd" data-testid="default-cwd" placeholder="~ (home folder)" className={inputClass} {...text("default_cwd")} />
               </Row>
