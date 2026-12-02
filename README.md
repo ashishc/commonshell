@@ -334,6 +334,17 @@ cs library sync | list | remove <id>
   `library_list` in Commonshell agent sessions.
 - Offline, additions stay queued and upload on the next sync.
 
+## Sharing learnings automatically
+
+Learnings are private unless recorded for the team. With `cs agent on auto_share`
+(or Settings → Memory; off by default), new technical learnings go to your team
+on their own. Local rules decide, without an LLM
+(`crates/cs-memory/src/share.rs`): a learning that may hold a secret, a name, a
+contact or network address, a personal topic or your own guidance stays on this
+device, and home folders are written as `~`. One recorded with `space: private`
+always stays. `cs team share` lists the learnings you already have that would be
+shared, and `cs team share --yes` shares them. What is shared can't be taken back.
+
 ## Token usage
 
 Commonshell saves tokens in every Claude tab unless you turn it off (`cs agent
