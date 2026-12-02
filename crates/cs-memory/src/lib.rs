@@ -25,6 +25,7 @@ pub mod llm;
 pub mod maintain;
 pub mod net;
 pub mod procedure;
+pub mod projects;
 pub mod recall;
 pub mod research;
 pub mod search;

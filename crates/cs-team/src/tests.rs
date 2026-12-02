@@ -30,9 +30,12 @@ impl Dev {
         Ledger::open(&self.dir.join("ledger.db")).unwrap()
     }
 
-    /// A learning recorded on this device.
+    /// A learning recorded on this device, with its space said.
     fn learn(&self, space: Space, text: &str) -> Episode {
         let e = Episode::new("whoever", space, Kind::Worked, Some("app".into()), text);
+        if space == Space::Private {
+            cs_memory::share::keep_private(&self.ledger(), text).unwrap();
+        }
         self.ledger().insert(&e, Origin::Local, None).unwrap();
         e
     }
@@ -608,4 +611,59 @@ async fn library_shared_peer_to_peer() {
     let lib = bob.teams.library().unwrap();
     assert!(lib.store.manifest("payments").unwrap().is_none());
     assert_eq!(bob.teams.lib_apply(&t, &state, vec![m], vec![]).unwrap(), 0);
+}
+
+/// What is learned on projects reaches the team, old and new; personal tasks
+/// don't. Someone in two teams shares with each what its members work on.
+#[tokio::test(flavor = "multi_thread")]
+async fn projects_sync_by_themselves() {
+    let (alice, bob) = (dev("alice").await, dev("bob").await);
+    let works_on = |d: &Dev, folder: &str, url: &str| {
+        let dir = d.dir.join(folder);
+        std::fs::create_dir_all(dir.join(".git")).unwrap();
+        std::fs::write(dir.join(".git/config"), format!("[remote \"origin\"]\n\turl = {url}\n")).unwrap();
+        cs_memory::projects::saw(&d.ledger(), &dir).unwrap();
+    };
+    let learn = |d: &Dev, project: &str, text: &str| {
+        let e = Episode::new("me", Space::Private, Kind::Worked, Some(project.into()), text);
+        d.ledger().insert(&e, Origin::Local, None).unwrap();
+    };
+    let texts = |d: &Dev| d.team_learnings().into_iter().map(|(_, t)| t).collect::<Vec<_>>();
+    works_on(&alice, "shop-fix", "git@github.com:acme/shop.git");
+    works_on(&alice, "side", "git@github.com:alice/side.git");
+    works_on(&bob, "store", "https://github.com/acme/shop");
+    learn(&alice, "shop-fix", "a1 cargo test");
+    learn(&alice, "shop-fix", "User guidance: a2 short commits");
+    learn(&alice, "3512ff18a1bd65d2a77efcb8", "a personal task");
+    learn(&bob, "store", "b1 npm test");
+
+    let t = alice.teams.create("Shop", "Alice").unwrap().id;
+    bob.teams.join(bob.ep(), &alice.invite(&t, Role::Member), "Bob").await.unwrap();
+    alice.teams.sync_with(alice.ep(), &t, bob.teams.id()).await.unwrap();
+    let mut all = vec!["User guidance: a2 short commits", "a1 cargo test", "b1 npm test"];
+    assert_eq!(texts(&alice), all);
+    assert_eq!(texts(&bob), all);
+    // Under Bob's own folder name too.
+    let recalled = bob.ledger().recent_for_project("store", 10).unwrap();
+    assert!(recalled.iter().any(|e| e.text.starts_with("a1")));
+
+    // What is learned later goes with the next sync, once; so does a project
+    // only Alice works on.
+    learn(&alice, "side", "a3 side project");
+    for _ in 0..2 {
+        alice.teams.sync_with(alice.ep(), &t, bob.teams.id()).await.unwrap();
+    }
+    all.insert(2, "a3 side project");
+    assert_eq!(texts(&bob), all);
+
+    // In a second team, each gets only what its members work on.
+    alice.teams.create("Other", "Alice").unwrap();
+    learn(&alice, "shop-fix", "a4 shop");
+    learn(&alice, "side", "a5 side");
+    alice.teams.sync_with(alice.ep(), &t, bob.teams.id()).await.unwrap();
+    assert!(texts(&bob).contains(&"a4 shop".to_string()) && !texts(&bob).contains(&"a5 side".to_string()));
+
+    // Teammates see codes, not the names of what others work on.
+    let file = std::fs::read_to_string(bob.teams.path(&t).unwrap()).unwrap();
+    assert!(!file.contains("alice/side"));
 }

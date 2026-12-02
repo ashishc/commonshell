@@ -382,7 +382,7 @@ function TeamCard({
             <label htmlFor={`invite-role-${team.id}`} className="block text-[length:calc(13px*var(--cs-text,1))] font-medium text-fg">
               Invite a teammate
             </label>
-            <p className="mt-0.5 text-[length:calc(12px*var(--cs-text,1))] text-dim">Admins can invite and remove people; members share learnings.</p>
+            <p className="mt-0.5 text-[length:calc(12px*var(--cs-text,1))] text-dim">Admins can invite and remove people. What is learned on projects syncs with the team by itself; personal tasks (in your home folder or an agent task&apos;s own folder) stay on this device. Turn it off in Settings → Memory.</p>
           </div>
           <div className="flex gap-2">
             <select

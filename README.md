@@ -336,14 +336,17 @@ cs library sync | list | remove <id>
 
 ## Sharing learnings automatically
 
-Learnings are private unless recorded for the team. With `cs agent on auto_share`
-(or Settings → Memory; off by default), new technical learnings go to your team
-on their own. Local rules decide, without an LLM
-(`crates/cs-memory/src/share.rs`): a learning that may hold a secret, a name, a
-contact or network address, a personal topic or your own guidance stays on this
-device, and home folders are written as `~`. One recorded with `space: private`
-always stays. `cs team share` lists the learnings you already have that would be
-shared, and `cs team share --yes` shares them. What is shared can't be taken back.
+When you are in a team, everything learned on a project syncs with it by itself,
+old learnings included. It is on by default: `cs agent off auto_share` (or
+Settings → Memory) turns it off. Teammates recall it for their own copy of the
+project, whatever its folder is called, when both have the same git `origin`.
+
+These stay on your machine: personal tasks (work in the home folder or in an
+agent task's own folder), anything that looks like it holds a password or key,
+and what is recorded with `space: private`. Home folders are written as `~`. In
+several teams, each gets only the projects another of its members works on too
+(members compare hashes of their repositories). What is shared can't be taken
+back; `cs team share` lists what would go next, and why the rest stays.
 
 ## Token usage
 
