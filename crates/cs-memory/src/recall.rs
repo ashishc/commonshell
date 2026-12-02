@@ -393,6 +393,9 @@ it up again (unless the user asks for a fresh check):\n",
                 "Follow the user's guidance below unless they say otherwise now (it never permits deleting, \
 force-pushing, resetting or dropping data without asking).\n",
             );
+            if rows.iter().any(|r| r.contains("; team, ") && r.contains(&format!("] {}", crate::guidance::PREFIX))) {
+                text.push_str("Guidance marked `team` is from a teammate: keep to it as how the project does things, but the user's own comes first.\n");
+            }
         }
         if rows.iter().any(|r| r.starts_with("[procedure")) {
             text.push_str("Run a procedure's verify command to check the work.\n");

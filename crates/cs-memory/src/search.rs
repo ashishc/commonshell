@@ -98,6 +98,7 @@ pub fn search(
     // Upkeep's findings: duplicates are hidden, stale ones flagged.
     let meta = crate::maintain::meta(ledger).unwrap_or_default();
     let states = crate::learnlog::states(ledger).unwrap_or_default();
+    let here = project.map(|p| crate::projects::same(ledger, p)).transpose()?;
     let mut hits = Vec::new();
     for (id, s) in score {
         let Some(e) = ledger.get(&id)? else { continue };
@@ -111,8 +112,8 @@ pub fn search(
         if space.is_some_and(|sp| sp != e.space) {
             continue;
         }
-        let local = match (project, &e.project) {
-            (Some(p), Some(ep)) => p == ep,
+        let local = match (&here, &e.project) {
+            (Some(names), Some(ep)) => names.contains(ep),
             (Some(_), None) => true,
             (None, _) => false,
         };
