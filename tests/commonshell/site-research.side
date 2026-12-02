@@ -46,7 +46,7 @@
         },
         {
           "command": "executeScript",
-          "target": "const p=document.querySelector('#testing-papers > li');if(p.id!=='paper-test-tokens')throw new Error('first '+p.id);if(p.querySelector('.kind').textContent!=='Paper 1 · 24 November 2026')throw new Error('kind');const a=p.querySelector('h3 a');if(a.getAttribute('href')!=='/research/test-tokens/'||!a.textContent.startsWith('Token cost of agent-driven UI testing:'))throw new Error('link');if(![...p.querySelectorAll('.facts li')].some(l=>l.textContent==='3.8× fewer tokens per regression run'))throw new Error('fact');return 1;",
+          "target": "const p=document.querySelector('#testing-papers > li');if(p.id!=='paper-test-tokens')throw new Error('first '+p.id);if(p.querySelector('.kind').textContent!=='Paper 1 \u00b7 24 November 2026')throw new Error('kind');const a=p.querySelector('h3 a');if(a.getAttribute('href')!=='/research/test-tokens/'||!a.textContent.startsWith('Token cost of agent-driven UI testing:'))throw new Error('link');if(![...p.querySelectorAll('.facts li')].some(l=>l.textContent==='3.8\u00d7 fewer tokens per regression run'))throw new Error('fact');return 1;",
           "value": "",
           "id": "c7"
         },
@@ -136,7 +136,7 @@
         },
         {
           "command": "executeScript",
-          "target": "const r=[...document.querySelectorAll('a')].filter(a=>/research/i.test(a.textContent)||/\\/research/.test(a.getAttribute('href')||''));if(r.length<3)throw new Error('links '+r.length);for(const a of r)if(a.getAttribute('href')!=='/research/')throw new Error('href '+a.getAttribute('href'));const f=document.querySelector('#download a[href=\"/research/\"]');if(!f||f.textContent!=='Read the research')throw new Error('cta');if(!/3\\.8 times/.test(document.querySelector('#download').textContent))throw new Error('3.8');return 1;",
+          "target": "const r=[...document.querySelectorAll('a')].filter(a=>/research/i.test(a.textContent)||/\\/research/.test(a.getAttribute('href')||''));if(r.length<3)throw new Error('links '+r.length);for(const a of r){const h=a.getAttribute('href');if(h!=='/research/'&&!(h==='/research/test-tokens/'&&a.closest('#testing')))throw new Error('href '+h)}const f=document.querySelector('#download a[href=\"/research/\"]');if(!f||f.textContent!=='Read the research')throw new Error('cta');if(!/3\\.8 times/.test(document.querySelector('#download').textContent))throw new Error('3.8');return 1;",
           "value": "",
           "id": "c22"
         },

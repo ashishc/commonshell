@@ -1,0 +1,161 @@
+{
+  "id": "ec628b82-79fa-4ffb-bcd9-34e5b9b0a884",
+  "version": "2.0",
+  "name": "site-flow",
+  "url": "http://127.0.0.1:4317",
+  "tests": [
+    {
+      "id": "1af73aab-dc87-4c13-bed0-c7f6661a9820",
+      "name": "FL-1 desktop flow at 1280x900",
+      "commands": [
+        {
+          "id": "6c9bea7a-1298-40c2-96ae-59b258497543",
+          "comment": "",
+          "command": "open",
+          "target": "/",
+          "targets": [],
+          "value": ""
+        },
+        {
+          "id": "83db9ae1-4942-4fc1-ba2b-ca8cc66113f3",
+          "comment": "",
+          "command": "setWindowSize",
+          "target": "1280x900",
+          "targets": [],
+          "value": ""
+        },
+        {
+          "id": "45cc0c95-a111-4e41-9a3b-7b6c8acfcc31",
+          "comment": "",
+          "command": "waitForElementPresent",
+          "target": "css=#team-memory",
+          "targets": [],
+          "value": "10000"
+        },
+        {
+          "id": "3e645f6a-86b1-475f-829b-efb93cb191f1",
+          "comment": "1",
+          "command": "executeScript",
+          "target": "const k=[...document.querySelectorAll('main > *')];const i=k.findIndex(e=>e.classList.contains('hero'));const ids=k.slice(i+1,i+6).map(e=>e.id||e.getAttribute('aria-labelledby'));if(ids.join('|')!=='team-memory|testing|extensions|features|proof')throw new Error('order '+ids.join('|'));return 1;",
+          "targets": [],
+          "value": ""
+        },
+        {
+          "id": "04aa75aa-b581-4ffb-848b-b51153ba1e01",
+          "comment": "2",
+          "command": "executeScript",
+          "target": "const s=document.querySelector('#team-memory');if(s.querySelector('#team-h').textContent!==\"One fix, and the whole team's agents know it.\")throw new Error('h2');if(!s.querySelector('img[src=\"/img/app-graph.png\"]'))throw new Error('graph');if(!s.querySelector('a[href=\"https://www.aboutamazon.com/news/aws/aws-context-launches-free-context-graph-creation\"]'))throw new Error('aws');const t=s.textContent;for(const w of ['kept on your Mac','choose where the encrypted backup goes'])if(!t.includes(w))throw new Error('missing '+w);const c=[...s.querySelectorAll('ul.crypto > li')];if(c.length!==3)throw new Error('crypto '+c.length);const ct=c.map(x=>x.textContent).join(' ');for(const w of ['Ed25519','QUIC','TLS 1.3','XChaCha20-Poly1305'])if(!ct.includes(w))throw new Error('crypto missing '+w);if(!s.querySelector('ul.crypto a[href=\"https://iroh.computer\"]'))throw new Error('iroh link');return 1;",
+          "targets": [],
+          "value": ""
+        },
+        {
+          "id": "7b938f4b-e209-405d-8f6c-21e88f79c6cc",
+          "comment": "3",
+          "command": "executeScript",
+          "target": "const s=document.querySelector('#team-memory');const t=s.querySelector('.benefit-text').getBoundingClientRect(),g=s.querySelector('img').getBoundingClientRect();if(!(t.right<=g.left))throw new Error('text not left');if(g.width>480.5)throw new Error('graph '+g.width);return 1;",
+          "targets": [],
+          "value": ""
+        },
+        {
+          "id": "4c928247-6be6-4dc5-b868-4e217fb8d64e",
+          "comment": "4",
+          "command": "executeScript",
+          "target": "const s=document.querySelector('#testing');const b=[...s.querySelectorAll('.stats b')].map(x=>x.textContent);if(b.join('|')!=='68\u201382%|172\u2013207M|16\u201324 h|58 s vs 137 s')throw new Error('stats '+b);if(!s.querySelector('a[href=\"/research/test-tokens/\"]'))throw new Error('study link');return 1;",
+          "targets": [],
+          "value": ""
+        },
+        {
+          "id": "052d44c8-8dc8-481c-9cae-a22f401e0454",
+          "comment": "5",
+          "command": "executeScript",
+          "target": "const f=document.querySelector('#testing figure.devices');const im=[...f.querySelectorAll('img')];const src=im.map(i=>i.getAttribute('src'));if(src.join('|')!=='/img/test-web.png|/img/test-ios.png|/img/test-android.png')throw new Error('src '+src);const l=[...f.querySelectorAll('.lbl')].map(x=>x.textContent);if(l.join('|')!=='Web|iOS|Android')throw new Error('labels '+l);const r=im.map(i=>i.getBoundingClientRect());if(new Set(r.map(x=>Math.round(x.bottom))).size>2&&Math.abs(r[1].bottom-r[2].bottom)>2)throw new Error('not one row');if(!(r[0].right<=r[1].left&&r[1].right<=r[2].left))throw new Error('not side by side');if(!(r[0].width>r[1].width&&r[0].width>r[2].width))throw new Error('web not widest');return 1;",
+          "targets": [],
+          "value": ""
+        },
+        {
+          "id": "e603f544-7967-44a0-a21a-d83e060f315d",
+          "comment": "6",
+          "command": "executeScript",
+          "target": "const s=document.querySelector('#extensions');if(s.querySelector('#ext-h').textContent!=='Build your own extension, then share it or sell it.')throw new Error('h2');const t=s.textContent;for(const w of ['Today:','custom agent','New menu','seed project in Rust','register','sell it'])if(!t.includes(w))throw new Error('missing '+w);const p=s.querySelector('.planned');if(!p||p.textContent!=='Planned')throw new Error('planned tag');if(!s.querySelector('img[src=\"/img/app-new-menu.png\"]'))throw new Error('img');if(document.querySelectorAll('img[src=\"/img/app-new-menu.png\"]').length!==1)throw new Error('new-menu image used twice');return 1;",
+          "targets": [],
+          "value": ""
+        },
+        {
+          "id": "8de9e92f-cd27-4952-b64f-37c7e66b2e96",
+          "comment": "7",
+          "command": "executeScript",
+          "target": "const bad=[];const im=[...document.querySelectorAll('#team-memory img, #testing img, #extensions img')];for(const g of im){g.scrollIntoView();if(!g.alt.trim())bad.push('alt '+g.src);if(g.getAttribute('loading')!=='lazy')bad.push('lazy '+g.src)}return new Promise(ok=>setTimeout(()=>{for(const g of im)if(!g.naturalWidth)bad.push('load '+g.src);if(bad.length)throw new Error(bad.join(', '));ok(1)},1500));",
+          "targets": [],
+          "value": ""
+        },
+        {
+          "id": "3dad09b5-64d5-43ee-bd0a-598ad423c78c",
+          "comment": "8",
+          "command": "executeScript",
+          "target": "const e=document.documentElement;if(e.scrollWidth>window.innerWidth)throw new Error('sideways scroll '+e.scrollWidth);return 1;",
+          "targets": [],
+          "value": ""
+        }
+      ]
+    },
+    {
+      "id": "8e79298c-3452-4789-b4f7-09827063b3e5",
+      "name": "FL-2 phone flow at 390x844 (run with --mobile)",
+      "commands": [
+        {
+          "id": "e132cacd-2a6e-4797-b22c-6ff44e0c30e1",
+          "comment": "",
+          "command": "open",
+          "target": "/",
+          "targets": [],
+          "value": ""
+        },
+        {
+          "id": "d987773e-f59e-40cc-9ffa-158aabc1efc8",
+          "comment": "",
+          "command": "setWindowSize",
+          "target": "390x844",
+          "targets": [],
+          "value": ""
+        },
+        {
+          "id": "7590f682-3c59-4136-966a-41ec9eec6611",
+          "comment": "",
+          "command": "waitForElementPresent",
+          "target": "css=#team-memory",
+          "targets": [],
+          "value": "10000"
+        },
+        {
+          "id": "53b5fa48-3c1d-4dba-9250-a1180f77e2fc",
+          "comment": "9",
+          "command": "executeScript",
+          "target": "if(window.innerWidth!==390)throw new Error('width '+window.innerWidth);const s=document.querySelector('#team-memory');const t=s.querySelector('.benefit-text').getBoundingClientRect(),g=s.querySelector('img').getBoundingClientRect();if(!(t.bottom<=g.top))throw new Error('not stacked');const ul=s.querySelector('ul.crypto').getBoundingClientRect();let prev=-1;for(const li of s.querySelectorAll('ul.crypto > li')){const r=li.getBoundingClientRect();if(Math.abs(r.width-ul.width)>1)throw new Error('card not full width');if(r.top<prev)throw new Error('cards not stacked');prev=r.bottom-1}return 1;",
+          "targets": [],
+          "value": ""
+        },
+        {
+          "id": "de631fc1-3ca2-4c8b-81fa-3ccd6467d26c",
+          "comment": "10",
+          "command": "executeScript",
+          "target": "const f=document.querySelector('#testing figure.devices');const r=[...f.querySelectorAll('img')].map(i=>i.getBoundingClientRect());if(!(r[0].bottom<=r[1].top&&r[0].bottom<=r[2].top))throw new Error('web not on own row');if(!(r[1].top<r[2].bottom&&r[2].top<r[1].bottom)||!(r[1].right<=r[2].left))throw new Error('phones not side by side');for(const x of r)if(x.left<0||x.right>window.innerWidth)throw new Error('outside window');return 1;",
+          "targets": [],
+          "value": ""
+        },
+        {
+          "id": "05c429e0-1385-41a5-8bc4-567b5dbefa15",
+          "comment": "11",
+          "command": "executeScript",
+          "target": "const e=document.documentElement;if(e.scrollWidth>window.innerWidth)throw new Error('sideways scroll '+e.scrollWidth);return 1;",
+          "targets": [],
+          "value": ""
+        }
+      ]
+    }
+  ],
+  "suites": [],
+  "urls": [
+    "http://127.0.0.1:4317"
+  ],
+  "plugins": []
+}

@@ -5,22 +5,22 @@ Automated version: `site-features.side` (SF-1, SF-2, SF-3, one per section below
 Run SF-2 with `--mobile`: desktop Chrome will not make a window narrower than 500px, so
 `setWindowSize 390x844` alone gives a 500px viewport. SF-1 and SF-3 run without it.
 
-The tray (`ul.features.tray`, section `#features`) introduces every feature: 12 feature tiles, then
-a wide "Create extensions" tile (`li.ext`). It replaces the old "Three things it does well" and
-"The rest of the app" sections.
+The tray (`ul.features.tray`, section `#features`) lists every feature that doesn't have its own
+section: 12 feature tiles. Team memory, testing and extensions have their own sections above it
+(`site-flow.md`). It replaces the old "Three things it does well" and "The rest of the app" sections.
 
 ## 1. Desktop tray at 1280x900
 
 1. Open `/` and set the window to 1280x900.
-   Expected: `#features-h` reads "Everything Commonshell does, in one tray." The header nav has a "Features" link to `#features`. The old sections are gone: no `#pillars-h`, and no "The rest of the app".
+   Expected: `#features-h` reads "Everything else, in one tray." The header nav has a "Features" link to `#features`. The old sections are gone: no `#pillars-h`, and no "The rest of the app".
 2. Look at `ul.features.tray`.
-   Expected: it is a grid with 4 columns on a raised (tray) background with rounded corners, holding 13 items: 12 tiles in 3 rows of 4, each with a white (surface) background, a 1px border and rounded corners.
+   Expected: it is a grid with 4 columns on a raised (tray) background with rounded corners, holding 12 tiles in 3 rows of 4, each with a white (surface) background, a 1px border and rounded corners.
 3. Look at the tile titles in order.
-   Expected: Agents in tabs, Learning memory, Research reuse, Fewer tokens, Tests you can watch, web and phone, Phone access, Projects and task plans, Scheduled sessions, Files beside the chat, Worktrees, Team memory, Permissions you control.
+   Expected: Agents in tabs, Learning memory, Research reuse, Fewer tokens, Phone access, Projects and task plans, Scheduled sessions, Files beside the chat, Worktrees, Permissions you control, MCP API (links `/docs/mcp/`), Hand tasks to your Mac (links `/muse/`).
 4. Look at a feature tile.
    Expected: one inline SVG icon (`aria-hidden="true"`) in a rounded 44px tile, above the title, which sits above the text.
-5. Look at the last item, `li.ext`.
-   Expected: it spans the whole row, with an accent border and the icon to the left. The title reads "Create extensions" with a "Build your own" tag. The text says a custom agent can be made now (New menu, Claude Code or Kiro, a start prompt), and that extensions for tools, templates and small apps are planned next (worded "Planned next", since site-download.side forbids "coming soon" anywhere on the page).
+5. Look for an extensions tile.
+   Expected: there is no `li.ext` and no "Create extensions" tile in the tray; extensions have their own section (`#extensions`).
 6. Check the page width.
    Expected: no sideways scroll (`scrollWidth` is not wider than the window).
 
@@ -29,11 +29,11 @@ a wide "Create extensions" tile (`li.ext`). It replaces the old "Three things it
 1. Open `/` and set the window to 390x844.
    Expected: the page loads and `#features-h` is present.
 2. Look at `ul.features.tray`.
-   Expected: it is not a grid and has no tray background; the 13 items are stacked in one column, each full width, with no tile background and a 1px hairline under each.
+   Expected: it is not a grid and has no tray background; the 12 items are stacked in one column, each full width, with no tile background and a 1px hairline under each.
 3. Look at each item.
    Expected: a small (36px) icon tile sits to the left of the title and text, with its top lined up with the text block.
-4. Look at the "Create extensions" item.
-   Expected: it is the last item, and its icon tile is filled with the accent colour.
+4. Look at the last item.
+   Expected: it is "Hand tasks to your Mac", with the same small icon tile as the others.
 5. Check the page width and the header.
    Expected: no sideways scroll, and the header nav fits in the window. Below 480px it shows Features and Research; "How it works" is left to the hero's button.
 
