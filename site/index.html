@@ -189,6 +189,28 @@
     .benefit ul { padding-left: 20px; font-size: 15.5px; }
     .benefit img { display: block; max-width: 100%; height: auto; }
     .benefit .pic-mac { width: 100%; border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 12px 32px rgba(27,29,34,0.08); }
+    .benefit .pic-card { max-width: 480px; justify-self: center; }
+    .crypto { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; margin: 36px 0 0; padding: 0; list-style: none; }
+    .crypto li { border: 1px solid var(--line); border-radius: 12px; padding: 16px 18px; background: var(--surface); }
+    .crypto strong { display: block; margin-bottom: 4px; }
+    .crypto span { color: var(--muted); font-size: 15px; }
+    .crypto code { font-size: 13.5px; }
+    .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 14px; margin: 0 0 32px; }
+    .stats div { border: 1px solid var(--line); border-radius: 12px; padding: 16px 18px; background: var(--surface); }
+    .stats b { display: block; font-size: 28px; line-height: 1.15; letter-spacing: -0.01em; }
+    .stats span { color: var(--muted); font-size: 14.5px; }
+    .devices { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 24px; align-items: end; margin: 0; }
+    .devices img { display: block; height: auto; }
+    .devices .dev-web { width: 100%; border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 12px 32px rgba(27,29,34,0.1); }
+    .devices .dev-phone { width: 190px; border: 7px solid #16181d; border-radius: 28px; box-shadow: 0 12px 32px rgba(27,29,34,0.18); }
+    .devices figcaption { grid-column: 1 / -1; font-size: 13px; color: var(--muted); }
+    .devices .lbl { display: block; margin-top: 8px; text-align: center; font-size: 13px; font-weight: 600; color: var(--muted); }
+    .planned { display: inline-block; margin-left: 8px; padding: 1px 9px; border-radius: 999px; background: #e6eefc; color: var(--accent-ink); font-size: 12px; font-weight: 600; letter-spacing: 0; text-transform: none; vertical-align: 3px; }
+    @media (max-width: 720px) {
+      .devices { grid-template-columns: 1fr 1fr; }
+      .devices > div:first-child { grid-column: 1 / -1; }
+      .devices .dev-phone { width: 100%; max-width: 190px; margin: 0 auto; }
+    }
     .benefit .pic-phone { width: 240px; justify-self: center; border: 8px solid #16181d; border-radius: 30px; box-shadow: 0 12px 32px rgba(27,29,34,0.18); }
     @media (min-width: 860px) {
       .benefit { grid-template-columns: 5fr 7fr; gap: 48px; }
@@ -283,24 +305,76 @@
       </figure>
     </div>
 
+    <section class="wrap block" id="team-memory" aria-labelledby="team-h">
+      <p class="kicker">Team memory</p>
+      <h2 id="team-h">One fix, and the whole team's agents know it.</h2>
+      <div class="benefits">
+        <div class="benefit">
+          <div class="benefit-text"><p>When a teammate's agent learns why a test fails, that lesson joins your shared memory graph: each project linked to its topics, and each topic to the lessons learned there. Every teammate's next session starts with it. <a href="https://www.aboutamazon.com/news/aws/aws-context-launches-free-context-graph-creation" rel="noopener">AWS found the same with context graphs</a> (Dec 1, 2026): Amazon's agents found the right dashboard 40% more often, and BBVA's agents went from 54% to 89% accuracy on a loan-risk task.</p><ul><li>The memory graph is kept on your Mac, not in a vendor's cloud</li><li>Only the learnings you choose to share go to your team</li><li>You choose where the encrypted backup goes, such as a folder in iCloud Drive</li></ul></div>
+          <img class="pic-mac pic-card" src="/img/app-graph.png" width="1200" height="1320" loading="lazy" alt="A real memory graph from one Mac: 21 projects, 103 topics and about 500 learnings and research answers, linked">
+        </div>
+      </div>
+      <ul class="crypto" aria-label="How team sync is encrypted">
+        <li><strong>A key for each device</strong><span>Every Mac and phone has its own Ed25519 key pair. A teammate's device is trusted only once the team's own signed member log lists it.</span></li>
+        <li><strong>Peer to peer over QUIC and TLS 1.3</strong><span>Devices connect with <a href="https://iroh.computer" rel="noopener">iroh</a>, authenticating with those keys. They connect directly when they can. Otherwise a relay passes on packets it can't read, and you can run your own relay.</span></li>
+        <li><strong>Backups sealed before they leave</strong><span>The team backup is encrypted on your Mac with XChaCha20-Poly1305 before it is written to the folder you pick. The recovery key stays with you.</span></li>
+      </ul>
+    </section>
+
+    <section class="wrap block" id="testing" aria-labelledby="testing-h">
+      <p class="kicker">Testing</p>
+      <h2 id="testing-h">Your agent writes the test once. Re-runs cost almost nothing.</h2>
+      <p class="sub">The agent writes your test cases as a Selenium IDE <code>.side</code> file and checks each step. After that, Commonshell's runner replays the file without the model, in a browser, on an iOS device or on an Android device.</p>
+      <div class="stats">
+        <div><b>68–82%</b><span>fewer testing tokens than an agent clicking through each run</span></div>
+        <div><b>172–207M</b><span>tokens saved a month by a team of 10</span></div>
+        <div><b>16–24 h</b><span>of agent time saved a month by that team</span></div>
+        <div><b>58 s vs 137 s</b><span>per regression run, or 16 s with the runner alone</span></div>
+      </div>
+      <figure class="devices">
+        <div><img class="dev-web" src="/img/test-web.png" width="1280" height="757" loading="lazy" alt="A web test run in a browser: the app's Write menu, checked by a .side test"><span class="lbl">Web</span></div>
+        <div><img class="dev-phone" src="/img/test-ios.png" width="598" height="1300" loading="lazy" alt="The same app's settings tested on an iOS Simulator through Appium"><span class="lbl">iOS</span></div>
+        <div><img class="dev-phone" src="/img/test-android.png" width="585" height="1300" loading="lazy" alt="The same app's settings tested on an Android emulator through Appium"><span class="lbl">Android</span></div>
+        <figcaption>Final screens from real passing runs of one app's tests, on the web, an iOS Simulator and an Android emulator. The numbers come from <a href="/research/test-tokens/">our token study</a>, measured on one developer's machine (about 1,500 test cases a month). A team that tests a quarter as much saves about a quarter as much.</figcaption>
+      </figure>
+    </section>
+
+    <section class="wrap block" id="extensions" aria-labelledby="ext-h">
+      <p class="kicker">Extensions</p>
+      <h2 id="ext-h">Build your own extension, then share it or sell it.</h2>
+      <div class="benefits">
+        <div class="benefit">
+          <div class="benefit-text">
+            <p><strong>Today:</strong> make a custom agent in the New menu. Pick Claude Code or Kiro and give it a start prompt, for example a code reviewer or a test writer.</p>
+            <p><strong>Next</strong><span class="planned">Planned</span></p>
+            <ul>
+              <li>Start from an open-source seed project in Rust, describe what you want, and let your agent build it with you</li>
+              <li>Sign it and register it, so people can see who made it and what it can reach</li>
+              <li>Keep it for yourself or your team, publish it free for everyone, or sell it as a paid extension</li>
+            </ul>
+          </div>
+          <img class="pic-mac" src="/img/app-new-menu.png" width="1440" height="757" loading="lazy" alt="The New menu with two custom agents, Code reviewer and Test writer">
+        </div>
+      </div>
+    </section>
+
     <section class="wrap block" id="features" aria-labelledby="features-h">
       <p class="kicker">Features</p>
-      <h2 id="features-h">Everything Commonshell does, in one tray.</h2>
-      <p class="sub">Each one is something you can try in the app today, except where it says planned.</p>
+      <h2 id="features-h">Everything else, in one tray.</h2>
+      <p class="sub">Each one is something you can try in the app today.</p>
       <ul class="features tray">
         <li><span class="ico"><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="m7 11 2-2-2-2"/><path d="M11 13h4"/></svg></span><div><strong>Agents in tabs</strong><span>Claude Code or Kiro in each tab, like a terminal. Tabs come back after a restart.</span></div></li>
         <li><span class="ico"><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/></svg></span><div><strong>Learning memory</strong><span>What worked, failed or was decided is saved with its reason and recalled when the next session opens.</span></div></li>
         <li><span class="ico"><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/><path d="m8 11 2 2 4-4"/></svg></span><div><strong>Research reuse</strong><span>A checked web answer is reused with its date and source instead of being looked up again.</span></div></li>
         <li><span class="ico"><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="6"/><path d="M18.09 10.37A6 6 0 1 1 10.34 18"/><path d="M7 6h1v4"/><path d="m16.71 13.88.7.71-2.82 2.82"/></svg></span><div><strong>Fewer tokens</strong><span>An hour-long prompt cache and earlier compaction cut what you pay. The title bar shows what was saved.</span></div></li>
-        <li><span class="ico"><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2v7.527a2 2 0 0 1-.211.896L4.72 20.55a1 1 0 0 0 .9 1.45h12.76a1 1 0 0 0 .9-1.45l-5.069-10.127A2 2 0 0 1 14 9.527V2"/><path d="M8.5 2h7"/><path d="M7 16h10"/></svg></span><div><strong>Tests you can watch, web and phone</strong><span>Selenium IDE tests run in a browser you can see. The same tests run on Android and iOS phones, emulators and simulators through Appium.</span></div></li>
         <li><span class="ico"><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="20" x="5" y="2" rx="2"/><path d="M12 18h.01"/></svg></span><div><strong>Phone access</strong><span>Reach your sessions from your phone over an encrypted link to your Mac, with alerts when one waits for you.</span></div></li>
         <li><span class="ico"><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m3 17 2 2 4-4"/><path d="m3 7 2 2 4-4"/><path d="M13 6h8"/><path d="M13 12h8"/><path d="M13 18h8"/></svg></span><div><strong>Projects and task plans</strong><span>Goals break into tasks with status and attempts. Plans are checked before they are saved.</span></div></li>
         <li><span class="ico"><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg></span><div><strong>Scheduled sessions</strong><span>Run a session later, or on a repeat.</span></div></li>
         <li><span class="ico"><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 14 1.5-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.54 6a2 2 0 0 1-1.95 1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H18a2 2 0 0 1 2 2v2"/></svg></span><div><strong>Files beside the chat</strong><span>Browse, edit and diff the session's folder. Git changes are marked.</span></div></li>
         <li><span class="ico"><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="6" x2="6" y1="3" y2="15"/><circle cx="18" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M18 9a9 9 0 0 1-9 9"/></svg></span><div><strong>Worktrees</strong><span>A tab in its own branch and folder, so agents on one repo don't collide.</span></div></li>
-        <li><span class="ico"><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg></span><div><strong>Team memory</strong><span>Share chosen learnings with a team, peer to peer. Private learnings never leave your Mac.</span></div></li>
         <li><span class="ico"><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/></svg></span><div><strong>Permissions you control</strong><span>Each request an agent makes is graded and shown with its reason. Risky ones wait for you.</span></div></li>
-        <li class="ext"><span class="ico"><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15.39 4.39a1 1 0 0 0 1.68-.474 2.5 2.5 0 1 1 3.014 3.015 1 1 0 0 0-.474 1.68l1.683 1.682a2.414 2.414 0 0 1 0 3.414L19.61 15.39a1 1 0 0 1-1.68-.474 2.5 2.5 0 1 0-3.014 3.015 1 1 0 0 1 .474 1.68l-1.683 1.682a2.414 2.414 0 0 1-3.414 0L8.61 19.61a1 1 0 0 0-1.68.474 2.5 2.5 0 1 1-3.014-3.015 1 1 0 0 0 .474-1.68l-1.683-1.682a2.414 2.414 0 0 1 0-3.414L4.39 8.61a1 1 0 0 1 1.68.474 2.5 2.5 0 1 0 3.014-3.015 1 1 0 0 1-.474-1.68l1.683-1.682a2.414 2.414 0 0 1 3.414 0z"/></svg></span><div><strong>Create extensions <em class="tag">Build your own</em></strong><span>Make a custom agent now: in the New menu, pick Claude Code or Kiro and give it a start prompt. Planned next: extensions that add tools, templates and small apps, built by asking an agent, and kept private, shared with your team or published.</span></div></li>
+        <li><span class="ico"><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22v-5"/><path d="M9 8V2"/><path d="M15 8V2"/><path d="M18 8v5a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V8Z"/></svg></span><div><strong>MCP API</strong><span>18 tools for any MCP client: tasks, goals, memory, research and web tests. <a href="/docs/mcp/">See the list</a>.</span></div></li>
+        <li><span class="ico"><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 2.3a1 1 0 0 1 1.7.7v18a1 1 0 0 1-1.7.7L9 16H5a2 2 0 0 1-2-2v-4a2 2 0 0 1 2-2h4z"/><path d="M19 8a5 5 0 0 1 0 8"/></svg></span><div><strong>Hand tasks to your Mac</strong><span>cs-muse lets another AI agent send tasks to Commonshell and get the results back, end-to-end encrypted. <a href="/muse/">How it works</a>.</span></div></li>
       </ul>
     </section>
 
@@ -339,10 +413,6 @@
         <div class="benefit">
           <div class="benefit-text"><h3>Step away. Your sessions come with you.</h3><p>Follow a session, answer it or start a new one from your phone, over an encrypted link to your Mac. You get an alert when one is waiting for you.</p></div>
           <img class="pic-phone" src="/img/app-phone-list.png" width="780" height="1688" loading="lazy" alt="The phone listing the sessions running on the Mac">
-        </div>
-        <div class="benefit">
-          <div class="benefit-text"><h3>Agents made for your jobs</h3><p>Name one, pick Claude Code or Kiro and give it a start prompt: a code reviewer, a test writer. It's in the New menu from then on.</p></div>
-          <img class="pic-mac" src="/img/app-new-menu.png" width="1440" height="757" loading="lazy" alt="The New menu with two custom agents, Code reviewer and Test writer">
         </div>
       </div>
     </section>

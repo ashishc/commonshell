@@ -45,7 +45,7 @@
         },
         {
           "command": "executeScript",
-          "target": "if(document.querySelector('#benefits-h').textContent!=='Less repeating yourself. More finished work.')throw new Error('h2');const rows=[...document.querySelectorAll('#benefits .benefit')];const want=['It starts where the last session stopped','See what it learned, and how far to trust it','Step away. Your sessions come with you.','Agents made for your jobs'];const got=rows.map(r=>r.querySelector('h3').textContent);if(got.join('|')!==want.join('|'))throw new Error('titles '+got);const im=['app-desktop','app-memory','app-phone-list','app-new-menu'];rows.forEach((r,i)=>{const g=r.querySelectorAll('img');if(g.length!==1||!g[0].getAttribute('src').endsWith('/'+im[i]+'.png'))throw new Error('img row '+i)});return 1;",
+          "target": "if(document.querySelector('#benefits-h').textContent!=='Less repeating yourself. More finished work.')throw new Error('h2');const rows=[...document.querySelectorAll('#benefits .benefit')];const want=['It starts where the last session stopped','See what it learned, and how far to trust it','Step away. Your sessions come with you.'];const got=rows.map(r=>r.querySelector('h3').textContent);if(got.join('|')!==want.join('|'))throw new Error('titles '+got);const im=['app-desktop','app-memory','app-phone-list'];rows.forEach((r,i)=>{const g=r.querySelectorAll('img');if(g.length!==1||!g[0].getAttribute('src').endsWith('/'+im[i]+'.png'))throw new Error('img row '+i)});return 1;",
           "value": ""
         },
         {
@@ -60,7 +60,7 @@
         },
         {
           "command": "executeScript",
-          "target": "const k=[...document.querySelectorAll('main > *')];const i=k.findIndex(e=>e.classList.contains('hero'));const ids=k.slice(i+1,i+5).map(e=>e.id||e.getAttribute('aria-labelledby'));if(ids.join('|')!=='features|proof|before-after|benefits')throw new Error('order '+ids.join('|'));return 1;",
+          "target": "const k=[...document.querySelectorAll('main > *')];const i=k.findIndex(e=>e.classList.contains('hero'));const ids=k.slice(i+1,i+8).map(e=>e.id||e.getAttribute('aria-labelledby'));if(ids.join('|')!=='team-memory|testing|extensions|features|proof|before-after|benefits')throw new Error('order '+ids.join('|'));return 1;",
           "value": ""
         },
         {
