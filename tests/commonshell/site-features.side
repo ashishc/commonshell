@@ -26,19 +26,19 @@
         },
         {
           "command": "executeScript",
-          "target": "const h=document.querySelector('#features-h').textContent;if(h!=='Everything Commonshell does, in one tray.')throw new Error('heading: '+h);const n=document.querySelector('nav a[href=\"#features\"]');if(!n||n.textContent!=='Features')throw new Error('no nav link');if(document.querySelector('#pillars-h'))throw new Error('pillars still there');if(/The rest of the app/.test(document.body.textContent))throw new Error('old heading still there');return 1;",
+          "target": "const h=document.querySelector('#features-h').textContent;if(h!=='Everything else, in one tray.')throw new Error('heading: '+h);const n=document.querySelector('nav a[href=\"#features\"]');if(!n||n.textContent!=='Features')throw new Error('no nav link');if(document.querySelector('#pillars-h'))throw new Error('pillars still there');if(/The rest of the app/.test(document.body.textContent))throw new Error('old heading still there');return 1;",
           "value": "",
           "id": "SF1-3"
         },
         {
           "command": "executeScript",
-          "target": "if(window.innerWidth<960)throw new Error('width '+window.innerWidth);const u=document.querySelector('ul.features.tray'),cs=getComputedStyle(u);if(cs.display!=='grid')throw new Error('not grid');const cols=cs.gridTemplateColumns.split(' ').length;if(cols!==4)throw new Error('cols '+cols);if(cs.backgroundColor==='rgba(0, 0, 0, 0)'||parseFloat(cs.borderTopLeftRadius)<16)throw new Error('no tray look');const li=[...u.children];if(li.length!==13)throw new Error('items '+li.length);const tiles=li.filter(l=>!l.classList.contains('ext'));if(tiles.length!==12)throw new Error('tiles '+tiles.length);const rows=new Set(tiles.map(l=>Math.round(l.getBoundingClientRect().top))).size;if(rows!==3)throw new Error('rows '+rows);for(const l of tiles){const s=getComputedStyle(l);if(s.backgroundColor!=='rgb(255, 255, 255)'||s.borderTopWidth!=='1px'||parseFloat(s.borderTopLeftRadius)<8)throw new Error('tile style '+l.textContent.slice(0,20));}return 1;",
+          "target": "if(window.innerWidth<960)throw new Error('width '+window.innerWidth);const u=document.querySelector('ul.features.tray'),cs=getComputedStyle(u);if(cs.display!=='grid')throw new Error('not grid');const cols=cs.gridTemplateColumns.split(' ').length;if(cols!==4)throw new Error('cols '+cols);if(cs.backgroundColor==='rgba(0, 0, 0, 0)'||parseFloat(cs.borderTopLeftRadius)<16)throw new Error('no tray look');const li=[...u.children];if(li.length!==12)throw new Error('items '+li.length);const tiles=li.filter(l=>!l.classList.contains('ext'));if(tiles.length!==12)throw new Error('tiles '+tiles.length);const rows=new Set(tiles.map(l=>Math.round(l.getBoundingClientRect().top))).size;if(rows!==3)throw new Error('rows '+rows);for(const l of tiles){const s=getComputedStyle(l);if(s.backgroundColor!=='rgb(255, 255, 255)'||s.borderTopWidth!=='1px'||parseFloat(s.borderTopLeftRadius)<8)throw new Error('tile style '+l.textContent.slice(0,20));}return 1;",
           "value": "",
           "id": "SF1-4"
         },
         {
           "command": "executeScript",
-          "target": "const want=['Agents in tabs','Learning memory','Research reuse','Fewer tokens','Tests you can watch, web and phone','Phone access','Projects and task plans','Scheduled sessions','Files beside the chat','Worktrees','Team memory','Permissions you control'];const got=[...document.querySelectorAll('ul.features.tray > li:not(.ext) strong')].map(s=>s.textContent.trim());if(JSON.stringify(got)!==JSON.stringify(want))throw new Error('titles '+got.join(', '));return 1;",
+          "target": "const want=['Agents in tabs','Learning memory','Research reuse','Fewer tokens','Phone access','Projects and task plans','Scheduled sessions','Files beside the chat','Worktrees','Permissions you control','MCP API','Hand tasks to your Mac'];const got=[...document.querySelectorAll('ul.features.tray > li strong')].map(s=>s.textContent.trim());if(JSON.stringify(got)!==JSON.stringify(want))throw new Error('titles '+got.join(', '));const u=document.querySelector('ul.features.tray');if(!u.querySelector('a[href=\"/docs/mcp/\"]')||!u.querySelector('a[href=\"/muse/\"]'))throw new Error('tile links');return 1;",
           "value": "",
           "id": "SF1-5"
         },
@@ -50,9 +50,10 @@
         },
         {
           "command": "executeScript",
-          "target": "const u=document.querySelector('ul.features.tray'),e=u.lastElementChild;if(!e.classList.contains('ext'))throw new Error('ext not last');const ur=u.getBoundingClientRect(),er=e.getBoundingClientRect();if(er.width<ur.width-40)throw new Error('ext not full row '+er.width+'/'+ur.width);const s=getComputedStyle(e);if(s.borderTopColor!=='rgb(47, 111, 219)')throw new Error('border '+s.borderTopColor);const ic=e.querySelector('.ico').getBoundingClientRect(),tx=e.querySelector('div').getBoundingClientRect();if(!(ic.right<=tx.left))throw new Error('icon not left');const t=e.textContent;for(const w of ['Create extensions','Build your own','custom agent','New menu','Claude Code or Kiro','start prompt','Planned next','tools, templates and small apps'])if(!t.includes(w))throw new Error('missing '+w);return 1;",
+          "target": "const u=document.querySelector('ul.features.tray');if(u.querySelector('li.ext'))throw new Error('ext tile still in tray');if(/Create extensions/.test(u.textContent))throw new Error('Create extensions still in tray');if(!document.querySelector('#extensions'))throw new Error('no #extensions section');return 1;",
           "value": "",
-          "id": "SF1-7"
+          "id": "SF1-7",
+          "comment": "5: no extensions tile; extensions have their own section"
         },
         {
           "command": "executeScript",
@@ -91,7 +92,7 @@
         },
         {
           "command": "executeScript",
-          "target": "const u=document.querySelector('ul.features.tray'),cs=getComputedStyle(u);if(cs.display==='grid')throw new Error('still a grid');if(cs.backgroundColor!=='rgba(0, 0, 0, 0)')throw new Error('tray background on phone');const ur=u.getBoundingClientRect();const li=[...u.children];if(li.length!==13)throw new Error('items '+li.length);let prev=-1;for(const l of li){const r=l.getBoundingClientRect(),s=getComputedStyle(l);if(Math.abs(r.width-ur.width)>1)throw new Error('not full width');if(r.top<prev)throw new Error('not stacked');prev=r.bottom-1;if(s.backgroundColor!=='rgba(0, 0, 0, 0)')throw new Error('tile bg on phone');if(s.borderBottomWidth!=='1px')throw new Error('no hairline');}return 1;",
+          "target": "const u=document.querySelector('ul.features.tray'),cs=getComputedStyle(u);if(cs.display==='grid')throw new Error('still a grid');if(cs.backgroundColor!=='rgba(0, 0, 0, 0)')throw new Error('tray background on phone');const ur=u.getBoundingClientRect();const li=[...u.children];if(li.length!==12)throw new Error('items '+li.length);let prev=-1;for(const l of li){const r=l.getBoundingClientRect(),s=getComputedStyle(l);if(Math.abs(r.width-ur.width)>1)throw new Error('not full width');if(r.top<prev)throw new Error('not stacked');prev=r.bottom-1;if(s.backgroundColor!=='rgba(0, 0, 0, 0)')throw new Error('tile bg on phone');if(s.borderBottomWidth!=='1px')throw new Error('no hairline');}return 1;",
           "value": "",
           "id": "SF2-4"
         },
@@ -103,9 +104,10 @@
         },
         {
           "command": "executeScript",
-          "target": "const e=document.querySelector('ul.features.tray').lastElementChild;if(!e.classList.contains('ext')||!e.textContent.includes('Create extensions'))throw new Error('ext not last');const bg=getComputedStyle(e.querySelector('.ico')).backgroundColor;if(bg!=='rgb(47, 111, 219)')throw new Error('ext icon bg '+bg);return 1;",
+          "target": "const e=document.querySelector('ul.features.tray').lastElementChild;if(e.classList.contains('ext')||!e.textContent.includes('Hand tasks to your Mac'))throw new Error('last item '+e.textContent.slice(0,40));if(Math.round(e.querySelector('.ico').getBoundingClientRect().width)!==36)throw new Error('ico');return 1;",
           "value": "",
-          "id": "SF2-6"
+          "id": "SF2-6",
+          "comment": "4: last item is Hand tasks to your Mac"
         },
         {
           "command": "executeScript",
