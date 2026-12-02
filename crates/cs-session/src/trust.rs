@@ -92,6 +92,37 @@ pub fn prompt(folder: &str, agent: &str) -> TerminalPrompt {
     }
 }
 
+/// Asked before an agent starts in the home folder itself: agents index the
+/// folder they start in, and from home that walks into Photos, Music,
+/// Documents and Downloads, so macOS asks for each, naming Commonshell.
+pub const HOME_QUESTION: &str = "Start in your home folder?";
+/// Picked in the app, which opens a new tab in a folder the person types;
+/// never sent to [`crate::Manager::answer`].
+pub const HOME_FOLDER: &str = "folder";
+pub const HOME_ONCE: &str = "here";
+pub const HOME_ALWAYS: &str = "always";
+
+/// Whether `folder` is the home folder itself (not a folder inside it).
+pub fn is_home(folder: &Path) -> bool {
+    std::env::home_dir().is_some_and(|h| normal(folder) == normal(&h))
+}
+
+/// The card shown instead of starting an agent in the home folder.
+pub fn home_prompt(agent: &str) -> TerminalPrompt {
+    TerminalPrompt {
+        question: HOME_QUESTION.into(),
+        detail: vec![format!(
+            "{agent} reads the folder it starts in. From your home folder that includes Photos, Music, Documents and Downloads, and macOS will ask Commonshell for access to each. A project folder needs none of that."
+        )],
+        options: vec![
+            PromptOption { key: HOME_FOLDER.into(), label: "Open a project folder instead".into() },
+            PromptOption { key: HOME_ONCE.into(), label: "Start here this time".into() },
+            PromptOption { key: HOME_ALWAYS.into(), label: "Always start agents in my home folder".into() },
+        ],
+        selected: 0,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -108,5 +139,13 @@ mod tests {
         assert!(f.trusted(&inner));
         assert!(Folders::open(state.path()).trusted(work.path()), "kept across restarts");
         assert!(!Folders::open(state.path()).trusted(state.path()));
+    }
+
+    #[test]
+    fn only_the_home_folder_itself_is_home() {
+        let home = std::env::home_dir().unwrap();
+        assert!(is_home(&home));
+        assert!(!is_home(&home.join("Desktop")));
+        assert!(!is_home(Path::new("/")));
     }
 }

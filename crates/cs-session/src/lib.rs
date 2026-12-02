@@ -113,6 +113,9 @@ pub struct Settings {
     pub app_url: Option<String>,
     /// How to start that app (run in the session's folder) when it isn't up.
     pub app_start: Option<String>,
+    /// Start agents in the home folder itself without asking first (see
+    /// [`trust::HOME_QUESTION`]).
+    pub allow_home: bool,
 }
 
 impl Default for Settings {
@@ -133,6 +136,7 @@ impl Default for Settings {
             agent: None,
             app_url: None,
             app_start: None,
+            allow_home: false,
         }
     }
 }
@@ -412,6 +416,8 @@ struct Session {
     lessons: Vec<String>,
     /// The agent process found running in a shell tab (see `info.cli_agent`).
     cli: Option<CliRun>,
+    /// Allowed, for this run of the app, to start in the home folder.
+    home_ok: bool,
 }
 
 /// Claude Code or Kiro, started by hand in a shell tab.
@@ -1572,6 +1578,26 @@ impl Manager {
     /// the way a person would, moving with the arrow keys and pressing Enter;
     /// "esc" dismisses it. Only menus can be answered this way, not typed into.
     pub fn answer(&self, id: &str, key: &str) -> Result<()> {
+        let asked_home = {
+            let mut inner = self.lock();
+            let s = inner.get(id)?;
+            let pending = s.proc.is_none()
+                && s.info.prompt.as_ref().is_some_and(|p| p.question == trust::HOME_QUESTION);
+            if pending {
+                if key != trust::HOME_ONCE && key != trust::HOME_ALWAYS {
+                    bail!("open a project folder in a new tab instead");
+                }
+                s.home_ok = true;
+                if key == trust::HOME_ALWAYS {
+                    inner.settings.allow_home = true;
+                    self.save(&inner);
+                }
+            }
+            pending
+        };
+        if asked_home {
+            return self.start(id);
+        }
         let asked_trust = {
             let mut inner = self.lock();
             let s = inner.get(id)?;
@@ -1790,7 +1816,7 @@ impl Manager {
         };
         stop(old);
 
-        let (settings, cwd, size, generation, shell) = {
+        let (settings, cwd, size, generation, shell, home_ok) = {
             let mut inner = self.lock();
             let mut settings = inner.settings.clone();
             let s = inner.get(id)?;
@@ -1814,6 +1840,7 @@ impl Manager {
                 s.size,
                 s.generation,
                 s.info.shell,
+                s.home_ok,
             )
         };
         self.emit_status(id);
@@ -1844,6 +1871,21 @@ impl Manager {
         }
 
         let engine = self.lock().get(id)?.info.engine.clone();
+        if !settings.allow_home && !home_ok && trust::is_home(&spawn::usable_cwd(&cwd)) {
+            let agent = match &engine {
+                Some(e) => engines::find(&settings.engines, e).map_or_else(|| e.clone(), |e| e.label),
+                None => "Claude".into(),
+            };
+            let prompt = trust::home_prompt(&agent);
+            let mut inner = self.lock();
+            let s = inner.get(id)?;
+            s.info.prompt = Some(prompt.clone());
+            s.info.status = Status::Waiting;
+            drop(inner);
+            (self.sink)(SessionEvent::Prompt { id: id.into(), prompt: Some(prompt) });
+            self.emit_status(id);
+            return Ok(());
+        }
         if settings.mode == Mode::Chat && !self.folder_trusted(&cwd) {
             let agent = match &engine {
                 Some(e) => engines::find(&settings.engines, e).map_or_else(|| e.clone(), |e| e.label),
@@ -2943,6 +2985,7 @@ fn new_session(info: SessionInfo) -> Session {
         screen: Screen::new(30, 100),
         lessons: Vec::new(),
         cli: None,
+        home_ok: false,
         size: PtySize {
             rows: 30,
             cols: 100,
@@ -3366,6 +3409,47 @@ esac
             "{}",
             pty_text(&m, &s.id)
         );
+    }
+
+    #[cfg(unix)] // runs the shell-script `fake_claude`
+    #[test]
+    fn asks_before_starting_an_agent_in_the_home_folder() {
+        let dir = tempfile::tempdir().unwrap();
+        let home = std::env::home_dir().unwrap().to_string_lossy().to_string();
+        let m = Manager::open(dir.path().into(), Arc::new(|_| {})).unwrap();
+        m.set_settings(Settings {
+            mode: Mode::Chat,
+            claude_path: Some(fake_claude(dir.path())),
+            ..Settings::default()
+        })
+        .unwrap();
+        m.trust_folder(&home).unwrap();
+        let s = m.create(Some(home.clone())).unwrap();
+        assert_eq!(s.status, Status::Waiting, "nothing runs in home before the answer");
+        assert_eq!(s.prompt.unwrap().question, trust::HOME_QUESTION);
+        assert!(m.answer(&s.id, trust::HOME_FOLDER).is_err(), "handled by the app");
+
+        m.answer(&s.id, trust::HOME_ONCE).unwrap();
+        let info = m.list().into_iter().find(|i| i.id == s.id).unwrap();
+        assert_eq!((info.status, info.prompt), (Status::Ready, None));
+        m.restart(&s.id).unwrap();
+        assert_eq!(m.list()[0].prompt, None, "once is for this tab until the app restarts");
+        assert!(!m.settings().allow_home);
+
+        let s2 = m.create(Some(home.clone())).unwrap();
+        assert!(s2.prompt.is_some(), "asked again for another tab");
+        m.answer(&s2.id, trust::HOME_ALWAYS).unwrap();
+        assert!(m.settings().allow_home);
+        let s3 = m.create(Some(home)).unwrap();
+        assert_eq!((s3.status, s3.prompt), (Status::Ready, None));
+
+        // Folders inside home and shells are never asked about.
+        m.set_settings(Settings { allow_home: false, ..m.settings() }).unwrap();
+        let inner = tempfile::tempdir_in(std::env::home_dir().unwrap()).unwrap();
+        let s4 = m.create(Some(inner.path().to_string_lossy().into())).unwrap();
+        assert_ne!(s4.prompt.map(|p| p.question), Some(trust::HOME_QUESTION.into()));
+        let sh = m.create_shell(Some(std::env::home_dir().unwrap().to_string_lossy().into())).unwrap();
+        assert_eq!(sh.prompt, None);
     }
 
     #[cfg(unix)] // runs the shell-script `fake_claude`

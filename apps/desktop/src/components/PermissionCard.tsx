@@ -1,7 +1,7 @@
 import { Check, ShieldAlert, X } from "lucide-react";
 import { useState } from "react";
 import { displayPath } from "../format";
-import { sessions, type ChatItem, type Decision, type PermissionSuggestion, type TerminalPrompt } from "../sessions";
+import { HOME_ALWAYS, HOME_FOLDER, HOME_QUESTION, NEW_TAB_EVENT, SETTINGS_CHANGED_EVENT, sessions, type ChatItem, type Decision, type PermissionSuggestion, type TerminalPrompt } from "../sessions";
 
 type Permission = Extract<ChatItem, { kind: "permission" }>;
 
@@ -224,15 +224,22 @@ export function PermissionCard({
 
 /** A menu waiting on an answer: one Claude Code shows in a terminal tab (a
  * permission prompt, trusting a folder, …), or Commonshell's "trust this
- * folder?" before a chat-mode agent starts. Answered by picking an option. */
+ * folder?" before a chat-mode agent starts, or "start in your home folder?"
+ * before any agent starts there. Answered by picking an option. */
 export function TerminalPromptCard({ sessionId, prompt }: { sessionId: string; prompt: TerminalPrompt }): React.JSX.Element {
   const [sending, setSending] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [folder, setFolder] = useState<string | null>(null);
   const pick = async (key: string) => {
+    if (prompt.question === HOME_QUESTION && key === HOME_FOLDER) {
+      setFolder("");
+      return;
+    }
     setSending(key);
     setError(null);
     try {
       await sessions.answer(sessionId, key);
+      if (prompt.question === HOME_QUESTION && key === HOME_ALWAYS) window.dispatchEvent(new Event(SETTINGS_CHANGED_EVENT));
     } catch (e) {
       setError(String(e));
       setSending(null);
@@ -261,6 +268,29 @@ export function TerminalPromptCard({ sessionId, prompt }: { sessionId: string; p
           </button>
         ))}
       </div>
+      {folder !== null && (
+        <form
+          data-testid="home-folder-form"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (folder.trim()) window.dispatchEvent(new CustomEvent(NEW_TAB_EVENT, { detail: folder.trim() }));
+          }}
+          className="flex items-center gap-1.5"
+        >
+          <input
+            autoFocus
+            aria-label="Project folder"
+            data-testid="home-folder-input"
+            value={folder}
+            onChange={(e) => setFolder(e.target.value)}
+            placeholder="~/code/app"
+            className="min-w-0 flex-1 rounded-lg border border-line bg-canvas px-2.5 py-1.5 font-mono text-[length:calc(12px*var(--cs-text,1))] outline-none focus:border-accent"
+          />
+          <button type="submit" data-testid="home-folder-open" className="rounded-lg bg-ink px-3 py-1.5 text-[length:calc(12.5px*var(--cs-text,1))] font-medium text-ink-fg hover:opacity-90">
+            Open in a new tab
+          </button>
+        </form>
+      )}
       {error && <p className="text-[length:calc(12px*var(--cs-text,1))] text-danger">{error}</p>}
     </div>
   );
