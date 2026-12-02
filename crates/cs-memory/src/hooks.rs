@@ -134,10 +134,11 @@ pub fn session_start(cfg: &Config, input: &HookInput, cs_bin: &Path) -> Result<O
     if matches!(input.source.as_deref(), None | Some("startup")) {
         spawn_worker(cfg, cs_bin, Phase::Start);
     }
+    let ledger = Ledger::open(&cfg.ledger_path())?;
+    crate::projects::saw(&ledger, &input.cwd())?;
     if !cfg.features.on(Feature::Recall) {
         return Ok(None);
     }
-    let ledger = Ledger::open(&cfg.ledger_path())?;
     // What the start digest serves belongs to the first turn (for grading).
     ledger.set_meta(&format!("started_at:{}", input.session_id), &stamp())?;
     let project = input.project();

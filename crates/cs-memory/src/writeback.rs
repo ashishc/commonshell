@@ -3,8 +3,8 @@
 //! worked, approaches that failed and why, decisions, environment facts.
 //!
 //! Summaries go to the private space. Team episodes are recorded
-//! deliberately (by Claude via `memory_record`, or `cs memory record --space team`), or by
-//! those two when automatic sharing is on and the learning is clearly not personal (`share`).
+//! deliberately (by Claude via `memory_record`, or `cs memory record --space team`), or by team
+//! sync, from private ones that aren't from personal tasks (`share`).
 
 use std::path::Path;
 

@@ -147,6 +147,7 @@ impl Ledger {
         conn.execute_batch(crate::learnlog::SCHEMA)?;
         conn.execute_batch(crate::maintain::SCHEMA)?;
         conn.execute_batch(crate::knowledge::SCHEMA)?;
+        conn.execute_batch(crate::projects::SCHEMA)?;
         Ok(Self { conn })
     }
 
@@ -443,11 +444,12 @@ impl Ledger {
         )
     }
 
-    /// Learnings for a project, newest first: the offline part of recall.
+    /// Learnings for a project (by any of its names: see `projects`), newest
+    /// first: the offline part of recall.
     pub fn recent_for_project(&self, project: &str, limit: usize) -> Result<Vec<Episode>> {
         self.episodes_where(
-            "project = ?1 OR project IS NULL ORDER BY created_at DESC LIMIT ?2",
-            params![project, limit as i64],
+            "project IS NULL OR project IN (SELECT value FROM json_each(?1)) ORDER BY created_at DESC LIMIT ?2",
+            params![serde_json::to_string(&crate::projects::same(self, project)?)?, limit as i64],
         )
     }
 

@@ -21,7 +21,8 @@ pub enum MemoryAction {
     /// Record a learning
     Record {
         text: String,
-        /// Default: private, or team for technical learnings when `auto_share` is on
+        /// Default: synced with your team unless it is from a personal task (`auto_share`);
+        /// `private` always stays on this machine
         #[arg(long, value_enum)]
         space: Option<SpaceArg>,
         /// worked, failed, decision, environment or note
@@ -227,14 +228,10 @@ fn run_blocking(action: MemoryAction) -> Result<()> {
                     .ok()
                     .map(|d| cs_memory::project_name(&d))
             });
-            let new = cs_memory::Episode::new(&cfg.user_id, Space::Private, Kind::parse(&kind), project, &text)
-                .with_reason(cs_memory::Reason::new(why.as_deref(), instead.as_deref()));
-            let (new, team, sync) = crate::teams::route(&cfg, space.map(Into::into), team.as_deref(), new)?;
-            let reason = cs_memory::Reason::new(new.why.as_deref(), new.instead.as_deref());
-            let mut e = writeback::record(&cfg, &ledger, new.space, new.kind, new.project, &new.text, reason, None)?;
-            if matches!(space, Some(SpaceArg::Private)) {
-                cs_memory::share::keep_private(&ledger, &e.uuid)?;
-            }
+            let (space, team, sync) =
+                crate::teams::route(&cfg, &ledger, space.map(Into::into), team.as_deref(), &text)?;
+            let reason = cs_memory::Reason::new(why.as_deref(), instead.as_deref());
+            let mut e = writeback::record(&cfg, &ledger, space, Kind::parse(&kind), project, &text, reason, None)?;
             if team.is_some() {
                 e.team = team;
                 ledger.update(&e)?;

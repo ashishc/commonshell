@@ -19,9 +19,9 @@
 //! addresses and sync status of members, as this device last knew them.
 //! Learnings stay in the learning-memory ledger (`cs_memory::Ledger`).
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use anyhow::{Context, Result, bail};
@@ -160,6 +160,9 @@ struct TeamFile {
     /// Backup keys by id, shared only with members (see [`backup`]).
     #[serde(default)]
     keys: BTreeMap<String, BackupKey>,
+    /// What each member works on, as [`project_code`]s, told by the member itself.
+    #[serde(default)]
+    projects: BTreeMap<String, BTreeSet<String>>,
     /// This device's backup of the team, if on. Not synced.
     #[serde(default)]
     backup: Option<BackupConf>,
@@ -203,6 +206,9 @@ struct Request {
     /// Team learnings the sender has (UUIDs).
     #[serde(default)]
     have: Vec<String>,
+    /// What the sender works on ([`project_code`]); `None` from older versions.
+    #[serde(default)]
+    projects: Option<BTreeSet<String>>,
 }
 
 #[derive(Debug, Default, Serialize, Deserialize)]
@@ -216,6 +222,8 @@ struct Reply {
     addrs: BTreeMap<String, EndpointAddr>,
     #[serde(default)]
     have: Vec<String>,
+    #[serde(default)]
+    projects: Option<BTreeSet<String>>,
     #[serde(default)]
     episodes: Vec<Episode>,
     /// Backup keys, once the asker is known to be a member.
@@ -248,6 +256,7 @@ impl Request {
             entries: Vec::new(),
             addrs: BTreeMap::new(),
             have: Vec::new(),
+            projects: None,
         }
     }
 }
@@ -266,6 +275,18 @@ struct Final {
     lib_indexes: Vec<(String, String)>,
 }
 
+/// A repository as members name it to each other: a hash, different in every
+/// team, that only says something to someone who knows the repository.
+fn project_code(team: &str, repo: &str) -> String {
+    cs_library::sha256_hex(format!("commonshell-project-v1\n{team}\n{repo}").as_bytes())
+}
+
+/// The home folder's name: the "project" of work done there.
+fn home_name() -> Option<String> {
+    let home = std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE"))?;
+    Some(Path::new(&home).file_name()?.to_string_lossy().into_owned())
+}
+
 pub struct Teams {
     dir: PathBuf,
     ledger: PathBuf,
@@ -273,6 +294,9 @@ pub struct Teams {
     library_home: PathBuf,
     key: SecretKey,
     id: String,
+    /// Per team, what automatic sharing last looked at: the projects (see
+    /// `projects_for`) and how many private learnings there were.
+    looked: Mutex<HashMap<String, (BTreeMap<String, String>, bool, usize)>>,
 }
 
 impl std::fmt::Debug for Teams {
@@ -299,6 +323,7 @@ impl Teams {
             library_home,
             id: key.public().to_string(),
             key,
+            looked: Mutex::default(),
         })
     }
 
@@ -685,6 +710,7 @@ impl Teams {
             entries: file.log.entries,
             addrs,
             have: mine.iter().map(|e| e.uuid.clone()).collect(),
+            projects: Some(self.my_projects(team)?),
             ..Request::empty(team)
         };
 
@@ -706,6 +732,7 @@ impl Teams {
             conn.close(0u32.into(), b"not a member");
             bail!("that device is no longer in the team");
         }
+        self.works_on(team, peer, reply.projects)?;
         let received = self.import(team, &state, reply.episodes)?;
         self.add_keys(team, reply.keys)?;
         let keys = self.load(team)?.keys;
@@ -908,6 +935,7 @@ impl Teams {
         if state.current(peer).is_none() {
             bail!("you are not a member of this team");
         }
+        self.works_on(&req.team, peer, req.projects.clone())?;
         let file = self.load(&req.team)?;
         let mine = self.prepare(&req.team, &state)?;
         let have: std::collections::HashSet<&String> = req.have.iter().collect();
@@ -915,6 +943,7 @@ impl Teams {
             ok: true,
             error: None,
             have: mine.iter().map(|e| e.uuid.clone()).collect(),
+            projects: Some(self.my_projects(&req.team)?),
             episodes: mine
                 .into_iter()
                 .filter(|e| !have.contains(&e.uuid))
@@ -964,12 +993,100 @@ impl Teams {
         })
     }
 
+    /// What this device works on, for teammates to compare with theirs. Nothing
+    /// while automatic sharing is off.
+    fn my_projects(&self, team: &str) -> Result<BTreeSet<String>> {
+        if !cs_memory::Config::load()?.features.on(cs_memory::Feature::AutoShare) {
+            return Ok(BTreeSet::new());
+        }
+        let ledger = Ledger::open(&self.ledger)?;
+        cs_memory::projects::backfill(&ledger)?;
+        Ok(cs_memory::projects::repos(&ledger)?.keys().map(|r| project_code(team, r)).collect())
+    }
+
+    /// Keep what a member says it works on.
+    fn works_on(&self, team: &str, peer: &str, projects: Option<BTreeSet<String>>) -> Result<()> {
+        let projects = projects.unwrap_or_default();
+        if self.load(team)?.projects.get(peer) == Some(&projects) {
+            return Ok(());
+        }
+        self.edit(team, |f| {
+            f.projects.insert(peer.to_string(), projects);
+            Ok(())
+        })
+    }
+
+    /// What to share with a team by itself: the names to share projects under
+    /// (folder name → the repository's name), and whether only those. In one
+    /// team it gets every project; in several, each gets the projects another
+    /// of its members works on too. A folder name two repositories have keeps
+    /// its name (one team), or goes only if both are shared (several).
+    fn projects_for(&self, team: &str, state: &State, ledger: &Ledger) -> Result<(BTreeMap<String, String>, bool)> {
+        cs_memory::projects::backfill(ledger)?;
+        let repos = cs_memory::projects::repos(ledger)?;
+        let several = self.list()?.iter().filter(|t| t.role.is_some()).count() > 1;
+        let file = self.load(team)?;
+        let theirs: BTreeSet<&String> = file
+            .projects
+            .iter()
+            .filter(|(id, _)| **id != self.id && state.current(id).is_some())
+            .flat_map(|(_, p)| p)
+            .collect();
+        let mut names: BTreeMap<String, Vec<(&str, bool)>> = BTreeMap::new();
+        for (repo, folders) in &repos {
+            let ok = !several || theirs.contains(&project_code(team, repo));
+            for f in folders {
+                names.entry(f.clone()).or_default().push((cs_memory::projects::short(repo), ok));
+            }
+        }
+        let names = names
+            .into_iter()
+            .filter(|(_, r)| r.iter().all(|(_, ok)| *ok))
+            .map(|(f, r)| {
+                let name = if r.len() == 1 { r[0].0.to_string() } else { f.clone() };
+                (f, name)
+            })
+            .collect();
+        Ok((names, several))
+    }
+
+    /// Put what was learned on projects in the team's space (see [`cs_memory::share`]).
+    fn auto_share(&self, team: &str, state: &State, ledger: &Ledger) -> Result<()> {
+        let (names, only) = self.projects_for(team, state, ledger)?;
+        let now = (names, only, ledger.count(Some(Space::Private))?);
+        if self.looked.lock().unwrap().get(team) == Some(&now) {
+            return Ok(());
+        }
+        let plan = cs_memory::share::plan(ledger, home_name().as_deref(), &now.0, only)?;
+        cs_memory::share::apply(ledger, &plan.share, team)?;
+        self.looked.lock().unwrap().insert(team.to_string(), now);
+        Ok(())
+    }
+
+    /// What automatic sharing would share next.
+    pub fn shareable(&self, team: &str) -> Result<cs_memory::share::Plan> {
+        let ledger = Ledger::open(&self.ledger)?;
+        let (names, only) = self.projects_for(team, &self.load(team)?.log.state(), &ledger)?;
+        cs_memory::share::plan(&ledger, home_name().as_deref(), &names, only)
+    }
+
+    /// Share that now. Returns how many.
+    pub fn share(&self, team: &str) -> Result<usize> {
+        let plan = self.shareable(team)?;
+        cs_memory::share::apply(&Ledger::open(&self.ledger)?, &plan.share, team)?;
+        Ok(plan.share.len())
+    }
+
     /// The team's learnings this device has to offer, after signing the ones
     /// recorded here that weren't yet: those for this team, and those for no
     /// team yet when this is the only team it is in.
     fn prepare(&self, team: &str, state: &State) -> Result<Vec<Episode>> {
         let ledger = Ledger::open(&self.ledger)?;
         if let Some(me) = state.current(&self.id) {
+            if cs_memory::Config::load().is_ok_and(|c| c.features.on(cs_memory::Feature::AutoShare)) {
+                // Whatever goes wrong here, what is already shared still syncs.
+                let _ = self.auto_share(team, state, &ledger);
+            }
             let only_team = self.team_for_learning(None).ok().flatten();
             for mut e in ledger.local_team()? {
                 // Never sign or send a learning that holds a secret.

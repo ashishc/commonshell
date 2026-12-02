@@ -641,21 +641,8 @@ fn record_learning(
             .map(|d| cs_memory::project_name(&d))
     });
     let session = std::env::var("CLAUDE_CODE_SESSION_ID").ok();
-    let new = cs_memory::Episode::new(&cfg.user_id, cs_memory::Space::Private, kind, project, text).with_reason(reason);
-    let (new, team, sync) = crate::teams::route(&cfg, space, team, new)?;
-    let mut e = cs_memory::writeback::record(
-        &cfg,
-        &ledger,
-        new.space,
-        new.kind,
-        new.project,
-        &new.text,
-        cs_memory::Reason::new(new.why.as_deref(), new.instead.as_deref()),
-        session.as_deref(),
-    )?;
-    if space == Some(cs_memory::Space::Private) {
-        cs_memory::share::keep_private(&ledger, &e.uuid)?;
-    }
+    let (space, team, sync) = crate::teams::route(&cfg, &ledger, space, team, text)?;
+    let mut e = cs_memory::writeback::record(&cfg, &ledger, space, kind, project, text, reason, session.as_deref())?;
     // Which coding agent this MCP server serves (set for agents other than Claude).
     let agent = std::env::var("CS_AGENT_ENGINE").ok().filter(|a| !a.is_empty() && a != "claude");
     if team.is_some() || agent.is_some() {
@@ -841,8 +828,8 @@ fn tools() -> Vec<Value> {
             "memory_record",
             "Record a learning in Commonshell's learning memory: an approach that worked, one that failed and why, \
 a decision, or an environment fact. A failed learning must give `why` (what made it fail) and should give `instead` \
-when known; it is kept even after a later fix. Leave out space by default: it stays private, or goes to the team when \
-automatic sharing is on and nothing in it is personal. Use team for learnings the whole team should reuse (shared with \
+when known; it is kept even after a later fix. Leave out space by default: what is learned on a project then syncs with the \
+team, if there is one, and personal tasks stay private. Use team for learnings the whole team should reuse (shared with \
 your teammates peer to peer), private for what must stay on this machine.",
             json!({
                 "text": {"type": "string", "description": "Self-contained: approach taken, outcome, and why"},
