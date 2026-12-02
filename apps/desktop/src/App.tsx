@@ -10,7 +10,7 @@ import { SessionsSidebar, useSidebar } from "./components/SessionsSidebar";
 import { DashboardStrip } from "./components/DashboardStrip";
 import { openKnowledgeOn } from "./components/KnowledgePanel";
 import { ErrorBoundary } from "./components/ErrorBoundary";
-import { onSessionEvent, sessions, sessionsAvailable, type SessionInfo, type Settings } from "./sessions";
+import { NEW_TAB_EVENT, SETTINGS_CHANGED_EVENT, onSessionEvent, sessions, sessionsAvailable, type SessionInfo, type Settings } from "./sessions";
 import { applyTextScale, applyTheme, desktopTextScale } from "./theme";
 import { startUpdateChecks } from "./update";
 import { newKind } from "./newDefault";
@@ -230,6 +230,18 @@ function SessionsShell(): React.JSX.Element {
       setError(String(e));
     }
   }, []);
+
+  // "Open a project folder instead" on a tab that would start in home.
+  useEffect(() => {
+    const open = (e: Event) => void create((e as CustomEvent<string>).detail);
+    const reload = () => void sessions.list().then((r) => setSettings(r.settings)).catch(() => {});
+    window.addEventListener(NEW_TAB_EVENT, open);
+    window.addEventListener(SETTINGS_CHANGED_EVENT, reload);
+    return () => {
+      window.removeEventListener(NEW_TAB_EVENT, open);
+      window.removeEventListener(SETTINGS_CHANGED_EVENT, reload);
+    };
+  }, [create]);
 
   const close = useCallback(async (id: string) => {
     const { list: current } = state.current;

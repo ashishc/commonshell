@@ -1,0 +1,410 @@
+{
+  "id": "home-folder",
+  "version": "2.0",
+  "name": "home-folder",
+  "url": "http://127.0.0.1:1420",
+  "urls": [
+    "http://127.0.0.1:1420"
+  ],
+  "tests": [
+    {
+      "id": "home-folder-1",
+      "name": "home folder: ask before an agent starts there (cases 1-10)",
+      "commands": [
+        {
+          "id": "c0",
+          "comment": "",
+          "command": "setWindowSize",
+          "target": "1100x760",
+          "targets": [],
+          "value": ""
+        },
+        {
+          "id": "c1",
+          "comment": "",
+          "command": "open",
+          "target": "/",
+          "targets": [],
+          "value": ""
+        },
+        {
+          "id": "c2",
+          "comment": "",
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=start-first]",
+          "targets": [],
+          "value": "15000"
+        },
+        {
+          "id": "c3",
+          "comment": "",
+          "command": "click",
+          "target": "css=[data-testid=start-first]",
+          "targets": [],
+          "value": ""
+        },
+        {
+          "id": "c4",
+          "comment": "",
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=session-tab-0]",
+          "targets": [],
+          "value": "10000"
+        },
+        {
+          "id": "c5",
+          "comment": "",
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=terminal-prompt]",
+          "targets": [],
+          "value": "10000"
+        },
+        {
+          "id": "c6",
+          "comment": "",
+          "command": "assertText",
+          "target": "css=[data-testid=terminal-prompt] > div > span",
+          "targets": [],
+          "value": "Start in your home folder?"
+        },
+        {
+          "id": "c7",
+          "comment": "",
+          "command": "assertElementPresent",
+          "target": "css=[data-testid=terminal-prompt] [data-testid=terminal-prompt-option]:nth-of-type(3)",
+          "targets": [],
+          "value": ""
+        },
+        {
+          "id": "c8",
+          "comment": "",
+          "command": "assertText",
+          "target": "css=[data-testid=terminal-prompt-option]:nth-of-type(1)",
+          "targets": [],
+          "value": "Open a project folder instead"
+        },
+        {
+          "id": "c9",
+          "comment": "",
+          "command": "click",
+          "target": "xpath=//button[@data-testid='terminal-prompt-option' and .='Open a project folder instead']",
+          "targets": [],
+          "value": ""
+        },
+        {
+          "id": "c10",
+          "comment": "",
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=home-folder-input]",
+          "targets": [],
+          "value": "5000"
+        },
+        {
+          "id": "c11",
+          "comment": "",
+          "command": "executeScript",
+          "target": "return String(document.activeElement === document.querySelector('[data-testid=home-folder-input]'))",
+          "targets": [],
+          "value": "focused"
+        },
+        {
+          "id": "c12",
+          "comment": "",
+          "command": "assert",
+          "target": "focused",
+          "targets": [],
+          "value": "true"
+        },
+        {
+          "id": "c13",
+          "comment": "",
+          "command": "type",
+          "target": "css=[data-testid=home-folder-input]",
+          "targets": [],
+          "value": "~/shop"
+        },
+        {
+          "id": "c14",
+          "comment": "",
+          "command": "click",
+          "target": "css=[data-testid=home-folder-open]",
+          "targets": [],
+          "value": ""
+        },
+        {
+          "id": "c15",
+          "comment": "",
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=session-tab-1]",
+          "targets": [],
+          "value": "10000"
+        },
+        {
+          "id": "c16",
+          "comment": "",
+          "command": "assertText",
+          "target": "css=[data-testid=session-tab-1]",
+          "targets": [],
+          "value": "shop"
+        },
+        {
+          "id": "c17",
+          "comment": "",
+          "command": "assertElementPresent",
+          "target": "css=[data-testid=session-tab-1][aria-selected=true]",
+          "targets": [],
+          "value": ""
+        },
+        {
+          "id": "c18",
+          "comment": "",
+          "command": "assertElementNotPresent",
+          "target": "css=[data-testid=session-active] [data-testid=terminal-prompt]",
+          "targets": [],
+          "value": ""
+        },
+        {
+          "id": "c19",
+          "comment": "",
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=session-tab-1]",
+          "targets": [],
+          "value": "10000"
+        },
+        {
+          "id": "c20",
+          "comment": "",
+          "command": "click",
+          "target": "css=[data-testid=session-tab-0]",
+          "targets": [],
+          "value": ""
+        },
+        {
+          "id": "c21",
+          "comment": "",
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=session-active] [data-testid=terminal-prompt]",
+          "targets": [],
+          "value": "10000"
+        },
+        {
+          "id": "c22",
+          "comment": "",
+          "command": "click",
+          "target": "xpath=//div[@data-testid='session-active']//button[@data-testid='terminal-prompt-option' and .='Start here this time']",
+          "targets": [],
+          "value": ""
+        },
+        {
+          "id": "c23",
+          "comment": "",
+          "command": "waitForElementNotPresent",
+          "target": "css=[data-testid=session-active] [data-testid=terminal-prompt]",
+          "targets": [],
+          "value": "10000"
+        },
+        {
+          "id": "c24",
+          "comment": "",
+          "command": "click",
+          "target": "css=[data-testid=session-new]",
+          "targets": [],
+          "value": ""
+        },
+        {
+          "id": "c25",
+          "comment": "",
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=session-tab-2][aria-selected=true]",
+          "targets": [],
+          "value": "10000"
+        },
+        {
+          "id": "c26",
+          "comment": "",
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=session-active] [data-testid=terminal-prompt]",
+          "targets": [],
+          "value": "10000"
+        },
+        {
+          "id": "c27",
+          "comment": "",
+          "command": "click",
+          "target": "xpath=//div[@data-testid='session-active']//button[@data-testid='terminal-prompt-option' and .='Always start agents in my home folder']",
+          "targets": [],
+          "value": ""
+        },
+        {
+          "id": "c28",
+          "comment": "",
+          "command": "waitForElementNotPresent",
+          "target": "css=[data-testid=session-active] [data-testid=terminal-prompt]",
+          "targets": [],
+          "value": "10000"
+        },
+        {
+          "id": "c29",
+          "comment": "",
+          "command": "click",
+          "target": "css=[data-testid=session-new]",
+          "targets": [],
+          "value": ""
+        },
+        {
+          "id": "c30",
+          "comment": "",
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=session-tab-3][aria-selected=true]",
+          "targets": [],
+          "value": "10000"
+        },
+        {
+          "id": "c31",
+          "comment": "",
+          "command": "pause",
+          "target": "1500",
+          "targets": [],
+          "value": ""
+        },
+        {
+          "id": "c32",
+          "comment": "",
+          "command": "assertElementNotPresent",
+          "target": "css=[data-testid=session-active] [data-testid=terminal-prompt]",
+          "targets": [],
+          "value": ""
+        },
+        {
+          "id": "c33",
+          "comment": "",
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=session-tab-3]",
+          "targets": [],
+          "value": "10000"
+        },
+        {
+          "id": "c34",
+          "comment": "",
+          "command": "click",
+          "target": "css=[data-testid=view-settings]",
+          "targets": [],
+          "value": ""
+        },
+        {
+          "id": "c35",
+          "comment": "",
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=allow-home]",
+          "targets": [],
+          "value": "5000"
+        },
+        {
+          "id": "c36",
+          "comment": "",
+          "command": "assertElementPresent",
+          "target": "css=[data-testid=allow-home][role=switch][aria-checked=true]",
+          "targets": [],
+          "value": ""
+        },
+        {
+          "id": "c37",
+          "comment": "",
+          "command": "click",
+          "target": "css=[data-testid=allow-home]",
+          "targets": [],
+          "value": ""
+        },
+        {
+          "id": "c38",
+          "comment": "",
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=settings-save]",
+          "targets": [],
+          "value": "5000"
+        },
+        {
+          "id": "c39",
+          "comment": "",
+          "command": "click",
+          "target": "css=[data-testid=settings-save]",
+          "targets": [],
+          "value": ""
+        },
+        {
+          "id": "c40",
+          "comment": "",
+          "command": "waitForElementNotPresent",
+          "target": "css=[data-testid=settings]",
+          "targets": [],
+          "value": "5000"
+        },
+        {
+          "id": "c41",
+          "comment": "",
+          "command": "click",
+          "target": "css=[data-testid=session-new]",
+          "targets": [],
+          "value": ""
+        },
+        {
+          "id": "c42",
+          "comment": "",
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=session-tab-4][aria-selected=true]",
+          "targets": [],
+          "value": "10000"
+        },
+        {
+          "id": "c43",
+          "comment": "",
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=session-active] [data-testid=terminal-prompt]",
+          "targets": [],
+          "value": "10000"
+        },
+        {
+          "id": "c44",
+          "comment": "",
+          "command": "click",
+          "target": "css=[data-testid=agent-menu]",
+          "targets": [],
+          "value": ""
+        },
+        {
+          "id": "c45",
+          "comment": "",
+          "command": "click",
+          "target": "css=[data-testid=shell-new]",
+          "targets": [],
+          "value": ""
+        },
+        {
+          "id": "c46",
+          "comment": "",
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=session-tab-5][aria-selected=true]",
+          "targets": [],
+          "value": "10000"
+        },
+        {
+          "id": "c47",
+          "comment": "",
+          "command": "pause",
+          "target": "1500",
+          "targets": [],
+          "value": ""
+        },
+        {
+          "id": "c48",
+          "comment": "",
+          "command": "assertElementNotPresent",
+          "target": "css=[data-testid=session-active] [data-testid=terminal-prompt]",
+          "targets": [],
+          "value": ""
+        }
+      ]
+    }
+  ],
+  "suites": []
+}
