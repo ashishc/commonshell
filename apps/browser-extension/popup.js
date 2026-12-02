@@ -4,7 +4,15 @@ import { TOOLS, PROMPT } from "./tools.js";
 import { toSide } from "./recorder.js";
 
 const $ = (id) => document.getElementById(id);
-const send = (msg) => chrome.runtime.sendMessage(msg).catch((e) => ({ ok: false, error: String(e) }));
+// A background worker from before an update doesn't know newer messages:
+// restart the extension so this popup and the worker are the same version.
+const send = (msg) => chrome.runtime.sendMessage(msg).catch((e) => ({ ok: false, error: String(e) })).then((res) => {
+  if (res?.ok === false && res.error === "unknown message") {
+    $("copied").textContent = "Browser Link was updated: restarting it. Open it again in a moment.";
+    setTimeout(() => chrome.runtime.reload(), 800);
+  }
+  return res;
+});
 let shown = null;
 
 let prompt = "";
