@@ -4,7 +4,7 @@
     "targets": [
       "nsis"
     ],
-    "longDescription": "Commonshell is a desktop app for software builders who use Claude Code. It records what worked, what failed and why on each project, and gives it back to the next session, keeping everything on your computer.",
+    "longDescription": "Commonshell is a desktop app for software builders who use Claude Code. It records what worked, what failed and why on each project, and gives it back to the next session. Learnings are stored on your computer.",
     "resources": null,
     "icon": [
       "icons/32x32.png",

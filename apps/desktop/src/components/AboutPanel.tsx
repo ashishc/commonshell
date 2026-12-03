@@ -27,11 +27,11 @@ const COUNTED: { event: string; what: string }[] = [
 ];
 
 const PHONE: string[] = [
-  "Page loads of the phone web app, and whether it was opened from the home screen.",
+  "That the phone app was opened, and whether it was from the home screen.",
   "Showing the install prompt, and accepting it.",
   "Pairing with a computer: attempted, succeeded or failed.",
   "Which phone tab was opened, and that a message was sent (never its text).",
-  "Each count carries a random ID kept in that browser, separate from the computer's.",
+  "Each count carries a random ID kept on that phone, separate from the computer's. It is made only when you turn counts on, and deleted when you turn them off.",
 ];
 
 const NEVER: string[] = [
@@ -74,8 +74,8 @@ export function AboutPanel(props: { /** On a paired phone: no Mac app updater. *
           </p>
           <p className={`${body} text-dim`}>
             It runs Claude Code and Kiro in tabs on your computer, records what worked, what failed and why on each project,
-            and gives that back to the next session. Every tab starts with settings that cut tokens. Everything stays on
-            your computer.
+            and gives that back to the next session. Every tab starts with settings that cut tokens. What it learns is kept
+            on your computer.
           </p>
         </div>
       </header>
@@ -110,7 +110,7 @@ export function AboutPanel(props: { /** On a paired phone: no Mac app updater. *
 
       <Card title="What we count">
         <div className="flex flex-col gap-4 px-4 py-4">
-          <p className={`${body} text-dim`}>Exactly what Commonshell counts about how it is used, so you can decide.</p>
+          <p className={`${body} text-dim`}>Nothing is counted unless you turn on usage counts. This is everything they include, so you can decide.</p>
           <ul data-testid="about-counted" className="flex flex-col gap-2.5">
             {COUNTED.map(({ event, what }) => (
               <li key={event} className={`flex gap-3 ${body} text-fg`}>
@@ -146,13 +146,13 @@ export function AboutPanel(props: { /** On a paired phone: no Mac app updater. *
       <Card title="Where it goes">
         <div className={`flex flex-col gap-3 px-4 py-4 ${body} text-dim`}>
           <p>
-            Counts are sent to Analite, our analytics service at app.analite.dev. Analite uses no cookies. The random
+            While they are on, counts are sent to Analite, our analytics service at app.analite.dev. Analite uses no cookies. The random
             install ID lets us count how many installs there are and how long they keep using Commonshell; it can&apos;t
             be traced back to you.
           </p>
           <p>
-            Counting is always on, in the desktop app, the phone web app and the Android and iPhone apps. It never includes
-            anything you type, and nothing in it names you, your files or your projects.
+            Usage counts are off until you turn them on: in Settings → General → Privacy on this computer, and in Settings
+            on each phone. Turning them off deletes the ID and anything not yet sent.
           </p>
         </div>
       </Card>

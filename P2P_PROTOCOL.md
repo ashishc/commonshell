@@ -1,14 +1,20 @@
 # Commonshell P2P protocol
 
 How a phone, a browser, another Mac or an AI agent (Muse) talks to a
-Commonshell Mac. Everything here is peer to peer: there is no Commonshell
-server, no account and no hosted API. The only third-party infrastructure is
-an optional **relay**, which forwards encrypted packets it cannot read.
+Commonshell Mac. Every connection is end-to-end encrypted between the two
+devices, and you can check it: this file describes the protocol and the code
+is named below. Connections often pass through a **relay** (a browser's always
+do), which forwards packets it cannot read. By default the relay and the
+address lookup are run by a third party, n0, the makers of iroh; you can run
+your own relay. [THREAT-MODEL.md](THREAT-MODEL.md) says what each party can
+and can't see.
 
 Code: `crates/cs-sync` (endpoint, pairing, device sync), `crates/cs-remote`
 (session and agent protocols, Mac side), `crates/cs-web` (the client the phone
-web app, the browser extension and `cs-muse` share), `crates/cs-team` (teams),
-`crates/cs-muse` (the agent CLI and MCP server).
+web app, the browser extension and agents share), `crates/cs-team` (teams).
+`cs-muse`, the CLI and MCP server an agent uses as its client, is a separate,
+closed-source plugin. Everything it can do is what §5 allows, and the Mac
+side that enforces §5 (`crates/cs-remote/src/agent.rs`) is in this repository.
 
 ## 1. Transport: iroh
 
@@ -149,8 +155,8 @@ Terminal bytes are never pushed. The commands a phone may run are the
 allowlist `cs_remote::PHONE_COMMANDS`: listing, reading and reopening
 sessions and their history; sending messages, answering permission prompts
 and interrupting; creating and closing tabs; the session's files (inside its
-folder); permissions, settings (except `claude_path`, `app_start` and
-`phone_web_url`, which the Mac keeps), Terminal/Chat mode; test runs and
+folder); permissions, settings (except `claude_path`, `app_start`,
+`phone_web_url` and `agent_tasks`, which the Mac keeps), Terminal/Chat mode; test runs and
 screenshots; teams, schedules, projects, learning memory; web push
 subscription (`push_*`); Wake-on-LAN info (`wake_info`); and the browser
 extension's `remote_browser_*`. Anything else is refused.
@@ -167,6 +173,12 @@ end-to-end encrypted for that browser, and only to known push hosts).
 An AI agent is a peer like the phone, with its own key, on the same endpoint,
 encryption and relay/direct logic, but it is **not a device**. It can submit
 tasks and read the results of its own tasks, and nothing else.
+
+**Only agents you run yourself.** No agent can pair or send a task until the
+Mac's owner turns on Settings → Permissions → Tasks from AI agents → "I run
+every agent I pair myself". It is off by default, and a phone or an agent
+can't change it. The Mac can't tell who runs an agent, so this is the owner's
+word, not a technical check: don't pair an agent other people can give work to.
 
 **Pairing.** The agent takes the same one-time code (Settings → Phone →
 Copy pairing code) but pairs *on the agent protocol*, not on
@@ -207,13 +219,28 @@ is the agent's reply text once it ended.
 `<data dir>/agents/work/<task id>/`, opens a chat tab there named
 `<agent name>: <title>`, and sends `prompt`, followed by
 `<context>…</context>` if given. It is an ordinary Claude Code session: the
-person sees it in their tabs, and Claude asks the person on the Mac (or their
-phone) before using tools as usual. The agent cannot answer permission
-prompts, read other sessions, see events, browse files, or change settings.
+person sees it in their tabs. The agent cannot answer permission prompts,
+read other sessions, see events, browse files, or change settings.
 Task ownership is the agent's endpoint ID (`<data dir>/agents/tasks.json`):
 asking about another agent's task reads as "no task". Title is at most 120
-characters; prompt and context together at most 256 KB. Tasks need the Mac in
-Chat mode (Settings), since results are read from the chat log.
+characters; prompt and context together at most 256 KB.
+
+**Rules every task runs under** (`crates/cs-session/src/tasks.rs`), whatever
+the Mac's other settings are:
+
+- **It always asks.** Claude is started with `--permission-mode default`, and
+  Commonshell's automatic approval never answers for it, even with the Mac in
+  Yolo mode or Claude set to "Allow everything". Only the person, on the Mac
+  or a paired phone, can approve. What Claude Code itself allows without
+  asking still applies: reading files in the task's own folder, Commonshell's own memory tools, and any
+  `permissions.allow` rules in the person's `~/.claude/settings.json`.
+- **It is billed to an Anthropic API key** by default. Without a key the task
+  is refused; it never falls back to a plan login. Using the Claude Code login
+  instead is a choice in Settings. The key is kept out of the commands Claude
+  runs (`CLAUDE_CODE_SUBPROCESS_ENV_SCRUB`).
+- **It counts against that agent's limits:** 20 tasks in any 24 hours and 2
+  unfinished at once by default (at most 200 and 10). Over a limit, `submit`
+  returns an error that says so.
 
 **Adding an agent by key, without a code** (like SSH `authorized_keys`, for
 when nobody is at the Mac to copy a code): the agent makes its key and prints
@@ -235,8 +262,10 @@ Remove an agent: delete its entry from `<data dir>/sync/agents.json`
 | Device / agent private key | its own storage (0600 files on Mac and agent) | until removed; this is what lets it in |
 | Own relay token | config, and in pairing codes | until changed |
 
-- No listening HTTP server and no hosted API anywhere; the only network
-  services involved are iroh relays (and address lookup) that see ciphertext.
+- No server can read the traffic. The network services involved are iroh
+  relays and address lookup, which see endpoint IDs, IP addresses, timing and
+  ciphertext, and the site that serves the phone web app's code
+  (app.commonshell.com, or your own copy).
 - Trust is checked on the Mac, per request, by the authenticated endpoint ID.
 - `cs-muse` reads the code from stdin or `COMMONSHELL_PAIR_CODE`, never from
   the command line, and never prints or logs it or its key.

@@ -1,8 +1,9 @@
 //! Usage counts for the Mac app, kept on this machine until the app sends them.
 //!
-//! Counting is always on (there is no switch to turn it off). Every event has
-//! a fixed name, and its props are either bucket labels or values from a fixed
-//! list, so no prompt, path, name or learning text can reach the outbox. The
+//! Off until the person turns it on (Settings → General → Privacy). While it is
+//! off nothing is recorded, sent or given an ID. Every event has a fixed name,
+//! and its props are either bucket labels or values from a fixed list, so no prompt,
+//! path, name or learning text can reach the outbox. The
 //! desktop app sends the outbox to Analite (`apps/desktop/src-tauri/src/telemetry.rs`).
 //! The CLI and the desktop share this outbox, so either one may record.
 
@@ -15,6 +16,9 @@ use serde_json::{Value, json};
 
 use crate::config::data_dir;
 
+/// Holds the person's yes: `{"opted_in": true}`. Anything else is a no, and so is what
+/// the old on-by-default switch saved here (`{"enabled": …}`): that wasn't an opt-in.
+const CONSENT_FILE: &str = "telemetry.json";
 const OUTBOX_FILE: &str = "telemetry/outbox.jsonl";
 /// The random install ID sent with every count, so Analite can tell installs apart.
 const INSTALL_ID_FILE: &str = "telemetry/install-id";
@@ -149,8 +153,34 @@ pub fn install_id_in(dir: &Path) -> Result<String> {
     Ok(id)
 }
 
-/// Store one event for sending.
+/// True once the person has turned usage counts on.
+pub fn enabled_in(dir: &Path) -> bool {
+    fs::read(dir.join(CONSENT_FILE))
+        .ok()
+        .and_then(|b| serde_json::from_slice::<Value>(&b).ok())
+        .is_some_and(|v| v["opted_in"] == json!(true))
+}
+
+/// Turn usage counts on or off. Off also forgets the install ID and what was waiting to be sent.
+pub fn set_enabled_in(dir: &Path, on: bool) -> Result<()> {
+    fs::create_dir_all(dir)?;
+    fs::write(dir.join(CONSENT_FILE), json!({ "opted_in": on }).to_string())?;
+    if !on {
+        for file in [OUTBOX_FILE, INSTALL_ID_FILE] {
+            match fs::remove_file(dir.join(file)) {
+                Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(e.into()),
+                _ => {}
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Store one event for sending. Does nothing unless usage counts are on.
 pub fn record_in(dir: &Path, event: Event) -> Result<()> {
+    if !enabled_in(dir) {
+        return Ok(());
+    }
     let Some(props) = event.props() else {
         return Ok(());
     };
@@ -210,6 +240,14 @@ pub fn record(event: Event) {
     }
 }
 
+pub fn enabled() -> bool {
+    data_dir().is_ok_and(|dir| enabled_in(&dir))
+}
+
+pub fn set_enabled(on: bool) -> Result<()> {
+    set_enabled_in(&data_dir()?, on)
+}
+
 pub fn pending() -> Result<Vec<String>> {
     pending_in(&data_dir()?)
 }
@@ -222,8 +260,11 @@ pub fn drop_sent(n: usize) -> Result<()> {
 mod tests {
     use super::*;
 
+    /// A data folder where the person turned usage counts on.
     fn dir() -> tempfile::TempDir {
-        tempfile::tempdir().unwrap()
+        let d = tempfile::tempdir().unwrap();
+        set_enabled_in(d.path(), true).unwrap();
+        d
     }
 
     #[test]
@@ -237,12 +278,33 @@ mod tests {
     }
 
     #[test]
-    fn counting_is_always_on_even_where_it_was_switched_off_before() {
-        let d = dir();
-        // What the old Settings switch saved when it was turned off.
-        fs::write(d.path().join("telemetry.json"), r#"{"enabled":false}"#).unwrap();
+    fn nothing_is_counted_until_the_person_turns_it_on() {
+        let d = tempfile::tempdir().unwrap();
+        // Never asked; what the old on-by-default switch saved; a broken file.
+        for saved in [None, Some(r#"{"enabled":true}"#), Some(r#"{"enabled":false}"#), Some("{")] {
+            if let Some(text) = saved {
+                fs::write(d.path().join(CONSENT_FILE), text).unwrap();
+            }
+            assert!(!enabled_in(d.path()), "{saved:?}");
+            record_in(d.path(), Event::AppOpened).unwrap();
+            assert!(!d.path().join("telemetry").exists(), "nothing is written: {saved:?}");
+        }
+        set_enabled_in(d.path(), true).unwrap();
         record_in(d.path(), Event::AppOpened).unwrap();
         assert_eq!(pending_in(d.path()).unwrap().len(), 1);
+    }
+
+    #[test]
+    fn turning_it_off_forgets_the_id_and_what_was_waiting() {
+        let d = dir();
+        let id = install_id_in(d.path()).unwrap();
+        record_in(d.path(), Event::AppOpened).unwrap();
+        set_enabled_in(d.path(), false).unwrap();
+        assert!(!d.path().join(OUTBOX_FILE).exists() && !d.path().join(INSTALL_ID_FILE).exists());
+        record_in(d.path(), Event::AppOpened).unwrap();
+        assert!(pending_in(d.path()).unwrap().is_empty());
+        set_enabled_in(d.path(), true).unwrap();
+        assert_ne!(install_id_in(d.path()).unwrap(), id, "a new ID after turning it on again");
     }
 
     #[test]

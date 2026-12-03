@@ -1,5 +1,7 @@
 // Usage counts for the phone web app and the Android/iPhone app, sent to Analite
-// (app.analite.dev). Always on: there is no switch to turn them off.
+// (app.analite.dev). Off until the person turns them on in the phone's Settings; while
+// they are off nothing is queued or sent, and no ID is made. They are sent with fetch,
+// never with a script from another site: this page holds the phone's private key.
 //
 // Counts only. Each event has a fixed name, and its props are short values from a
 // fixed list: never a prompt, a session or file name, or anything the person typed.
@@ -15,6 +17,9 @@ const MAX_QUEUED = 50;
 const LOCAL = /^(localhost|127\.\d+\.\d+\.\d+|\[::1\])$/;
 /** Where this browser's random ID is kept: it lets Analite count distinct phones. */
 const ID_KEY = "cs.usage.id";
+
+/** The person's yes, kept in this browser. */
+const ON_KEY = "cs.usage.on";
 
 type NoProps = Record<string, never>;
 
@@ -57,9 +62,34 @@ export function usageId(): string | undefined {
 }
 let timer: ReturnType<typeof setTimeout> | undefined;
 
-/** Turn tracking on. Only the phone web app and the phone apps call this, once, before they render. */
+/** Whether the person turned usage counts on, on this phone. */
+export function usageOn(): boolean {
+  try {
+    return localStorage.getItem(ON_KEY) === "yes";
+  } catch {
+    return false;
+  }
+}
+
+/** Turn usage counts on or off. Off also deletes the ID and drops what is queued. */
+export function setUsageOn(on: boolean): void {
+  if (!on) queue = [];
+  try {
+    if (on) localStorage.setItem(ON_KEY, "yes");
+    else {
+      localStorage.removeItem(ON_KEY);
+      localStorage.removeItem(ID_KEY);
+    }
+  } catch {
+    /* storage unavailable: stays off */
+  }
+}
+
+/** Say which app this is. Counts still need usageOn(). Only the phone web app and the phone apps call this, once, before they render. */
 export function setSurface(name: Surface): void {
   surface = name;
+  // An ID from a version that counted without asking.
+  if (!usageOn()) setUsageOn(false);
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "hidden") void flush();
   });
@@ -67,7 +97,7 @@ export function setSurface(name: Surface): void {
 
 /** Queue one event. Sent in a batch a few seconds later, or when the page is hidden. */
 export function track<E extends EventName>(name: E, props?: PwaEvents[E]): void {
-  if (surface === null) return;
+  if (surface === null || !usageOn()) return;
   // A copy served on this machine (tests, `npm run pwa:dev`) isn't a person using the app.
   // The phone apps always load from a local origin (tauri.localhost) with no port;
   // a dev build loads from the Vite server, which has one.
@@ -84,6 +114,7 @@ export async function flush(): Promise<void> {
   if (queue.length === 0) return;
   const hits = queue;
   queue = [];
+  if (!usageOn()) return;
   try {
     await fetch(ENDPOINT, {
       method: "POST",

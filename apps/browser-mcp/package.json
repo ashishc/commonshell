@@ -23,7 +23,7 @@
     "p2p",
     "testing"
   ],
-  "license": "MIT",
+  "license": "Apache-2.0",
   "scripts": {
     "prepack": "rm -rf pkg && cp -R ../browser-extension/pkg pkg",
     "test": "node --test ../browser-extension/tests/tools.test.mjs"

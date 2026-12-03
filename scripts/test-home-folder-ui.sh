@@ -12,7 +12,7 @@ tmp="$(cs_tmp hf)"
 tmp="$(cd "$tmp" && pwd -P)"
 bridge=""
 trap 'kill $bridge 2>/dev/null || true; rm -rf "$tmp"; cs_cleanup' EXIT
-mkdir -p "$tmp/home/.commonshell" "$tmp/home/shop" "$tmp/state"
+(cd "$tmp" && mkdir -p home/.commonshell home/shop state)
 printf '#!/bin/sh\nread -r line\n' > "$tmp/claude"
 chmod +x "$tmp/claude"
 cat > "$tmp/state/sessions.json" <<JSON

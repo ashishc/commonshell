@@ -133,8 +133,8 @@ function StartCard(props: {
   return (
     <Card title={props.first ? "Team" : "Another team"}>
       <p className="px-4 py-3 text-[length:calc(12.5px*var(--cs-text,1))] text-dim">
-        Share what Claude learns with your teammates. Learnings go straight between your Macs, end-to-end encrypted,
-        with no account or server.
+        Share what Claude learns with your teammates. Learnings are end-to-end encrypted between your devices, so no
+        server can read them. No account.
       </p>
       <Row label="Your name" hint="How your teammates see you." htmlFor="team-member-name">
         <input

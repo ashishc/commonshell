@@ -1,7 +1,14 @@
 //! Desktop side of the agent protocol (`commonshell/agent/1`): an AI agent
 //! (Muse, say) paired with this Mac hands it tasks and reads their results,
 //! as a peer on the same iroh endpoint as phones, so the same encryption,
-//! relays and hole punching, and no server.
+//! relays and hole punching. A relay may carry the traffic; it can't read it.
+//!
+//! The rules (`cs_session::tasks`), all enforced here on the Mac:
+//! - no agent can pair and no task is taken until the person has said, in
+//!   Settings, that they run every agent they pair themselves;
+//! - a task always asks before a tool use, whatever the global mode;
+//! - tasks run on an API key unless the person chose their Claude login;
+//! - each agent has a daily cap and a limit on unfinished tasks.
 //!
 //! An agent is not a device: it pairs with the same one-time code as a phone
 //! but only on this protocol, and is kept in `sync/agents.json`, never in the
@@ -18,11 +25,11 @@
 //! `{"id", "name", "args"}`, replies `{"id", "ok", "value" | "error"}`. No
 //! events are pushed: nothing about other sessions reaches an agent.
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex as StdMutex};
 
 use anyhow::{Result, anyhow, bail};
-use cs_session::{ChatItem, Manager, Mode, Status};
+use cs_session::{ChatItem, Manager, Status};
 use cs_sync::Trust;
 use iroh::endpoint::Connection;
 use iroh::protocol::{AcceptError, ProtocolHandler};
@@ -46,6 +53,8 @@ pub struct AgentServer {
     /// `tasks.json`, and a folder per task under `work/`.
     dir: PathBuf,
     tasks: Arc<StdMutex<()>>,
+    /// Held while a task starts, so two submits at once can't both fit under a limit.
+    starting: Arc<StdMutex<()>>,
 }
 
 impl std::fmt::Debug for AgentServer {
@@ -65,13 +74,15 @@ struct Task {
 }
 
 impl AgentServer {
-    /// Tasks are recorded in `dir` and run in folders under `dir/work`, which
-    /// is trusted for chat sessions (the folders start empty).
-    pub fn new(manager: Manager, trust: Trust, dir: &Path) -> Result<Self> {
+    /// Tasks are recorded in the manager's `agent_tasks_dir` and run in folders
+    /// under its `work/`, which is trusted for chat sessions (the folders start
+    /// empty) and always runs them as chats that ask (`cs_session::tasks`).
+    pub fn new(manager: Manager, trust: Trust) -> Result<Self> {
+        let dir = manager.agent_tasks_dir();
         let work = dir.join("work");
         std::fs::create_dir_all(&work)?;
         manager.trust_folder(&work.to_string_lossy())?;
-        Ok(Self { manager, trust, dir: dir.to_path_buf(), tasks: Arc::default() })
+        Ok(Self { manager, trust, dir, tasks: Arc::default(), starting: Arc::default() })
     }
 
     async fn serve(&self, conn: Connection) -> Result<()> {
@@ -106,6 +117,7 @@ impl AgentServer {
         // Starting a session spawns a process: keep it off the runtime.
         tokio::task::spawn_blocking(move || match name.as_str() {
             "pair" => {
+                this.own_agents()?;
                 let token = text(&args, "token")?;
                 let agent = args["name"].as_str().filter(|n| !n.trim().is_empty()).unwrap_or("Agent");
                 let mac = this.trust.pair_agent(token, &peer, agent)?;
@@ -134,9 +146,8 @@ impl AgentServer {
         if prompt.len() + context.len() > MAX_TEXT {
             bail!("`prompt` and `context` are too long (at most {} KB together)", MAX_TEXT >> 10);
         }
-        if self.manager.settings().mode != Mode::Chat {
-            bail!("this Mac runs Claude in Terminal mode; switch Commonshell to Chat mode to take tasks from agents");
-        }
+        let _one_at_a_time = self.starting.lock().unwrap_or_else(|e| e.into_inner());
+        self.may_start(peer)?;
         let title: String = title.chars().take(MAX_TITLE).collect();
         let id = random_id();
         let folder = self.dir.join("work").join(&id);
@@ -179,6 +190,42 @@ impl AgentServer {
             self.save(&tasks)?;
         }
         Ok(self.status(&task))
+    }
+
+    /// Only agents the person runs themselves: they say so in Settings, which
+    /// neither an agent nor a paired phone can change.
+    fn own_agents(&self) -> Result<()> {
+        if !self.manager.settings().agent_tasks.own_agents {
+            bail!(
+                "this Mac doesn't take tasks from AI agents. Its owner can turn them on in Settings → Permissions → Tasks from AI agents, for agents they run themselves"
+            );
+        }
+        Ok(())
+    }
+
+    /// Whether `peer` may start a task now. Anything that gives an agent's
+    /// task to Claude must pass this first.
+    fn may_start(&self, peer: &str) -> Result<()> {
+        self.own_agents()?;
+        let (daily, concurrent) = self.manager.settings().agent_tasks.limits();
+        let mine: Vec<Task> = self.load()?.into_iter().filter(|t| t.owner == peer).collect();
+        let today = started_in_a_day(&mine, chrono::Utc::now());
+        if today >= daily as usize {
+            bail!("daily limit reached: this Mac takes {daily} tasks from one agent in 24 hours; try again later");
+        }
+        let open = self.manager.list();
+        let working = |t: &&Task| {
+            open.iter().any(|s| s.id == t.session && matches!(s.status, Status::Starting | Status::Busy | Status::Waiting))
+        };
+        let unfinished = mine.iter().filter(working).count();
+        if unfinished >= concurrent as usize {
+            bail!(
+                "{unfinished} of this agent's tasks are unfinished and this Mac allows {concurrent} at a time; wait for one to finish (it may be waiting for an approval on the Mac)"
+            );
+        }
+        // Fails here, with the reason, rather than as a tab that didn't start.
+        self.manager.agent_task_env()?;
+        Ok(())
     }
 
     /// The task, if `peer` owns it. Someone else's reads as missing.
@@ -246,6 +293,17 @@ fn outcome(log: &[ChatItem], status: Status) -> (&'static str, Option<String>) {
     }
 }
 
+/// Tasks started in the 24 hours before `now`. One whose time can't be read counts.
+fn started_in_a_day(tasks: &[Task], now: chrono::DateTime<chrono::Utc>) -> usize {
+    tasks
+        .iter()
+        .filter(|t| {
+            chrono::DateTime::parse_from_rfc3339(&t.created_at)
+                .map_or(true, |at| now.signed_duration_since(at) < chrono::Duration::hours(24))
+        })
+        .count()
+}
+
 fn text<'a>(args: &'a Value, key: &str) -> Result<&'a str> {
     args[key].as_str().ok_or_else(|| anyhow!("missing `{key}`"))
 }
@@ -274,6 +332,22 @@ mod tests {
             duration_ms: None,
             denied: vec![],
         }
+    }
+
+    #[test]
+    fn the_daily_cap_counts_the_last_24_hours() {
+        let now = chrono::Utc::now();
+        let task = |created_at: String| Task {
+            id: "t".into(),
+            owner: "a".into(),
+            session: "s".into(),
+            title: "x".into(),
+            created_at,
+        };
+        let ago = |h: i64| task((now - chrono::Duration::hours(h)).to_rfc3339());
+        assert_eq!(started_in_a_day(&[ago(0), ago(23), ago(25), ago(300)], now), 2);
+        // An unreadable time, or a clock set back, doesn't free up the limit.
+        assert_eq!(started_in_a_day(&[task("?".into()), ago(-5)], now), 2);
     }
 
     #[test]

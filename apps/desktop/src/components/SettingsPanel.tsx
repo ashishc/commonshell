@@ -1,9 +1,9 @@
 import { Bot, Brain, Info, Minus, MessageSquare, Monitor, Moon, Plus, ShieldCheck, SlidersHorizontal, Smartphone, SquareTerminal, Sun, Users, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { computer } from "../format";
-import { sessions, type AgentInfo, type Mode, type Settings } from "../sessions";
+import { sessions, type AgentInfo, type AgentTasks, type Mode, type Settings } from "../sessions";
 import { teamAvailable } from "../team";
-import { telemetryPanel } from "../telemetry";
+import { setTelemetry, telemetryEnabled, telemetryPanel } from "../telemetry";
 import { TEXT_SCALE_MAX, TEXT_SCALE_MIN, TEXT_SCALE_STEP, desktopTextScale, setDesktopTextScale } from "../theme";
 import { PermissionsPanel } from "./PermissionsPanel";
 import { PhoneSettings } from "./PhoneSettings";
@@ -60,16 +60,45 @@ const PERMISSIONS: { value: string; label: string }[] = [
 export const inputClass =
   "w-72 max-w-full rounded-lg border border-line bg-canvas px-2.5 py-1.5 text-[length:calc(13px*var(--cs-text,1))] text-fg outline-none placeholder:text-subtle focus:border-accent";
 
-/** What Commonshell counts. Always on, so there is nothing to switch; About has the details. */
+/** A small on/off switch for a settings row. */
+function RowSwitch(props: { id: string; on: boolean; label?: string; disabled?: boolean; onChange: (on: boolean) => void }): React.JSX.Element {
+  return (
+    <button
+      id={props.id}
+      type="button"
+      role="switch"
+      aria-checked={props.on}
+      aria-label={props.label}
+      data-testid={props.id}
+      disabled={props.disabled}
+      onClick={() => props.onChange(!props.on)}
+      className={`relative h-[22px] w-[38px] shrink-0 rounded-full transition-colors disabled:opacity-50 ${props.on ? "bg-ok" : "bg-line-strong"}`}
+    >
+      <span className={`absolute top-[3px] left-[3px] size-4 rounded-full bg-white shadow transition-transform ${props.on ? "translate-x-4" : ""}`} />
+    </button>
+  );
+}
+
+/** Usage counts: off until the person turns them on here. About lists what is counted. */
 function TelemetrySetting(): React.JSX.Element {
+  const [on, setOn] = useState<boolean | null>(null);
+  useEffect(() => {
+    telemetryEnabled()
+      .then(setOn)
+      .catch(() => setOn(false));
+  }, []);
+  const change = (next: boolean) => {
+    setTelemetry(next)
+      .then(() => setOn(next))
+      .catch(() => {});
+  };
   return (
     <Row
-      label="Anonymous usage counts"
-      hint="Counts only: how often Commonshell opens, learnings recorded and recalled, research reused, browser tests passed, and panels you open. Never prompts, code, names or anything you type. See Settings → About."
+      label="Share anonymous usage counts"
+      htmlFor="telemetry-switch"
+      hint="Off unless you turn it on. Counts only: how often Commonshell opens, learnings recorded and recalled, research reused, browser tests passed, and panels you open. Never prompts, code, names or anything you type. See Settings → About."
     >
-      <span data-testid="telemetry-note" className="text-[length:calc(12px*var(--cs-text,1))] text-dim">
-        Always on
-      </span>
+      <RowSwitch id="telemetry-switch" on={on === true} disabled={on === null} onChange={change} />
     </Row>
   );
 }
@@ -140,6 +169,69 @@ function DefaultAgentRow(props: { value: string | null; onChange: (agent: string
   );
 }
 
+/** Settings → Permissions: the rules for tasks from paired AI agents. They always ask, so that isn't a setting. */
+function AgentTasksCard(props: { value: AgentTasks; /** On a phone: shown, changed only on the Mac. */ locked: boolean; onChange: (next: AgentTasks) => void }): React.JSX.Element {
+  const v = props.value;
+  const limit = (key: "daily_cap" | "concurrent", max: number) => (
+    <input
+      id={`agent-${key}`}
+      data-testid={`agent-${key}`}
+      type="number"
+      min={1}
+      max={max}
+      defaultValue={v[key]}
+      disabled={props.locked || !v.own_agents}
+      onBlur={(e) => {
+        const n = Math.min(max, Math.max(1, Math.round(Number(e.target.value)) || 1));
+        e.target.value = String(n);
+        if (n !== v[key]) props.onChange({ ...v, [key]: n });
+      }}
+      className={`${inputClass} w-20 text-right disabled:opacity-60`}
+    />
+  );
+  return (
+    <Card title="Tasks from AI agents">
+      <p className="px-4 py-3 text-[length:calc(12px*var(--cs-text,1))] leading-relaxed text-dim">
+        {props.locked ? "Change these on your Mac. " : ""}Tasks an agent you paired sends here always ask for your approval, whatever is chosen above.
+      </p>
+      <Row
+        label="I run every agent I pair myself"
+        hint="Off: no agent can pair or send tasks. Don't pair an agent that other people can give work to."
+        htmlFor="agent-own"
+      >
+        <RowSwitch id="agent-own" on={v.own_agents} disabled={props.locked} onChange={(own_agents) => props.onChange({ ...v, own_agents })} />
+      </Row>
+      <Row
+        label="Claude account"
+        hint={
+          v.billing === "api_key"
+            ? "Tasks are billed to your Anthropic API key. Add it with `cs auth set-key`; without one, tasks are refused."
+            : "Tasks count against the plan your Claude Code is signed in with. Anthropic may restrict plans used for automated work; an API key is the safer choice."
+        }
+        htmlFor="agent-billing"
+      >
+        <select
+          id="agent-billing"
+          data-testid="agent-billing"
+          value={v.billing}
+          disabled={props.locked || !v.own_agents}
+          onChange={(e) => props.onChange({ ...v, billing: e.target.value as AgentTasks["billing"] })}
+          className={`${inputClass} disabled:opacity-60`}
+        >
+          <option value="api_key">Anthropic API key</option>
+          <option value="claude_login">My Claude Code login</option>
+        </select>
+      </Row>
+      <Row label="Tasks per day" hint="For each agent, in any 24 hours." htmlFor="agent-daily_cap">
+        {limit("daily_cap", 200)}
+      </Row>
+      <Row label="Tasks at once" hint="For each agent. More are refused until one finishes." htmlFor="agent-concurrent">
+        {limit("concurrent", 10)}
+      </Row>
+    </Card>
+  );
+}
+
 export function SettingsPanel(props: {
   settings: Settings;
   /** The section to open on. */
@@ -169,7 +261,7 @@ export function SettingsPanel(props: {
     onChange: (e: React.ChangeEvent<HTMLInputElement>) => set(key, e.target.value.trim() === "" ? null : e.target.value),
   });
   // These save on their own, so they never make the form dirty.
-  const instant: (keyof Settings)[] = ["theme", "keep_awake", "open_at_login", "permissions", "phone_web_url", "mode"];
+  const instant: (keyof Settings)[] = ["theme", "keep_awake", "open_at_login", "permissions", "phone_web_url", "mode", "agent_tasks"];
   // By value: saved settings come back as new objects (the engines list), which aren't changes.
   const same = (a: unknown, b: unknown) => a === b || JSON.stringify(a) === JSON.stringify(b);
   const dirty = (Object.keys(form) as (keyof Settings)[]).some((k) => !instant.includes(k) && !same(form[k], props.settings[k]));
@@ -453,13 +545,23 @@ export function SettingsPanel(props: {
         )}
 
         {tab === "permissions" && (
-          <PermissionsPanel
-            mode={form.permissions}
-            onMode={(mode) => {
-              set("permissions", mode);
-              props.onPatch({ permissions: mode });
-            }}
-          />
+          <>
+            <PermissionsPanel
+              mode={form.permissions}
+              onMode={(mode) => {
+                set("permissions", mode);
+                props.onPatch({ permissions: mode });
+              }}
+            />
+            <AgentTasksCard
+              value={form.agent_tasks}
+              locked={!!phone}
+              onChange={(agent_tasks) => {
+                set("agent_tasks", agent_tasks);
+                props.onPatch({ agent_tasks });
+              }}
+            />
+          </>
         )}
 
         {tab === "knowledge" && <KnowledgePanel onTeams={() => setTab("team")} />}

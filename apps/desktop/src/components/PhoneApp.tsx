@@ -300,8 +300,8 @@ function PairScreen(props: { onPaired: () => void; notice: string | null; onCanc
         <div>
           <h1 className="text-[length:calc(24px*var(--cs-text,1))] font-semibold tracking-tight">Pair with your Mac</h1>
           <p className="mt-1.5 text-[length:calc(14.5px*var(--cs-text,1))] leading-relaxed text-dim">
-            Continue your Claude sessions from your phone. The connection goes straight to your Mac, encrypted, from any
-            network.
+            Continue your Claude sessions from your phone. The connection is end-to-end
+            encrypted, so no server can read it, and it works from any network.
           </p>
         </div>
       </div>

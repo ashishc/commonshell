@@ -243,6 +243,9 @@ pub fn summarise_new(
     if !llm::available(cfg) {
         return Ok(Vec::new());
     }
+    let Some(login) = llm::login_for(cwd) else {
+        return Ok(Vec::new());
+    };
     // One summary at a time (a turn's end and the session's end can overlap),
     // so the same work is never summarised twice.
     std::fs::create_dir_all(&cfg.home)?;
@@ -313,7 +316,7 @@ pub fn summarise_new(
             already.join("\n")
         }
     );
-    let reply = llm::summarise(cfg, SYSTEM, &prompt)?;
+    let reply = llm::summarise(cfg, &login, SYSTEM, &prompt)?;
     let parsed = llm::extract_json(&reply)?;
     let mut out = Vec::new();
     for item in parsed["episodes"].as_array().into_iter().flatten().take(6) {
