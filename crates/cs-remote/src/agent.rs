@@ -11,8 +11,15 @@
 //! - `submit {title, prompt, context}`: start a task; each runs as a new chat
 //!   tab ("Muse: <title>") in its own empty folder, so the person sees it and
 //!   answers its permission prompts on the Mac as usual;
+//! - `continue {task, prompt, context}`: a follow-up in the same Claude
+//!   session (same tab, same conversation) as one of its own tasks, as a new
+//!   task; a closed tab is reopened and its conversation resumed;
 //! - `status {task}`: a task's status and, once done, its result;
-//! - `tasks`: its own tasks.
+//! - `tasks`: its own tasks;
+//! - `close {task, force?}`: close one of its own tasks' tab (see `close`).
+//!
+//! The Mac never closes an agent's task on its own, not when it is done and
+//! not when a follow-up chain looks finished: the agent decides, and closes it.
 //!
 //! Frames as on the session protocol (`crate::read_frame`): requests
 //! `{"id", "name", "args"}`, replies `{"id", "ok", "value" | "error"}`. No
@@ -32,12 +39,16 @@ use serde_json::{Value, json};
 use crate::{read_frame, write_frame};
 
 /// Everything an agent may ask. Anything else is refused.
-pub const AGENT_COMMANDS: &[&str] = &["pair", "submit", "status", "tasks"];
+pub const AGENT_COMMANDS: &[&str] = &["pair", "submit", "continue", "status", "tasks", "close"];
 
 const MAX_TITLE: usize = 120;
 const MAX_TEXT: usize = 256 << 10;
 /// Tasks kept per agent; the oldest records go first (their tabs stay).
 const MAX_TASKS: usize = 500;
+/// How long a reopened or restored tab may take to start before a follow-up.
+const START_WAIT: std::time::Duration = std::time::Duration::from_secs(60);
+/// How long a forced close waits for an interrupted turn to stop.
+const STOP_WAIT: std::time::Duration = std::time::Duration::from_secs(10);
 
 #[derive(Clone)]
 pub struct AgentServer {
@@ -62,6 +73,13 @@ struct Task {
     session: String,
     title: String,
     created_at: String,
+    /// Which user message of the session this task is (0 for a submitted
+    /// task); its reply is the task's result.
+    #[serde(default)]
+    turn: usize,
+    /// The task this one follows up, in the same session.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    continues: Option<String>,
 }
 
 impl AgentServer {
@@ -112,31 +130,28 @@ impl AgentServer {
                 Ok(json!({ "name": mac }))
             }
             "submit" => this.submit(&peer, &args),
+            "continue" => this.follow_up(&peer, &args),
             "status" => {
                 let task = this.task(&peer, text(&args, "task")?)?;
                 Ok(this.status(&task))
             }
-            _ => {
+            "close" => this.close(&peer, &args),
+            "tasks" => {
                 let tasks = this.load()?.into_iter().filter(|t| t.owner == peer);
                 Ok(json!({ "tasks": tasks.map(|t| this.status(&t)).collect::<Vec<_>>() }))
             }
+            other => bail!("`{other}` is not available to an agent"),
         })
         .await?
     }
 
     fn submit(&self, peer: &str, args: &Value) -> Result<Value> {
         let title = text(args, "title")?.trim();
-        let prompt = text(args, "prompt")?.trim();
-        let context = args["context"].as_str().unwrap_or_default().trim();
-        if title.is_empty() || prompt.is_empty() {
+        if title.is_empty() {
             bail!("`title` and `prompt` must not be empty");
         }
-        if prompt.len() + context.len() > MAX_TEXT {
-            bail!("`prompt` and `context` are too long (at most {} KB together)", MAX_TEXT >> 10);
-        }
-        if self.manager.settings().mode != Mode::Chat {
-            bail!("this Mac runs Claude in Terminal mode; switch Commonshell to Chat mode to take tasks from agents");
-        }
+        let message = message(args)?;
+        self.chat_mode()?;
         let title: String = title.chars().take(MAX_TITLE).collect();
         let id = random_id();
         let folder = self.dir.join("work").join(&id);
@@ -145,10 +160,6 @@ impl AgentServer {
         let agent = self.trust.agents().into_iter().find(|a| a.id == peer).map_or("Agent".into(), |a| a.name);
         let started = (|| {
             self.manager.rename(&session.id, &format!("{agent}: {title}"))?;
-            let message = match context.is_empty() {
-                true => prompt.to_string(),
-                false => format!("{prompt}\n\n<context>\n{context}\n</context>"),
-            };
             self.manager.send(&session.id, &message)
         })();
         if let Err(e) = started {
@@ -161,7 +172,133 @@ impl AgentServer {
             session: session.id,
             title,
             created_at: chrono::Utc::now().to_rfc3339(),
+            turn: 0,
+            continues: None,
         };
+        self.record(peer, &task)?;
+        Ok(self.status(&task))
+    }
+
+    /// A follow-up to one of `peer`'s tasks, sent into that task's session
+    /// so Claude has the conversation so far. A new task for the new turn.
+    fn follow_up(&self, peer: &str, args: &Value) -> Result<Value> {
+        let parent = self.task(peer, text(args, "task")?.trim())?;
+        let message = message(args)?;
+        self.chat_mode()?;
+        let title = match args["title"].as_str().map(str::trim) {
+            Some(t) if !t.is_empty() => t.chars().take(MAX_TITLE).collect(),
+            _ => parent.title.clone(),
+        };
+        // Closed on the Mac: bring the tab back and resume its conversation.
+        let open = self.manager.list().into_iter().any(|s| s.id == parent.session);
+        if !open {
+            self.manager.reopen(&parent.session).map_err(|_| {
+                anyhow!("the session for task {} is gone from this Mac (closed and forgotten); submit a new task", parent.id)
+            })?;
+        }
+        self.manager.ensure(&parent.session)?;
+        let started = std::time::Instant::now();
+        let status = loop {
+            let status = self.manager.list().into_iter().find(|s| s.id == parent.session).map(|s| s.status);
+            match status {
+                Some(Status::Starting | Status::Stopped) if started.elapsed() < START_WAIT => {
+                    std::thread::sleep(std::time::Duration::from_millis(200))
+                }
+                other => break other,
+            }
+        };
+        match status {
+            Some(Status::Ready) => {}
+            Some(Status::Busy | Status::Waiting) => {
+                bail!("task {}'s session is still working; wait until its task is done, then continue", parent.id)
+            }
+            Some(Status::Exited) => bail!("Claude has stopped in task {}'s session; submit a new task", parent.id),
+            _ => bail!("task {}'s session did not start on this Mac", parent.id),
+        }
+        let turn = self.users(&parent.session);
+        self.manager.send(&parent.session, &message)?;
+        let task = Task {
+            id: random_id(),
+            owner: peer.to_string(),
+            session: parent.session.clone(),
+            title,
+            created_at: chrono::Utc::now().to_rfc3339(),
+            turn,
+            continues: Some(parent.id.clone()),
+        };
+        self.record(peer, &task)?;
+        Ok(self.status(&task))
+    }
+
+    /// Close one of `peer`'s tasks because the agent says its work is done:
+    /// its tab closes and Claude stops. All tasks in a `continue` chain share
+    /// one session, so closing any of them closes the whole chain; the reply
+    /// lists them. The conversation stays in the Mac's History, so the person
+    /// (or a later `continue`) can still reopen it.
+    ///
+    /// Only the agent that submitted a task can close it, and only tabs the
+    /// agent protocol started (in a folder under `work/`) are ever touched:
+    /// the person's own tabs, and other agents' tasks, are not reachable.
+    ///
+    /// A task whose Claude is mid-turn (running, or waiting for a permission
+    /// answer on the Mac) is refused, unless `force` is set: then the turn is
+    /// interrupted the way the stop button does it, and the tab closes once
+    /// Claude has stopped (or after `STOP_WAIT`).
+    fn close(&self, peer: &str, args: &Value) -> Result<Value> {
+        let id = text(args, "task")?.trim();
+        let force = args["force"].as_bool().unwrap_or(false);
+        let tasks = self.load()?;
+        let task = match tasks.iter().find(|t| t.id == id) {
+            Some(t) if t.owner == peer => t.clone(),
+            Some(_) => bail!("task {id} was not submitted by this agent; an agent can close only its own tasks"),
+            None => bail!("no task {id} on this Mac; an agent can close only tasks it submitted"),
+        };
+        let chain: Vec<String> =
+            tasks.iter().filter(|t| t.owner == peer && t.session == task.session).map(|t| t.id.clone()).collect();
+        let Some(info) = self.manager.list().into_iter().find(|s| s.id == task.session) else {
+            return Ok(json!({"task": task.id, "status": "closed", "closed": chain, "already": true}));
+        };
+        // Belt and braces: a task's tab always runs in its folder under `work/`.
+        let work = self.dir.join("work");
+        if !Path::new(&info.cwd).starts_with(&work) {
+            bail!("task {id}'s tab is not one the agent protocol started; not closing it");
+        }
+        if matches!(info.status, Status::Busy | Status::Waiting | Status::Starting) {
+            if !force {
+                bail!(
+                    "task {id}'s session is still working on a turn; wait until it is done, or close with force to stop that turn first"
+                );
+            }
+            if info.status != Status::Starting {
+                self.manager.interrupt(&task.session)?;
+                let started = std::time::Instant::now();
+                while started.elapsed() < STOP_WAIT {
+                    let status = self.manager.list().into_iter().find(|s| s.id == task.session).map(|s| s.status);
+                    if !matches!(status, Some(Status::Busy | Status::Waiting)) {
+                        break;
+                    }
+                    std::thread::sleep(std::time::Duration::from_millis(200));
+                }
+            }
+        }
+        self.manager.close(&task.session)?;
+        Ok(json!({"task": task.id, "status": "closed", "closed": chain}))
+    }
+
+    fn chat_mode(&self) -> Result<()> {
+        if self.manager.settings().mode != Mode::Chat {
+            bail!("this Mac runs Claude in Terminal mode; switch Commonshell to Chat mode to take tasks from agents");
+        }
+        Ok(())
+    }
+
+    /// How many user messages the session has had.
+    fn users(&self, session: &str) -> usize {
+        let log = self.manager.chat_log(session).unwrap_or_default();
+        log.iter().filter(|i| matches!(i, ChatItem::User { .. })).count()
+    }
+
+    fn record(&self, peer: &str, task: &Task) -> Result<()> {
         {
             let _held = self.tasks.lock().unwrap_or_else(|e| e.into_inner());
             let mut tasks = self.load()?;
@@ -178,7 +315,7 @@ impl AgentServer {
             }
             self.save(&tasks)?;
         }
-        Ok(self.status(&task))
+        Ok(())
     }
 
     /// The task, if `peer` owns it. Someone else's reads as missing.
@@ -187,12 +324,18 @@ impl AgentServer {
     }
 
     fn status(&self, task: &Task) -> Value {
-        let base = |status: &str| json!({"task": task.id, "title": task.title, "created_at": task.created_at, "status": status});
+        let base = |status: &str| {
+            let mut v = json!({"task": task.id, "title": task.title, "created_at": task.created_at, "status": status});
+            if let Some(parent) = &task.continues {
+                v["continues"] = json!(parent);
+            }
+            v
+        };
         let Some(info) = self.manager.list().into_iter().find(|s| s.id == task.session) else {
             return base("closed");
         };
         let log = self.manager.chat_log(&task.session).unwrap_or_default();
-        let (state, result) = outcome(&log, info.status);
+        let (state, result) = outcome(&log, task.turn, info.status);
         let mut value = base(state);
         if let Some(result) = result {
             value["result"] = json!(result);
@@ -217,14 +360,24 @@ impl AgentServer {
     }
 }
 
-/// A task's state from its chat log: the first turn's end decides it.
-/// `running`, `waiting` (for a permission answer on the Mac), `done` or
-/// `failed`, with the reply text once it ended.
-fn outcome(log: &[ChatItem], status: Status) -> (&'static str, Option<String>) {
+/// A task's state from its chat log: the end of its turn (the reply to the
+/// session's `turn`th user message, from 0) decides it. `running`, `waiting`
+/// (for a permission answer on the Mac), `done` or `failed`, with the reply
+/// text once it ended.
+fn outcome(log: &[ChatItem], turn: usize, status: Status) -> (&'static str, Option<String>) {
     let mut reply = Vec::new();
-    for item in log.iter().skip_while(|i| !matches!(i, ChatItem::User { .. })).skip(1) {
+    let mut users = 0;
+    let start = log.iter().position(|i| {
+        let user = matches!(i, ChatItem::User { .. });
+        users += user as usize;
+        user && users > turn
+    });
+    for item in start.map_or(&[][..], |s| &log[s + 1..]) {
         match item {
             ChatItem::Text { text } => reply.push(text.trim().to_string()),
+            // The next turn began, so this one ended (a log read back from
+            // Claude's transcript, after a restart, has no `Done`).
+            ChatItem::User { .. } => return ("done", Some(reply.join("\n\n"))),
             ChatItem::Done { is_error, result, .. } => {
                 let text = reply.join("\n\n");
                 let text = if text.is_empty() { result.clone().unwrap_or_default() } else { text };
@@ -235,6 +388,10 @@ fn outcome(log: &[ChatItem], status: Status) -> (&'static str, Option<String>) {
     }
     match status {
         Status::Waiting => ("waiting", None),
+        // Idle after its prompt (`send` makes a session busy at once): the
+        // turn ended, as in a tab restored after a restart, whose log has no
+        // `Done`. Without this such tasks read as running forever.
+        Status::Ready | Status::Stopped if start.is_some() => ("done", Some(reply.join("\n\n"))),
         Status::Exited => {
             let notice = log.iter().rev().find_map(|i| match i {
                 ChatItem::Notice { text } => Some(text.clone()),
@@ -244,6 +401,22 @@ fn outcome(log: &[ChatItem], status: Status) -> (&'static str, Option<String>) {
         }
         _ => ("running", None),
     }
+}
+
+/// The prompt, with the context (if any) after it.
+fn message(args: &Value) -> Result<String> {
+    let prompt = text(args, "prompt")?.trim();
+    let context = args["context"].as_str().unwrap_or_default().trim();
+    if prompt.is_empty() {
+        bail!("`title` and `prompt` must not be empty");
+    }
+    if prompt.len() + context.len() > MAX_TEXT {
+        bail!("`prompt` and `context` are too long (at most {} KB together)", MAX_TEXT >> 10);
+    }
+    Ok(match context.is_empty() {
+        true => prompt.to_string(),
+        false => format!("{prompt}\n\n<context>\n{context}\n</context>"),
+    })
 }
 
 fn text<'a>(args: &'a Value, key: &str) -> Result<&'a str> {
@@ -276,19 +449,48 @@ mod tests {
         }
     }
 
+    fn outcome0(log: &[ChatItem], status: Status) -> (&'static str, Option<String>) {
+        outcome(log, 0, status)
+    }
+
+    #[test]
+    fn a_follow_up_reads_its_own_turn() {
+        let user = |t: &str| ChatItem::User { text: t.into() };
+        let said = |t: &str| ChatItem::Text { text: t.into() };
+        let log = [user("one"), said("first"), done("a"), user("two"), said("second"), done("b")];
+        assert_eq!(outcome(&log, 0, Status::Ready), ("done", Some("first".into())));
+        assert_eq!(outcome(&log, 1, Status::Ready), ("done", Some("second".into())));
+        assert_eq!(outcome(&log[..4], 1, Status::Busy), ("running", None));
+    }
+
+    #[test]
+    fn a_restored_log_without_done_still_ends_its_turns() {
+        // Read back from Claude's transcript after a restart: no `Done` items.
+        let user = |t: &str| ChatItem::User { text: t.into() };
+        let said = |t: &str| ChatItem::Text { text: t.into() };
+        let log = [user("one"), said("first"), user("two"), said("second")];
+        assert_eq!(outcome(&log, 0, Status::Busy), ("done", Some("first".into())));
+        assert_eq!(outcome(&log, 1, Status::Stopped), ("done", Some("second".into())));
+        assert_eq!(outcome(&log, 1, Status::Ready), ("done", Some("second".into())));
+        // Still mid-turn while the session is busy.
+        assert_eq!(outcome(&log, 1, Status::Busy), ("running", None));
+        // No such turn yet: not done.
+        assert_eq!(outcome(&log, 2, Status::Ready), ("running", None));
+    }
+
     #[test]
     fn the_first_turn_decides_a_task() {
         let user = ChatItem::User { text: "do it".into() };
         let said = ChatItem::Text { text: "the answer".into() };
-        assert_eq!(outcome(&[], Status::Busy), ("running", None));
-        assert_eq!(outcome(&[user.clone()], Status::Waiting), ("waiting", None));
+        assert_eq!(outcome0(&[], Status::Busy), ("running", None));
+        assert_eq!(outcome0(&[user.clone()], Status::Waiting), ("waiting", None));
         assert_eq!(
-            outcome(&[user.clone(), said.clone(), done("ok")], Status::Ready),
+            outcome0(&[user.clone(), said.clone(), done("ok")], Status::Ready),
             ("done", Some("the answer".into()))
         );
         // No text: Claude's own summary.
-        assert_eq!(outcome(&[user.clone(), done("ok")], Status::Ready), ("done", Some("ok".into())));
+        assert_eq!(outcome0(&[user.clone(), done("ok")], Status::Ready), ("done", Some("ok".into())));
         // A text before the prompt (a notice, say) isn't the reply.
-        assert_eq!(outcome(&[said, user, done("x")], Status::Ready), ("done", Some("x".into())));
+        assert_eq!(outcome0(&[said, user, done("x")], Status::Ready), ("done", Some("x".into())));
     }
 }
