@@ -297,13 +297,11 @@ pub fn run() {
                     #[cfg(desktop)]
                     let phone_projects = projects_remote(app_handle.clone());
                     #[cfg(desktop)]
-                    let agents_dir = dir.join("agents");
-                    #[cfg(desktop)]
                     let node = Node::start_with(store, &dir, &cfg, move |router, trust| {
                         let endpoint = router.endpoint().clone();
                         // AI agents (Muse) paired to hand this Mac tasks: tasks only,
                         // on their own protocol (see cs_remote::AgentServer).
-                        let agents = cs_remote::AgentServer::new(manager.clone(), trust.clone(), &agents_dir)
+                        let agents = cs_remote::AgentServer::new(manager.clone(), trust.clone())
                             .map_err(|e| eprintln!("agent tasks are off: {e:#}"))
                             .ok();
                         let mut server = cs_remote::SessionServer::new(manager, events.clone(), trust.clone())

@@ -29,7 +29,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex as StdMutex};
 
 use anyhow::{Result, anyhow, bail};
-use cs_session::{ChatItem, Manager, Mode, Status};
+use cs_session::{ChatItem, Manager, Status};
 use cs_sync::Trust;
 use iroh::endpoint::Connection;
 use iroh::protocol::{AcceptError, ProtocolHandler};
@@ -83,13 +83,15 @@ struct Task {
 }
 
 impl AgentServer {
-    /// Tasks are recorded in `dir` and run in folders under `dir/work`, which
-    /// is trusted for chat sessions (the folders start empty).
-    pub fn new(manager: Manager, trust: Trust, dir: &Path) -> Result<Self> {
+    /// Tasks are recorded in the manager's `agent_tasks_dir` and run in folders
+    /// under its `work/`, which is trusted for chat sessions (the folders start
+    /// empty) and always runs them as chats, whatever the Mac's mode.
+    pub fn new(manager: Manager, trust: Trust) -> Result<Self> {
+        let dir = manager.agent_tasks_dir();
         let work = dir.join("work");
         std::fs::create_dir_all(&work)?;
         manager.trust_folder(&work.to_string_lossy())?;
-        Ok(Self { manager, trust, dir: dir.to_path_buf(), tasks: Arc::default() })
+        Ok(Self { manager, trust, dir, tasks: Arc::default() })
     }
 
     async fn serve(&self, conn: Connection) -> Result<()> {
@@ -151,7 +153,6 @@ impl AgentServer {
             bail!("`title` and `prompt` must not be empty");
         }
         let message = message(args)?;
-        self.chat_mode()?;
         let title: String = title.chars().take(MAX_TITLE).collect();
         let id = random_id();
         let folder = self.dir.join("work").join(&id);
@@ -184,7 +185,6 @@ impl AgentServer {
     fn follow_up(&self, peer: &str, args: &Value) -> Result<Value> {
         let parent = self.task(peer, text(args, "task")?.trim())?;
         let message = message(args)?;
-        self.chat_mode()?;
         let title = match args["title"].as_str().map(str::trim) {
             Some(t) if !t.is_empty() => t.chars().take(MAX_TITLE).collect(),
             _ => parent.title.clone(),
@@ -283,13 +283,6 @@ impl AgentServer {
         }
         self.manager.close(&task.session)?;
         Ok(json!({"task": task.id, "status": "closed", "closed": chain}))
-    }
-
-    fn chat_mode(&self) -> Result<()> {
-        if self.manager.settings().mode != Mode::Chat {
-            bail!("this Mac runs Claude in Terminal mode; switch Commonshell to Chat mode to take tasks from agents");
-        }
-        Ok(())
     }
 
     /// How many user messages the session has had.

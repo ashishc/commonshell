@@ -217,8 +217,9 @@ phone) before using tools as usual. The agent cannot answer permission
 prompts, read other sessions, see events, browse files, or change settings.
 Task ownership is the agent's endpoint ID (`<data dir>/agents/tasks.json`):
 asking about another agent's task reads as "no task". Title is at most 120
-characters; prompt and context together at most 256 KB. Tasks need the Mac in
-Chat mode (Settings), since results are read from the chat log.
+characters; prompt and context together at most 256 KB. A task's tab
+is always a chat, even when the Mac is in Terminal mode (Settings), since
+results are read from the chat log.
 
 **Continuing a task.** `continue` sends `prompt` (and context) into the same
 Claude session as `task`, one of the agent's own tasks (another agent's reads
