@@ -39,7 +39,8 @@ trap 'rm -rf "$WORK"' EXIT
 tar -cf "$WORK/src.tar" -C "$ROOT" -T "$WORK/files"
 ssh "$HOST" "cmd /c if not exist $DIR mkdir $DIR"
 scp -q "$WORK/src.tar" "$HOST:$DIR/src.tar"
-ssh "$HOST" "cmd /c cd $DIR && tar -xf src.tar && del src.tar"
+# (Quoted as one command: otherwise the cd happens in a child shell and tar runs in the home folder.)
+ssh "$HOST" "cmd /c \"cd $DIR && tar -xf src.tar && del src.tar\""
 
 # 2. Build the NSIS installer there (no updater artifacts: they would need the key).
 printf '%s\r\n' '@echo off' 'set PATH=%USERPROFILE%\.cargo\bin;%PATH%' "cd /d %USERPROFILE%\\$DIR\\apps\\desktop" \
@@ -52,7 +53,8 @@ ssh "$HOST" "cmd /c type $DIR\\release-build.log" > "$WORK/build.log" || true
 grep -q "STEP=done" "$WORK/build.log" || { tail -40 "$WORK/build.log"; echo "The Windows build failed." >&2; exit 1; }
 
 # 3. Bring the installer back, sign it for the updater, and check its size and hash.
-scp -q "$HOST:$DIR/target/release/bundle/nsis/$SETUP" "$WORK/$SETUP"
+# (Forward slashes: scp takes a backslash in the remote path as an escape when downloading.)
+scp -q "$HOST:$(printf %s "$DIR" | tr '\\' /)/target/release/bundle/nsis/$SETUP" "$WORK/$SETUP"
 (cd "$ROOT/apps/desktop" && npx tauri signer sign --app-version "$VERSION" "$WORK/$SETUP" >/dev/null)
 OUT="$ROOT/target/windows-release"
 mkdir -p "$OUT" && cp "$WORK/$SETUP" "$WORK/$SETUP.sig" "$OUT/"
