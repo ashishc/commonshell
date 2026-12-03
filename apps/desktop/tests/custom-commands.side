@@ -1,0 +1,237 @@
+{
+  "version": "2.0",
+  "name": "custom commands",
+  "url": "http://127.0.0.1:1420",
+  "tests": [
+    {
+      "name": "CC-1: configure, add, star, launch, edit, and delete a custom command",
+      "commands": [
+        {
+          "command": "setWindowSize",
+          "target": "1100x700",
+          "value": ""
+        },
+        {
+          "command": "open",
+          "target": "/tests/harness/knowledge.html?show=titlebar",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "localStorage.removeItem('cs.new.default'); return true",
+          "value": ""
+        },
+        {
+          "command": "open",
+          "target": "/tests/harness/knowledge.html?show=titlebar",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=agent-menu]",
+          "value": "15000"
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=agent-menu]",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=custom-commands-configure]",
+          "value": "5000"
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=custom-commands-configure]",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=custom-commands-dialog]",
+          "value": "5000"
+        },
+        {
+          "command": "assertElementPresent",
+          "target": "css=[data-testid=custom-commands-empty]",
+          "value": ""
+        },
+        {
+          "command": "type",
+          "target": "css=[data-testid=custom-command-label]",
+          "value": "Antigravity"
+        },
+        {
+          "command": "type",
+          "target": "css=[data-testid=custom-command-cmd]",
+          "value": "agy --agent commonshell --dangerously-skip-permissions"
+        },
+        {
+          "command": "type",
+          "target": "css=[data-testid=custom-command-cwd]",
+          "value": "~/code/pathfinder"
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=custom-command-save]",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=custom-command-item-antigravity]",
+          "value": "5000"
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=custom-commands-close]",
+          "value": ""
+        },
+        {
+          "command": "waitForElementNotPresent",
+          "target": "css=[data-testid=custom-commands-dialog]",
+          "value": "5000"
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=agent-menu]",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=custom-command-antigravity]",
+          "value": "5000"
+        },
+        {
+          "command": "executeScript",
+          "target": "const btn = document.querySelector('[data-testid=custom-command-antigravity]'); if (!btn.textContent.includes('Antigravity') || !btn.textContent.includes('agy --agent commonshell')) throw new Error(btn.textContent); const sel = document.querySelector('[data-testid=new-default]'); const opts = [...sel.options].map(o => o.value + ':' + o.text); if (!opts.includes('command:antigravity:Antigravity')) throw new Error(opts.join('|')); return true",
+          "value": ""
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=default-star-command-antigravity]",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "if (localStorage.getItem('cs.new.default') !== 'command:antigravity') throw new Error(localStorage.getItem('cs.new.default')); const star = document.querySelector('[data-testid=default-star-command-antigravity]'); if (star.getAttribute('aria-pressed') !== 'true') throw new Error('star not pressed'); const t = document.querySelector('[data-testid=session-new]').title; if (!t.includes('Antigravity')) throw new Error(t); return true",
+          "value": ""
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=custom-command-antigravity]",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=session-command-3]",
+          "value": "5000"
+        },
+        {
+          "command": "assertText",
+          "target": "css=[data-testid=session-command-3]",
+          "value": "Antigravity"
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=session-new]",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=session-command-4]",
+          "value": "5000"
+        },
+        {
+          "command": "executeScript",
+          "target": "const o = window.__opened; if (o.slice(-2).join(',') !== 'new:command:antigravity,new:command:antigravity') throw new Error(o.join(',')); return true",
+          "value": ""
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=agent-menu]",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=custom-commands-configure]",
+          "value": "5000"
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=custom-commands-configure]",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=custom-command-edit-antigravity]",
+          "value": "5000"
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=custom-command-edit-antigravity]",
+          "value": ""
+        },
+        {
+          "command": "type",
+          "target": "css=[data-testid=custom-command-label]",
+          "value": "Agy YOLO"
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=custom-command-save]",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "const item = document.querySelector('[data-testid=custom-command-item-antigravity]'); if (!item.textContent.includes('Agy YOLO')) throw new Error(item.textContent); return true",
+          "value": ""
+        },
+        {
+          "command": "assertText",
+          "target": "css=[data-testid=session-command-3]",
+          "value": "Agy YOLO"
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=custom-command-delete-antigravity]",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=custom-commands-empty]",
+          "value": "5000"
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=custom-commands-close]",
+          "value": ""
+        },
+        {
+          "command": "waitForElementNotPresent",
+          "target": "css=[data-testid=custom-commands-dialog]",
+          "value": "5000"
+        },
+        {
+          "command": "executeScript",
+          "target": "if (localStorage.getItem('cs.new.default') !== 'agent') throw new Error('expected agent fallback, got ' + localStorage.getItem('cs.new.default')); return true",
+          "value": ""
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=agent-menu]",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=custom-commands-configure]",
+          "value": "5000"
+        },
+        {
+          "command": "assertElementNotPresent",
+          "target": "css=[data-testid=custom-command-antigravity]",
+          "value": ""
+        }
+      ]
+    }
+  ]
+}

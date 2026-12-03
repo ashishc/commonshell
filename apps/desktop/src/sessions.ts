@@ -27,8 +27,17 @@ export interface SessionInfo {
   worktree?: { repo: string; path: string; branch: string; base: string };
   /** The menu waiting on an answer (with `sessions.answer`): Claude Code's in terminal mode, or "trust this folder?" before a chat starts. */
   prompt?: TerminalPrompt;
-  /** A shell tab where the person started Claude Code or Kiro by hand: a phone shows its conversation as chat. */
-  cli_agent?: { engine: "claude" | "kiro" };
+  /** A shell tab where the person started Claude Code, Kiro or Antigravity by hand: a phone shows its conversation as chat. */
+  cli_agent?: { engine: "claude" | "kiro" | "antigravity" };
+  /** The custom command id this tab runs (`settings.custom_commands`). */
+  custom_command?: string;
+}
+
+export interface CustomCommand {
+  id: string;
+  label: string;
+  command: string;
+  cwd?: string;
 }
 
 export type GradingMode = "shadow" | "careful" | "balanced" | "autonomous" | "yolo";
@@ -106,6 +115,8 @@ export interface Settings {
   app_start: string | null;
   /** Start agents in the home folder itself without asking first. */
   allow_home: boolean;
+  /** User-configured shell commands shown in the New ▾ menu. */
+  custom_commands: CustomCommand[];
 }
 
 /** Asked before an agent starts in the home folder (crates/cs-session/src/trust.rs). */
@@ -342,6 +353,9 @@ export const sessions = {
   /** A tab running another coding agent, with learning memory (over ACP in chat mode). */
   createEngine: (engine: string, cwd?: string) =>
     call<{ session: SessionInfo }>("create_engine", { engine, cwd: cwd ?? null }).then((r) => r.session),
+  /** Opens a tab running a user-configured custom shell command. */
+  createCommand: (id: string, cwd?: string) =>
+    call<{ session: SessionInfo }>("create_command", { id, cwd: cwd ?? null }).then((r) => r.session),
   /** A Commonshell agent tab; with `agent`, it runs that Claude Code agent instead of the default one. */
   createAgent: (cwd?: string, agent?: string) =>
     call<{ session: SessionInfo }>("create_agent", { cwd: cwd ?? null, agent: agent ?? null }).then((r) => r.session),

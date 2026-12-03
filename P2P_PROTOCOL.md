@@ -194,14 +194,19 @@ at once); otherwise the Mac replies with an error and closes (code 2,
 |---|---|---|
 | `pair` | `{token, name}` | `{name}`: the Mac's name |
 | `submit` | `{title, prompt, context?}` | the task's status (below) |
+| `continue` | `{task, prompt, context?, title?}` | the follow-up task's status |
 | `status` | `{task}` | the task's status |
 | `tasks` | `{}` | `{tasks: [status, …]}` (this agent's only) |
+| `close` | `{task, force?}` | `{task, status: "closed", closed: [task ids], already?}` |
 
 A status is
-`{"task", "title", "created_at", "status", "result"?}`, where `status` is
+`{"task", "title", "created_at", "status", "result"?, "continues"?}`, where `status` is
 `running`, `waiting` (Claude is waiting for a permission answer on the
-Mac), `done`, `failed` or `closed` (the person closed the tab), and `result`
-is the agent's reply text once it ended.
+Mac), `done`, `failed` or `closed` (the tab was closed, by the person or by
+the agent's `close`), and `result` is the agent's reply text once it ended. A
+turn also counts as ended once the session is idle again or the next message
+was sent, since a tab restored after Commonshell restarts has no end-of-turn
+record in its log.
 
 **What a task does on the Mac.** `submit` creates an empty folder
 `<data dir>/agents/work/<task id>/`, opens a chat tab there named
@@ -212,8 +217,34 @@ phone) before using tools as usual. The agent cannot answer permission
 prompts, read other sessions, see events, browse files, or change settings.
 Task ownership is the agent's endpoint ID (`<data dir>/agents/tasks.json`):
 asking about another agent's task reads as "no task". Title is at most 120
-characters; prompt and context together at most 256 KB. Tasks need the Mac in
-Chat mode (Settings), since results are read from the chat log.
+characters; prompt and context together at most 256 KB. A task's tab
+is always a chat, even when the Mac is in Terminal mode (Settings), since
+results are read from the chat log.
+
+**Continuing a task.** `continue` sends `prompt` (and context) into the same
+Claude session as `task`, one of the agent's own tasks (another agent's reads
+as "no task"), so Claude has that conversation so far; no new tab or folder.
+It is recorded as a new task (new id, `continues` set to `task`, the same
+title unless one is given) whose result is the reply to this message. If the
+person closed the tab, it is reopened and its conversation resumed; a tab
+restored after Commonshell restarts is started. It is refused while the
+session is still working on a turn (wait for the earlier task to end), or if
+the session was closed and removed from Recent.
+
+**Closing a task.** The Mac never closes an agent's task by itself: not when
+it is done, and not when a `continue` chain looks finished. Tabs stay until the
+agent decides the work is done and sends `close`. Then the tab closes and
+Claude stops; the conversation stays in the Mac's History. All tasks in a
+`continue` chain share one session, so closing any of them closes the whole
+chain (`closed` lists them all). Only the agent that submitted a task can
+close it: another agent's task is refused ("not submitted by this agent"), an
+unknown id reads as "no task", and only tabs the agent protocol opened (under
+`agents/work/`) are ever closed, never the person's own tabs. A session still
+working on a turn (running or waiting for a permission answer) is refused
+unless `force` is true. Then the turn is stopped as with the stop button, and
+the tab closes once Claude has stopped (at most 10 s later). Closing a task
+that is already closed returns `already: true`. A later `continue` on a
+closed task reopens its tab, as when the person closed it.
 
 **Adding an agent by key, without a code** (like SSH `authorized_keys`, for
 when nobody is at the Mac to copy a code): the agent makes its key and prints

@@ -23,9 +23,17 @@ fn fake_claude(dir: &Path) -> String {
         r#"#!/bin/sh
 case "$*" in *--no-session-persistence*) exit 0 ;; esac
 while IFS= read -r line; do
-  echo '{"type":"system","subtype":"init"}'
-  echo '{"type":"assistant","message":{"content":[{"type":"text","text":"hello from the Mac"}]}}'
-  echo '{"type":"result","is_error":false,"result":"ok","permission_denials":[]}'
+  case "$line" in
+    # The stop button: the turn in progress ends.
+    *control_request*) echo '{"type":"result","is_error":true,"result":"interrupted","permission_denials":[]}' ;;
+    # A prompt saying SLOW keeps its turn going until it is interrupted.
+    *SLOW*) echo '{"type":"system","subtype":"init"}' ;;
+    *)
+      echo '{"type":"system","subtype":"init"}'
+      echo '{"type":"assistant","message":{"content":[{"type":"text","text":"hello from the Mac"}]}}'
+      echo '{"type":"result","is_error":false,"result":"ok","permission_denials":[]}'
+      ;;
+  esac
 done
 "#,
     )
@@ -62,9 +70,8 @@ async fn mac_on(dir: &Path, cfg: SyncConfig) -> (Node, Manager) {
     let m = manager.clone();
     let history: History = Arc::new(|_, _| Box::pin(async { anyhow::bail!("no test runs") }));
     let store: SharedStore = Arc::new(Mutex::new(Store::open_in_memory().unwrap()));
-    let agents = dir.join("agents");
     let node = Node::start_with(store, &dir.join("mac"), &cfg, move |router, trust| {
-        let agent = cs_remote::AgentServer::new(m.clone(), trust.clone(), &agents).unwrap();
+        let agent = cs_remote::AgentServer::new(m.clone(), trust.clone()).unwrap();
         router
             .accept(ALPN_SESSION, SessionServer::new(m, tx, trust).with_microbrowser(LiveFeed::new(), history))
             .accept(ALPN_AGENT, agent)
@@ -159,6 +166,8 @@ async fn wait_for(session: &Session, task: &str) -> Value {
 async fn an_agent_submits_tasks_and_reads_only_its_own_results() {
     let dir = tempfile::tempdir().unwrap();
     let (node, manager) = mac(dir.path()).await;
+    // Tasks are chats even when the person's own tabs are terminals.
+    manager.set_settings(Settings { mode: cs_session::Mode::Terminal, ..manager.settings() }).unwrap();
     let code = node.invite().await.unwrap().encode();
 
     let muse = Device::start_with(None, false).await.unwrap();
@@ -193,6 +202,45 @@ async fn an_agent_submits_tasks_and_reads_only_its_own_results() {
     let tasks = link.call("tasks", json!({}), None).await.unwrap();
     assert_eq!(tasks["tasks"].as_array().unwrap().len(), 1);
 
+    // A follow-up goes into the same tab (same conversation), as a new task
+    // whose result is the reply to the follow-up.
+    let next = link.call("continue", json!({"task": id, "prompt": "And again."}), None).await.unwrap();
+    let next_id = next["task"].as_str().unwrap().to_string();
+    assert_ne!(next_id, id);
+    assert_eq!(next["continues"], id);
+    assert_eq!(next["title"], "Say hello");
+    assert_eq!(wait_for(&link, &next_id).await["status"], "done");
+    assert_eq!(manager.list().len(), 1, "no new tab for a follow-up");
+    let users = |log: &[cs_session::ChatItem]| -> Vec<String> {
+        log.iter()
+            .filter_map(|i| match i {
+                cs_session::ChatItem::User { text } => Some(text.clone()),
+                _ => None,
+            })
+            .collect()
+    };
+    let log = manager.chat_log(&tab.id).unwrap();
+    assert_eq!(users(&log).len(), 2);
+    assert_eq!(users(&log)[1], "And again.");
+    // The first task still reads as its own turn.
+    assert_eq!(wait_for(&link, &id).await["status"], "done");
+    // Closed on the Mac: the tab comes back, resumed, for a follow-up.
+    manager.close(&tab.id).unwrap();
+    assert_eq!(link.call("status", json!({"task": next_id}), None).await.unwrap()["status"], "closed");
+    let third = link.call("continue", json!({"task": next_id, "prompt": "Once more."}), None).await.unwrap();
+    let third_id = third["task"].as_str().unwrap().to_string();
+    assert_eq!(wait_for(&link, &third_id).await["status"], "done");
+    let reopened = manager.list();
+    assert_eq!(reopened.len(), 1);
+    assert_eq!(reopened[0].id, tab.id);
+    // An unknown task can't be continued, and nothing starts.
+    let err = link.call("continue", json!({"task": "nope", "prompt": "x"}), None).await.unwrap_err();
+    assert!(format!("{err:#}").contains("no task nope"), "{err:#}");
+    assert!(link.call("continue", json!({"task": id, "prompt": " "}), None).await.is_err());
+    assert_eq!(manager.list().len(), 1);
+    let tasks = link.call("tasks", json!({}), None).await.unwrap();
+    assert_eq!(tasks["tasks"].as_array().unwrap().len(), 3);
+
     // Nothing but tasks: no phone commands on the agent protocol…
     for name in ["list", "send", "chat_log", "set_settings", "respond", "file_view"] {
         let err = link.call(name, json!({"id": tab.id}), None).await.unwrap_err();
@@ -213,6 +261,9 @@ async fn an_agent_submits_tasks_and_reads_only_its_own_results() {
     let other_link = other.connect_agent(&mac2.addr, Duration::from_secs(10)).await.unwrap();
     let err = other_link.call("status", json!({"task": id}), None).await.unwrap_err();
     assert!(format!("{err:#}").contains("no task"), "{err:#}");
+    // …and can't continue them either.
+    let err = other_link.call("continue", json!({"task": id, "prompt": "x"}), None).await.unwrap_err();
+    assert!(format!("{err:#}").contains("no task"), "{err:#}");
     assert_eq!(other_link.call("tasks", json!({}), None).await.unwrap()["tasks"], json!([]));
 
     // A stranger is refused, and so is a removed agent, at once.
@@ -221,6 +272,93 @@ async fn an_agent_submits_tasks_and_reads_only_its_own_results() {
     assert!(s.call("tasks", json!({}), None).await.is_err());
     node.trust().remove_agent(&muse.id()).unwrap();
     assert!(link.call("tasks", json!({}), None).await.is_err());
+    for s in manager.list() {
+        manager.close(&s.id).unwrap();
+    }
+}
+
+async fn submit(link: &Session, title: &str, prompt: &str) -> String {
+    let t = link.call("submit", json!({"title": title, "prompt": prompt}), None).await.unwrap();
+    t["task"].as_str().unwrap().to_string()
+}
+
+async fn close(link: &Session, task: &str, force: bool) -> anyhow::Result<serde_json::Value> {
+    link.call("close", json!({"task": task, "force": force}), None).await
+}
+
+/// Only the agent closes its tasks, and only its own: never on its own when
+/// a task is done, never mid-chain, never a person's tab or another agent's.
+#[tokio::test]
+async fn an_agent_closes_only_its_own_tasks_and_only_when_it_says() {
+    let dir = tempfile::tempdir().unwrap();
+    let (node, manager) = mac(dir.path()).await;
+    let open = |session: &str| manager.list().iter().any(|s| s.id == session);
+    let tab_of = |task: &str| {
+        let s = manager.list().into_iter().find(|s| s.cwd.ends_with(task));
+        s.map(|s| s.id).expect("the task's tab")
+    };
+    let muse = Device::start_with(None, false).await.unwrap();
+    let mac = muse.pair_agent(&node.invite().await.unwrap().encode(), "Muse").await.unwrap();
+    let link = muse.connect_agent(&mac.addr, Duration::from_secs(10)).await.unwrap();
+    let other = Device::start_with(None, false).await.unwrap();
+    let mac2 = other.pair_agent(&node.invite().await.unwrap().encode(), "Other").await.unwrap();
+    let other_link = other.connect_agent(&mac2.addr, Duration::from_secs(10)).await.unwrap();
+    // The person's own tab.
+    let mine = dir.path().join("mine");
+    std::fs::create_dir_all(&mine).unwrap();
+    let person = manager.create(Some(mine.to_string_lossy().into_owned())).unwrap().id;
+
+    // Done is not closed: the tab stays until the agent closes it.
+    let a = submit(&link, "Chain", "Start.").await;
+    assert_eq!(wait_for(&link, &a).await["status"], "done");
+    let chain_tab = tab_of(&a);
+    // A follow-up chain stays open too, between and after its turns.
+    let b = link.call("continue", json!({"task": a, "prompt": "Next."}), None).await.unwrap();
+    let b = b["task"].as_str().unwrap().to_string();
+    assert_eq!(wait_for(&link, &b).await["status"], "done");
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    assert!(open(&chain_tab), "a finished chain must stay open until the agent closes it");
+    assert_eq!(wait_for(&link, &a).await["status"], "done");
+
+    // Another agent's task can't be closed, both ways; nor an unknown id,
+    // nor a person's tab (its id is no task).
+    let c = submit(&other_link, "Theirs", "Theirs.").await;
+    assert_eq!(wait_for(&other_link, &c).await["status"], "done");
+    let err = close(&other_link, &a, true).await.unwrap_err();
+    assert!(format!("{err:#}").contains("not submitted by this agent"), "{err:#}");
+    let err = close(&link, &c, true).await.unwrap_err();
+    assert!(format!("{err:#}").contains("not submitted by this agent"), "{err:#}");
+    let err = close(&link, "nope", false).await.unwrap_err();
+    assert!(format!("{err:#}").contains("no task nope"), "{err:#}");
+    let err = close(&link, &person, true).await.unwrap_err();
+    assert!(format!("{err:#}").contains("no task"), "{err:#}");
+    assert!(open(&chain_tab) && open(&tab_of(&c)) && open(&person));
+
+    // Mid-turn: refused, unless forced, which stops the turn and closes.
+    let d = submit(&link, "Slow", "SLOW work.").await;
+    assert_eq!(link.call("status", json!({"task": d}), None).await.unwrap()["status"], "running");
+    let err = close(&link, &d, false).await.unwrap_err();
+    assert!(format!("{err:#}").contains("still working on a turn"), "{err:#}");
+    let slow_tab = tab_of(&d);
+    assert!(open(&slow_tab));
+    let closed = close(&link, &d, true).await.unwrap();
+    assert_eq!(closed["closed"], json!([d]));
+    assert!(!open(&slow_tab));
+    assert_eq!(link.call("status", json!({"task": d}), None).await.unwrap()["status"], "closed");
+
+    // The agent closes the chain when it says so: one task closes them all.
+    let closed = close(&link, &a, false).await.unwrap();
+    assert_eq!(closed["status"], "closed");
+    assert_eq!(closed["closed"], json!([a, b]));
+    assert!(!open(&chain_tab));
+    for t in [&a, &b] {
+        assert_eq!(link.call("status", json!({"task": t}), None).await.unwrap()["status"], "closed");
+    }
+    // Closing again is fine.
+    assert_eq!(close(&link, &b, false).await.unwrap()["already"], true);
+    // Nobody else's tab was touched.
+    assert!(open(&tab_of(&c)) && open(&person));
+    assert_eq!(other_link.call("status", json!({"task": c}), None).await.unwrap()["status"], "done");
     for s in manager.list() {
         manager.close(&s.id).unwrap();
     }

@@ -161,6 +161,15 @@ pub fn shell_tab_args() -> Vec<String> {
     if cfg!(windows) { vec!["-NoLogo".into()] } else { vec!["-l".into()] }
 }
 
+/// Arguments to run a custom shell command in the login shell.
+pub fn shell_command_args(command: &str) -> Vec<String> {
+    if cfg!(windows) {
+        vec!["-NoLogo".into(), "-Command".into(), command.into()]
+    } else {
+        vec!["-l".into(), "-c".into(), command.into()]
+    }
+}
+
 /// zsh (the macOS default), else bash (most Linux systems have no zsh).
 #[cfg(not(windows))]
 fn default_shell() -> PathBuf {
