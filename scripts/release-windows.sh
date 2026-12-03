@@ -4,7 +4,8 @@
 #   WINDOWS_HOST=winpc scripts/release-windows.sh            build, sign the update, check
 #   WINDOWS_HOST=winpc scripts/release-windows.sh --upload   also upload to dl.commonshell.com
 # The PC builds from a copy of this working tree in %USERPROFILE%\code\commonshell
-# (WINDOWS_DIR to change), keeping its build cache. The updater key never leaves this
+# (WINDOWS_DIR to change), keeping its build cache. WINDOWS_JOBS: how many
+# crates it compiles at once (default 4; fewer if it runs out of memory). The updater key never leaves this
 # Mac: the PC builds without it and the installer is signed here. Upload after
 # scripts/release-mac.sh --upload for the same version: Windows is added to that
 # release's latest.json. The installer is not code-signed, so SmartScreen warns.
@@ -39,20 +40,23 @@ trap 'rm -rf "$WORK"' EXIT
 tar -cf "$WORK/src.tar" -C "$ROOT" -T "$WORK/files"
 ssh "$HOST" "cmd /c if not exist $DIR mkdir $DIR"
 scp -q "$WORK/src.tar" "$HOST:$DIR/src.tar"
-ssh "$HOST" "cmd /c cd $DIR && tar -xf src.tar && del src.tar"
+# (Quoted as one command: otherwise the cd happens in a child shell and tar runs in the home folder.)
+ssh "$HOST" "cmd /c \"cd $DIR && tar -xf src.tar && del src.tar\""
 
 # 2. Build the NSIS installer there (no updater artifacts: they would need the key).
-printf '%s\r\n' '@echo off' 'set PATH=%USERPROFILE%\.cargo\bin;%PATH%' "cd /d %USERPROFILE%\\$DIR\\apps\\desktop" \
+printf '%s\r\n' '@echo off' 'set PATH=%USERPROFILE%\.cargo\bin;%PATH%' "set CARGO_BUILD_JOBS=${WINDOWS_JOBS:-4}" "cd /d %USERPROFILE%\\$DIR\\apps\\desktop" \
   'call npm ci || exit /b 1' \
   'call npx tauri build --bundles nsis --config "{\"bundle\":{\"createUpdaterArtifacts\":false}}" || exit /b 1' \
   'echo STEP=done' > "$WORK/build.cmd"
 scp -q "$WORK/build.cmd" "$HOST:$DIR/release-build.cmd"
-ssh "$HOST" "cmd /c $DIR\\release-build.cmd > $DIR\\release-build.log 2>&1"
+# (A failed build is reported below, with its log.)
+ssh "$HOST" "cmd /c $DIR\\release-build.cmd > $DIR\\release-build.log 2>&1" || true
 ssh "$HOST" "cmd /c type $DIR\\release-build.log" > "$WORK/build.log" || true
 grep -q "STEP=done" "$WORK/build.log" || { tail -40 "$WORK/build.log"; echo "The Windows build failed." >&2; exit 1; }
 
 # 3. Bring the installer back, sign it for the updater, and check its size and hash.
-scp -q "$HOST:$DIR/target/release/bundle/nsis/$SETUP" "$WORK/$SETUP"
+# (Forward slashes: scp takes a backslash in the remote path as an escape when downloading.)
+scp -q "$HOST:$(printf %s "$DIR" | tr '\\' /)/target/release/bundle/nsis/$SETUP" "$WORK/$SETUP"
 (cd "$ROOT/apps/desktop" && npx tauri signer sign --app-version "$VERSION" "$WORK/$SETUP" >/dev/null)
 OUT="$ROOT/target/windows-release"
 mkdir -p "$OUT" && cp "$WORK/$SETUP" "$WORK/$SETUP.sig" "$OUT/"

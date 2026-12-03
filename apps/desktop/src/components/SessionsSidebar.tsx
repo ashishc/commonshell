@@ -165,7 +165,7 @@ export function SessionsSidebar(props: {
               <span className="min-w-0 flex-1">
                 <span className="flex min-w-0 items-center gap-1.5">
                   {s.shell && <SquareTerminal size={12} strokeWidth={2} className="shrink-0 text-dim" aria-label="Shell" />}
-                  {s.agent && !s.engine && !s.shell && <Sparkles size={11} strokeWidth={2} className="shrink-0 text-accent-ink" aria-label="Commonshell agent" />}
+                  {s.agent && (!s.engine || s.engine === "antigravity") && !s.shell && <Sparkles size={11} strokeWidth={2} className="shrink-0 text-accent-ink" aria-label="Commonshell agent" />}
                   {s.engine && (
                     <span
                       data-testid={`sidebar-engine-${i}`}

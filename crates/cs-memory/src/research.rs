@@ -444,7 +444,8 @@ pub fn capture(
     session: &str,
     project: Option<&str>,
 ) -> Result<usize> {
-    let text = std::fs::read_to_string(transcript)?;
+    let raw = std::fs::read_to_string(transcript)?;
+    let text = crate::antigravity::normalize_transcript(&raw);
     store(ledger, &extract(&text, session, project))
 }
 

@@ -11,6 +11,7 @@
 //! Every network call has a timeout and one retry ([`net`]); when one fails the
 //! work stays queued in the ledger and the session carries on offline.
 
+pub mod antigravity;
 pub mod config;
 pub mod features;
 pub mod grading;

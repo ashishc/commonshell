@@ -43,6 +43,9 @@ pub fn dispatch(m: &Manager, name: &str, args: &Value) -> Result<Value> {
         "create_engine" => json!({
             "session": m.create_engine(arg(args, "cwd")?, &arg::<String>(args, "engine")?)?
         }),
+        "create_command" => json!({
+            "session": m.create_command(arg(args, "cwd")?, &arg::<String>(args, "id")?)?
+        }),
         "engines" => json!({ "engines": m.engines() }),
         "agents" => json!({ "agents": crate::agents::list() }),
         "permissions" => m.permissions(arg::<Option<String>>(args, "cwd")?.as_deref()),

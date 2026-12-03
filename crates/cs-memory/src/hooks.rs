@@ -378,7 +378,8 @@ pub fn turn_end(cfg: &Config, input: &HookInput, cs_bin: &Path) -> Result<()> {
     let sid = &input.session_id;
     let ledger = Ledger::open(&cfg.ledger_path())?;
     let project = input.project();
-    let text = std::fs::read_to_string(&transcript)?;
+    let raw = std::fs::read_to_string(&transcript)?;
+    let text = crate::antigravity::normalize_transcript(&raw);
     let n = crate::research::store(&ledger, &crate::research::extract(&text, sid, Some(&project)))?;
     if n > 0 {
         log(cfg, &format!("research {sid}: {n} kept at turn end"));
@@ -474,17 +475,23 @@ pub fn queue_end(
     )
 }
 
-/// `~/.claude/projects/*/<id>.jsonl`
+/// `~/.claude/projects/*/<id>.jsonl`, or an Antigravity brain transcript.
 pub fn find_transcript(session_id: &str) -> Option<PathBuf> {
-    let base = std::env::var_os("CLAUDE_CONFIG_DIR")
+    if let Some(base) = std::env::var_os("CLAUDE_CONFIG_DIR")
         .map(PathBuf::from)
-        .or_else(|| std::env::home_dir().map(|h| h.join(".claude")))?
-        .join("projects");
-    std::fs::read_dir(base)
-        .ok()?
-        .flatten()
-        .map(|d| d.path().join(format!("{session_id}.jsonl")))
-        .find(|p| p.is_file())
+        .or_else(|| std::env::home_dir().map(|h| h.join(".claude")))
+        .map(|d| d.join("projects"))
+        && let Some(found) = std::fs::read_dir(base)
+            .ok()
+            .into_iter()
+            .flatten()
+            .flatten()
+            .map(|d| d.path().join(format!("{session_id}.jsonl")))
+            .find(|p| p.is_file())
+    {
+        return Some(found);
+    }
+    crate::antigravity::find_transcript(session_id)
 }
 
 /// The background job. Each step is independent; a failure is logged and

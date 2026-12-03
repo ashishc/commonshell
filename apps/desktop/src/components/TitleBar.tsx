@@ -3,24 +3,28 @@ import {
   ChevronDown,
   GitBranch,
   PanelLeft,
+  Pencil,
   Clock,
   FileCode2,
   Globe,
   Pin,
+  SlidersHorizontal,
   Smartphone,
   Plus,
   Settings,
   Sparkles,
   SquareTerminal,
   Star,
+  Terminal,
+  Trash2,
   X,
 } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { APPS, loadBrowserPin, loadPins, saveBrowserPin, savePins, type AppId } from "../apps";
 import { appKeys, computer, macWindow, prettyPath } from "../format";
-import { sessions, type AgentInfo, type EngineInfo, type SessionInfo, type SessionStatus } from "../sessions";
-import { saveNewDefault, useNewDefault, type NewDefault } from "../newDefault";
+import { sessions, type AgentInfo, type CustomCommand, type EngineInfo, type SessionInfo, type SessionStatus } from "../sessions";
+import { newDefault, saveNewDefault, useNewDefault, type NewDefault } from "../newDefault";
 import { Logo } from "./Logo";
 import { ScheduleDialog } from "./ScheduleDialog";
 import { TokensSavedButton } from "./SavingsChip";
@@ -76,6 +80,12 @@ export function TitleBar(props: {
   onShell: () => void;
   /** A new Claude tab in its own git worktree of the repo `cwd` is in. */
   onWorktree: (cwd?: string) => void;
+  /** User-configured shell commands shown in the New ▾ dropdown. */
+  customCommands?: CustomCommand[];
+  /** Launch a configured custom command tab by id. */
+  onCommand?: (id: string, cwd?: string) => void;
+  /** Persist updated custom commands to settings. */
+  onSaveCustomCommands?: (commands: CustomCommand[]) => void;
   onClose: (id: string) => void;
   onRename: (id: string, title: string) => void;
   onView: (view: "settings" | "tasks" | "projects") => void;
@@ -100,6 +110,8 @@ export function TitleBar(props: {
 }): React.JSX.Element {
   const [editing, setEditing] = useState<string | null>(null);
   const [scheduling, setScheduling] = useState(false);
+  const [configuringCommands, setConfiguringCommands] = useState(false);
+  const customCommands = props.customCommands ?? [];
   const defaultNew = useNewDefault();
   const [engineLabels, setEngineLabels] = useState<Record<string, string>>({});
   const activeCwd = props.sessions.find((s) => s.id === props.activeId)?.cwd ?? "";
@@ -229,13 +241,16 @@ export function TitleBar(props: {
             {props.sessions.map((s, i) => {
               const active = props.view === "session" && s.id === props.activeId;
               const led: Led = s.status === "ready" && props.done.has(s.id) ? "done" : s.status;
+              const cmdLabel = s.custom_command
+                ? (customCommands.find((c) => c.id === s.custom_command)?.label ?? s.custom_command)
+                : null;
               return (
                 <div
                   key={s.id}
                   role="tab"
                   aria-selected={active}
                   data-testid={`session-tab-${i}`}
-                  title={`${prettyPath(s.worktree?.repo ?? s.cwd)}${s.worktree ? ` · branch ${s.worktree.branch}` : ""}${s.agent ? " · Commonshell agent" : ""}${s.shell ? " · Shell" : ""} · ${s.shell ? (s.status === "exited" ? "Exited" : "Running") : STATUS_LABEL[led]}${i < 9 ? ` · ${appKeys(`⌘${i + 1}`)}` : ""}`}
+                  title={`${prettyPath(s.worktree?.repo ?? s.cwd)}${s.worktree ? ` · branch ${s.worktree.branch}` : ""}${s.agent ? " · Commonshell agent" : ""}${s.shell ? " · Shell" : ""}${cmdLabel ? ` · ${cmdLabel}` : ""} · ${s.shell || s.custom_command ? (s.status === "exited" ? "Exited" : "Running") : STATUS_LABEL[led]}${i < 9 ? ` · ${appKeys(`⌘${i + 1}`)}` : ""}`}
                   onClick={() => props.onSelect(s.id)}
                   onDoubleClick={() => setEditing(s.id)}
                   onAuxClick={(e) => e.button === 1 && props.onClose(s.id)}
@@ -264,7 +279,7 @@ export function TitleBar(props: {
                       data-testid={`session-branch-${i}`}
                     />
                   )}
-                  {s.agent && !s.engine && (
+                  {s.agent && (!s.engine || s.engine === "antigravity") && (
                     <Sparkles size={11} strokeWidth={2} className="shrink-0 text-accent-ink" aria-label="Commonshell agent" />
                   )}
                   {s.engine && (
@@ -274,6 +289,15 @@ export function TitleBar(props: {
                       aria-label={`Runs ${s.engine}`}
                     >
                       {s.engine}
+                    </span>
+                  )}
+                  {cmdLabel && (
+                    <span
+                      data-testid={`session-command-${i}`}
+                      className="shrink-0 rounded bg-accent-soft px-1 text-[length:calc(10px*var(--cs-text,1))] font-semibold tracking-wide text-accent-ink"
+                      aria-label={`Runs ${cmdLabel}`}
+                    >
+                      {cmdLabel}
                     </span>
                   )}
                   {editing === s.id ? (
@@ -310,7 +334,7 @@ export function TitleBar(props: {
             type="button"
             data-testid="session-new"
             aria-label="New session"
-            title={`New ${newLabel(defaultNew, engineLabels, props.defaultAgent)} (${appKeys("⌘T")})`}
+            title={`New ${newLabel(defaultNew, engineLabels, props.defaultAgent, customCommands)} (${appKeys("⌘T")})`}
             onClick={() => props.onNew()}
             className="flex h-7 items-center gap-1.5 rounded-l-md pr-2 pl-2 text-[length:calc(12.5px*var(--cs-text,1))] font-medium text-fg hover:bg-raised"
           >
@@ -328,18 +352,37 @@ export function TitleBar(props: {
             onShell={props.onShell}
             onWorktree={() => props.onWorktree(activeCwd || undefined)}
             onSchedule={() => setScheduling(true)}
+            customCommands={customCommands}
+            onCommand={(id) => props.onCommand?.(id)}
+            onConfigureCommands={() => setConfiguringCommands(true)}
           />
         </div>
       </div>
     {scheduling && <ScheduleDialog cwd={activeCwd} onClose={() => setScheduling(false)} />}
+    {configuringCommands && (
+      <CustomCommandsDialog
+        commands={customCommands}
+        onSave={(next) => props.onSaveCustomCommands?.(next)}
+        onClose={() => setConfiguringCommands(false)}
+      />
+    )}
     </>
   );
 }
 
-/** "Commonshell agent", "shell", or the agent's name: what New opens. */
-function newLabel(d: NewDefault, labels: Record<string, string>, agent?: string | null): string {
+/** "Commonshell agent", "shell", a custom command's label, or the agent's name: what New opens. */
+function newLabel(
+  d: NewDefault,
+  labels: Record<string, string>,
+  agent?: string | null,
+  customCommands?: CustomCommand[],
+): string {
   if (d === "agent") return agent ? `${agent} agent` : "Commonshell agent";
   if (d === "shell") return "shell";
+  if (d.startsWith("command:")) {
+    const id = d.slice("command:".length);
+    return customCommands?.find((c) => c.id === id)?.label ?? id;
+  }
   const id = d.slice("engine:".length);
   return `${labels[id] ?? id} session`;
 }
@@ -355,13 +398,24 @@ function AgentMenu(props: {
   onShell: () => void;
   onWorktree: () => void;
   onSchedule: () => void;
+  customCommands: CustomCommand[];
+  onCommand: (id: string) => void;
+  onConfigureCommands: () => void;
 }): React.JSX.Element {
   const [open, setOpen] = useState(false);
   const [engines, setEngines] = useState<EngineInfo[] | null>(null);
   const [agents, setAgents] = useState<AgentInfo[]>([]);
   const ref = useRef<HTMLDivElement>(null);
   // Lined up with the whole New button (its group), not just the arrow.
-  const { menuRef, style } = useDropdown(open, () => setOpen(false), ref, "left", 256, engines, () => ref.current?.parentElement);
+  const { menuRef, style } = useDropdown(
+    open,
+    () => setOpen(false),
+    ref,
+    "left",
+    256,
+    `${engines?.length ?? -1}:${props.customCommands.length}`,
+    () => ref.current?.parentElement,
+  );
 
   useEffect(() => {
     if (!open) return;
@@ -378,6 +432,7 @@ function AgentMenu(props: {
       .catch(() => setAgents([]));
   }, [open]);
   const choice = useNewDefault();
+  const agyInstalled = engines?.some((e) => e.id === "antigravity" && e.installed) ?? false;
   // The star on each row: filled on what New opens now.
   const star = (testid: string, label: string, on: boolean, pick: () => void) => (
     <button
@@ -439,6 +494,33 @@ function AgentMenu(props: {
             if (props.defaultAgent) props.onDefaultAgent(null);
           })}
           </div>
+          {agyInstalled && (
+            <div className="flex items-center gap-1 rounded-md pr-1 hover:bg-raised">
+              <button
+                type="button"
+                role="menuitem"
+                data-testid="engine-antigravity"
+                onClick={() => {
+                  setOpen(false);
+                  props.onPick("antigravity");
+                }}
+                className="flex min-w-0 flex-1 items-start gap-2.5 rounded-md px-2 py-2 text-left"
+              >
+                <Sparkles size={14} strokeWidth={2} className="mt-0.5 shrink-0 text-accent-ink" />
+                <span className="min-w-0">
+                  <span className="block text-[length:calc(13px*var(--cs-text,1))] font-medium text-fg">
+                    Commonshell agent · Antigravity
+                  </span>
+                  <span className="block text-[length:calc(11.5px*var(--cs-text,1))] leading-snug text-dim">
+                    Antigravity that remembers this project
+                  </span>
+                </span>
+              </button>
+              {star("default-star-engine-antigravity", "Commonshell agent (Antigravity)", choice === "engine:antigravity", () =>
+                saveNewDefault("engine:antigravity"),
+              )}
+            </div>
+          )}
           {agents.length > 0 && (
             <div data-testid="your-agents">
               <p className="px-2 pt-1.5 pb-1 text-[length:calc(11px*var(--cs-text,1))] font-semibold tracking-[0.08em] text-subtle uppercase">
@@ -523,7 +605,9 @@ function AgentMenu(props: {
             Other agents
           </p>
           {engines === null && <p className="px-2 py-1.5 text-[length:calc(12.5px*var(--cs-text,1))] text-dim">Looking…</p>}
-          {engines?.map((e) => (
+          {engines
+            ?.filter((e) => !(agyInstalled && e.id === "antigravity"))
+            .map((e) => (
             <div key={e.id} className={`flex items-center gap-1 rounded-md pr-1 ${e.installed ? "hover:bg-raised" : ""}`}>
               <button
                 type="button"
@@ -545,6 +629,53 @@ function AgentMenu(props: {
             </div>
           ))}
           <div className="my-1 h-px bg-line" />
+          <div data-testid="custom-commands-section">
+            <p className="px-2 pt-1 pb-1.5 text-[length:calc(11px*var(--cs-text,1))] font-semibold tracking-[0.08em] text-subtle uppercase">
+              Custom commands
+            </p>
+            {props.customCommands.map((c) => (
+              <div key={c.id} className="flex items-center gap-1 rounded-md pr-1 hover:bg-raised">
+                <button
+                  type="button"
+                  role="menuitem"
+                  data-testid={`custom-command-${c.id}`}
+                  title={c.command}
+                  onClick={() => {
+                    setOpen(false);
+                    props.onCommand(c.id);
+                  }}
+                  className="flex min-w-0 flex-1 items-start gap-2.5 rounded-md px-2 py-1.5 text-left"
+                >
+                  <Terminal size={13} strokeWidth={1.8} className="mt-0.5 shrink-0 text-dim" />
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-[length:calc(13px*var(--cs-text,1))] font-medium text-fg">
+                      {c.label}
+                    </span>
+                    <span className="block truncate font-mono text-[length:calc(11px*var(--cs-text,1))] text-dim">
+                      {c.command}
+                    </span>
+                  </span>
+                </button>
+                {star(`default-star-command-${c.id}`, c.label, choice === `command:${c.id}`, () =>
+                  saveNewDefault(`command:${c.id}`),
+                )}
+              </div>
+            ))}
+            <button
+              type="button"
+              role="menuitem"
+              data-testid="custom-commands-configure"
+              onClick={() => {
+                setOpen(false);
+                props.onConfigureCommands();
+              }}
+              className="flex w-full items-center gap-2.5 rounded-md px-2 py-1.5 text-left text-[length:calc(12.5px*var(--cs-text,1))] text-dim hover:bg-raised hover:text-fg"
+            >
+              <SlidersHorizontal size={13} strokeWidth={1.8} className="shrink-0" />
+              Configure custom commands…
+            </button>
+          </div>
+          <div className="my-1 h-px bg-line" />
           <label className="flex flex-col gap-1 px-2 pt-1 pb-1.5 text-[length:calc(11.5px*var(--cs-text,1))] text-dim">
             <span>New and {appKeys("⌘T")} open</span>
             <select
@@ -565,6 +696,14 @@ function AgentMenu(props: {
               {/* Picked before, not listed now (still looking, or gone): keep it shown. */}
               {choice.startsWith("engine:") && !engines?.some((e) => `engine:${e.id}` === choice) && (
                 <option value={choice}>{choice.slice("engine:".length)}</option>
+              )}
+              {props.customCommands.map((c) => (
+                <option key={c.id} value={`command:${c.id}`}>
+                  {c.label}
+                </option>
+              ))}
+              {choice.startsWith("command:") && !props.customCommands.some((c) => `command:${c.id}` === choice) && (
+                <option value={choice}>{choice.slice("command:".length)}</option>
               )}
             </select>
           </label>
@@ -910,5 +1049,238 @@ export function RenameInput({ initial, onDone }: { initial: string; onDone: (tit
       onClick={(e) => e.stopPropagation()}
       className="min-w-0 flex-1 rounded bg-raised px-1 text-fg outline-none ring-1 ring-accent"
     />
+  );
+}
+
+/** Generate a stable slug id for a newly added custom command. */
+function makeCommandId(label: string, existing: CustomCommand[]): string {
+  const base =
+    label
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-+|-+$/g, "") || "command";
+  const taken = new Set(existing.map((c) => c.id));
+  if (!taken.has(base)) return base;
+  let n = 2;
+  while (taken.has(`${base}-${n}`)) n++;
+  return `${base}-${n}`;
+}
+
+/** Modal dialog to add, edit, and delete custom shell commands shown in the New ▾ menu. */
+function CustomCommandsDialog(props: {
+  commands: CustomCommand[];
+  onSave: (commands: CustomCommand[]) => void;
+  onClose: () => void;
+}): React.JSX.Element {
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [label, setLabel] = useState("");
+  const [command, setCommand] = useState("");
+  const [cwd, setCwd] = useState("");
+
+  useEffect(() => {
+    const esc = (e: KeyboardEvent) => e.key === "Escape" && props.onClose();
+    window.addEventListener("keydown", esc);
+    return () => window.removeEventListener("keydown", esc);
+  }, [props.onClose]);
+
+  const resetForm = () => {
+    setEditingId(null);
+    setLabel("");
+    setCommand("");
+    setCwd("");
+  };
+
+  const canSave = label.trim().length > 0 && command.trim().length > 0;
+
+  const submit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!canSave) return;
+    const cleanLabel = label.trim();
+    const cleanCommand = command.trim();
+    const cleanCwd = cwd.trim() || undefined;
+    if (editingId) {
+      const next = props.commands.map((c) =>
+        c.id === editingId
+          ? { id: c.id, label: cleanLabel, command: cleanCommand, ...(cleanCwd ? { cwd: cleanCwd } : {}) }
+          : c,
+      );
+      props.onSave(next);
+    } else {
+      const id = makeCommandId(cleanLabel, props.commands);
+      const entry: CustomCommand = {
+        id,
+        label: cleanLabel,
+        command: cleanCommand,
+        ...(cleanCwd ? { cwd: cleanCwd } : {}),
+      };
+      props.onSave([...props.commands, entry]);
+    }
+    resetForm();
+  };
+
+  const startEdit = (c: CustomCommand) => {
+    setEditingId(c.id);
+    setLabel(c.label);
+    setCommand(c.command);
+    setCwd(c.cwd ?? "");
+  };
+
+  const remove = (id: string) => {
+    const next = props.commands.filter((c) => c.id !== id);
+    if (editingId === id) resetForm();
+    if (newDefault() === `command:${id}`) saveNewDefault("agent");
+    props.onSave(next);
+  };
+
+  return createPortal(
+    <div
+      data-testid="custom-commands-dialog"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="custom-commands-title"
+      className="fixed inset-0 z-50 grid place-items-center bg-black/35 p-4"
+      onMouseDown={(e) => e.target === e.currentTarget && props.onClose()}
+    >
+      <div className="flex max-h-[min(760px,92vh)] w-full max-w-xl flex-col overflow-hidden rounded-2xl border border-line bg-surface shadow-pop">
+        <div className="flex items-start justify-between gap-4 border-b border-line px-6 py-5">
+          <div className="flex flex-col gap-1">
+            <h2 id="custom-commands-title" className="text-[length:calc(17px*var(--cs-text,1))] font-semibold tracking-tight">
+              Custom commands
+            </h2>
+            <p className="text-[length:calc(12.5px*var(--cs-text,1))] leading-relaxed text-dim">
+              Add your own agents and CLI tools to launch directly from the New menu.
+            </p>
+          </div>
+          <button
+            type="button"
+            aria-label="Close"
+            data-testid="custom-commands-close"
+            onClick={props.onClose}
+            className="grid size-8 shrink-0 place-items-center rounded-lg text-dim hover:bg-raised hover:text-fg"
+          >
+            <X size={17} strokeWidth={1.9} />
+          </button>
+        </div>
+
+        <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-6 py-5">
+          <form onSubmit={submit} className="flex flex-col gap-4">
+            <label className="flex flex-col gap-1.5">
+              <span className="text-[length:calc(12.5px*var(--cs-text,1))] font-medium">Name</span>
+              <input
+                data-testid="custom-command-label"
+                value={label}
+                onChange={(e) => setLabel(e.target.value)}
+                placeholder="Antigravity"
+                className="rounded-lg border border-line bg-canvas px-3 py-2 text-[length:calc(13px*var(--cs-text,1))] outline-none placeholder:text-subtle focus:border-accent"
+              />
+            </label>
+
+            <label className="flex flex-col gap-1.5">
+              <span className="text-[length:calc(12.5px*var(--cs-text,1))] font-medium">Shell command</span>
+              <input
+                data-testid="custom-command-cmd"
+                value={command}
+                onChange={(e) => setCommand(e.target.value)}
+                placeholder="agy --agent commonshell --dangerously-skip-permissions"
+                className="rounded-lg border border-line bg-canvas px-3 py-2 font-mono text-[length:calc(12.5px*var(--cs-text,1))] outline-none placeholder:text-subtle focus:border-accent"
+              />
+            </label>
+
+            <label className="flex flex-col gap-1.5">
+              <span className="text-[length:calc(12.5px*var(--cs-text,1))] font-medium">
+                Folder <span className="font-normal text-subtle">(optional)</span>
+              </span>
+              <input
+                data-testid="custom-command-cwd"
+                value={cwd}
+                onChange={(e) => setCwd(e.target.value)}
+                placeholder="~/code/app"
+                className="rounded-lg border border-line bg-canvas px-3 py-2 font-mono text-[length:calc(12.5px*var(--cs-text,1))] outline-none placeholder:text-subtle focus:border-accent"
+              />
+            </label>
+
+            <div className="flex items-center justify-end gap-2">
+              {editingId && (
+                <button
+                  type="button"
+                  data-testid="custom-command-cancel-edit"
+                  onClick={resetForm}
+                  className="rounded-lg border border-line px-3.5 py-2 text-[length:calc(13px*var(--cs-text,1))] font-medium text-dim hover:bg-raised hover:text-fg"
+                >
+                  Cancel
+                </button>
+              )}
+              <button
+                type="submit"
+                data-testid="custom-command-save"
+                disabled={!canSave}
+                className="flex shrink-0 items-center gap-2 rounded-lg bg-ink px-4 py-2 text-[length:calc(13px*var(--cs-text,1))] font-medium text-ink-fg hover:opacity-90 disabled:opacity-40"
+              >
+                <Plus size={15} strokeWidth={2} />
+                {editingId ? "Save changes" : "Add command"}
+              </button>
+            </div>
+          </form>
+
+          <section className="flex flex-col gap-2 border-t border-line pt-5">
+            <h3 className="text-[length:calc(11px*var(--cs-text,1))] font-semibold tracking-[0.08em] text-subtle uppercase">
+              Configured commands
+            </h3>
+            {props.commands.length === 0 ? (
+              <p data-testid="custom-commands-empty" className="text-[length:calc(12.5px*var(--cs-text,1))] text-dim">
+                No custom commands yet.
+              </p>
+            ) : (
+              <ul className="flex flex-col divide-y divide-line rounded-xl border border-line">
+                {props.commands.map((c) => (
+                  <li
+                    key={c.id}
+                    data-testid={`custom-command-item-${c.id}`}
+                    className={`flex items-start gap-3 px-4 py-3 ${editingId === c.id ? "bg-raised/60" : ""}`}
+                  >
+                    <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+                      <span className="truncate text-[length:calc(13px*var(--cs-text,1))] font-medium text-fg">
+                        {c.label}
+                      </span>
+                      <span className="truncate font-mono text-[length:calc(11.5px*var(--cs-text,1))] text-dim">
+                        {c.command}
+                      </span>
+                      {c.cwd && (
+                        <span className="truncate font-mono text-[length:calc(11px*var(--cs-text,1))] text-subtle">
+                          {c.cwd}
+                        </span>
+                      )}
+                    </div>
+                    <div className="flex shrink-0 items-center gap-1">
+                      <button
+                        type="button"
+                        data-testid={`custom-command-edit-${c.id}`}
+                        aria-label={`Edit ${c.label}`}
+                        title="Edit"
+                        onClick={() => startEdit(c)}
+                        className="grid size-7 place-items-center rounded-md text-dim hover:bg-raised hover:text-fg"
+                      >
+                        <Pencil size={13} strokeWidth={1.9} />
+                      </button>
+                      <button
+                        type="button"
+                        data-testid={`custom-command-delete-${c.id}`}
+                        aria-label={`Delete ${c.label}`}
+                        title="Delete"
+                        onClick={() => remove(c.id)}
+                        className="grid size-7 place-items-center rounded-md text-dim hover:bg-danger-soft hover:text-danger"
+                      >
+                        <Trash2 size={13} strokeWidth={1.9} />
+                      </button>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+        </div>
+      </div>
+    </div>,
+    document.body,
   );
 }

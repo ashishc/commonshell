@@ -35,6 +35,8 @@ pub enum Format {
     Claude,
     /// Kiro's `~/.kiro/sessions/<folder>/<id>/messages.jsonl`.
     Kiro,
+    /// Antigravity's `~/.gemini/<app>/brain/<id>/.system_generated/logs/transcript.jsonl`.
+    Antigravity,
 }
 
 /// A past session to search.
@@ -154,6 +156,19 @@ fn texts(v: &Value, format: Format) -> Vec<(&'static str, &str)> {
         Format::Kiro => match v["payload"]["type"].as_str() {
             Some("user") => blocks(&v["payload"]["content"], "prompt", &mut out),
             Some("assistant") => blocks(&v["payload"]["content"], "reply", &mut out),
+            _ => {}
+        },
+        Format::Antigravity => match v["type"].as_str() {
+            Some("USER_INPUT") => {
+                if let Some(t) = v["content"].as_str() {
+                    out.push(("prompt", t));
+                }
+            }
+            Some("PLANNER_RESPONSE") => {
+                if let Some(t) = v["content"].as_str() {
+                    out.push(("reply", t));
+                }
+            }
             _ => {}
         },
     }
@@ -311,6 +326,21 @@ pub fn kiro_conversations(root: &Path) -> std::collections::HashMap<String, Path
             let p = s.path().join("messages.jsonl");
             if p.is_file() {
                 out.insert(s.file_name().to_string_lossy().into_owned(), p);
+            }
+        }
+    }
+    out
+}
+
+/// Every Antigravity transcript under `gemini_dir` (`~/.gemini`) by conversation id.
+pub fn antigravity_transcripts(gemini_dir: &Path) -> std::collections::HashMap<String, PathBuf> {
+    let mut out = std::collections::HashMap::new();
+    for sub in ["antigravity-cli", "antigravity", "antigravity-ide"] {
+        let brain = gemini_dir.join(sub).join("brain");
+        for s in fs::read_dir(brain).into_iter().flatten().flatten() {
+            let p = s.path().join(".system_generated/logs/transcript.jsonl");
+            if p.is_file() {
+                out.entry(s.file_name().to_string_lossy().into_owned()).or_insert(p);
             }
         }
     }

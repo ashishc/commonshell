@@ -32,7 +32,8 @@ export function PhoneNewSession(props: {
   }, []);
 
   const start = (how: NewKind) => props.onStart(how, cwd.trim() || undefined);
-  const others = engines ?? [];
+  const agyInstalled = engines?.some((e) => e.id === "antigravity" && e.installed) ?? false;
+  const others = (engines ?? []).filter((e) => !(agyInstalled && e.id === "antigravity"));
 
   return (
     <Sheet title="New session" onClose={props.onClose}>
@@ -74,6 +75,9 @@ export function PhoneNewSession(props: {
 
         <div className="flex flex-col">
           <Choice testid="phone-new-agent" icon={<Sparkles size={18} className="text-accent-ink" />} title="Commonshell agent" detail="Claude that remembers this project" onClick={() => start({ kind: "agent" })} />
+          {agyInstalled && (
+            <Choice testid="phone-new-engine-antigravity" icon={<Sparkles size={18} className="text-accent-ink" />} title="Commonshell agent · Antigravity" detail="Antigravity that remembers this project" onClick={() => start({ kind: "engine", engine: "antigravity" })} />
+          )}
           <Choice
             testid="phone-new-worktree"
             icon={<GitBranch size={18} />}

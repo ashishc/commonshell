@@ -23,7 +23,7 @@
         },
         {
           "command": "executeScript",
-          "target": "const e=document.documentElement;if(e.scrollWidth>window.innerWidth)throw new Error('sideways scroll '+e.scrollWidth);const a=[...document.querySelectorAll('a.btn-primary')].filter(x=>x.href==='https://dl.commonshell.com/mac/Commonshell_0.1.3_universal.dmg');if(a.length!==2)throw new Error('download links: '+a.length);if(/coming soon/i.test(document.body.innerText))throw new Error('coming soon still shown');return 1;",
+          "target": "const e=document.documentElement;if(e.scrollWidth>window.innerWidth)throw new Error('sideways scroll '+e.scrollWidth);const a=[...document.querySelectorAll('a.btn-primary')].filter(x=>x.href==='https://dl.commonshell.com/mac/Commonshell_0.1.4_universal.dmg');if(a.length!==2)throw new Error('download links: '+a.length);if(/coming soon/i.test(document.body.innerText))throw new Error('coming soon still shown');return 1;",
           "value": ""
         },
         {
@@ -58,7 +58,7 @@
         },
         {
           "command": "executeScript",
-          "target": "const e=document.documentElement;if(e.scrollWidth>window.innerWidth)throw new Error('sideways scroll '+e.scrollWidth);const a=[...document.querySelectorAll('a.btn-primary')].filter(x=>x.href==='https://dl.commonshell.com/mac/Commonshell_0.1.3_universal.dmg');if(a.length!==2)throw new Error('download links: '+a.length);if(/coming soon/i.test(document.body.innerText))throw new Error('coming soon still shown');return 1;",
+          "target": "const e=document.documentElement;if(e.scrollWidth>window.innerWidth)throw new Error('sideways scroll '+e.scrollWidth);const a=[...document.querySelectorAll('a.btn-primary')].filter(x=>x.href==='https://dl.commonshell.com/mac/Commonshell_0.1.4_universal.dmg');if(a.length!==2)throw new Error('download links: '+a.length);if(/coming soon/i.test(document.body.innerText))throw new Error('coming soon still shown');return 1;",
           "value": ""
         },
         {
