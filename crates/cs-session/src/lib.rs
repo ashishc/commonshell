@@ -7,6 +7,7 @@
 //! sink, so a phone relay can drive chat mode through the same manager.
 
 pub mod acp;
+pub mod antigravity;
 pub mod api;
 pub mod chat;
 pub mod cli;
@@ -75,6 +76,16 @@ pub enum Theme {
     Dark,
 }
 
+/// A user-configured shell command launched from the New ▾ menu.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CustomCommand {
+    pub id: String,
+    pub label: String,
+    pub command: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cwd: Option<String>,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
@@ -100,6 +111,9 @@ pub struct Settings {
     pub open_at_login: bool,
     /// Coding agents besides the built-in ones, or overrides of them (see `engines`).
     pub engines: Vec<engines::Engine>,
+    /// User-configured shell commands shown in the New ▾ menu.
+    #[serde(default)]
+    pub custom_commands: Vec<CustomCommand>,
     /// How permission requests are graded and answered (see `grade`).
     pub permissions: grade::Mode,
     /// Where the phone web app is hosted; the pairing QR code links there.
@@ -131,6 +145,7 @@ impl Default for Settings {
             keep_awake: true,
             open_at_login: true,
             engines: Vec::new(),
+            custom_commands: Vec::new(),
             permissions: grade::Mode::default(),
             phone_web_url: None,
             agent: None,
@@ -185,7 +200,7 @@ pub struct SessionInfo {
     /// The git worktree it runs in, when it has its own (see [`worktree`]).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub worktree: Option<worktree::Worktree>,
-    /// A shell tab where the person started Claude Code or Kiro by hand:
+    /// A shell tab where the person started Claude Code, Kiro or Antigravity by hand:
     /// which one, so a phone can show it as chat (see [`cli`]).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub cli_agent: Option<cli::CliAgent>,
@@ -193,6 +208,9 @@ pub struct SessionInfo {
     /// in the New menu. Unset: the default agent in settings.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub claude_agent: Option<String>,
+    /// The custom command id this tab runs (`settings.custom_commands`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub custom_command: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -330,6 +348,8 @@ struct SavedSession {
     worktree: Option<worktree::Worktree>,
     #[serde(default)]
     claude_agent: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    custom_command: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -420,7 +440,7 @@ struct Session {
     home_ok: bool,
 }
 
-/// Claude Code or Kiro, started by hand in a shell tab.
+/// Claude Code, Kiro or Antigravity, started by hand in a shell tab.
 #[derive(Debug, Clone)]
 struct CliRun {
     pid: i32,
@@ -486,10 +506,14 @@ impl Manager {
                     title: s.title,
                     title_source: s.title_source,
                     cwd: s.cwd,
-                    mode: if s.shell { Mode::Terminal } else { mode },
+                    mode: if s.shell || s.custom_command.is_some() {
+                        Mode::Terminal
+                    } else {
+                        mode
+                    },
                     status: Status::Stopped,
                     // Claude tabs from before every tab had memory get it too.
-                    agent: s.agent || !s.shell,
+                    agent: s.agent || (!s.shell && s.custom_command.is_none()),
                     shell: s.shell,
                     prompt: None,
                     engine: s.engine,
@@ -497,6 +521,7 @@ impl Manager {
                     worktree: s.worktree,
                     cli_agent: None,
                     claude_agent: s.claude_agent,
+                    custom_command: s.custom_command,
                 })
             })
             .collect();
@@ -537,7 +562,7 @@ impl Manager {
             "sessions": inner.sessions.iter().map(|s| json!({
                 "id": s.info.id, "title": s.info.title, "title_source": s.info.title_source, "cwd": s.info.cwd, "agent": s.info.agent, "shell": s.info.shell,
                 "engine": s.info.engine, "engine_session": s.info.engine_session, "worktree": s.info.worktree,
-                "claude_agent": s.info.claude_agent,
+                "claude_agent": s.info.claude_agent, "custom_command": s.info.custom_command,
             })).collect::<Vec<_>>(),
             "recent": inner.recent,
             "active": inner.active,
@@ -598,7 +623,7 @@ impl Manager {
         let custom = self.lock().settings.engines.clone();
         engines::find(&custom, engine)
             .with_context(|| format!("no coding agent called {engine}"))?;
-        self.create_with(cwd, true, false, Some(engine.to_string()), None, None)
+        self.create_with(cwd, true, false, Some(engine.to_string()), None, None, None)
     }
 
     /// The coding agents a tab can run, and which are installed here.
@@ -609,13 +634,32 @@ impl Manager {
 
     /// Open a tab running the login shell instead of Claude.
     pub fn create_shell(&self, cwd: Option<String>) -> Result<SessionInfo> {
-        self.create_with(cwd, false, true, None, None, None)
+        self.create_with(cwd, false, true, None, None, None, None)
+    }
+
+    /// Open a tab running a user-configured custom shell command.
+    pub fn create_command(&self, cwd: Option<String>, command_id: &str) -> Result<SessionInfo> {
+        let cmd = self
+            .lock()
+            .settings
+            .custom_commands
+            .iter()
+            .find(|c| c.id == command_id)
+            .cloned()
+            .with_context(|| format!("no custom command called {command_id}"))?;
+        if cmd.command.trim().is_empty() {
+            bail!("custom command `{}` is empty", cmd.label);
+        }
+        let effective_cwd = cwd
+            .filter(|c| !c.trim().is_empty())
+            .or_else(|| cmd.cwd.filter(|c| !c.trim().is_empty()));
+        self.create_with(effective_cwd, false, false, None, None, None, Some(cmd.id))
     }
 
     /// Open a Commonshell agent tab: Claude with learning memory (recall at
     /// start, write-back at end) wired in through [`Manager::set_agent`].
     pub fn create_agent(&self, cwd: Option<String>) -> Result<SessionInfo> {
-        self.create_with(cwd, true, false, None, None, None)
+        self.create_with(cwd, true, false, None, None, None, None)
     }
 
     /// Open a Commonshell agent tab running one of the Claude Code agents
@@ -625,13 +669,14 @@ impl Manager {
         if agent.is_empty() {
             bail!("no agent named");
         }
-        self.create_with(cwd, true, false, None, None, Some(agent.to_string()))
+        self.create_with(cwd, true, false, None, None, Some(agent.to_string()), None)
     }
 
     /// The folder a new tab opens in: the one asked for, else the default
     /// folder, else home.
     fn resolve_cwd(&self, cwd: Option<String>) -> Result<String> {
         let cwd = cwd
+            .filter(|c| !c.trim().is_empty())
             .or_else(|| self.lock().settings.default_cwd.clone())
             .filter(|c| !c.trim().is_empty())
             .or_else(|| std::env::var("HOME").ok())
@@ -652,9 +697,10 @@ impl Manager {
             None => worktree::root()?,
         };
         let wt = worktree::create_in(&root, Path::new(&dir), &uuid::Uuid::new_v4().to_string())?;
-        self.create_with(Some(wt.path.clone()), true, false, None, Some(wt), None)
+        self.create_with(Some(wt.path.clone()), true, false, None, Some(wt), None, None)
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn create_with(
         &self,
         cwd: Option<String>,
@@ -663,6 +709,7 @@ impl Manager {
         engine: Option<String>,
         worktree: Option<worktree::Worktree>,
         claude_agent: Option<String>,
+        custom_command: Option<String>,
     ) -> Result<SessionInfo> {
         let cwd = self.resolve_cwd(cwd)?;
         let info = {
@@ -678,7 +725,7 @@ impl Manager {
                 title_source: TitleSource::Folder,
                 id,
                 cwd,
-                mode: if shell {
+                mode: if shell || custom_command.is_some() {
                     Mode::Terminal
                 } else {
                     inner.settings.mode
@@ -692,6 +739,7 @@ impl Manager {
                 worktree,
                 cli_agent: None,
                 claude_agent,
+                custom_command,
             };
             inner.sessions.push(new_session(info.clone()));
             self.save(&inner);
@@ -727,8 +775,8 @@ impl Manager {
                 .ok_or_else(|| anyhow!("no session {id}"))?;
             let s = inner.sessions.remove(i);
             inner.recent.retain(|r| r.id != id);
-            // A shell has no conversation to resume.
-            if !s.info.shell {
+            // A shell or custom command has no conversation to resume.
+            if !s.info.shell && s.info.custom_command.is_none() {
                 inner.recent.insert(
                     0,
                     RecentSession {
@@ -752,7 +800,8 @@ impl Manager {
                 .as_ref()
                 .and_then(|a| a.on_close.clone())
                 .filter(|_| s.info.agent);
-            (s.proc, on_close.map(|f| (f, s.info.cwd.clone())), s.info.worktree.clone())
+            let close_id = s.info.engine_session.clone().unwrap_or_else(|| s.info.id.clone());
+            (s.proc, on_close.map(|f| (f, close_id, s.info.cwd.clone())), s.info.worktree.clone())
         };
         (self.sink)(SessionEvent::SessionsChanged);
         stop(proc);
@@ -763,8 +812,8 @@ impl Manager {
         {
             eprintln!("couldn't tidy the worktree {}: {e:#}", wt.path);
         }
-        if let Some((on_close, cwd)) = closed {
-            on_close(id, &cwd);
+        if let Some((on_close, close_id, cwd)) = closed {
+            on_close(&close_id, &cwd);
         }
         Ok(())
     }
@@ -784,11 +833,13 @@ impl Manager {
             match (engine, engine_session) {
                 (None, _) => chat::first_prompt(id).map(|p| (Some(p), chat::last_active(id))),
                 (Some(_), None) => None,
-                (Some(engine), Some(sid)) => Some(
-                    kiro::conversation(sid)
-                        .filter(|_| engine == "kiro")
+                (Some(engine), Some(sid)) => Some(match engine {
+                    "kiro" => kiro::conversation(sid)
                         .map_or((None, None), |c| (c.first_prompt.or(c.title), c.last_active)),
-                ),
+                    "antigravity" => antigravity::conversation(sid)
+                        .map_or((None, None), |c| (c.first_prompt, c.last_active)),
+                    _ => (None, None),
+                }),
             }
         };
         let mut rows: Vec<HistoryEntry> = open
@@ -847,6 +898,10 @@ impl Manager {
             .filter(|_| recent.iter().any(|r| r.engine.as_deref() == Some("kiro")))
             .map(|h| history_search::kiro_conversations(&h.join(".kiro/sessions")))
             .unwrap_or_default();
+        let agy = std::env::home_dir()
+            .filter(|_| recent.iter().any(|r| r.engine.as_deref() == Some("antigravity")))
+            .map(|h| history_search::antigravity_transcripts(&h.join(".gemini")))
+            .unwrap_or_default();
         let mut cands: Vec<history_search::Candidate> = recent
             .into_iter()
             .filter_map(|r| {
@@ -855,6 +910,9 @@ impl Manager {
                     (Some("kiro"), Some(sid)) => kiro
                         .get(sid)
                         .map(|p| (p.clone(), history_search::Format::Kiro)),
+                    (Some("antigravity"), Some(sid)) => agy
+                        .get(sid)
+                        .map(|p| (p.clone(), history_search::Format::Antigravity)),
                     // Listed in history, but its conversation isn't readable here.
                     (Some(_), Some(_)) => None,
                     (Some(_), None) => return None,
@@ -906,6 +964,7 @@ impl Manager {
                 worktree: r.worktree,
                 cli_agent: None,
                 claude_agent: r.claude_agent,
+                custom_command: None,
             };
             inner.sessions.push(new_session(info.clone()));
             self.save(&inner);
@@ -1046,6 +1105,7 @@ impl Manager {
                             s.info.title_source.replaceable()
                                 && !s.naming
                                 && !s.info.shell
+                                && s.info.custom_command.is_none()
                                 && s.proc.is_some()
                         })
                         .map(|s| (s.info.id.clone(), s.info.mode))
@@ -1103,14 +1163,19 @@ impl Manager {
                         if let Some(c) = convo_of(&s.info) {
                             running.push((s.info.id.clone(), c));
                         }
-                        if s.info.shell {
+                        if s.info.custom_command.is_some() {
                             continue;
                         }
-                        let prompt = s.screen.prompt();
-                        // Claude Code shows "esc to interrupt" while it works.
+                        // A plain shell has no questions or work to show, only
+                        // what an agent that quit in it left behind.
+                        let idle_shell = s.info.shell && s.info.cli_agent.is_none();
+                        if idle_shell && !matches!(s.info.status, Status::Busy | Status::Waiting) {
+                            continue;
+                        }
+                        let prompt = if idle_shell { None } else { s.screen.prompt() };
                         let status = if prompt.is_some() {
                             Status::Waiting
-                        } else if s.screen.text().contains("esc to interrupt") {
+                        } else if !idle_shell && shows_work(&s.info, &s.screen.text()) {
                             Status::Busy
                         } else {
                             Status::Ready
@@ -1253,7 +1318,11 @@ impl Manager {
             inner
                 .sessions
                 .iter()
-                .filter(|s| !s.info.shell && restart_when.contains(&s.info.status))
+                .filter(|s| {
+                    !s.info.shell
+                        && s.info.custom_command.is_none()
+                        && restart_when.contains(&s.info.status)
+                })
                 .map(|s| s.info.id.clone())
                 .collect()
         };
@@ -1340,7 +1409,7 @@ impl Manager {
             json!({"type": "user", "message": {"role": "user", "content": content}}).to_string();
         if matches!(s.proc, Some(Proc::Pty { .. })) && s.info.prompt.is_some() {
             // Enter would pick whatever the menu has selected.
-            bail!("Claude is asking something on screen; answer that first");
+            bail!("The agent is asking something on screen; answer that first");
         }
         if let Some(Proc::Pty { writer, .. }) = &mut s.proc {
             // Terminal mode (from a phone): type it in as a paste, then Enter
@@ -1490,7 +1559,12 @@ impl Manager {
         let mut inner = self.lock();
         let s = inner.get(id)?;
         let busy = matches!(s.info.status, Status::Busy | Status::Waiting);
-        let key: &[u8] = if s.info.shell { b"\x03" } else { b"\x1b" };
+        // Ctrl-C would quit an agent started by hand in a shell.
+        let key: &[u8] = if (s.info.shell && s.info.cli_agent.is_none()) || s.info.custom_command.is_some() {
+            b"\x03"
+        } else {
+            b"\x1b"
+        };
         match &mut s.proc {
             Some(Proc::Pty { writer, .. }) => {
                 writer.write_all(key)?;
@@ -1691,7 +1765,10 @@ impl Manager {
         let mut inner = self.lock();
         let s = inner.get(id)?;
         let never_ran = s.log.is_empty() && s.info.status == Status::Stopped;
-        let live = !s.info.shell && s.info.mode == Mode::Chat && !never_ran;
+        let live = !s.info.shell
+            && s.info.custom_command.is_none()
+            && s.info.mode == Mode::Chat
+            && !never_ran;
         Ok((live.then(|| s.log.clone()), convo_of(&s.info)))
     }
 
@@ -1816,14 +1893,14 @@ impl Manager {
         };
         stop(old);
 
-        let (settings, cwd, size, generation, shell, home_ok) = {
+        let (settings, cwd, size, generation, shell, custom_command, home_ok) = {
             let mut inner = self.lock();
             let mut settings = inner.settings.clone();
             let s = inner.get(id)?;
             if let Some(a) = &s.info.claude_agent {
                 settings.agent = Some(a.clone());
             }
-            s.info.mode = if s.info.shell {
+            s.info.mode = if s.info.shell || s.info.custom_command.is_some() {
                 Mode::Terminal
             } else {
                 settings.mode
@@ -1840,10 +1917,44 @@ impl Manager {
                 s.size,
                 s.generation,
                 s.info.shell,
+                s.info.custom_command.clone(),
                 s.home_ok,
             )
         };
         self.emit_status(id);
+        if let Some(cmd_id) = custom_command {
+            let bin = spawn::login_shell();
+            let launched = settings
+                .custom_commands
+                .iter()
+                .find(|c| c.id == cmd_id)
+                .cloned()
+                .with_context(|| format!("custom command `{cmd_id}` is no longer configured"))
+                .and_then(|cmd| {
+                    if cmd.command.trim().is_empty() {
+                        bail!("custom command `{}` is empty", cmd.label);
+                    }
+                    self.launch_pty(
+                        id,
+                        generation,
+                        &bin,
+                        &spawn::shell_command_args(&cmd.command),
+                        &spawn::usable_cwd(&cwd),
+                        size,
+                    )
+                });
+            if let Err(e) = &launched {
+                let mut inner = self.lock();
+                if let Ok(s) = inner.get(id) {
+                    s.info.status = Status::Exited;
+                    let msg = format!("\x1b[31mCould not start custom command: {e:#}\x1b[0m\r\n");
+                    push_pty(&self.sink, s, msg.as_bytes());
+                }
+                drop(inner);
+                self.emit_status(id);
+            }
+            return launched;
+        }
         if shell {
             let bin = spawn::login_shell();
             let launched = self.launch_pty(
@@ -1979,6 +2090,9 @@ impl Manager {
         cmd.env("TERM_PROGRAM", "Commonshell");
         cmd.env_remove("TERM_PROGRAM_VERSION");
         cmd.env_remove("TERM_SESSION_ID");
+        if self.lock().settings.permissions == grade::Mode::Yolo {
+            cmd.env("CS_PERMISSION_MODE", "bypassPermissions");
+        }
         for var in spawn::PARENT_SESSION_VARS {
             cmd.env_remove(var);
         }
@@ -2055,12 +2169,28 @@ impl Manager {
         thread::spawn(move || {
             let code = child.wait().map(|s| s.exit_code()).ok();
             let mut inner = me.lock();
+            let cmd_label = inner
+                .sessions
+                .iter()
+                .find(|s| s.info.id == sid)
+                .and_then(|s| s.info.custom_command.as_deref())
+                .map(|cid| {
+                    inner
+                        .settings
+                        .custom_commands
+                        .iter()
+                        .find(|c| c.id == cid)
+                        .map(|c| c.label.clone())
+                        .unwrap_or_else(|| cid.to_string())
+                });
             if let Ok(s) = inner.get(&sid)
                 && s.generation == generation
             {
                 s.proc = None;
                 s.info.status = Status::Exited;
-                let what = if s.info.shell { "shell" } else { "claude" };
+                let what = cmd_label
+                    .as_deref()
+                    .unwrap_or(if s.info.shell { "shell" } else { "claude" });
                 let msg = match code {
                     Some(c) => format!("\r\n\x1b[2m[{what} exited with code {c}]\x1b[0m\r\n"),
                     None => format!("\r\n\x1b[2m[{what} exited]\x1b[0m\r\n"),
@@ -2362,19 +2492,31 @@ impl Manager {
                         format!("{} is not installed ({bin} not found)", engine.label)
                     })?;
                     let args = self.engine_pty_args(&engine, args);
-                    if engine.id != "kiro" || args.first().map(String::as_str) != Some("chat") {
-                        return self.launch_pty(id, generation, &bin, &args, &cwd, size);
+                    match engine.id.as_str() {
+                        "kiro" if args.first().map(String::as_str) == Some("chat") => {
+                            // Kiro's UI picks up this tab's conversation again after a
+                            // restart (of the app, the tab, or a switch from chat mode).
+                            let known = self.lock().get(id)?.info.engine_session.clone();
+                            let args = kiro::with_resume(&args, known.as_deref());
+                            let since = chrono::Utc::now() - chrono::Duration::seconds(2);
+                            self.launch_pty(id, generation, &bin, &args, &cwd, size)?;
+                            if known.is_none() {
+                                self.learn_kiro_session(id, generation, bin, cwd.clone(), since);
+                            }
+                            Ok(())
+                        }
+                        "antigravity" => {
+                            let known = self.lock().get(id)?.info.engine_session.clone();
+                            let args = antigravity::with_resume(&args, known.as_deref());
+                            let since = std::time::SystemTime::now() - Duration::from_secs(2);
+                            self.launch_pty(id, generation, &bin, &args, &cwd, size)?;
+                            if known.is_none() {
+                                self.learn_antigravity_session(id, generation, since);
+                            }
+                            Ok(())
+                        }
+                        _ => self.launch_pty(id, generation, &bin, &args, &cwd, size),
                     }
-                    // Kiro's UI picks up this tab's conversation again after a
-                    // restart (of the app, the tab, or a switch from chat mode).
-                    let known = self.lock().get(id)?.info.engine_session.clone();
-                    let args = kiro::with_resume(&args, known.as_deref());
-                    let since = chrono::Utc::now() - chrono::Duration::seconds(2);
-                    self.launch_pty(id, generation, &bin, &args, &cwd, size)?;
-                    if known.is_none() {
-                        self.learn_kiro_session(id, generation, bin, cwd.clone(), since);
-                    }
-                    Ok(())
                 }
                 Mode::Chat => self.launch_acp(id, generation, &engine, &cwd),
             });
@@ -2430,27 +2572,85 @@ impl Manager {
         });
     }
 
-    /// Terminal-mode arguments for another coding agent. Kiro's own UI gets
-    /// learning memory through a Kiro agent profile (see `kiro`), as its chat
-    /// mode does through ACP; if the profile can't be written, Kiro starts
-    /// as it would on its own.
+    /// A new Antigravity terminal tab: watch `~/.gemini/antigravity-cli/brain`
+    /// for the conversation it started and keep its id so restarts resume it.
+    fn learn_antigravity_session(&self, id: &str, generation: u64, since: std::time::SystemTime) {
+        let Some(brain) = antigravity::cli_brain_dir() else {
+            return;
+        };
+        let me = self.clone();
+        let id = id.to_string();
+        thread::spawn(move || {
+            for _ in 0..30 {
+                thread::sleep(Duration::from_secs(3));
+                let saved = antigravity::saved_sessions_in(&brain);
+                let mut inner = me.lock();
+                let taken: Vec<String> = inner
+                    .sessions
+                    .iter()
+                    .filter_map(|s| s.info.engine_session.clone())
+                    .collect();
+                let Ok(s) = inner.get(&id) else { return };
+                if s.generation != generation || s.info.engine_session.is_some() {
+                    return;
+                }
+                if let Some(found) = antigravity::new_session(&saved, since, &taken) {
+                    s.info.engine_session = Some(found);
+                    me.save(&inner);
+                    return;
+                }
+            }
+        });
+    }
+
+    fn agent_note_and_mcp(&self) -> (String, Vec<acp::McpServer>) {
+        let inner = self.lock();
+        let agent = inner.agent.as_ref();
+        let note = match (&inner.note, agent.map(|a| &a.note)) {
+            (Some(n), Some(a)) => format!("{n}\n\n{a}"),
+            (Some(n), None) => n.clone(),
+            (None, Some(a)) => a.clone(),
+            (None, None) => String::new(),
+        };
+        (note, agent.map(|a| a.mcp.clone()).unwrap_or_default())
+    }
+
+    pub fn install_antigravity_plugin(&self) -> bool {
+        let (note, mcp) = self.agent_note_and_mcp();
+        let Some(config) = antigravity::config_dir() else {
+            return false;
+        };
+        let plugin = config.join("plugins").join(antigravity::AGENT);
+        if let Err(e) = antigravity::ensure_mcp_in(&config, &mcp) {
+            eprintln!("Antigravity mcp_config.json not updated: {e:#}");
+        }
+        match antigravity::install_in(&plugin, &note, &mcp) {
+            Ok(_) => true,
+            Err(e) => {
+                eprintln!("Antigravity plugin not written, starting without Commonshell agent: {e:#}");
+                false
+            }
+        }
+    }
+
+    /// Terminal-mode arguments for another coding agent. Kiro and Antigravity
+    /// get learning memory through their agent/plugin profiles (`--agent commonshell`);
+    /// if a profile can't be written, they start as they would on their own.
     fn engine_pty_args(&self, engine: &engines::Engine, args: &[String]) -> Vec<String> {
+        let yolo = self.lock().settings.permissions == grade::Mode::Yolo;
+        if engine.id == "antigravity" {
+            let args = antigravity::with_yolo(args, yolo);
+            return if self.install_antigravity_plugin() {
+                antigravity::with_agent(&args)
+            } else {
+                args
+            };
+        }
         if engine.id != "kiro" || args.first().map(String::as_str) != Some("chat") {
             return args.to_vec();
         }
-        let yolo = self.lock().settings.permissions == grade::Mode::Yolo;
         let args = &kiro::with_yolo(args, yolo);
-        let (note, mcp) = {
-            let inner = self.lock();
-            let agent = inner.agent.as_ref();
-            let note = match (&inner.note, agent.map(|a| &a.note)) {
-                (Some(n), Some(a)) => format!("{n}\n\n{a}"),
-                (Some(n), None) => n.clone(),
-                (None, Some(a)) => a.clone(),
-                (None, None) => String::new(),
-            };
-            (note, agent.map(|a| a.mcp.clone()).unwrap_or_default())
-        };
+        let (note, mcp) = self.agent_note_and_mcp();
         if note.is_empty() && mcp.is_empty() {
             return args.to_vec();
         }
@@ -2476,6 +2676,9 @@ impl Manager {
         cwd: &std::path::Path,
     ) -> Result<()> {
         let mut argv = engine.acp.clone();
+        if engine.id == "antigravity" && self.install_antigravity_plugin() {
+            argv = antigravity::with_agent(&argv);
+        }
         let first = argv.first().cloned().context("the agent has no command")?;
         argv[0] = engines::resolve(&first, spawn::login_path())
             .with_context(|| format!("{} is not installed ({first} not found)", engine.label))?
@@ -2562,7 +2765,7 @@ impl Manager {
             Duration::from_secs(60),
         )?;
         let can_load = init["agentCapabilities"]["loadSession"].as_bool() == Some(true);
-        let (mcp, note, previous) = {
+        let (mcp, note, previous, engine_id) = {
             let mut inner = self.lock();
             let mcp = inner
                 .agent
@@ -2575,7 +2778,17 @@ impl Manager {
                 (None, Some(a)) => Some(a.clone()),
                 (None, None) => None,
             };
-            (mcp, note, inner.get(id)?.info.engine_session.clone())
+            let s = inner.get(id)?;
+            (mcp, note, s.info.engine_session.clone(), s.info.engine.clone())
+        };
+        // Antigravity loads the note as the `commonshell` agent's system prompt
+        // and runs recall hooks, so the first user message stays clean like Claude's.
+        let note = if engine_id.as_deref() == Some("antigravity")
+            && antigravity::plugin_dir().is_some_and(|d| d.join("agents/commonshell.md").is_file())
+        {
+            None
+        } else {
+            note
         };
         let params = |extra: serde_json::Value| {
             let engine = self
@@ -2841,7 +3054,7 @@ impl Manager {
     }
 }
 
-/// Shell tabs: notice Claude Code or Kiro started (or quit) in them by hand,
+/// Shell tabs: notice Claude Code, Kiro or Antigravity started (or quit) in them by hand,
 /// and find the conversation each one writes (see [`cli`]). One `ps` call
 /// covers every shell; the file lookups happen outside the lock.
 fn watch_cli(inner: &Mutex<Inner>, events: &mut Vec<SessionEvent>) {
@@ -2942,6 +3155,7 @@ fn watch_cli(inner: &Mutex<Inner>, events: &mut Vec<SessionEvent>) {
         let found = match engine {
             cli::Engine::Claude => chat::projects_dir().and_then(|p| cli::find_claude(&p, &run.cwd, run.started, &taken)),
             cli::Engine::Kiro => cli::kiro_root().and_then(|r| cli::find_kiro(&r, &run.cwd, run.started, &taken)),
+            cli::Engine::Antigravity => cli::find_antigravity(run.pid, run.started, &taken),
         };
         let Some(found) = found else { continue };
         let mut inner = lock();
@@ -2955,19 +3169,35 @@ fn watch_cli(inner: &Mutex<Inner>, events: &mut Vec<SessionEvent>) {
     }
 }
 
+/// Whether a terminal tab's agent is working, by its screen: Claude Code shows
+/// "esc to interrupt", Antigravity starts its last line with "esc to cancel".
+fn shows_work(info: &SessionInfo, screen: &str) -> bool {
+    let agy = info.engine.as_deref() == Some("antigravity")
+        || info.cli_agent.as_ref().is_some_and(|a| a.engine == cli::Engine::Antigravity);
+    if agy {
+        return screen.lines().rev().find(|l| !l.trim().is_empty()).is_some_and(|l| l.trim_start().starts_with("esc to cancel"));
+    }
+    screen.contains("esc to interrupt")
+}
+
 /// Where a tab's conversation is saved, for reading it as chat when the tab
 /// has no chat-mode log of its own (see [`Manager::chat_log`]).
 fn convo_of(info: &SessionInfo) -> Option<cli::Convo> {
+    if info.custom_command.is_some() {
+        return None;
+    }
     if info.shell {
         let agent = info.cli_agent.as_ref()?;
         let id = agent.session.clone()?;
         return Some(match agent.engine {
             cli::Engine::Claude => cli::Convo::Claude(id),
             cli::Engine::Kiro => cli::Convo::Kiro(id),
+            cli::Engine::Antigravity => cli::Convo::Antigravity(id),
         });
     }
     match info.engine.as_deref() {
         Some("kiro") => info.engine_session.clone().map(cli::Convo::Kiro),
+        Some("antigravity") => info.engine_session.clone().map(cli::Convo::Antigravity),
         // Claude Code's session id is the tab's.
         _ => Some(cli::Convo::Claude(info.id.clone())),
     }
@@ -3066,7 +3296,7 @@ pub fn claude_tab_ids(state_dir: &Path) -> std::collections::HashSet<String> {
         .unwrap_or_default();
     for list in ["sessions", "recent"] {
         for s in saved[list].as_array().into_iter().flatten() {
-            if s["shell"] != true && s["engine"].is_null()
+            if s["shell"] != true && s["engine"].is_null() && s["custom_command"].is_null()
                 && let Some(id) = s["id"].as_str()
             {
                 ids.insert(id.to_string());
@@ -3244,12 +3474,16 @@ mod tests {
             worktree: None,
             cli_agent: None,
             claude_agent: None,
+            custom_command: None,
         };
         use cli::Convo;
         assert_eq!(convo_of(&info(false, None, None)), Some(Convo::Claude("tab1".into())));
         // A Kiro terminal tab reads Kiro's own saved chat, once its id is known.
         assert_eq!(convo_of(&info(false, Some("kiro"), Some("sess_1"))), Some(Convo::Kiro("sess_1".into())));
         assert_eq!(convo_of(&info(false, Some("kiro"), None)), None);
+        // So does an Antigravity one.
+        assert_eq!(convo_of(&info(false, Some("antigravity"), Some("a1"))), Some(Convo::Antigravity("a1".into())));
+        assert_eq!(convo_of(&info(false, Some("antigravity"), None)), None);
         // A shell has one only while an agent started in it has one.
         let mut shell = info(true, None, None);
         assert_eq!(convo_of(&shell), None);
@@ -3259,6 +3493,8 @@ mod tests {
         assert_eq!(convo_of(&shell), Some(Convo::Kiro("sess_2".into())));
         shell.cli_agent = Some(cli::CliAgent { engine: cli::Engine::Claude, session: Some("c1".into()) });
         assert_eq!(convo_of(&shell), Some(Convo::Claude("c1".into())));
+        shell.cli_agent = Some(cli::CliAgent { engine: cli::Engine::Antigravity, session: Some("a1".into()) });
+        assert_eq!(convo_of(&shell), Some(Convo::Antigravity("a1".into())));
     }
 
     fn manager(dir: &std::path::Path) -> (Manager, Arc<Mutex<Vec<SessionEvent>>>) {
@@ -4154,5 +4390,144 @@ esac
         assert_eq!(folder_name("/a/b/proj"), "proj");
         assert_eq!(expand_home("~/x"), format!("{home}/x"));
         assert_eq!(expand_home("~user"), "~user");
+    }
+
+    #[test]
+    fn custom_commands_round_trip_in_settings() {
+        let dir = tempfile::tempdir().unwrap();
+        let (m, _) = manager(dir.path());
+        let cmds = vec![
+            CustomCommand {
+                id: "agy-yolo".into(),
+                label: "Antigravity".into(),
+                command: "agy --agent commonshell --dangerously-skip-permissions".into(),
+                cwd: Some("~/code".into()),
+            },
+            CustomCommand {
+                id: "logs".into(),
+                label: "Logs".into(),
+                command: "tail -f /tmp/app.log".into(),
+                cwd: None,
+            },
+        ];
+        m.set_settings(Settings {
+            custom_commands: cmds.clone(),
+            ..Settings::default()
+        })
+        .unwrap();
+        assert_eq!(m.settings().custom_commands, cmds);
+
+        // Reload from disk and verify JSON omits `cwd` when None.
+        let raw = fs::read_to_string(dir.path().join("sessions.json")).unwrap();
+        let parsed: serde_json::Value = serde_json::from_str(&raw).unwrap();
+        assert!(parsed["settings"]["custom_commands"][1].get("cwd").is_none());
+
+        let (again, _) = manager(dir.path());
+        assert_eq!(again.settings().custom_commands, cmds);
+    }
+
+    #[test]
+    fn create_command_rejects_unknown_id() {
+        let dir = tempfile::tempdir().unwrap();
+        let (m, _) = manager(dir.path());
+        let err = m.create_command(None, "does-not-exist").unwrap_err();
+        assert!(format!("{err:#}").contains("does-not-exist"));
+        assert!(m.list().is_empty());
+        // Also through the JSON API dispatch.
+        assert!(api::dispatch(&m, "create_command", &json!({"id": "nope", "cwd": null})).is_err());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn create_command_runs_shell_command_and_ignores_mode() {
+        let dir = tempfile::tempdir().unwrap();
+        let cmd_dir = dir.path().join("cmd-dir");
+        fs::create_dir(&cmd_dir).unwrap();
+        let (m, _) = manager(dir.path());
+        let marker = dir.path().join("ran.txt");
+        let cmd = CustomCommand {
+            id: "greet".into(),
+            label: "Greeter".into(),
+            command: format!(
+                "echo HI_CUSTOM; pwd; echo run >> '{}'; exit 7",
+                marker.display()
+            ),
+            cwd: Some(cmd_dir.to_string_lossy().into()),
+        };
+        m.set_settings(Settings {
+            mode: Mode::Chat,
+            claude_path: Some(fake_claude(dir.path())),
+            custom_commands: vec![cmd.clone()],
+            ..Settings::default()
+        })
+        .unwrap();
+
+        // Uses command's cwd when explicit cwd is None, and runs in Terminal mode even in Chat mode.
+        let s = m.create_command(None, "greet").unwrap();
+        assert_eq!(s.mode, Mode::Terminal);
+        assert_eq!(s.custom_command.as_deref(), Some("greet"));
+        assert!(!s.shell && !s.agent);
+        assert_eq!(s.cwd, cmd_dir.to_string_lossy());
+
+        wait_for(|| m.list()[0].status == Status::Exited);
+        let out = pty_text(&m, &s.id);
+        assert!(out.contains("HI_CUSTOM"), "missing output: {out}");
+        assert!(
+            out.contains("[Greeter exited with code 7]"),
+            "missing exit banner: {out}"
+        );
+
+        // Restart re-runs the command.
+        m.restart(&s.id).unwrap();
+        wait_for(|| {
+            fs::read_to_string(&marker)
+                .map(|t| t.lines().count() >= 2)
+                .unwrap_or(false)
+        });
+        wait_for(|| m.list()[0].status == Status::Exited);
+
+        // Long-running custom command is NOT restarted on global mode switch.
+        let sleeper = CustomCommand {
+            id: "sleeper".into(),
+            label: "Sleeper".into(),
+            command: "echo SLEEPER_UP; sleep 30".into(),
+            cwd: None,
+        };
+        m.set_settings(Settings {
+            mode: Mode::Chat,
+            claude_path: Some(fake_claude(dir.path())),
+            custom_commands: vec![cmd, sleeper],
+            ..Settings::default()
+        })
+        .unwrap();
+        let s2 = api::dispatch(
+            &m,
+            "create_command",
+            &json!({"id": "sleeper", "cwd": dir.path().to_string_lossy()}),
+        )
+        .unwrap();
+        let s2_id = s2["session"]["id"].as_str().unwrap().to_string();
+        wait_for(|| pty_text(&m, &s2_id).contains("SLEEPER_UP"));
+        let before = pty_text(&m, &s2_id);
+
+        // Switch global mode to Terminal: custom command tab must stay untouched.
+        m.set_settings(Settings {
+            mode: Mode::Terminal,
+            ..m.settings()
+        })
+        .unwrap();
+        assert_eq!(pty_text(&m, &s2_id), before);
+        assert_eq!(
+            m.list().into_iter().find(|x| x.id == s2_id).unwrap().status,
+            Status::Ready
+        );
+
+        // Saved and restored with custom_command set and Mode::Terminal.
+        let (again, _) = manager(dir.path());
+        let restored = again.list().into_iter().find(|x| x.id == s2_id).unwrap();
+        assert_eq!(restored.custom_command.as_deref(), Some("sleeper"));
+        assert_eq!(restored.mode, Mode::Terminal);
+        assert!(!restored.agent && !restored.shell);
+        m.shutdown();
     }
 }

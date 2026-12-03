@@ -102,11 +102,14 @@ if (params.get("show") === "projects") {
 } else if (params.get("show") === "titlebar") {
   // The desktop title bar with sample sessions (test-only data).
   const now = Date.now();
-  const sessions = [
+  let sessions = [
     { id: "a", title: "Orders API", cwd: "/Users/me/code/orders", status: "busy", mode: "terminal", shell: false, agent: true, engine: null, created_at: now, updated_at: now },
     { id: "b", title: "Docs site", cwd: "/Users/me/code/docs", status: "ready", mode: "terminal", shell: false, agent: false, engine: null, created_at: now, updated_at: now },
     { id: "c", title: "zsh", cwd: "/Users/me", status: "exited", mode: "terminal", shell: true, agent: false, engine: null, created_at: now, updated_at: now },
   ] as unknown as import("../../src/sessions").SessionInfo[];
+  let activeId = "a";
+  let customCommands: import("../../src/sessions").CustomCommand[] = [];
+  (window as unknown as { __customCommands: import("../../src/sessions").CustomCommand[] }).__customCommands = customCommands;
   const noop = () => {};
   // What the toolbar and Tools menu opened, for the tests to read.
   const opened: string[] = ((window as unknown as { __opened: string[] }).__opened = []);
@@ -115,18 +118,35 @@ if (params.get("show") === "projects") {
   // Settings → Default agent, as the title bar's stars set it (test-only).
   let defaultAgent: string | null = null;
   (window as unknown as { __defaultAgent: string | null }).__defaultAgent = null;
+  const launchCommand = (id: string) => {
+    opened.push(`new:command:${id}`);
+    const cmd = customCommands.find((c) => c.id === id);
+    const cwd = cmd?.cwd || "/Users/me/code/pathfinder";
+    const folder = cwd.replace(/\/+$/, "").split("/").pop() || cwd;
+    const sid = `cmd-${sessions.length}`;
+    sessions = [
+      ...sessions,
+      { id: sid, title: folder, cwd, status: "ready", mode: "terminal", shell: false, agent: false, custom_command: id } as unknown as import("../../src/sessions").SessionInfo,
+    ];
+    activeId = sid;
+    render();
+  };
   const render = () => root.render(
     <div className="w-full overflow-hidden rounded-lg border border-line bg-canvas">
       <TitleBar
         sessions={sessions}
         done={new Set()}
-        activeId="a"
+        activeId={activeId}
         view="session"
-        onSelect={noop}
+        onSelect={(id) => {
+          activeId = id;
+          render();
+        }}
         onNew={() => {
           // What App's create() starts for New: the kind picked in the New menu.
           const k = newKind();
-          opened.push(`new:${k.engine ?? k.kind}`);
+          if (k.kind === "command" && k.command) launchCommand(k.command);
+          else opened.push(`new:${k.engine ?? k.kind}`);
         }}
         onAgent={rec("new:agent")}
         onEngine={(id) => opened.push(`new:${id}`)}
@@ -138,7 +158,18 @@ if (params.get("show") === "projects") {
           render();
         }}
         onShell={rec("new:shell")}
-        onClose={noop}
+        customCommands={customCommands}
+        onCommand={launchCommand}
+        onSaveCustomCommands={(next) => {
+          customCommands = next;
+          (window as unknown as { __customCommands: import("../../src/sessions").CustomCommand[] }).__customCommands = next;
+          render();
+        }}
+        onClose={(id) => {
+          sessions = sessions.filter((s) => s.id !== id);
+          if (activeId === id) activeId = sessions[0]?.id ?? "";
+          render();
+        }}
         onRename={noop}
         onView={(v) => opened.push(v)}
         microbrowserOpen={false}
