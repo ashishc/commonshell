@@ -70,9 +70,8 @@ async fn mac_on(dir: &Path, cfg: SyncConfig) -> (Node, Manager) {
     let m = manager.clone();
     let history: History = Arc::new(|_, _| Box::pin(async { anyhow::bail!("no test runs") }));
     let store: SharedStore = Arc::new(Mutex::new(Store::open_in_memory().unwrap()));
-    let agents = dir.join("agents");
     let node = Node::start_with(store, &dir.join("mac"), &cfg, move |router, trust| {
-        let agent = cs_remote::AgentServer::new(m.clone(), trust.clone(), &agents).unwrap();
+        let agent = cs_remote::AgentServer::new(m.clone(), trust.clone()).unwrap();
         router
             .accept(ALPN_SESSION, SessionServer::new(m, tx, trust).with_microbrowser(LiveFeed::new(), history))
             .accept(ALPN_AGENT, agent)
@@ -167,6 +166,8 @@ async fn wait_for(session: &Session, task: &str) -> Value {
 async fn an_agent_submits_tasks_and_reads_only_its_own_results() {
     let dir = tempfile::tempdir().unwrap();
     let (node, manager) = mac(dir.path()).await;
+    // Tasks are chats even when the person's own tabs are terminals.
+    manager.set_settings(Settings { mode: cs_session::Mode::Terminal, ..manager.settings() }).unwrap();
     let code = node.invite().await.unwrap().encode();
 
     let muse = Device::start_with(None, false).await.unwrap();

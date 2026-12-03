@@ -496,6 +496,7 @@ impl Manager {
         let state_file = state_dir.join("sessions.json");
         let saved = load_state(&state_file);
         let mode = saved.settings.mode;
+        let agent_work = agent_work(&state_file);
         let permissions = saved.settings.permissions;
         let sessions = saved
             .sessions
@@ -505,12 +506,14 @@ impl Manager {
                     id: s.id,
                     title: s.title,
                     title_source: s.title_source,
-                    cwd: s.cwd,
                     mode: if s.shell || s.custom_command.is_some() {
                         Mode::Terminal
+                    } else if Path::new(&s.cwd).starts_with(&agent_work) {
+                        Mode::Chat
                     } else {
                         mode
                     },
+                    cwd: s.cwd,
                     status: Status::Stopped,
                     // Claude tabs from before every tab had memory get it too.
                     agent: s.agent || (!s.shell && s.custom_command.is_none()),
@@ -724,12 +727,12 @@ impl Manager {
                 title,
                 title_source: TitleSource::Folder,
                 id,
-                cwd,
                 mode: if shell || custom_command.is_some() {
                     Mode::Terminal
                 } else {
-                    inner.settings.mode
+                    self.mode_in(&cwd, inner.settings.mode)
                 },
+                cwd,
                 status: Status::Starting,
                 agent,
                 shell,
@@ -757,6 +760,22 @@ impl Manager {
             .iter()
             .find(|s| s.info.id == id)
             .map(|s| s.info.clone())
+    }
+
+    /// Where paired AI agents' tasks are kept; each runs in its own folder
+    /// under `work/` here (see `cs_remote::AgentServer`).
+    pub fn agent_tasks_dir(&self) -> PathBuf {
+        self.state_file.with_file_name("agents")
+    }
+
+    fn is_agent_task(&self, cwd: &str) -> bool {
+        Path::new(cwd).starts_with(agent_work(&self.state_file))
+    }
+
+    /// The mode a tab in `cwd` runs in. An agent's task is always a chat: its
+    /// result is read from the chat log, and no one need be at a terminal.
+    fn mode_in(&self, cwd: &str, global: Mode) -> Mode {
+        if self.is_agent_task(cwd) { Mode::Chat } else { global }
     }
 
     /// Start a restored tab's agent if it has not run yet.
@@ -953,8 +972,8 @@ impl Manager {
                 id: r.id,
                 title: r.title,
                 title_source: r.title_source,
+                mode: self.mode_in(&r.cwd, inner.settings.mode),
                 cwd: r.cwd,
-                mode: inner.settings.mode,
                 status: Status::Starting,
                 agent: true,
                 shell: false,
@@ -1310,15 +1329,18 @@ impl Manager {
             if !mode_changed && !yolo_changed {
                 return Ok(());
             }
-            let restart_when: &[Status] = if mode_changed {
-                &[Status::Starting, Status::Ready, Status::Busy, Status::Waiting]
-            } else {
-                &[Status::Ready]
-            };
             inner
                 .sessions
                 .iter()
                 .filter(|s| {
+                    // An agent's task is a chat in either mode: switching leaves it running.
+                    let restart_when: &[Status] = if mode_changed && !self.is_agent_task(&s.info.cwd) {
+                        &[Status::Starting, Status::Ready, Status::Busy, Status::Waiting]
+                    } else if yolo_changed {
+                        &[Status::Ready]
+                    } else {
+                        &[]
+                    };
                     !s.info.shell
                         && s.info.custom_command.is_none()
                         && restart_when.contains(&s.info.status)
@@ -1900,6 +1922,7 @@ impl Manager {
             if let Some(a) = &s.info.claude_agent {
                 settings.agent = Some(a.clone());
             }
+            settings.mode = self.mode_in(&s.info.cwd, settings.mode);
             s.info.mode = if s.info.shell || s.info.custom_command.is_some() {
                 Mode::Terminal
             } else {
@@ -3379,6 +3402,11 @@ fn stop(proc: Option<Proc>) {
 /// Read saved state. A damaged file (a crash mid-write on an older version,
 /// a bad edit) is kept aside and the last good copy is used, so tabs and
 /// settings are never silently reset.
+/// The folder paired AI agents' tasks run under.
+fn agent_work(state_file: &Path) -> PathBuf {
+    state_file.with_file_name("agents").join("work")
+}
+
 fn load_state(path: &Path) -> SavedState {
     let backup = path.with_extension("json.bak");
     let parse =
@@ -3773,6 +3801,41 @@ esac
             })
             .collect();
         assert_eq!(seqs, [0, 1, 2]);
+    }
+
+    #[cfg(unix)] // runs the shell-script `fake_claude`
+    #[test]
+    fn agent_tasks_are_chats_in_terminal_mode() {
+        let dir = tempfile::tempdir().unwrap();
+        let (m, _) = manager(dir.path());
+        let mut settings = Settings {
+            mode: Mode::Terminal,
+            claude_path: Some(fake_claude(dir.path())),
+            ..Settings::default()
+        };
+        m.set_settings(settings.clone()).unwrap();
+        let work = m.agent_tasks_dir().join("work").join("t1");
+        std::fs::create_dir_all(&work).unwrap();
+        let task = m.create(Some(work.to_string_lossy().into())).unwrap();
+        let own = m.create(Some(dir.path().to_string_lossy().into())).unwrap();
+        assert_eq!((task.mode, own.mode), (Mode::Chat, Mode::Terminal));
+
+        // Switching the mode restarts the person's tabs, not the task.
+        let generation = |id: &str| m.lock().get(id).unwrap().generation;
+        let before = (generation(&task.id), generation(&own.id));
+        settings.mode = Mode::Chat;
+        m.set_settings(settings.clone()).unwrap();
+        settings.mode = Mode::Terminal;
+        m.set_settings(settings).unwrap();
+        assert_eq!(generation(&task.id), before.0);
+        assert!(generation(&own.id) > before.1);
+
+        // Closed and reopened, and restored after a restart.
+        m.close(&task.id).unwrap();
+        assert_eq!(m.reopen(&task.id).unwrap().mode, Mode::Chat);
+        let again = Manager::open(m.state_file.parent().unwrap().into(), Arc::new(|_| {})).unwrap();
+        let mode = |id: &str| again.list().into_iter().find(|s| s.id == id).unwrap().mode;
+        assert_eq!((mode(&task.id), mode(&own.id)), (Mode::Chat, Mode::Terminal));
     }
 
     #[cfg(unix)] // runs the shell-script `fake_claude`
