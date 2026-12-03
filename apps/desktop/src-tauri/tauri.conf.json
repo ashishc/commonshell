@@ -47,7 +47,7 @@
     ],
     "category": "Productivity",
     "shortDescription": "A coding agent that remembers what worked on your project.",
-    "longDescription": "Commonshell is a macOS app for software builders who use Claude Code. It records what worked, what failed and why on each project, and gives it back to the next session, keeping everything on your Mac.",
+    "longDescription": "Commonshell is a macOS app for software builders who use Claude Code. It records what worked, what failed and why on each project, and gives it back to the next session. Learnings are stored on your Mac.",
     "createUpdaterArtifacts": true,
     "macOS": {
       "minimumSystemVersion": "13.0"

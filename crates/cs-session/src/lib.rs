@@ -22,6 +22,7 @@ pub mod observe;
 pub mod power;
 pub mod sandbox;
 pub mod spawn;
+pub mod tasks;
 pub mod terminal;
 pub mod titles;
 pub mod trust;
@@ -116,6 +117,9 @@ pub struct Settings {
     /// Start agents in the home folder itself without asking first (see
     /// [`trust::HOME_QUESTION`]).
     pub allow_home: bool,
+    /// Tasks from paired AI agents: who may send them, what they are billed
+    /// to, and how many (see [`tasks`]).
+    pub agent_tasks: tasks::AgentTasks,
 }
 
 impl Default for Settings {
@@ -137,6 +141,7 @@ impl Default for Settings {
             app_url: None,
             app_start: None,
             allow_home: false,
+            agent_tasks: tasks::AgentTasks::default(),
         }
     }
 }
@@ -467,6 +472,8 @@ pub struct Manager {
     folders: Arc<Mutex<trust::Folders>>,
     /// Files the person made or uploaded in each session's Files panel.
     made: Arc<Mutex<made::Made>>,
+    /// Where the API key for agents' tasks comes from (see `tasks`).
+    agent_key: Arc<Mutex<Option<tasks::KeyFn>>>,
 }
 
 impl Manager {
@@ -476,6 +483,7 @@ impl Manager {
         let state_file = state_dir.join("sessions.json");
         let saved = load_state(&state_file);
         let mode = saved.settings.mode;
+        let agent_work = tasks::work_dir(&state_dir);
         let permissions = saved.settings.permissions;
         let sessions = saved
             .sessions
@@ -485,8 +493,14 @@ impl Manager {
                     id: s.id,
                     title: s.title,
                     title_source: s.title_source,
+                    mode: if s.shell {
+                        Mode::Terminal
+                    } else if Path::new(&s.cwd).starts_with(&agent_work) {
+                        Mode::Chat
+                    } else {
+                        mode
+                    },
                     cwd: s.cwd,
-                    mode: if s.shell { Mode::Terminal } else { mode },
                     status: Status::Stopped,
                     // Claude tabs from before every tab had memory get it too.
                     agent: s.agent || !s.shell,
@@ -522,6 +536,7 @@ impl Manager {
             })),
             folders: Arc::new(Mutex::new(trust::Folders::open(&state_dir))),
             made: Arc::new(Mutex::new(made::Made::open(&state_dir))),
+            agent_key: Arc::default(),
         })
         .inspect(Manager::spawn_title_watcher)
         .inspect(Manager::spawn_terminal_watcher)
@@ -677,12 +692,12 @@ impl Manager {
                 title,
                 title_source: TitleSource::Folder,
                 id,
-                cwd,
                 mode: if shell {
                     Mode::Terminal
                 } else {
-                    inner.settings.mode
+                    self.mode_in(&cwd, inner.settings.mode)
                 },
+                cwd,
                 status: Status::Starting,
                 agent,
                 shell,
@@ -709,6 +724,34 @@ impl Manager {
             .iter()
             .find(|s| s.info.id == id)
             .map(|s| s.info.clone())
+    }
+
+    /// Where paired AI agents' tasks are kept; each runs in its own folder
+    /// under `work/` here (see `cs_remote::AgentServer`).
+    pub fn agent_tasks_dir(&self) -> PathBuf {
+        self.state_file.with_file_name("agents")
+    }
+
+    fn is_agent_task(&self, cwd: &str) -> bool {
+        Path::new(cwd).starts_with(self.agent_tasks_dir().join("work"))
+    }
+
+    /// The mode a tab in `cwd` runs in. An agent's task is always a chat: its
+    /// result is read from the chat log, and no one need be at a terminal.
+    fn mode_in(&self, cwd: &str, global: Mode) -> Mode {
+        if self.is_agent_task(cwd) { Mode::Chat } else { global }
+    }
+
+    /// Where the API key for agents' tasks comes from.
+    pub fn set_agent_key(&self, key: tasks::KeyFn) {
+        *self.agent_key.lock().unwrap_or_else(|e| e.into_inner()) = Some(key);
+    }
+
+    /// Environment for an agent's task; an error when it has nothing to run on.
+    pub fn agent_task_env(&self) -> Result<Vec<(&'static str, String)>> {
+        let billing = self.settings().agent_tasks.billing;
+        let key = self.agent_key.lock().unwrap_or_else(|e| e.into_inner()).clone();
+        tasks::launch_env(billing, key.as_ref())
     }
 
     /// Start a restored tab's agent if it has not run yet.
@@ -895,8 +938,8 @@ impl Manager {
                 id: r.id,
                 title: r.title,
                 title_source: r.title_source,
+                mode: self.mode_in(&r.cwd, inner.settings.mode),
                 cwd: r.cwd,
-                mode: inner.settings.mode,
                 status: Status::Starting,
                 agent: true,
                 shell: false,
@@ -1020,6 +1063,7 @@ impl Manager {
             self.folders.clone(),
             self.made.clone(),
         );
+        let agent_key = self.agent_key.clone();
         thread::spawn(move || {
             loop {
                 thread::sleep(Duration::from_secs(3));
@@ -1033,6 +1077,7 @@ impl Manager {
                     grades: grades.clone(),
                     folders: folders.clone(),
                     made: made.clone(),
+                    agent_key: agent_key.clone(),
                 };
                 let pending: Vec<(String, Mode)> = {
                     let inner = me.lock();
@@ -1253,6 +1298,8 @@ impl Manager {
             inner
                 .sessions
                 .iter()
+                // An agent's task runs the same way whatever these are: leave it be.
+                .filter(|s| !self.is_agent_task(&s.info.cwd))
                 .filter(|s| !s.info.shell && restart_when.contains(&s.info.status))
                 .map(|s| s.info.id.clone())
                 .collect()
@@ -1823,6 +1870,10 @@ impl Manager {
             if let Some(a) = &s.info.claude_agent {
                 settings.agent = Some(a.clone());
             }
+            settings.mode = self.mode_in(&s.info.cwd, settings.mode);
+            if self.is_agent_task(&s.info.cwd) {
+                tasks::always_ask(&mut settings);
+            }
             s.info.mode = if s.info.shell {
                 Mode::Terminal
             } else {
@@ -1917,6 +1968,7 @@ impl Manager {
             (n, None) => n.clone(),
         };
         let launched = spawn::claude_bin(&settings).and_then(|bin| {
+            let env = if self.is_agent_task(&cwd) { self.agent_task_env()? } else { Vec::new() };
             let mut args =
                 spawn::claude_args_with(settings.mode, id, resume, &settings, note.as_deref());
             if let Some(a) = &agent {
@@ -1929,7 +1981,7 @@ impl Manager {
             let cwd = spawn::usable_cwd(&cwd);
             match settings.mode {
                 Mode::Terminal => self.launch_pty(id, generation, &bin, &args, &cwd, size),
-                Mode::Chat => self.launch_chat(id, generation, &bin, &args, &cwd),
+                Mode::Chat => self.launch_chat(id, generation, &bin, &args, &cwd, &env),
             }
         });
         if launched.is_ok()
@@ -2080,6 +2132,7 @@ impl Manager {
         bin: &std::path::Path,
         args: &[String],
         cwd: &std::path::Path,
+        env: &[(&str, String)],
     ) -> Result<()> {
         let history = chat::load_history(id);
         let mut command = Command::new(bin);
@@ -2091,6 +2144,7 @@ impl Manager {
             .args(args)
             .current_dir(cwd)
             .env("PATH", spawn::login_path())
+            .envs(env.iter().map(|(k, v)| (k, v)))
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
@@ -2269,6 +2323,8 @@ impl Manager {
         let d = {
             let mut st = self.grades.lock().unwrap_or_else(|e| e.into_inner());
             let mode = match st.mode {
+                // An agent's task always asks (see `tasks`).
+                _ if self.is_agent_task(&s.info.cwd) => grade::Mode::Shadow,
                 grade::Mode::Autonomous if !sandboxed => grade::Mode::Balanced,
                 m => m,
             };

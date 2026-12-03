@@ -9,6 +9,7 @@ use std::time::{Duration, Instant};
 use cs_core::config::SyncConfig;
 use cs_core::store::Store;
 use cs_remote::{History, LiveFeed, SessionServer};
+use cs_session::tasks::{AgentTasks, Billing};
 use cs_session::{Manager, SessionEvent, Settings, Sink};
 use cs_sync::{Node, SharedStore};
 use serde_json::json;
@@ -22,8 +23,15 @@ fn fake_claude(dir: &Path) -> String {
         &path,
         r#"#!/bin/sh
 case "$*" in *--no-session-persistence*) exit 0 ;; esac
+echo "$*" > "$(dirname "$0")/args"
+echo "${ANTHROPIC_API_KEY:-none} ${CLAUDE_CODE_SUBPROCESS_ENV_SCRUB:-unset}" > "$(dirname "$0")/env"
 while IFS= read -r line; do
   echo '{"type":"system","subtype":"init"}'
+  case "$line" in
+    *needs-permission*)
+      echo '{"type":"control_request","request_id":"r1","request":{"subtype":"can_use_tool","tool_name":"Read","input":{"file_path":"notes.txt"},"description":"x","permission_suggestions":[],"tool_use_id":"t1"}}'
+      IFS= read -r answer ;;
+  esac
   echo '{"type":"assistant","message":{"content":[{"type":"text","text":"hello from the Mac"}]}}'
   echo '{"type":"result","is_error":false,"result":"ok","permission_denials":[]}'
 done
@@ -56,15 +64,16 @@ async fn mac_on(dir: &Path, cfg: SyncConfig) -> (Node, Manager) {
             mode: cs_session::Mode::Chat,
             claude_path: Some(fake_claude(dir)),
             auto_titles: false,
+            agent_tasks: AgentTasks { own_agents: true, ..Default::default() },
             ..Settings::default()
         })
         .unwrap();
+    manager.set_agent_key(Arc::new(|| Some("test-key".into())));
     let m = manager.clone();
     let history: History = Arc::new(|_, _| Box::pin(async { anyhow::bail!("no test runs") }));
     let store: SharedStore = Arc::new(Mutex::new(Store::open_in_memory().unwrap()));
-    let agents = dir.join("agents");
     let node = Node::start_with(store, &dir.join("mac"), &cfg, move |router, trust| {
-        let agent = cs_remote::AgentServer::new(m.clone(), trust.clone(), &agents).unwrap();
+        let agent = cs_remote::AgentServer::new(m.clone(), trust.clone()).unwrap();
         router
             .accept(ALPN_SESSION, SessionServer::new(m, tx, trust).with_microbrowser(LiveFeed::new(), history))
             .accept(ALPN_AGENT, agent)
@@ -224,6 +233,136 @@ async fn an_agent_submits_tasks_and_reads_only_its_own_results() {
     for s in manager.list() {
         manager.close(&s.id).unwrap();
     }
+}
+
+/// A paired agent, and its link to the Mac (which lasts as long as the agent).
+async fn agent_on(node: &Node) -> (Device, Session) {
+    let agent = Device::start_with(None, false).await.unwrap();
+    let mac = agent.pair_agent(&node.invite().await.unwrap().encode(), "Muse").await.unwrap();
+    let link = agent.connect_agent(&mac.addr, Duration::from_secs(10)).await.unwrap();
+    (agent, link)
+}
+
+fn patch(manager: &Manager, change: impl FnOnce(&mut Settings)) {
+    let mut settings = manager.settings();
+    change(&mut settings);
+    manager.set_settings(settings).unwrap();
+}
+
+async fn submit(link: &Session, prompt: &str) -> anyhow::Result<Value> {
+    link.call("submit", json!({"title": "T", "prompt": prompt}), None).await
+}
+
+#[tokio::test]
+async fn an_agents_task_asks_even_on_a_mac_that_never_asks() {
+    let dir = tempfile::tempdir().unwrap();
+    let (node, manager) = mac(dir.path()).await;
+    // Every way to say "never ask", and Terminal mode.
+    patch(&manager, |s| {
+        s.permissions = cs_session::grade::Mode::Yolo;
+        s.permission_mode = Some("bypassPermissions".into());
+        s.mode = cs_session::Mode::Terminal;
+    });
+    let (_agent, link) = agent_on(&node).await;
+    let task = submit(&link, "needs-permission").await.unwrap();
+    let id = task["task"].as_str().unwrap().to_string();
+    let start = Instant::now();
+    loop {
+        let status = link.call("status", json!({"task": id}), None).await.unwrap();
+        match status["status"].as_str() {
+            Some("waiting") => break,
+            Some("running") => {}
+            _ => panic!("the task went ahead without asking: {status}"),
+        }
+        assert!(start.elapsed() < Duration::from_secs(20), "never asked: {status}");
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    let args = std::fs::read_to_string(dir.path().join("args")).unwrap();
+    assert!(args.contains("--permission-mode default"), "{args}");
+    assert!(!args.contains("bypassPermissions"), "{args}");
+    // The person answers, and only then does it finish.
+    let tab = manager.list().into_iter().find(|s| s.title == "Muse: T").unwrap();
+    manager.respond(&tab.id, "r1", cs_session::Decision::Allow).unwrap();
+    assert_eq!(wait_for(&link, &id).await["status"], "done");
+    manager.close(&tab.id).unwrap();
+}
+
+#[tokio::test]
+async fn agents_tasks_run_on_an_api_key_unless_the_login_is_chosen() {
+    let dir = tempfile::tempdir().unwrap();
+    let (node, manager) = mac(dir.path()).await;
+    let (_agent, link) = agent_on(&node).await;
+    let env = || std::fs::read_to_string(dir.path().join("env")).unwrap().trim().to_string();
+
+    let task = submit(&link, "hi").await.unwrap();
+    wait_for(&link, task["task"].as_str().unwrap()).await;
+    // The key, kept from what Claude itself starts.
+    assert_eq!(env(), "test-key 1");
+
+    // No key: refused, never run on the login instead, and no tab left behind.
+    manager.set_agent_key(Arc::new(|| None));
+    let tabs = manager.list().len();
+    let err = submit(&link, "hi").await.unwrap_err();
+    assert!(format!("{err:#}").contains("run on an Anthropic API key"), "{err:#}");
+    assert_eq!(manager.list().len(), tabs);
+
+    // The person's explicit choice.
+    patch(&manager, |s| s.agent_tasks.billing = Billing::ClaudeLogin);
+    let task = submit(&link, "hi").await.unwrap();
+    wait_for(&link, task["task"].as_str().unwrap()).await;
+    assert!(!env().contains("test-key"), "{}", env());
+    for s in manager.list() {
+        manager.close(&s.id).unwrap();
+    }
+}
+
+#[tokio::test]
+async fn each_agent_has_a_daily_cap_and_a_limit_on_unfinished_tasks() {
+    let dir = tempfile::tempdir().unwrap();
+    let (node, manager) = mac(dir.path()).await;
+    patch(&manager, |s| {
+        s.agent_tasks.daily_cap = 3;
+        s.agent_tasks.concurrent = 1;
+    });
+    let (_agent, link) = agent_on(&node).await;
+    let first = submit(&link, "needs-permission").await.unwrap();
+    let err = submit(&link, "hi").await.unwrap_err();
+    assert!(format!("{err:#}").contains("allows 1 at a time"), "{err:#}");
+    // Another agent has limits of its own.
+    let (_other, other) = agent_on(&node).await;
+    let task = submit(&other, "hi").await.unwrap();
+    wait_for(&other, task["task"].as_str().unwrap()).await;
+
+    let tab = manager.list().into_iter().find(|s| s.cwd.ends_with(first["task"].as_str().unwrap())).unwrap();
+    manager.respond(&tab.id, "r1", cs_session::Decision::Deny).unwrap();
+    wait_for(&link, first["task"].as_str().unwrap()).await;
+    for _ in 0..2 {
+        let task = submit(&link, "hi").await.unwrap();
+        wait_for(&link, task["task"].as_str().unwrap()).await;
+    }
+    // Closing the tabs doesn't give the tasks back.
+    for s in manager.list() {
+        manager.close(&s.id).unwrap();
+    }
+    let err = submit(&link, "hi").await.unwrap_err();
+    assert!(format!("{err:#}").contains("daily limit reached"), "{err:#}");
+}
+
+#[tokio::test]
+async fn no_agent_pairs_or_runs_until_the_person_says_the_agents_are_their_own() {
+    let dir = tempfile::tempdir().unwrap();
+    let (node, manager) = mac(dir.path()).await;
+    let (_agent, link) = agent_on(&node).await;
+    patch(&manager, |s| s.agent_tasks.own_agents = false);
+    let err = submit(&link, "hi").await.unwrap_err();
+    assert!(format!("{err:#}").contains("agents they run themselves"), "{err:#}");
+    let other = Device::start_with(None, false).await.unwrap();
+    let code = node.invite().await.unwrap().encode();
+    assert!(other.pair_agent(&code, "Other").await.is_err());
+    assert!(!node.trust().is_agent(&other.id()));
+    // Off is how a new install starts.
+    assert!(!AgentTasks::default().own_agents);
+    assert_eq!(AgentTasks::default().billing, Billing::ApiKey);
 }
 
 #[tokio::test]

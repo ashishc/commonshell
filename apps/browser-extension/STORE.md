@@ -42,15 +42,16 @@ Package: `sh scripts/package-extension.sh` → `target/commonshell-browser-link-
     Selenium IDE steps. Copy them as a .side test, too. Passwords aren't
     recorded.
   • End-to-end encrypted and peer to peer (QUIC with TLS 1.3; this browser
-    is identified by its own key). There is no Commonshell server in between.
+    is identified by its own key), and you can check it: the source is open.
+    A relay may carry the traffic, but no server can read it.
   • Four ways to connect: on this computer (nothing goes over the
     internet), on a computer you SSH into (a reverse SSH tunnel, no relay
     on the internet), anywhere through a third-party public relay (n0, the makers
     of iroh, which only forwards encrypted packets), or anywhere through a
     relay you host (the popup shows the commands).
 
-  We count how many sessions and tests run through the extension (counts
-  only, with a random install ID). Research behind it:
+  Usage counts are off unless you turn them on (counts of sessions and
+  tests only, with a random ID). Research behind it:
   https://commonshell.com/research/test-tokens/
 
   The agent side is the open-source MCP server `commonshell-browser-mcp`
@@ -84,7 +85,8 @@ Package: `sh scripts/package-extension.sh` → `target/commonshell-browser-link-
   connected and allowed) and *User activity* (when the user clicks Record,
   their clicks and typing in that tab, except passwords, are sent to that
   agent). Leave all other types unchecked. Usage counts (sessions and tests
-  run, a random install ID, the extension version and OS) identify no one. Certify: not sold, not used for
+  run, a random ID, the extension version and OS) are off until the user
+  turns them on, and identify no one. Certify: not sold, not used for
   anything unrelated to the single purpose, not used for credit decisions.
 - **Privacy policy URL:** host the text below, e.g.
   `https://commonshell.com/browser-link/privacy/`.
@@ -109,17 +111,18 @@ Package: `sh scripts/package-extension.sh` → `target/commonshell-browser-link-
 > by n0 (number 0, the makers of iroh), or one you host. With "On this
 > computer", the relay runs on your own computer and nothing leaves it. Relays
 > forward encrypted bytes and can't read them. The
-> extension has no ads, and no Commonshell server receives your pages.
+> extension has no ads, and no server can read your pages.
 >
 > **Recording:** only when you click Record, and only in the tab of a session
 > you allowed: the steps you take there (clicks, what you type into fields,
 > except passwords) go to that agent, so it can learn how. Stop recording
 > whenever you want.
 >
-> **Usage counts:** the extension counts how many sessions and tests run
-> through it and sends those counts to our analytics (app.analite.dev),
-> with a random ID made when you install it, the extension version and your
-> operating system. Never a page, URL, site, test name or anything you type.
+> **Usage counts:** off unless you tick "Share anonymous usage counts" in
+> the popup. While it is on, the extension sends how many sessions and tests
+> ran through it to our analytics (app.analite.dev), with a random ID, the
+> extension version and your operating system. Turning it off deletes the
+> ID. Never a page, URL, site, test name or anything you type.
 >
 > **What it never does:** read other tabs, run without your Allow, sell or
 > share data, or use it for anything but the run you approved.

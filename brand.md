@@ -41,19 +41,19 @@ Open: no tagline chosen yet.
 3. A faster start each session: project conventions come back when a session opens.
    Proof: [STAT: time to first useful change, with vs. without recall — to be measured]
 
-Reason to believe: local-first. Learnings and files stay on your Mac.
+Reason to believe: local-first. Learnings and files are stored on your Mac; Claude Code talks to Anthropic under your own account.
 
 Open: following sessions from the phone is treated as a feature, not a pillar. Confirm.
 
 ## Elevator pitch
 Commonshell runs Claude Code in tabs on your Mac and remembers what worked on each
 project. The next session starts with the fix, not the same mistake, and answers
-already found aren't looked up again. It all stays on your machine.
+already found aren't looked up again. It is all stored on your machine.
 
 ## Boilerplate
 Commonshell is a macOS app for software builders who use Claude Code. It records what
 worked, what failed and why on each project, and gives it back to the next session,
-keeping everything on your Mac. Commonshell is made by the maker of OpenAloud.
+and stores it all on your Mac. Commonshell is made by the maker of OpenAloud.
 
 ## Voice
 - Direct, not blunt: say the fact first, with no hedging.

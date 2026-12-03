@@ -70,7 +70,7 @@ type View = "session" | "settings" | "tasks" | "projects";
 
 const isPhone = /Android|iPhone|iPad/i.test(navigator.userAgent);
 
-// The Android and iPhone apps count usage like the phone web app, always on.
+// The Android and iPhone apps can count usage like the phone web app: only if the person turns it on.
 if (isPhone && sessionsAvailable) {
   setSurface(/Android/i.test(navigator.userAgent) ? "android" : "ios");
   track("pwa_opened", { display: "installed" });

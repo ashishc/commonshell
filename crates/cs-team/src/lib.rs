@@ -1,5 +1,5 @@
 //! Teams: learnings shared with teammates peer to peer, end-to-end encrypted,
-//! with no server and no account. Setting one up takes a team name, your
+//! so no server can read them, and with no account. Setting one up takes a team name, your
 //! name, and an invite link for each teammate.
 //!
 //! - **Members and roles** live in a signed member log ([`log`]) that every

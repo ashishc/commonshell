@@ -302,6 +302,147 @@
           "value": ""
         }
       ]
+    },
+    {
+      "id": "settings-agent-tasks",
+      "name": "settings: tasks from AI agents are off, on an API key and capped until changed",
+      "commands": [
+        {
+          "command": "open",
+          "target": "/",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=view-settings]",
+          "value": ""
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=view-settings]",
+          "value": ""
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=settings-tab-permissions]",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=agent-own]",
+          "value": ""
+        },
+        {
+          "command": "assertElementPresent",
+          "target": "css=[data-testid=agent-own][aria-checked=false]",
+          "value": ""
+        },
+        {
+          "command": "assertElementPresent",
+          "target": "css=[data-testid=agent-billing]:disabled",
+          "value": ""
+        },
+        {
+          "command": "assertValue",
+          "target": "css=[data-testid=agent-billing]",
+          "value": "api_key"
+        },
+        {
+          "command": "assertValue",
+          "target": "css=[data-testid=agent-daily_cap]",
+          "value": "20"
+        },
+        {
+          "command": "assertValue",
+          "target": "css=[data-testid=agent-concurrent]",
+          "value": "2"
+        },
+        {
+          "command": "executeScript",
+          "target": "if (!document.querySelector('[data-testid=settings]').textContent.includes('always ask for your approval')) throw new Error('the card does not say tasks always ask'); return 1",
+          "value": ""
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=agent-own]",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=agent-own][aria-checked=true]",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=agent-billing]:not([disabled])",
+          "value": ""
+        },
+        {
+          "command": "select",
+          "target": "css=[data-testid=agent-billing]",
+          "value": "value=claude_login"
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "xpath=//p[contains(.,'count against the plan')]",
+          "value": ""
+        },
+        {
+          "command": "type",
+          "target": "css=[data-testid=agent-daily_cap]",
+          "value": "5000"
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=agent-concurrent]",
+          "value": ""
+        },
+        {
+          "command": "assertValue",
+          "target": "css=[data-testid=agent-daily_cap]",
+          "value": "200"
+        },
+        {
+          "command": "assertElementNotPresent",
+          "target": "css=[data-testid=settings-save]",
+          "value": ""
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=settings-close]",
+          "value": ""
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=view-settings]",
+          "value": ""
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=settings-tab-permissions]",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=agent-own]",
+          "value": ""
+        },
+        {
+          "command": "assertElementPresent",
+          "target": "css=[data-testid=agent-own][aria-checked=true]",
+          "value": ""
+        },
+        {
+          "command": "assertValue",
+          "target": "css=[data-testid=agent-billing]",
+          "value": "claude_login"
+        },
+        {
+          "command": "assertValue",
+          "target": "css=[data-testid=agent-daily_cap]",
+          "value": "200"
+        }
+      ]
     }
   ]
 }

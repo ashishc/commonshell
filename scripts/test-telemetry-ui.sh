@@ -1,10 +1,11 @@
 #!/bin/sh
 # End-to-end test of the Mac app's usage counts (apps/desktop/tests/telemetry.side),
 # with the real UI served by the test bridge, in a data folder of its own:
-#  1. Counting is always on, even where the old switch saved it off: Settings
-#     counts, and About lists what is counted (tests/manual/telemetry-always-on.md).
-#  2. There is no switch, and opening Team is counted. Only fixed event names and
-#     values are ever written.
+#  1. They are off until the person turns them on, even where the old on-by-default
+#     switch saved "enabled": nothing is written, and About says so
+#     (tests/manual/telemetry-opt-in.md).
+#  2. Turned on, opening Team is counted. Only fixed event names and values are written.
+#  3. Turned off again, the counts waiting and the install ID are gone.
 # PORT: the bridge's port (default: a free one). See scripts/lib.sh.
 set -eu
 . "$(dirname "$0")/lib.sh"
@@ -12,8 +13,8 @@ cs_build_ui
 port="$(cs_port PORT)"
 state="$(cs_tmp state)" home="$(cs_tmp tel)"
 echo '{"settings": {"mode": "chat"}}' > "$state/sessions.json"
-# What the old Settings switch saved when someone turned counting off: now ignored.
-echo '{"enabled":false}' > "$home/telemetry.json"
+# What the old on-by-default Settings switch saved: not an opt-in.
+echo '{"enabled":true}' > "$home/telemetry.json"
 bridge=""
 stop() { [ -n "$bridge" ] && kill "$bridge" 2>/dev/null || true; rm -rf "$state" "$home"; cs_cleanup; }
 trap stop EXIT
@@ -47,12 +48,19 @@ counted() { [ "$(panels)" = "$1" ]; }
 
 # 1.
 cs_bridge "$home" "$state" "$port"
-cs_side apps/desktop/tests/telemetry.side "$url" --test "telemetry: counting is always on, and About says what is counted"
-eventually counted settings || { echo "FAIL: expected the Settings view counted, got '$(panels)'" >&2; exit 1; }
-echo "always on: the Settings view was counted despite the old switched-off file"
+cs_side apps/desktop/tests/telemetry.side "$url" --test "telemetry: off by default, and About says so"
+sleep 2 # longer than the bridge takes to save a count
+[ ! -e "$home/telemetry" ] || { echo "FAIL: counted before anyone turned it on: '$(panels)'" >&2; exit 1; }
+echo "off by default: nothing was written"
 
 # 2.
-cs_side apps/desktop/tests/telemetry.side "$url" --test "telemetry: there is no switch, and opening Team is counted"
-eventually counted settings,settings,team || { echo "FAIL: expected Settings again and then Team counted, got '$(panels)'" >&2; exit 1; }
-echo "no switch: Settings and Team were counted"
+cs_side apps/desktop/tests/telemetry.side "$url" --test "telemetry: turned on, opening Team is counted"
+eventually counted team || { echo "FAIL: expected Team counted, got '$(panels)'" >&2; exit 1; }
+echo "turned on: Team was counted"
+
+# 3.
+cs_side apps/desktop/tests/telemetry.side "$url" --test "telemetry: turned off again"
+gone() { [ ! -e "$home/telemetry/outbox.jsonl" ] && [ ! -e "$home/telemetry/install-id" ]; }
+eventually gone || { echo "FAIL: counts are kept after turning them off" >&2; exit 1; }
+echo "turned off: the counts are gone"
 echo "telemetry UI: all passed"

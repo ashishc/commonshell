@@ -11,7 +11,7 @@
 | Case | Spec | Steps | Expected |
 |---|---|---|---|
 | UID-1 | S1 | `cargo test -p cs-core telemetry` | A fresh data folder gets a 32-hex ID; a second call returns the same one. |
-| UID-2 | S1, S2 | `cargo test -p commonshell send_tests` (desktop crate) with three events in the outbox. | Every hit in the batch has the same `uid`, equal to the install ID file. |
+| UID-2 | S1, S2 | `cargo test -p cs-desktop send_tests` (desktop crate) with three events in the outbox. | Every hit in the batch has the same `uid`, equal to the install ID file. |
 | UID-3 | S3 | Unit: set counting off, then on, and read the ID. | The file is gone after off; the ID after on differs from the first. |
 | UID-4 | S4 | Phone web app unit: track two events on a non-local host and flush. | Both hits carry the same `uid`, stored under `cs.usage.id`. |
 | UID-5 | S5 | Open Settings → About (`/` at 1280x1000 in the test app). | `about-counted` mentions "random install ID"; `about-never` doesn't say "links one count to another". |

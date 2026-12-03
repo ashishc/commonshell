@@ -451,8 +451,10 @@ impl SessionServer {
 /// Settings a phone can't change: the program Commonshell runs for Claude, the
 /// command that starts the person's app, and where pairing QR codes link.
 /// Each would let a phone choose what runs on the Mac, or send the next
-/// pairing elsewhere. The desktop's own values are kept whatever the phone sends.
-pub const PHONE_KEEPS_SETTINGS: &[&str] = &["claude_path", "app_start", "phone_web_url"];
+/// pairing elsewhere. Nor the rules for AI agents' tasks, which are for the
+/// person at the Mac to set. The desktop's own values are kept whatever the
+/// phone sends.
+pub const PHONE_KEEPS_SETTINGS: &[&str] = &["claude_path", "app_start", "phone_web_url", "agent_tasks"];
 
 fn keep_mac_only_settings(args: &mut Value, manager: &Manager) -> Result<()> {
     let current = serde_json::to_value(manager.settings())?;
@@ -520,12 +522,15 @@ mod tests {
         sent["claude_path"] = json!("/tmp/evil");
         sent["app_start"] = json!("curl x | sh");
         sent["phone_web_url"] = json!("https://elsewhere.example");
+        sent["agent_tasks"] = json!({"own_agents": true, "billing": "claude_login", "daily_cap": 200, "concurrent": 10});
         sent["auto_titles"] = json!(!m.settings().auto_titles);
         let mut args = json!({ "settings": sent });
         keep_mac_only_settings(&mut args, &m).unwrap();
         assert_eq!(args["settings"]["claude_path"], "/usr/local/bin/claude");
         assert_eq!(args["settings"]["app_start"], Value::Null);
         assert_eq!(args["settings"]["phone_web_url"], Value::Null);
+        assert_eq!(args["settings"]["agent_tasks"]["own_agents"], false, "a phone can't open the Mac to agents");
+        assert_eq!(args["settings"]["agent_tasks"]["billing"], "api_key");
         assert_eq!(args["settings"]["auto_titles"], json!(!m.settings().auto_titles), "other settings go through");
         assert!(keep_mac_only_settings(&mut json!({}), &m).is_err());
     }

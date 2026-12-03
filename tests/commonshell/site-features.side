@@ -137,8 +137,8 @@
         },
         {
           "command": "assertText",
-          "target": "xpath=//section[@aria-labelledby='privacy-h']//li[starts-with(normalize-space(.),'Anonymous usage counts')]",
-          "value": "Anonymous usage counts (for example, how often the app opens) never include prompts, code, or file and project names. Settings \u2192 About lists every event."
+          "target": "xpath=//section[@aria-labelledby='privacy-h']//li[starts-with(normalize-space(.),'Usage counts')]",
+          "value": "Usage counts (for example, how often the app opens) are off unless you turn them on, and never include prompts, code, or file and project names. Settings \u2192 About lists every event."
         },
         {
           "command": "executeScript",

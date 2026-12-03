@@ -39,7 +39,14 @@ async fn main() -> anyhow::Result<()> {
     });
     let manager = Manager::open(dir.join("sessions"), sink)?;
     manager.set_settings(Settings {
-        mode: cs_session::Mode::Chat,
+        // Tasks are chats that ask, all the same.
+        mode: cs_session::Mode::Terminal,
+        // A test Mac: your own agent, on whatever this `claude` is signed in with.
+        agent_tasks: cs_session::tasks::AgentTasks {
+            own_agents: true,
+            billing: cs_session::tasks::Billing::ClaudeLogin,
+            ..Default::default()
+        },
         claude_path: Some(claude.clone()),
         auto_titles: false,
         ..Settings::default()
@@ -47,9 +54,9 @@ async fn main() -> anyhow::Result<()> {
     let history: History = Arc::new(|_, _| Box::pin(async { anyhow::bail!("no test runs") }));
     let store: SharedStore = Arc::new(Mutex::new(Store::open_in_memory()?));
     let cfg = SyncConfig { device_name: Some("Agent test Mac".into()), relay: true, ..Default::default() };
-    let (m, agents) = (manager.clone(), dir.join("agents"));
+    let m = manager.clone();
     let node = Node::start_with(store, &dir.join("node"), &cfg, move |router, trust| {
-        let agent = AgentServer::new(m.clone(), trust.clone(), &agents).expect("agent tasks");
+        let agent = AgentServer::new(m.clone(), trust.clone()).expect("agent tasks");
         router
             .accept(
                 cs_remote::ALPN_SESSION,

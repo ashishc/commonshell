@@ -2,6 +2,13 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
+    <!-- This page holds the phone's private key, so no script from any other site may run
+         here (checked by scripts/check-pwa-network.mjs). connect-src is open because the
+         person can pick their own relay; wasm-unsafe-eval is for cs-web. -->
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self' https: wss:; object-src 'none'; base-uri 'none'; form-action 'none'"
+    />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="color-scheme" content="light dark" />
     <meta name="theme-color" media="(prefers-color-scheme: light)" content="#f4f5f4" />
@@ -13,29 +20,9 @@
     <link rel="manifest" href="/manifest.webmanifest" />
     <link rel="icon" href="/icon-192.png" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
-    <script>
-      // Before first paint, so the app never flashes the wrong theme.
-      (function () {
-        var t = null;
-        try { t = localStorage.getItem("cs.theme") || localStorage.getItem("pf.theme"); } catch (e) {} // rename:keep (the name before the rename)
-        if (t !== "light" && t !== "dark") t = matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
-        document.documentElement.dataset.theme = t;
-      })();
-    </script>
+    <!-- Before first paint. A file, not inline: the policy above allows only this site's own scripts. -->
+    <script src="/theme.js"></script>
     <title>Commonshell</title>
-    <!-- Cookieless usage counts (Analite). No cookies, no identifiers. Not from a copy
-         served on this machine (tests, pwa:dev): that isn't a person using the app. -->
-    <script>
-      if (!/^(localhost|127\.\d+\.\d+\.\d+|\[::1\])$/.test(location.hostname)) {
-        const s = document.createElement("script");
-        s.id = "analite-script";
-        s.dataset.siteId = "pathfinder-pwa";
-        s.dataset.platform = "pwa";
-        s.src = "https://app.analite.dev/tracker.js";
-        s.defer = true;
-        document.head.appendChild(s);
-      }
-    </script>
   </head>
   <body>
     <div id="root" style="height: 100dvh"></div>

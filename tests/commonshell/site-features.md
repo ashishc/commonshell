@@ -40,7 +40,7 @@ section: 12 feature tiles. Team memory, testing and extensions have their own se
 ## 3. Privacy line
 
 1. Open `/` at any size and find the privacy section.
-   Expected: one line reads exactly "Anonymous usage counts (for example, how often the app opens) never include prompts, code, or file and project names. Settings → About lists every event."
+   Expected: one line reads exactly "Usage counts (for example, how often the app opens) are off unless you turn them on, and never include prompts, code, or file and project names. Settings → About lists every event."
 2. Search the page text.
    Expected: "switch counting off" does not appear anywhere.
 3. Look at the storage line.
