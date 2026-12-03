@@ -209,27 +209,38 @@ function SessionsShell(): React.JSX.Element {
 
   // New tabs are Claude with learning memory: plain Claude tabs got no recall
   // or write-back, and they were what ⌘T, the welcome page and folders opened.
-  const create = useCallback(async (cwd?: string, kind?: "claude" | "agent" | "shell" | "engine" | "worktree", engine?: string, agent?: string) => {
-    setError(null);
-    // No kind given (New, ⌘T, the welcome page, a folder): what the person picked in the New menu.
-    if (!kind) ({ kind, engine } = newKind());
-    try {
-      const s = await (kind === "engine" && engine
-        ? sessions.createEngine(engine, cwd)
-        : kind === "agent"
-          ? sessions.createAgent(cwd, agent)
-          : kind === "shell"
-            ? sessions.createShell(cwd)
-            : kind === "worktree"
-              ? sessions.createWorktree(cwd)
-              : sessions.create(cwd));
-      setList((prev) => [...prev, s]);
-      setActiveId(s.id);
-      setView("session");
-    } catch (e) {
-      setError(String(e));
-    }
-  }, []);
+  const create = useCallback(
+    async (
+      cwd?: string,
+      kind?: "claude" | "agent" | "shell" | "engine" | "worktree" | "command",
+      engine?: string,
+      agent?: string,
+      command?: string,
+    ) => {
+      setError(null);
+      // No kind given (New, ⌘T, the welcome page, a folder): what the person picked in the New menu.
+      if (!kind) ({ kind, engine, command } = newKind());
+      try {
+        const s = await (kind === "command" && command
+          ? sessions.createCommand(command, cwd)
+          : kind === "engine" && engine
+            ? sessions.createEngine(engine, cwd)
+            : kind === "agent"
+              ? sessions.createAgent(cwd, agent)
+              : kind === "shell"
+                ? sessions.createShell(cwd)
+                : kind === "worktree"
+                  ? sessions.createWorktree(cwd)
+                  : sessions.create(cwd));
+        setList((prev) => [...prev, s]);
+        setActiveId(s.id);
+        setView("session");
+      } catch (e) {
+        setError(String(e));
+      }
+    },
+    [],
+  );
 
   // "Open a project folder instead" on a tab that would start in home.
   useEffect(() => {
@@ -384,6 +395,9 @@ function SessionsShell(): React.JSX.Element {
         onDefaultAgent={(agent) => void savePatch({ agent })}
         onShell={() => void create(undefined, "shell")}
         onWorktree={(cwd) => void create(cwd, "worktree")}
+        customCommands={settings?.custom_commands ?? []}
+        onCommand={(id, cwd) => void create(cwd, "command", undefined, undefined, id)}
+        onSaveCustomCommands={(custom_commands) => void savePatch({ custom_commands })}
         onClose={(id) => void close(id)}
         onRename={rename}
         onView={(v) => setView((cur) => (cur === v ? "session" : v))}

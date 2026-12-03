@@ -74,12 +74,16 @@ fn numbered(text: &str) -> Option<(String, String)> {
         .then(|| (num.to_string(), rest.trim().to_string()))
 }
 
-const CURSORS: [char; 2] = ['❯', '›'];
+const CURSORS: [char; 3] = ['❯', '›', '>'];
+
+/// The footer of Antigravity's menus. Its cursor is a plain `>`, which other
+/// agents put before what the person types, so `>` counts only above this.
+const AGY_FOOTER: &str = "↑/↓ Navigate";
 
 /// A footer that says this is a menu: "Enter to confirm · Esc to cancel".
 fn menu_hint(line: &str) -> bool {
     let l = line.to_lowercase();
-    l.contains("enter to confirm") || l.contains("enter to select") || l.contains("to cancel")
+    line.contains(AGY_FOOTER) || l.contains("enter to confirm") || l.contains("enter to select") || l.contains("to cancel")
 }
 
 /// The menu on a screen, if one is waiting: options under a selection cursor
@@ -91,7 +95,12 @@ pub fn parse_prompt(screen: &str) -> Option<TerminalPrompt> {
     // The last cursor on screen is the live one.
     let cur = lines
         .iter()
-        .rposition(|l| unframe(l).starts_with(CURSORS))?;
+        .enumerate()
+        .rposition(|(i, l)| {
+            let t = unframe(l);
+            t.starts_with(['❯', '›'])
+                || (t.starts_with('>') && lines[i..].iter().any(|l| l.contains(AGY_FOOTER)))
+        })?;
     let label_of = |l: &str| unframe(l).trim_start_matches(CURSORS).trim().to_string();
     // Options line up with the cursor line's text; wrapped labels sit further right.
     let cursor_col = column(lines[cur])?;
@@ -195,6 +204,27 @@ pub fn parse_prompt(screen: &str) -> Option<TerminalPrompt> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn antigravity_menus() {
+        let p = parse_prompt(
+            "> Run the shell command: touch x\n\nCommand\n──────────\n\nRequesting permission for:\n   touch x\n\n\
+             Run this command?\n> 1. Yes, run command\n  2. Yes, and always allow\n  3. No, cancel\n\n\
+             \u{20} ↑/↓ Navigate · tab Amend · ctrl+g edit/expand command\nesc to cancel      accept-edits",
+        )
+        .unwrap();
+        assert_eq!(p.question, "Run this command?");
+        assert_eq!(p.detail, ["Requesting permission for:", "touch x"]);
+        assert_eq!((p.options.len(), p.options[2].label.as_str(), p.selected), (3, "No, cancel", 0));
+        let p = parse_prompt(
+            "Do you trust the contents of this project?\n\nIt needs permission.\n\n  Yes, I trust this folder\n> No, exit\n\n  ↑/↓ Navigate · enter Confirm",
+        )
+        .unwrap();
+        assert_eq!(p.question, "Do you trust the contents of this project?");
+        assert_eq!((p.options.len(), p.selected), (2, 1));
+        // What the person is typing while it works isn't a menu.
+        assert_eq!(parse_prompt("⣽  Running command...\n─────\n> one\n  two\n─────\nesc to cancel      auto"), None);
+    }
 
     const PROMPT: &str = "\
  ✻ Welcome to Claude Code

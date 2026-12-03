@@ -73,6 +73,10 @@ pub fn brief_agent(manager: &Manager) {
             }
         })),
     }));
+    // Only for people who have Antigravity: don't create ~/.gemini for the others.
+    if cs_session::antigravity::config_dir().is_some_and(|d| d.parent().is_some_and(|p| p.exists())) {
+        manager.install_antigravity_plugin();
+    }
 }
 
 /// Start the local stack in the background, unless the memory graph is

@@ -180,7 +180,9 @@ export function TerminalView({ session, active }: { session: SessionInfo; active
       <div ref={hostRef} data-testid="terminal" className="min-h-0 flex-1 pt-3 pr-1 pl-4" />
       {session.status === "exited" && (
         <div className="flex items-center justify-between gap-3 border-t border-line bg-canvas px-4 py-2.5">
-          <span className="text-[length:calc(12.5px*var(--cs-text,1))] text-dim">{session.shell ? "The shell exited." : "Claude stopped in this session."}</span>
+          <span className="text-[length:calc(12.5px*var(--cs-text,1))] text-dim">
+            {session.shell ? "The shell exited." : session.custom_command ? "The command exited." : "Claude stopped in this session."}
+          </span>
           <button
             type="button"
             data-testid="terminal-restart"

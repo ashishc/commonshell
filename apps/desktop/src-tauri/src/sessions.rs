@@ -232,7 +232,9 @@ pub async fn session(
     args: Value,
 ) -> Result<Value, String> {
     let m = manager.inner().clone();
-    if name == "create_agent" {
+    if name == "create_agent"
+        || (name == "create_engine" && args["engine"].as_str() == Some("antigravity"))
+    {
         crate::memory::ensure_stack();
     }
     // Starting and stopping processes blocks briefly; keep it off the IPC thread.

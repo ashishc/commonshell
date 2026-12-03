@@ -256,3 +256,92 @@ fn toolbox_kiro_sandboxes_itself() {
         assert!(cs_session::sandbox::sandboxes_itself(&home.join(bin)), "{bin}");
     }
 }
+
+/// Antigravity chat mode through Commonshell's Manager (`agy acp --agent commonshell`).
+#[test]
+#[ignore = "needs agy and an Antigravity login"]
+fn antigravity_chat_runs_through_manager() {
+    let (state, work) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let work_path = work.path().canonicalize().unwrap();
+    let m = manager(state.path());
+    let cs = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../../target/debug/cs")
+        .canonicalize()
+        .expect("build cs-cli first");
+    m.set_agent(Some(cs_session::AgentSetup {
+        args: Vec::new(),
+        note: String::new(),
+        mcp: vec![cs_session::acp::McpServer {
+            name: "commonshell".into(),
+            command: cs.display().to_string(),
+            args: vec!["mcp".into()],
+        }],
+        recall: None,
+        on_close: None,
+    }));
+    m.trust_folder(&work_path.to_string_lossy()).unwrap();
+    let s = m.create_engine(Some(work_path.to_string_lossy().into()), "antigravity").unwrap();
+    m.ensure(&s.id).unwrap();
+    wait_until("antigravity chat ready", 120, || {
+        let i = m.list().into_iter().find(|i| i.id == s.id).unwrap();
+        assert_ne!(i.status, cs_session::Status::Exited, "Antigravity exited: {:#?}", m.chat_log(&s.id).unwrap());
+        i.status == cs_session::Status::Ready
+    });
+    m.send(&s.id, "Reply with just the word PONG.").unwrap();
+    wait_until("a reply", 180, || {
+        let log = m.chat_log(&s.id).unwrap();
+        for i in &log {
+            if let ChatItem::Permission { request_id, decision: None, .. } = i {
+                m.respond(&s.id, request_id, Decision::Allow).unwrap();
+            }
+        }
+        matches!(log.last(), Some(ChatItem::Done { .. }))
+    });
+    let log = m.chat_log(&s.id).unwrap();
+    println!("antigravity log: {log:#?}");
+    assert!(
+        log.iter().any(|i| matches!(i, ChatItem::Text { text } if text.contains("PONG"))),
+        "expected PONG in chat log: {log:#?}"
+    );
+    m.shutdown();
+}
+
+/// `agy` started by hand in a shell tab, driven as a phone does: its
+/// conversation reads as chat, its questions can be answered, and a message
+/// sent to the tab gets a reply.
+#[test]
+#[ignore = "needs agy and an Antigravity login"]
+fn antigravity_in_a_shell_tab_is_a_chat() {
+    use cs_session::Status;
+    let (state, work) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let m = manager(state.path());
+    let s = m.create_shell(Some(work.path().canonicalize().unwrap().to_string_lossy().into())).unwrap();
+    m.ensure(&s.id).unwrap();
+    let info = || m.list().into_iter().find(|i| i.id == s.id).unwrap();
+    let question = |q: &str| info().prompt.is_some_and(|p| p.question.contains(q));
+    thread::sleep(Duration::from_secs(2));
+    m.write(&s.id, b"agy --mode accept-edits\r").unwrap();
+    wait_until("agy noticed", 60, || info().cli_agent.is_some());
+    wait_until("the trust question", 60, || question("trust"));
+    m.answer(&s.id, "1").unwrap();
+    wait_until("agy ready", 60, || info().status == Status::Ready && m.pty_screen(&s.id).unwrap().text.contains("Antigravity CLI"));
+    thread::sleep(Duration::from_secs(3));
+    m.send(&s.id, "Run the shell command `touch made.txt`, then reply with just the word PONG.").unwrap();
+    wait_until("busy", 30, || info().status == Status::Busy);
+    wait_until("the permission question", 120, || question("Run this command?"));
+    m.answer(&s.id, "1").unwrap();
+    wait_until("a reply", 120, || {
+        m.chat_log(&s.id).unwrap().iter().any(|i| matches!(i, ChatItem::Text { text } if text.contains("PONG")))
+    });
+    wait_until("ready again", 30, || info().status == Status::Ready);
+    assert!(work.path().join("made.txt").exists());
+    let log = m.chat_log(&s.id).unwrap();
+    assert!(matches!(&log[0], ChatItem::User { text } if text.starts_with("Run the shell command")), "{log:#?}");
+    // Stop ends the turn, not agy.
+    m.send(&s.id, "Write a 2000 word story about a lighthouse.").unwrap();
+    wait_until("busy", 30, || info().status == Status::Busy);
+    m.interrupt(&s.id).unwrap();
+    wait_until("stopped", 30, || info().status == Status::Ready);
+    assert!(info().cli_agent.is_some(), "agy quit");
+    m.shutdown();
+}

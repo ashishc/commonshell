@@ -1,9 +1,9 @@
 //! Coding agents the person starts by hand in a shell tab (`claude`,
-//! `kiro-cli chat`), and the conversations a phone reads as chat: Claude
-//! Code's transcripts and Kiro's saved chats.
+//! `kiro-cli chat`, `agy`), and the conversations a phone reads as chat: Claude
+//! Code's transcripts, and Kiro's and Antigravity's saved chats.
 //!
 //! A shell tab's foreground process is checked every couple of seconds (see
-//! `Manager::spawn_terminal_watcher`). When it is Claude Code or Kiro, the tab
+//! `Manager::spawn_terminal_watcher`). When it is one of these agents, the tab
 //! gets a [`CliAgent`], and its conversation file is found: from the
 //! command's own `--session-id`/`--resume`/`--resume-id`, or else the newest
 //! one for that folder started since the command was.
@@ -17,6 +17,7 @@ use std::time::{Duration, SystemTime};
 use serde::Serialize;
 use serde_json::{json, Value};
 
+use crate::antigravity;
 use crate::chat::{self, ChatItem};
 
 /// Which agent runs in a shell tab.
@@ -25,6 +26,7 @@ use crate::chat::{self, ChatItem};
 pub enum Engine {
     Claude,
     Kiro,
+    Antigravity,
 }
 
 /// A coding agent running in a shell tab, shown on `SessionInfo`.
@@ -43,6 +45,8 @@ pub enum Convo {
     Claude(String),
     /// `~/.kiro/sessions/<folder hash>/<id>/messages.jsonl`.
     Kiro(String),
+    /// `~/.gemini/antigravity-cli/brain/<id>/.system_generated/logs/transcript.jsonl`.
+    Antigravity(String),
 }
 
 impl Convo {
@@ -50,6 +54,7 @@ impl Convo {
         match self {
             Convo::Claude(id) => chat::transcript_path(id),
             Convo::Kiro(id) => kiro_messages_path(&kiro_root()?, id),
+            Convo::Antigravity(id) => antigravity::transcript_path(id),
         }
     }
 
@@ -61,6 +66,11 @@ impl Convo {
                 .and_then(|p| fs::read_to_string(p).ok())
                 .map(|t| parse_kiro(&t))
                 .unwrap_or_default(),
+            Convo::Antigravity(_) => self
+                .path()
+                .and_then(|p| fs::read_to_string(p).ok())
+                .map(|t| antigravity::parse_transcript(&t))
+                .unwrap_or_default(),
         }
     }
 
@@ -69,6 +79,7 @@ impl Convo {
         match self {
             Convo::Claude(id) => chat::load_history_tail(id, max_bytes),
             Convo::Kiro(_) => read_tail(&self.path()?, max_bytes, parse_kiro),
+            Convo::Antigravity(_) => read_tail(&self.path()?, max_bytes, antigravity::parse_transcript),
         }
     }
 }
@@ -182,7 +193,7 @@ fn kiro_kind(tool: &str) -> Option<&'static str> {
     })
 }
 
-/// What a command line runs: Claude Code or Kiro's chat, and the
+/// What a command line runs: Claude Code's, Kiro's or Antigravity's chat, and the
 /// conversation it names, if any. `args` as `ps` shows them.
 pub fn classify(args: &[&str]) -> Option<(Engine, Option<String>)> {
     let base = |s: &str| {
@@ -239,6 +250,16 @@ pub fn classify(args: &[&str]) -> Option<(Engine, Option<String>)> {
             Some((Engine::Kiro, flag(&["--resume-id"])))
         }
         "kiro-cli-chat" => Some((Engine::Kiro, flag(&["--resume-id"]))),
+        // Homebrew's `agy` runs a program called `antigravity`.
+        "agy" | "antigravity" => {
+            // `agy mcp …`, `agy acp` and one-shot prints aren't a chat.
+            if rest.first().is_some_and(|a| !a.starts_with('-'))
+                || rest.iter().any(|a| ["-p", "--print", "--prompt"].contains(a) || a.starts_with("--print=") || a.starts_with("--prompt="))
+            {
+                return None;
+            }
+            Some((Engine::Antigravity, flag(&["--conversation", "--resume", "-r"])))
+        }
         _ => None,
     }
 }
@@ -368,13 +389,13 @@ pub mod win {
         out
     }
 
-    /// The agent the shell `shell` started (Claude Code or Kiro), if any.
+    /// The agent the shell `shell` started (Claude Code, Kiro or Antigravity), if any.
     pub fn agent_child(procs: &HashMap<u32, (u32, String)>, shell: u32) -> Option<u32> {
         procs
             .iter()
             .filter(|(_, (parent, exe))| {
                 *parent == shell
-                    && ["claude.exe", "kiro-cli.exe", "kiro-cli-chat.exe"].iter().any(|n| exe.eq_ignore_ascii_case(n))
+                    && ["claude.exe", "kiro-cli.exe", "kiro-cli-chat.exe", "agy.exe", "antigravity.exe"].iter().any(|n| exe.eq_ignore_ascii_case(n))
             })
             .map(|(pid, _)| *pid)
             .min()
@@ -514,6 +535,37 @@ pub fn find_kiro(root: &Path, cwd: &Path, since: SystemTime, taken: &[String]) -
     best.map(|(_, id)| id)
 }
 
+/// The Antigravity conversation process `pid` has open: it holds
+/// `presence/<id>.lock` for it, also when it continued an old one (`agy -c`).
+#[cfg(not(windows))]
+pub fn find_antigravity(pid: i32, _since: SystemTime, _taken: &[String]) -> Option<String> {
+    let out = std::process::Command::new("/usr/sbin/lsof")
+        .args(["-a", "-p", &pid.to_string(), "-Fn"])
+        .stdin(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .output()
+        .ok()?;
+    antigravity_lock(&String::from_utf8_lossy(&out.stdout))
+}
+
+/// Windows doesn't say which files a process has open: the newest
+/// conversation changed since it started that no other tab has.
+#[cfg(windows)]
+pub fn find_antigravity(_pid: i32, since: SystemTime, taken: &[String]) -> Option<String> {
+    let saved = antigravity::saved_sessions_in(&antigravity::cli_brain_dir()?);
+    antigravity::new_session(&saved, since.checked_sub(SLACK).unwrap_or(since), taken)
+}
+
+/// The conversation id in `lsof -Fn` output with a presence lock in it.
+#[cfg(any(not(windows), test))]
+fn antigravity_lock(lsof: &str) -> Option<String> {
+    lsof.lines().find_map(|l| {
+        let (dir, file) = l.strip_prefix('n')?.rsplit_once('/')?;
+        let id = file.strip_suffix(".lock").filter(|id| safe_id(id))?;
+        dir.ends_with("/antigravity-cli/presence").then(|| id.to_string())
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -523,6 +575,25 @@ mod tests {
         let _ = fs::remove_dir_all(&d);
         fs::create_dir_all(&d).unwrap();
         d
+    }
+
+    #[test]
+    fn notices_antigravity_started_by_hand() {
+        let brew = "/opt/homebrew/Caskroom/antigravity-cli/1.5.16,52/antigravity";
+        assert_eq!(classify(&[brew, "-c"]), Some((Engine::Antigravity, None)));
+        assert_eq!(classify(&["agy"]), Some((Engine::Antigravity, None)));
+        assert_eq!(
+            classify(&["agy", "--agent", "commonshell", "--conversation", "c1"]),
+            Some((Engine::Antigravity, Some("c1".into())))
+        );
+        assert_eq!(classify(&["agy", "-r", "c1"]), Some((Engine::Antigravity, Some("c1".into()))));
+        assert_eq!(classify(&["agy", "--conversation=c1"]), Some((Engine::Antigravity, Some("c1".into()))));
+        for not_chat in [&["agy", "acp"][..], &["agy", "mcp", "list"], &["agy", "-p", "hi"]] {
+            assert_eq!(classify(not_chat), None, "{not_chat:?}");
+        }
+        let open = "p6188\nfcwd\nn/Users/me\nf42\nn/Users/me/.gemini/antigravity-cli/presence\nf99\nn/Users/me/.gemini/antigravity-cli/presence/5283-ab.lock\n";
+        assert_eq!(antigravity_lock(open), Some("5283-ab".into()));
+        assert_eq!(antigravity_lock("n/x/other/5283.lock\n"), None);
     }
 
     #[cfg(windows)]

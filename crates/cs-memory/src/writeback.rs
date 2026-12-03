@@ -252,8 +252,9 @@ pub fn summarise_new(
         .write(true)
         .open(cfg.home.join("summary.lock"))?;
     lock.lock()?;
-    let text = std::fs::read_to_string(transcript)
+    let raw = std::fs::read_to_string(transcript)
         .with_context(|| format!("read transcript {}", transcript.display()))?;
+    let text = crate::antigravity::normalize_transcript(&raw);
     let mark = format!("summarised:{session_id}");
     let (part, total) = unsummarised(ledger, session_id, &text)?;
     if part.is_empty() {

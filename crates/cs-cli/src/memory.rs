@@ -116,7 +116,7 @@ pub enum MemoryAction {
         #[arg(long)]
         cwd: PathBuf,
     },
-    /// Claude Code hook entry point (reads the hook JSON on stdin)
+    /// Claude Code / Antigravity hook entry point (reads the hook JSON on stdin)
     #[command(hide = true)]
     Hook {
         #[arg(value_enum)]
@@ -125,6 +125,9 @@ pub enum MemoryAction {
         /// context as it is) instead of Claude Code's JSON.
         #[arg(long)]
         plain: bool,
+        /// Read Antigravity's camelCase hook payload and reply in its format.
+        #[arg(long)]
+        antigravity: bool,
     },
     /// The background job started by the hooks
     #[command(hide = true)]
@@ -401,7 +404,7 @@ fn run_blocking(action: MemoryAction) -> Result<()> {
                 hooks::log(&cfg, &format!("summary {session} failed: {e:#}"));
             }
         }
-        MemoryAction::Hook { event, plain } => hook(&cfg, event, plain),
+        MemoryAction::Hook { event, plain, antigravity } => hook(&cfg, event, plain, antigravity),
         MemoryAction::Worker { phase } => {
             let result = hooks::run_worker(&cfg, phase.into());
             // Team library: upload what is queued; at session start also pull
@@ -446,10 +449,18 @@ fn library_step(pull: bool) -> Result<String> {
 
 /// Hooks never fail the session: errors go to the memory log and the hook
 /// exits 0 with no output.
-fn hook(cfg: &Config, event: HookEvent, plain: bool) {
+fn hook(cfg: &Config, event: HookEvent, plain: bool, antigravity: bool) {
     let mut raw = String::new();
     let _ = std::io::stdin().read_to_string(&mut raw);
     if std::env::var_os(hooks::HOOKS_OFF).is_some() {
+        if antigravity {
+            println!("{{}}");
+        }
+        return;
+    }
+    let value: serde_json::Value = serde_json::from_str(&raw).unwrap_or_default();
+    if antigravity || cs_memory::antigravity::is_antigravity_payload(&value) {
+        hook_antigravity(cfg, event, &value);
         return;
     }
     if let HookEvent::Research = event {
@@ -529,6 +540,94 @@ fn hook(cfg: &Config, event: HookEvent, plain: bool) {
         Ok(Some(out)) => println!("{out}"),
         Ok(None) => {}
         Err(e) => hooks::log(cfg, &format!("hook error: {e:#}")),
+    }
+}
+
+/// Antigravity (`agy`) hook handler: translates camelCase payloads to
+/// Commonshell's learning-memory hooks and replies in Antigravity's JSON schema.
+fn hook_antigravity(cfg: &Config, event: HookEvent, value: &serde_json::Value) {
+    use cs_memory::antigravity;
+    match event {
+        HookEvent::Research => {
+            let Some((norm, is_cmd)) = antigravity::normalize_tool_call(value) else {
+                println!("{{\"decision\":\"allow\"}}");
+                return;
+            };
+            let task = hooks::last_prompt(cfg, norm["session_id"].as_str().unwrap_or_default());
+            let reply = cs_memory::research::research_hook_reply(
+                Ledger::open(&cfg.ledger_path()),
+                &norm,
+                cfg.research_reuse,
+                task.as_deref(),
+            )
+            .or_else(|| cs_memory::trim::rewrite(&norm));
+            match reply {
+                Some(r) => println!("{}", antigravity::format_pre_tool_reply(&r, is_cmd)),
+                None => println!("{{\"decision\":\"allow\"}}"),
+            }
+        }
+        HookEvent::ToolFailure => {
+            if let Some(err) = value["error"].as_str().filter(|e| !e.trim().is_empty()) {
+                let input = antigravity::parse_hook_input(value);
+                let raw_err = serde_json::json!({"error": err, "is_interrupt": false});
+                match Ledger::open(&cfg.ledger_path())
+                    .and_then(|l| cs_memory::hints::on_failure(cfg, &l, &input, &raw_err))
+                {
+                    Ok(Some(text)) => antigravity::save_pending_hint(cfg, &input.session_id, &text),
+                    Ok(None) => {}
+                    Err(e) => hooks::log(cfg, &format!("hook error (agy PostToolUse): {e:#}")),
+                }
+            }
+            println!("{{}}");
+        }
+        HookEvent::SessionStart => {
+            let input = antigravity::parse_hook_input(value);
+            let mut texts = Vec::new();
+            match hooks::session_start(cfg, &input, &cs_bin()) {
+                Ok(Some(out)) => {
+                    if let Some(text) = plain_context(&out) {
+                        texts.push(text);
+                    }
+                }
+                Ok(None) => {}
+                Err(e) => hooks::log(cfg, &format!("hook error (agy SessionStart): {e:#}")),
+            }
+            println!("{}", antigravity::inject_steps_json(&texts).unwrap_or_else(|| "{}".into()));
+        }
+        HookEvent::Prompt => {
+            let input = antigravity::parse_hook_input(value);
+            let mut texts = Vec::new();
+            if let Some(hint) = antigravity::take_pending_hint(cfg, &input.session_id) {
+                texts.push(hint);
+            }
+            if antigravity::should_run_prompt(cfg, &input, value) {
+                match hooks::prompt_submit(cfg, &input) {
+                    Ok(Some(out)) => {
+                        if let Some(text) = plain_context(&out) {
+                            texts.push(text);
+                        }
+                    }
+                    Ok(None) => {}
+                    Err(e) => hooks::log(cfg, &format!("hook error (agy PreInvocation): {e:#}")),
+                }
+            }
+            println!("{}", antigravity::inject_steps_json(&texts).unwrap_or_else(|| "{}".into()));
+        }
+        HookEvent::Stop => {
+            let input = antigravity::parse_hook_input(value);
+            if let Err(e) = hooks::turn_end(cfg, &input, &cs_bin()) {
+                hooks::log(cfg, &format!("hook error (agy Stop): {e:#}"));
+            }
+            println!("{{}}");
+        }
+        HookEvent::SessionEnd => {
+            let input = antigravity::parse_hook_input(value);
+            if let Err(e) = hooks::session_end(cfg, &input, &cs_bin()) {
+                hooks::log(cfg, &format!("hook error (agy SessionEnd): {e:#}"));
+            }
+            println!("{{}}");
+        }
+        HookEvent::Permission | HookEvent::SubagentStart => println!("{{}}"),
     }
 }
 
