@@ -41,6 +41,8 @@ check(/script-src 'self' 'wasm-unsafe-eval';/.test(policy), "the page's policy a
 // 2. The page in Chrome.
 const headers = {};
 let at = "";
+// Without no-transform, Cloudflare adds its own analytics script to the page as it passes.
+check(/^\/\n  Cache-Control: public, .*no-transform$/m.test(readFileSync(join(dist, "_headers"), "utf8")), "nobody on the way may add to the page");
 for (const line of readFileSync(join(dist, "_headers"), "utf8").split("\n")) {
   if (/^\S/.test(line)) at = line.trim();
   else if (line.trim() && at === "/*") headers[line.slice(0, line.indexOf(":")).trim()] = line.slice(line.indexOf(":") + 1).trim();
