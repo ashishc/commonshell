@@ -226,6 +226,8 @@ fn handle(
                     cs_memory::knowledge::summary(&ledger)
                 })(),
                 // The Mac app's usage counts (src-tauri/src/telemetry.rs), in this bridge's home.
+                "telemetry_enabled" => Ok(json!(cs_core::telemetry::enabled())),
+                "telemetry_set" => cs_core::telemetry::set_enabled(args["on"] == json!(true)).map(|()| json!(null)),
                 "telemetry_panel" => {
                     if let Some(panel) = cs_core::telemetry::panel(args["panel"].as_str().unwrap_or_default()) {
                         cs_core::telemetry::record(cs_core::telemetry::Event::PanelViewed { panel });

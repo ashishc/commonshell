@@ -49,7 +49,7 @@
   </div>
   <div class="mode-more" data-for="remote" hidden>
     <label for="ssh-host" class="muted">The machine your agent runs on (host name or IP):</label>
-    <div class="cmd"><input id="ssh-host" type="text" placeholder="dev-dsk-you-1a-12345678.us-east-1.amazon.com" spellcheck="false" autocomplete="off"><button id="tunnel-go" class="primary">Connect</button></div>
+    <div class="cmd"><input id="ssh-host" type="text" placeholder="you@dev-box.example.com" spellcheck="false" autocomplete="off"><button id="tunnel-go" class="primary">Connect</button></div>
     <p id="tunnel-state" class="muted" role="status"></p>
     <div id="tunnel-setup" hidden>
       <p class="muted">One-time setup: let Browser Link open the tunnel. Run this here, then reload the extension:</p>
@@ -102,6 +102,9 @@
   <label for="domains" class="muted">Allowed sites (empty: any site). Subdomains count.</label>
   <input id="domains" type="text" placeholder="example.com, mysite.dev" spellcheck="false" autocomplete="off">
   <div class="buttons"><button id="save-access">Save</button></div>
+  <h2>Privacy</h2>
+  <label class="check"><input type="checkbox" id="share-usage"> Share anonymous usage counts</label>
+  <p class="muted">Off unless you tick it. How many sessions and tests ran, with a random ID, the version and your operating system. Never a page, site or anything you type.</p>
 
   </div>
 

@@ -39,8 +39,14 @@ async fn main() -> anyhow::Result<()> {
     });
     let manager = Manager::open(dir.join("sessions"), sink)?;
     manager.set_settings(Settings {
-        // Tasks are chats all the same.
+        // Tasks are chats that ask, all the same.
         mode: cs_session::Mode::Terminal,
+        // A test Mac: your own agent, on whatever this `claude` is signed in with.
+        agent_tasks: cs_session::tasks::AgentTasks {
+            own_agents: true,
+            billing: cs_session::tasks::Billing::ClaudeLogin,
+            ..Default::default()
+        },
         claude_path: Some(claude.clone()),
         auto_titles: false,
         ..Settings::default()

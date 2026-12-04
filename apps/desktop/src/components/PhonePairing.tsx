@@ -10,8 +10,8 @@ export const DEFAULT_PHONE_WEB = "https://app.commonshell.com";
 /**
  * Settings → Phone: pair a phone to continue sessions from it, in the phone
  * web app (any iPhone or Android browser, installable to the home screen). The
- * phone connects peer to peer over the sync link (iroh): end-to-end encrypted,
- * from any network, no account or server of ours.
+ * phone connects over the sync link (iroh), end-to-end encrypted, from any
+ * network. A browser always goes through a relay, which can't read it.
  */
 export function PhonePairing(props: {
   /** Where the phone web app is (Settings → Phone). */
@@ -102,8 +102,8 @@ export function PhonePairing(props: {
           <div className="min-w-0">
             <p className="text-[length:calc(13px*var(--cs-text,1))] font-medium text-fg">Continue sessions from your phone</p>
             <p className="mt-0.5 max-w-md text-[length:calc(12px*var(--cs-text,1))] text-dim">
-              In your phone's browser, on iPhone or Android: no app store. It connects straight to this {computer}, end-to-end
-              encrypted, from any network. No account or server.
+              In your phone's browser, on iPhone or Android: no app store. It connects to this {computer} from any network,
+              end-to-end encrypted: it passes through a relay, but no server can read it, and you can check it. No account.
             </p>
           </div>
           {!invite && (

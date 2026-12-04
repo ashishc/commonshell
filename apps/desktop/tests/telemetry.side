@@ -5,7 +5,8 @@
   "url": "http://127.0.0.1:4871",
   "tests": [
     {
-      "name": "telemetry: counting is always on, and About says what is counted",
+      "id": "telemetry-off",
+      "name": "telemetry: off by default, and About says so",
       "commands": [
         {
           "command": "setWindowSize",
@@ -24,18 +25,13 @@
         },
         {
           "command": "waitForElementPresent",
-          "target": "css=[data-testid=telemetry-note]",
+          "target": "css=[data-testid=telemetry-switch]",
           "value": "10000"
         },
         {
-          "command": "assertText",
-          "target": "css=[data-testid=telemetry-note]",
-          "value": "Always on"
-        },
-        {
-          "command": "assertElementNotPresent",
-          "target": "css=[data-testid=telemetry-switch]",
-          "value": ""
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=telemetry-switch][aria-checked=false]:not([disabled])",
+          "value": "5000"
         },
         {
           "command": "click",
@@ -64,19 +60,14 @@
         },
         {
           "command": "executeScript",
-          "target": "if (document.body.textContent.includes('To stop counting')) throw new Error('About still says how to stop counting'); return true",
-          "value": ""
-        },
-        {
-          "command": "executeScript",
-          "target": "if (!document.body.textContent.includes('Counting is always on')) throw new Error('About does not say counting is always on'); return true",
+          "target": "const t=document.body.textContent.replace(/\\s+/g,' '); if (!t.includes('Usage counts are off until you turn them on')) throw new Error('About does not say counts are off by default'); if (/always on/i.test(t)) throw new Error('About still says always on'); return true",
           "value": ""
         }
       ]
     },
     {
-      "id": "telemetry-always-on-team",
-      "name": "telemetry: there is no switch, and opening Team is counted",
+      "id": "telemetry-on",
+      "name": "telemetry: turned on, opening Team is counted",
       "commands": [
         {
           "command": "setWindowSize",
@@ -95,13 +86,23 @@
         },
         {
           "command": "waitForElementPresent",
-          "target": "css=[data-testid=telemetry-note]",
+          "target": "css=[data-testid=telemetry-switch]",
           "value": "10000"
         },
         {
-          "command": "assertElementNotPresent",
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=telemetry-switch][aria-checked=false]:not([disabled])",
+          "value": "5000"
+        },
+        {
+          "command": "click",
           "target": "css=[data-testid=telemetry-switch]",
           "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=telemetry-switch][aria-checked=true]",
+          "value": "5000"
         },
         {
           "command": "click",
@@ -111,6 +112,47 @@
         {
           "command": "waitForElementPresent",
           "target": "css=[data-testid=settings-tab-team][aria-selected=true]",
+          "value": "5000"
+        }
+      ]
+    },
+    {
+      "id": "telemetry-off-again",
+      "name": "telemetry: turned off again",
+      "commands": [
+        {
+          "command": "setWindowSize",
+          "target": "1280x1000",
+          "value": ""
+        },
+        {
+          "command": "open",
+          "target": "/",
+          "value": ""
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=view-settings]",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=telemetry-switch]",
+          "value": "10000"
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=telemetry-switch][aria-checked=true]",
+          "value": "5000"
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=telemetry-switch]",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=telemetry-switch][aria-checked=false]:not([disabled])",
           "value": "5000"
         }
       ]

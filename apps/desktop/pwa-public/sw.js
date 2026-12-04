@@ -7,10 +7,11 @@
 //   (it shows the session already). Tapping one opens its session.
 
 // v2: v1 could hold the page under an asset's name (see below).
-const CACHE = "commonshell-v2";
+// v3: drops the cached page that loaded the analytics script.
+const CACHE = "commonshell-v3";
 
 self.addEventListener("install", (event) => {
-  event.waitUntil(caches.open(CACHE).then((c) => c.addAll(["/", "/manifest.webmanifest", "/icon-192.png"])));
+  event.waitUntil(caches.open(CACHE).then((c) => c.addAll(["/", "/theme.js", "/manifest.webmanifest", "/icon-192.png"])));
   self.skipWaiting();
 });
 

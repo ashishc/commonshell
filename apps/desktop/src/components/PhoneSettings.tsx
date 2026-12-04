@@ -2,6 +2,7 @@ import { Laptop, Minus, Plus } from "lucide-react";
 import { useEffect, useState } from "react";
 import { TEXT_SCALE_MAX, TEXT_SCALE_MIN, TEXT_SCALE_STEP, type ThemePref, phoneTextScale, phoneTheme, setPhoneTextScale, setPhoneTheme } from "../theme";
 import { type ScheduleSettings, schedules } from "../schedule";
+import { setUsageOn, usageOn } from "../pwa/track";
 import { ScreenHeader, Section, Segmented, Switch, ToggleRow, phoneInput } from "./PhoneUi";
 
 // The phone's Settings tab: how this phone looks, how scheduled sessions run on
@@ -29,6 +30,8 @@ export function PhoneSettings(props: { macName: string; /** Inside Settings → 
   }, []);
 
   const dirty = saved !== null && draft !== null && JSON.stringify(saved) !== JSON.stringify(draft);
+
+  const [usage, setUsage] = useState(usageOn);
 
   const save = async () => {
     if (!draft) return;
@@ -108,6 +111,24 @@ export function PhoneSettings(props: { macName: string; /** Inside Settings → 
             Keep the agent on track: this is how sessions, schedules and memory will read on this phone.
           </p>
         </div>
+      </Section>
+
+      <Section label="Privacy">
+        <ToggleRow
+          title="Share anonymous usage counts"
+          detail="Off unless you turn it on. Counts only, such as opening the app or a tab. Never what you type, or any name."
+        >
+          <span data-testid="phone-usage">
+            <Switch
+              label="Share anonymous usage counts"
+              on={usage}
+              onChange={(on) => {
+                setUsageOn(on);
+                setUsage(usageOn());
+              }}
+            />
+          </span>
+        </ToggleRow>
       </Section>
 
       <Section label="Scheduled sessions">

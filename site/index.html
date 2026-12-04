@@ -70,7 +70,7 @@
           {
             "@type": "Question",
             "name": "Does Commonshell send my code to Commonshell?",
-            "acceptedAnswer": { "@type": "Answer", "text": "No. Tasks, learnings and project files stay on your Mac under ~/.commonshell. If you join a team, what is learned on your projects syncs directly with your teammates; you can turn that off. Anonymous usage counts never include prompts, code, or file and project names. Claude Code talks to Anthropic under your own account." }
+            "acceptedAnswer": { "@type": "Answer", "text": "No. Tasks, learnings and project files stay on your Mac under ~/.commonshell. If you join a team, what is learned on your projects syncs with your teammates, end-to-end encrypted; you can turn that off. Usage counts are off unless you turn them on, and never include prompts, code, or file and project names. Claude Code talks to Anthropic under your own account." }
           },
           {
             "@type": "Question",
@@ -367,7 +367,7 @@
         <li><span class="ico"><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/></svg></span><div><strong>Learning memory</strong><span>What worked, failed or was decided is saved with its reason and recalled when the next session opens.</span></div></li>
         <li><span class="ico"><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/><path d="m8 11 2 2 4-4"/></svg></span><div><strong>Research reuse</strong><span>A checked web answer is reused with its date and source instead of being looked up again.</span></div></li>
         <li><span class="ico"><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="6"/><path d="M18.09 10.37A6 6 0 1 1 10.34 18"/><path d="M7 6h1v4"/><path d="m16.71 13.88.7.71-2.82 2.82"/></svg></span><div><strong>Fewer tokens</strong><span>An hour-long prompt cache and earlier compaction cut what you pay. The title bar shows what was saved.</span></div></li>
-        <li><span class="ico"><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="20" x="5" y="2" rx="2"/><path d="M12 18h.01"/></svg></span><div><strong>Phone access</strong><span>Reach your sessions from your phone over an encrypted link to your Mac, with alerts when one waits for you.</span></div></li>
+        <li><span class="ico"><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="20" x="5" y="2" rx="2"/><path d="M12 18h.01"/></svg></span><div><strong>Phone access</strong><span>Reach your sessions from your phone over an end-to-end encrypted link that no server can read, with alerts when one waits for you.</span></div></li>
         <li><span class="ico"><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m3 17 2 2 4-4"/><path d="m3 7 2 2 4-4"/><path d="M13 6h8"/><path d="M13 12h8"/><path d="M13 18h8"/></svg></span><div><strong>Projects and task plans</strong><span>Goals break into tasks with status and attempts. Plans are checked before they are saved.</span></div></li>
         <li><span class="ico"><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg></span><div><strong>Scheduled sessions</strong><span>Run a session later, or on a repeat.</span></div></li>
         <li><span class="ico"><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 14 1.5-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.54 6a2 2 0 0 1-1.95 1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H18a2 2 0 0 1 2 2v2"/></svg></span><div><strong>Files beside the chat</strong><span>Browse, edit and diff the session's folder. Git changes are marked.</span></div></li>
@@ -411,7 +411,7 @@
           <img class="pic-mac" src="/img/app-memory.png" width="1440" height="757" loading="lazy" alt="The Memory screen: what agents learned, failures remembered and how far to trust each learning">
         </div>
         <div class="benefit">
-          <div class="benefit-text"><h3>Step away. Your sessions come with you.</h3><p>Follow a session, answer it or start a new one from your phone, over an encrypted link to your Mac. You get an alert when one is waiting for you.</p></div>
+          <div class="benefit-text"><h3>Step away. Your sessions come with you.</h3><p>Follow a session, answer it or start a new one from your phone, over an end-to-end encrypted link that no server can read. You get an alert when one is waiting for you.</p></div>
           <img class="pic-phone" src="/img/app-phone-list.png" width="780" height="1688" loading="lazy" alt="The phone listing the sessions running on the Mac">
         </div>
       </div>
@@ -441,11 +441,11 @@
     <section class="wrap block" aria-labelledby="privacy-h">
       <div class="privacy">
         <p class="kicker">Privacy</p>
-        <h2 id="privacy-h">Your code and your learnings stay on your Mac.</h2>
+        <h2 id="privacy-h">Your learnings are stored on your Mac.</h2>
         <ul>
           <li>Tasks, learnings and project files are stored under <code>~/.commonshell</code> on your Mac.</li>
-          <li>Learnings are private until you join a team. Then what is learned on your projects syncs with your team, directly between your machines. Personal tasks stay on yours, and you can turn syncing off.</li>
-          <li>Anonymous usage counts (for example, how often the app opens) never include prompts, code, or file and project names. Settings → About lists every event.</li>
+          <li>Learnings are private until you join a team. Then what is learned on your projects syncs with your team, end-to-end encrypted, so no server can read it. Personal tasks stay on yours, and you can turn syncing off.</li>
+          <li>Usage counts (for example, how often the app opens) are off unless you turn them on, and never include prompts, code, or file and project names. Settings → About lists every event.</li>
           <li>Your Anthropic API key is read from the environment or the macOS keychain, never written to disk by the app, and never synced.</li>
         </ul>
       </div>
@@ -474,7 +474,7 @@
         </details>
         <details>
           <summary>Does it send my code to Commonshell?</summary>
-          <p>No. Tasks, learnings and project files stay on your Mac. If you join a team, what is learned on your projects syncs directly with your teammates; you can turn that off. Anonymous usage counts never include prompts, code, or file and project names. Claude Code talks to Anthropic under your own account.</p>
+          <p>No. Tasks, learnings and project files stay on your Mac. If you join a team, what is learned on your projects syncs with your teammates, end-to-end encrypted; you can turn that off. Usage counts are off unless you turn them on, and never include prompts, code, or file and project names. Claude Code talks to Anthropic under your own account.</p>
         </details>
         <details>
           <summary>Is Claude Code included?</summary>

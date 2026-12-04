@@ -1,7 +1,7 @@
 //! Sends the usage counts the app has recorded (`cs_core::telemetry`) to Analite.
-//! Sending stops when the person switches counting off in Settings. Only the fixed
-//! events in that module are ever in the outbox, so this file only moves them and
-//! adds the app version and platform.
+//! Off until the person turns usage counts on in Settings, and it stops when they turn
+//! them off. Only the fixed events in that module are ever in the outbox, so this file
+//! only moves them and adds the app version and platform.
 
 use std::collections::HashMap;
 use std::path::Path;
@@ -107,9 +107,17 @@ pub async fn flush() {
 /// Send the outbox in `dir` to `endpoint`, a batch at a time. Each batch leaves the
 /// outbox only once the collector has accepted it. Stops at the first refused batch,
 /// which stays for next time. Returns false when something is left to send.
+/// Makes no request, and no install ID, unless the person turned usage counts on.
 pub async fn flush_in(dir: &Path, endpoint: &str) -> bool {
+    if !telemetry::enabled_in(dir) {
+        return true;
+    }
     let Ok(uid) = telemetry::install_id_in(dir) else { return false };
     loop {
+        // Turned off while a batch was on its way: send no more.
+        if !telemetry::enabled_in(dir) {
+            return true;
+        }
         let Ok(lines) = telemetry::pending_in(dir) else { return false };
         if lines.is_empty() {
             return true;
@@ -125,8 +133,13 @@ pub async fn flush_in(dir: &Path, endpoint: &str) -> bool {
     }
 }
 
-/// Count this launch, then send what is waiting now and every few minutes.
+/// Count this launch, then send what is waiting now and every few minutes. Each step
+/// does nothing while usage counts are off.
 pub fn spawn() {
+    // An ID or counts from a version that counted without asking.
+    if !telemetry::enabled() {
+        let _ = telemetry::set_enabled(false);
+    }
     telemetry::record(Event::AppOpened);
     tauri::async_runtime::spawn(async {
         loop {
@@ -134,6 +147,18 @@ pub fn spawn() {
             tokio::time::sleep(EVERY).await;
         }
     });
+}
+
+/// Whether the person turned usage counts on.
+#[tauri::command]
+pub fn telemetry_enabled() -> bool {
+    telemetry::enabled()
+}
+
+/// Turn usage counts on or off (Settings → General → Privacy).
+#[tauri::command]
+pub fn telemetry_set(on: bool) -> Result<(), String> {
+    telemetry::set_enabled(on).map_err(|e| e.to_string())
 }
 
 /// The UI reports which panel is open. Names outside the fixed list are ignored.
@@ -196,7 +221,9 @@ mod send_tests {
         serde_json::from_slice(&buf[head_end..head_end + length]).unwrap()
     }
 
+    /// `dir` with usage counts turned on, and `events` waiting.
     fn outbox_with(dir: &Path, events: &[Event]) {
+        telemetry::set_enabled_in(dir, true).unwrap();
         for event in events {
             telemetry::record_in(dir, *event).unwrap();
         }
@@ -237,6 +264,19 @@ mod send_tests {
 
         assert!(!tauri::async_runtime::block_on(flush_in(dir.path(), &url)));
         assert_eq!(telemetry::pending_in(dir.path()).unwrap().len(), 2);
+    }
+
+    #[test]
+    fn nothing_is_sent_and_no_id_is_made_while_usage_counts_are_off() {
+        let dir = tempfile::tempdir().unwrap();
+        // Counts left by a version that didn't ask.
+        std::fs::create_dir_all(dir.path().join("telemetry")).unwrap();
+        std::fs::write(dir.path().join("telemetry/outbox.jsonl"), "{\"e\":\"app_opened\",\"ep\":\"{}\"}\n").unwrap();
+        let (url, bodies) = collector(202);
+
+        assert!(tauri::async_runtime::block_on(flush_in(dir.path(), &url)));
+        assert!(bodies.lock().unwrap().is_empty(), "no request");
+        assert!(!dir.path().join("telemetry/install-id").exists(), "no ID");
     }
 
     #[test]

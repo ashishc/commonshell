@@ -1,6 +1,7 @@
 #!/bin/sh
 # Fails if a tracked file holds something that must not be published: real home
-# paths, old or private product names, private dashboards, or secrets. Run it
+# paths, old or private product names, private dashboards, secrets, or closed-source
+# files, and if it repeats a privacy claim that isn't true. Run it
 # before publishing and in test-all.sh. Fake paths in fixtures use /Users/me or
 # /Users/sam; anything else under /Users/ or /home/ is someone's real machine.
 set -e
@@ -28,5 +29,16 @@ fi
 check "an old product name" 'hindwise|kiyaan|\bpf-(core|cli|session|web|sync|team|memory|remote|library)\b'
 check "a private key or token" '-----BEGIN (RSA |EC |OPENSSH )?PRIVATE KEY-----|sk-ant-[a-z0-9]|ghp_[A-Za-z0-9]{20}|AKIA[0-9A-Z]{16}' \
   ':!crates/cs-memory/src/secrets.rs' ':!crates/cs-memory/src/learnlog.rs'
+# Files that stay out of the open-source repository: the Muse connector (closed source,
+# kept in a repository of its own) and internal notes.
+closed=$(git ls-files crates/cs-muse scripts/build-muse-extension.sh '*.mcpb' docs/open-source-validation.md docs/anthropic-letter-draft.md)
+if [ -n "$closed" ]; then
+  echo "check-public: not for the public repository" >&2
+  echo "$closed" >&2
+  fail=1
+fi
+# Claims that aren't true: a relay is a server, and it often carries the traffic.
+check "a false privacy claim" 'goes straight to your|connects straight to|straight between your|no (commonshell )?server in between|no account or server|there is no server|no server and no (account|hosted)' \
+  ':!docs/research'
 if [ "$fail" = 0 ]; then echo "check-public: nothing private found"; fi
 exit $fail

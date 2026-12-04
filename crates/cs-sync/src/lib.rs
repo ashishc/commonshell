@@ -1,6 +1,6 @@
 //! Peer-to-peer sync between one person's devices over iroh: QUIC connections
 //! authenticated by each device's key, with hole punching and an encrypted
-//! relay fallback. There is no server that stores data.
+//! relay fallback. No server stores or can read the data.
 //!
 //! Pairing: one device shows an invite (a QR code or text) holding its address
 //! and a one-time token. The other device dials that address, which pins the

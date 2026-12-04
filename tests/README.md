@@ -95,7 +95,7 @@ Don't write a whole `.side` file in one go.
 
 ## Publishing the test library
 
-The repository is MIT-licensed (`LICENSE`). Before publishing it or any part of it, run
+The repository is under the Apache License 2.0 (`LICENSE`). Before publishing it or any part of it, run
 `scripts/check-public.sh`: it fails on a real home folder (fixtures use `/Users/me` or
 `/Users/sam`), an old product name, or a private key or token in a tracked file.
 `tests/experiments/` holds one-off explorations against live sites (Commonshell's own

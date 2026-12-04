@@ -24,13 +24,44 @@ pub fn available(cfg: &Config) -> bool {
     cfg.llm.api_key.is_some() || claude_bin().is_some()
 }
 
+/// What Claude Code runs a summary on when no summary API is configured.
+#[derive(Clone)]
+pub enum Login {
+    /// Whatever the person's Claude Code is signed in with.
+    Own,
+    /// An Anthropic API key: work for a paired agent's task, billed as the task is.
+    Key(cs_core::secrets::ApiKey),
+}
+
+/// What to summarise work done in `cwd` on. `None` for an agent's task billed
+/// to an API key when there is none here: it never falls back to the login.
+pub fn login_for(cwd: &std::path::Path) -> Option<Login> {
+    match cs_core::config::data_dir() {
+        Ok(dir) if agent_task_on_key(&dir, cwd) => cs_core::secrets::api_key().map(|(k, _)| Login::Key(k)),
+        _ => Some(Login::Own),
+    }
+}
+
+/// Whether `cwd` is the folder of a paired agent's task (`cs_session::tasks`)
+/// that isn't set to run on the person's own login.
+fn agent_task_on_key(data_dir: &std::path::Path, cwd: &std::path::Path) -> bool {
+    if !cwd.starts_with(data_dir.join("agents").join("work")) {
+        return false;
+    }
+    let saved: Value = std::fs::read(data_dir.join("sessions.json"))
+        .ok()
+        .and_then(|b| serde_json::from_slice(&b).ok())
+        .unwrap_or_default();
+    saved["settings"]["agent_tasks"]["billing"] != "claude_login"
+}
+
 /// The summary model: the configured API, else Claude Code itself.
-pub fn summarise(cfg: &Config, system: &str, user: &str) -> Result<String> {
+pub fn summarise(cfg: &Config, login: &Login, system: &str, user: &str) -> Result<String> {
     if cfg.llm.api_key.is_some() {
         return complete(cfg, system, user);
     }
     let model = summary_model();
-    let (text, usage) = claude_cli(&model, system, user, cfg.llm_timeout.max(std::time::Duration::from_secs(180)))?;
+    let (text, usage) = claude_cli(&model, login, system, user, cfg.llm_timeout.max(std::time::Duration::from_secs(180)))?;
     crate::tokens::log_summary_usage(cfg, &model, &usage);
     Ok(text)
 }
@@ -60,10 +91,10 @@ pub fn claude_bin() -> Option<std::path::PathBuf> {
         .find(|p| p.is_file())
 }
 
-/// One answer from Claude Code with the person's own login: no tools, no MCP
+/// One answer from Claude Code, with the person's own login or `login`'s key: no tools, no MCP
 /// servers, no settings (so none of Commonshell's hooks run inside it), and no
 /// transcript kept. Returns the answer and the request's token usage.
-pub fn claude_cli(model: &str, system: &str, user: &str, timeout: std::time::Duration) -> Result<(String, Value)> {
+pub fn claude_cli(model: &str, login: &Login, system: &str, user: &str, timeout: std::time::Duration) -> Result<(String, Value)> {
     use std::io::Write;
     use std::process::{Command, Stdio};
     let bin = claude_bin().context("Claude Code is not installed")?;
@@ -76,7 +107,12 @@ pub fn claude_cli(model: &str, system: &str, user: &str, timeout: std::time::Dur
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
-    // A child of a Claude Code session would otherwise act as one.
+    if let Login::Key(key) = login {
+        cmd.env("ANTHROPIC_API_KEY", key.expose());
+    }
+    // A child of a Claude Code session would otherwise act as one. A login the
+    // person set up themselves in CLAUDE_CODE_OAUTH_TOKEN is left for their own
+    // Claude Code to use; Commonshell never reads it.
     for (k, _) in std::env::vars_os() {
         let k = k.to_string_lossy().to_string();
         if k == "CLAUDECODE" || (k.starts_with("CLAUDE_CODE_") && k != "CLAUDE_CODE_OAUTH_TOKEN") {
@@ -225,6 +261,23 @@ mod tests {
         assert!(extract_json("nothing").is_err());
         let two = "{\"episodes\": [{\"kind\": \"worked\", \"text\": \"x\"}]}\n{\"episodes\": []}";
         assert_eq!(extract_json(two).unwrap()["episodes"][0]["text"], "x");
+    }
+
+    #[test]
+    fn agents_tasks_are_summarised_on_the_key_unless_the_login_was_chosen() {
+        let dir = tempfile::tempdir().unwrap();
+        let task = dir.path().join("agents/work/t1");
+        // Nothing saved yet: the default is the key.
+        assert!(agent_task_on_key(dir.path(), &task));
+        assert!(!agent_task_on_key(dir.path(), std::path::Path::new("/proj")));
+        let save = |billing: &str| {
+            let state = json!({"settings": {"agent_tasks": {"billing": billing}}});
+            std::fs::write(dir.path().join("sessions.json"), state.to_string()).unwrap();
+        };
+        save("claude_login");
+        assert!(!agent_task_on_key(dir.path(), &task));
+        save("api_key");
+        assert!(agent_task_on_key(dir.path(), &task));
     }
 
     #[test]
