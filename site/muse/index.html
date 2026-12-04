@@ -25,7 +25,7 @@
   <meta name="twitter:title" content="cs-muse: connect any AI agent or MCP client to Commonshell">
   <meta name="twitter:description" content="Let an AI agent hand tasks to Commonshell on your Mac and get the results back, peer to peer and end-to-end encrypted. Works as a CLI or an MCP server.">
   <meta name="twitter:image" content="https://commonshell.com/og/commonshell.png">
-  <script type="application/ld+json">{"@type": "SoftwareApplication", "name": "cs-muse", "description": "A command-line tool and MCP server that lets an AI agent submit tasks to Commonshell on a Mac and read their results over an end-to-end encrypted peer-to-peer link.", "applicationCategory": "DeveloperApplication", "operatingSystem": "macOS, Linux", "softwareVersion": "0.1.1", "downloadUrl": "https://dl.commonshell.com/muse/0.1.1/install.sh", "isPartOf": {"@type": "SoftwareApplication", "name": "Commonshell", "url": "https://commonshell.com/"}, "publisher": {"@type": "Organization", "name": "Commonshell", "url": "https://commonshell.com/", "logo": "https://commonshell.com/icon-192.png"}, "@context": "https://schema.org", "url": "https://commonshell.com/muse/", "inLanguage": "en", "mainEntityOfPage": "https://commonshell.com/muse/"}</script>
+  <script type="application/ld+json">{"@type": "SoftwareApplication", "name": "cs-muse", "description": "A command-line tool and MCP server that lets an AI agent submit tasks to Commonshell on a Mac and read their results over an end-to-end encrypted peer-to-peer link.", "applicationCategory": "DeveloperApplication", "operatingSystem": "macOS, Linux", "isPartOf": {"@type": "SoftwareApplication", "name": "Commonshell", "url": "https://commonshell.com/"}, "publisher": {"@type": "Organization", "name": "Commonshell", "url": "https://commonshell.com/", "logo": "https://commonshell.com/icon-192.png"}, "@context": "https://schema.org", "url": "https://commonshell.com/muse/", "inLanguage": "en", "mainEntityOfPage": "https://commonshell.com/muse/"}</script>
   <script type="application/ld+json">{"@context": "https://schema.org", "@type": "BreadcrumbList", "itemListElement": [{"@type": "ListItem", "position": 1, "name": "Commonshell", "item": "https://commonshell.com/"}, {"@type": "ListItem", "position": 2, "name": "Connect your AI agent", "item": "https://commonshell.com/muse/"}]}</script>
   <style>
     :root { --ink: #1b1d22; --muted: #5d6270; --paper: #fafaf7; --line: #e4e4dd; --accent: #2f6fdb; --code: #f0f0ea; }
@@ -72,19 +72,8 @@
       <strong>Needs Commonshell 0.1.4 or later on the Mac.</strong> Tasks run in Chat mode (Settings).
     </div>
 
-    <h2>Install</h2>
-    <p>On the computer where your agent runs (macOS or Linux):</p>
-    <pre><code>curl -fsSL https://dl.commonshell.com/muse/0.1.1/install.sh | sh</code></pre>
-    <p class="note">It downloads the build for your computer, checks its SHA-256, and puts <code>cs-muse</code> in <code>~/.local/bin</code>. It's one program with no other dependencies. Or download a build yourself:</p>
-    <table>
-      <thead><tr><th>Build</th><th>SHA-256</th></tr></thead>
-      <tbody>
-        <tr><td><a href="https://dl.commonshell.com/muse/0.1.1/cs-muse-0.1.1-macos-universal.tar.gz">macOS (universal)</a></td><td><code>ef23f5241cc594cc6f1338fc210c9e27fa895bd15f0ce3c03cb31c5c882a6eb8</code></td></tr>
-        <tr><td><a href="https://dl.commonshell.com/muse/0.1.1/cs-muse-0.1.1-linux-arm64.tar.gz">Linux arm64</a></td><td><code>e4b087946c40fb1338287fcdc35a45f3330629b383651212bb53bf38133dc4a1</code></td></tr>
-        <tr><td><a href="https://dl.commonshell.com/muse/0.1.1/cs-muse-0.1.1-linux-x86_64.tar.gz">Linux x86_64</a></td><td><code>d62630f3b7ba6cfbb151058eda2a899c1d8b3604eabd5cb85ec63b8d820517ca</code></td></tr>
-      </tbody>
-    </table>
-    <p class="note">The macOS build is universal (Apple silicon and Intel), signed and notarized. The Linux builds are static and run on any distribution.</p>
+    <h2>Availability</h2>
+    <p><code>cs-muse</code> is private and has no public download. Authorized users build it from source.</p>
 
     <p class="note"><strong>Behind an HTTP proxy</strong> with no UDP (agent sandboxes, company networks)? Set <code>https_proxy</code> as usual, with <code>user:password@</code> if needed. <code>cs-muse</code> then reaches the Mac through the relay over the proxy, still end-to-end encrypted.</p>
 

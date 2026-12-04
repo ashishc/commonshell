@@ -29,8 +29,6 @@ PAGES = [
             "description": "A command-line tool and MCP server that lets an AI agent submit tasks to Commonshell on a Mac and read their results over an end-to-end encrypted peer-to-peer link.",
             "applicationCategory": "DeveloperApplication",
             "operatingSystem": "macOS, Linux",
-            "softwareVersion": "0.1.1",
-            "downloadUrl": "https://dl.commonshell.com/muse/0.1.1/install.sh",
             "isPartOf": {"@type": "SoftwareApplication", "name": "Commonshell", "url": BASE + "/"},
             "publisher": ORG,
         },

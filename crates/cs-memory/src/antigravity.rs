@@ -448,16 +448,16 @@ mod tests {
     fn parses_antigravity_hook_payload_and_strips_user_request_tags() {
         let payload = json!({
             "conversationId": "conv-123",
-            "workspacePaths": ["/Users/kiyaan/code/app"],
+            "workspacePaths": ["/Users/me/code/app"],
             "transcriptPath": "/tmp/transcript.jsonl",
             "lastUserInput": "<USER_REQUEST>\nFix the login bug\n</USER_REQUEST>\n<ADDITIONAL_METADATA>\ntime\n</ADDITIONAL_METADATA>",
-            "cwd": "/Users/kiyaan/code/app",
+            "cwd": "/Users/me/code/app",
             "hookEventName": "PreInvocation"
         });
         assert!(is_antigravity_payload(&payload));
         let input = parse_hook_input(&payload);
         assert_eq!(input.session_id, "conv-123");
-        assert_eq!(input.cwd.as_deref(), Some("/Users/kiyaan/code/app"));
+        assert_eq!(input.cwd.as_deref(), Some("/Users/me/code/app"));
         assert_eq!(input.prompt.as_deref(), Some("Fix the login bug"));
         assert_eq!(input.transcript_path.as_deref(), Some("/tmp/transcript.jsonl"));
     }
