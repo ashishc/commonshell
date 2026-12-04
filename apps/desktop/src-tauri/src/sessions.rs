@@ -41,6 +41,8 @@ pub fn init(app: &tauri::App) -> Result<(Manager, Events), Box<dyn std::error::E
         let _ = fanout.send(event); // no phone connected is fine
     });
     let manager = Manager::open(config::data_dir()?, sink)?;
+    // Tasks from AI agents run on this key unless the person chose their login.
+    manager.set_agent_key(Arc::new(|| cs_core::secrets::api_key().map(|(k, _)| k.expose().to_string())));
     notifier.attach(manager.clone());
     tauri::Manager::manage(app, notifier);
     // Keep the Mac reachable for paired phones while plugged in (Settings → Phone).

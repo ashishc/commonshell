@@ -78,6 +78,7 @@ async function render() {
     accessShown = true;
     $("full-access").checked = s.settings.fullAccess;
     $("headless").checked = s.settings.showRuns === false;
+    $("share-usage").checked = s.settings.shareUsage === true;
     $("domains").value = s.settings.domains.join(", ");
   }
   if (s?.connection) showConnection(s.connection);
@@ -118,16 +119,18 @@ $("new-code").addEventListener("click", async () => {
   render();
 });
 async function saveAccess() {
-  const res = await send({ type: "settings", showRuns: !$("headless").checked, fullAccess: $("full-access").checked, domains: $("domains").value });
+  const res = await send({ type: "settings", showRuns: !$("headless").checked, shareUsage: $("share-usage").checked, fullAccess: $("full-access").checked, domains: $("domains").value });
   if (!res?.ok) { $("copied").textContent = `Could not save: ${res?.error}`; return; }
   $("full-access").checked = res.settings.fullAccess;
   $("headless").checked = !res.settings.showRuns;
+  $("share-usage").checked = res.settings.shareUsage;
   $("domains").value = res.settings.domains.join(", ");
   const sites = res.settings.domains.length ? res.settings.domains.join(", ") : "any site";
   $("copied").textContent = `Saved: ${res.settings.showRuns ? "tab shown" : "headless"}, ${res.settings.fullAccess ? "full access" : "safe commands only"}, ${sites}.`;
 }
 $("full-access").addEventListener("change", saveAccess);
 $("headless").addEventListener("change", saveAccess);
+$("share-usage").addEventListener("change", saveAccess);
 $("save-access").addEventListener("click", saveAccess);
 $("domains").addEventListener("keydown", (e) => { if (e.key === "Enter") saveAccess(); });
 $("stop").addEventListener("click", async () => { await send({ type: "stop" }); render(); });

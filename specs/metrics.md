@@ -1,8 +1,8 @@
 # Metrics that make Commonshell better
 
 Status: the Mac app, the phone web app and the Android and iPhone apps collect
-events now. Counting is always on everywhere, with no switch to turn it off.
-Settings → About lists what is counted.
+events only after the person turns usage counts on (Settings → General → Privacy on
+the computer, Settings on a phone). Settings → About lists what is counted.
 
 ## Principles
 
@@ -11,9 +11,8 @@ Settings → About lists what is counted.
 - **Counts and fixed values only.** Event names come from a closed list, and props
   take short values from a closed list. Never a prompt, code, a file or session
   name, a learning's text, a team name, a path, or anything the person typed.
-- **No per-person tracking yet.** Analite is cookieless and has no user id, so it
-  can count events and visits, but cannot follow one person through a funnel or
-  measure retention for one person. Ratios over the same window (for example
+- **No per-person tracking.** Counts carry a random install ID, made only after the
+  person opts in, and nothing about who they are. Ratios over the same window (for example
   "sessions started per app opened") are what we can report. See open decision 1.
 - **Every number is an estimate.** Analytics Engine samples, so quote counts as
   "about N" and compare ratios, not small differences.
@@ -54,10 +53,10 @@ with `display=installed`.
 | `tab_viewed` | `tab`: a bottom tab (`session`, `projects`, `browser`, `apps`) or an app opened from Apps (`schedule`, `memory`, `team`, `files`, `usage`, `settings`) | a tab or app is tapped |
 | `message_sent` | none | a message reaches a session |
 
-Also sent by Analite itself: one pageview per phone-app load (`tracker.js` on the
-page), with the platform `pwa`.
+Analite's `tracker.js` isn't used: the page holds the phone's private key, so it loads
+no script from another site. There are no pageviews.
 
-### Mac app (always on; counted and sent every 5 minutes)
+### Mac app (opt-in; counted and sent every 5 minutes)
 
 The app adds its version and platform (`macos`, later `windows`, `linux`) to every event.
 
@@ -81,8 +80,8 @@ them), turn length, and `outdated` flags (no screen marks a learning outdated ye
 Buckets are fixed ranges such as `0`, `1-5`, `6-20`, `21+`, so no exact count of
 someone's work leaves the app.
 
-Switching off: Settings → General turns counting off at once and clears what is
-waiting to be sent. Settings → About lists the same events the app counts; keep the
+Switching off: Settings → General turns counting off at once, deletes the install ID
+and clears what is waiting to be sent. Settings → About lists the same events the app counts; keep the
 two in step when an event is added.
 
 ## Not collected, ever
@@ -98,9 +97,10 @@ two in step when an event is added.
 1. **Install id.** A random id generated on first run, kept only on the machine,
    would allow retention and per-install funnels. It is a pseudonymous identifier
    and changes what we can promise, so it needs an explicit yes or no.
-2. **Mac telemetry. Decided: on by default, with a switch and an About page.** The
-   person is not asked on first launch. The README and Settings → About say what is
-   counted, and the switch turns it off. Windows and Linux will follow the same rule.
+2. **Consent. Decided 2026-12-03, for the open-source release: opt-in everywhere.**
+   Off by default in the Mac app, the phone apps and the browser extension, with a
+   switch in each. This replaces "always on" (2026-11-22). Numbers will be lower and
+   skewed towards people who opt in; compare ratios, not totals, across that date.
 3. **Retention for raw events.** Analite keeps raw data for 90 days and rolls up
    daily into D1. Decide whether the 90-day window is enough for the decisions
    above.

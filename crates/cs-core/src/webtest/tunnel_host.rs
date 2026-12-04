@@ -283,7 +283,7 @@ mod tests {
 
     #[test]
     fn hosts_ssh_takes_and_nothing_it_reads_as_an_option() {
-        for ok in ["dev-dsk-me-1d-76715c91.us-east-1.amazon.com", "me@10.0.0.5", "[::1]", "fe80::1%en0", "mybox"] {
+        for ok in ["dev-box-1d-76715c91.us-east-1.example.com", "me@10.0.0.5", "[::1]", "fe80::1%en0", "mybox"] {
             assert!(valid_host(ok), "{ok}");
         }
         for bad in ["", "-oProxyCommand=touch x", "a b", "a;b", "$(x)", "a\nb", "host'"] {

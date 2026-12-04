@@ -117,6 +117,20 @@ export interface Settings {
   allow_home: boolean;
   /** User-configured shell commands shown in the New ▾ menu. */
   custom_commands: CustomCommand[];
+  /** Rules for tasks from paired AI agents. Only the Mac can change them. Not sent by an older Mac. */
+  agent_tasks: AgentTasks;
+}
+
+/** crates/cs-session/src/tasks.rs. These tasks also always ask for approval, whatever `permissions` is. */
+export interface AgentTasks {
+  /** The person has said they run every agent they pair themselves. Off: no agent can pair or send tasks. */
+  own_agents: boolean;
+  /** An Anthropic API key, or what the person's own Claude Code is signed in with. */
+  billing: "api_key" | "claude_login";
+  /** Tasks one agent may start in any 24 hours. */
+  daily_cap: number;
+  /** Tasks of one agent that may be unfinished at once. */
+  concurrent: number;
 }
 
 /** Asked before an agent starts in the home folder (crates/cs-session/src/trust.rs). */

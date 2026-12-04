@@ -25,8 +25,8 @@ let lastSide = null; // the last test's steps, still shown after its run ends
 let rec = { on: false, url: "", steps: [], script: null };
 let link = { state: "starting", code: null, error: null };
 
-// The person's settings (popup): {fullAccess, domains, showRuns}. Read on every call.
-const DEFAULTS = { fullAccess: false, domains: [], showRuns: true };
+// The person's settings (popup): {fullAccess, domains, showRuns, shareUsage}. Read on every call.
+const DEFAULTS = { fullAccess: false, domains: [], showRuns: true, shareUsage: false };
 let settings = { ...DEFAULTS };
 const loaded = chrome.storage.local.get("settings").then(({ settings: s }) => { if (s) settings = { ...settings, ...s }; });
 chrome.storage.onChanged.addListener((c, area) => {
@@ -39,23 +39,31 @@ chrome.storage.onChanged.addListener((c, area) => {
 
 // ------------------------------------------------------------------ usage
 //
-// Counts only: how many sessions and tests run through the extension, sent to
-// Analite (app.analite.dev). An event is a fixed name with fixed small props
-// (never a URL, page, site, test name or anything typed) and a random ID made
-// on install, so installs can be counted. Development builds (manifest with
-// `key`, as the tests load it) count locally but send nothing.
+// Counts only: how many sessions and tests run through the extension. They are
+// kept here for the popup, and sent to Analite (app.analite.dev) only while the
+// person has "Share anonymous usage counts" on (off by default). An event is a
+// fixed name with fixed small props (never a URL, page, site, test name or
+// anything typed) and a random ID, made while sharing is on and deleted when it
+// is turned off. Development builds (manifest with `key`, as the tests load it)
+// count locally but send nothing.
 
 const USAGE_URL = "https://app.analite.dev/collect/batch";
 const USAGE_SITE = "commonshell-browser-link";
 const SENDS_USAGE = !chrome.runtime.getManifest().key;
 
 async function count(event, props = {}) {
+  await loaded;
   const { usage = { sessions: 0, tests: 0, passed: 0 }, usageId } = await chrome.storage.local.get(["usage", "usageId"]);
   if (event === "session_allowed") usage.sessions++;
   if (event === "test_finished") { usage.tests++; if (props.passed === "yes") usage.passed++; }
+  await chrome.storage.local.set({ usage });
+  if (!settings.shareUsage) {
+    if (usageId) await chrome.storage.local.remove("usageId");
+    return;
+  }
   let id = usageId;
   if (!id) id = [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, "0")).join("");
-  await chrome.storage.local.set({ usage, usageId: id });
+  await chrome.storage.local.set({ usageId: id });
   if (!SENDS_USAGE) return;
   const ep = JSON.stringify({ v: chrome.runtime.getManifest().version, ...props });
   const pf = /Mac OS X/.test(navigator.userAgent) ? "macos" : /Windows/.test(navigator.userAgent) ? "windows" : /CrOS/.test(navigator.userAgent) ? "chromeos" : "linux";
@@ -508,9 +516,10 @@ async function handle(msg) {
       if (link.state !== "online" && !accepting) listen();
       return { ...link, tunnel, connection: await connection(), relayUp: !!deviceObj?.relay_up?.() && codeHasRelay(link.code), agents: connected(), settings, run: run && { run: run.runName, tab: run.tab, from: run.from }, side: run?.side ?? lastSide, rec: { on: rec.on, url: rec.url, steps: rec.steps }, usage: (await chrome.storage.local.get("usage")).usage ?? { sessions: 0, tests: 0, passed: 0 } };
     case "settings": {
-      const next = { fullAccess: msg.fullAccess === true, domains: parseDomains(msg.domains), showRuns: msg.showRuns !== false };
+      const next = { fullAccess: msg.fullAccess === true, domains: parseDomains(msg.domains), showRuns: msg.showRuns !== false, shareUsage: msg.shareUsage === true };
       await chrome.storage.local.set({ settings: next });
       settings = next;
+      if (!next.shareUsage) await chrome.storage.local.remove("usageId");
       return { settings };
     }
     case "stop": return endRun("stopped_by_user");
