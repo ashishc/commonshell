@@ -4,7 +4,11 @@
 //! (or `--claude <path>`), in its own state folder. The pairing code goes to
 //! `<dir>/pair-code` (readable by this user only), never to the output.
 //!
-//! cargo run -p cs-remote --features server --example agent_mac -- <state dir> [--claude <path>]
+//! cargo run -p cs-remote --features server --example agent_mac -- <state dir> [--claude <path>] [--cs <path>] [--yolo]
+//!
+//! `--cs` gives other agents' tabs (Antigravity) the learning memory server, as
+//! the app does. Set AGY_CONFIG_DIR to a scratch folder with it, or it rewrites
+//! the app's Antigravity plugin.
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -49,8 +53,22 @@ async fn main() -> anyhow::Result<()> {
         },
         claude_path: Some(claude.clone()),
         auto_titles: false,
+        permissions: match args.iter().any(|a| a == "--yolo") {
+            true => cs_session::grade::Mode::Yolo,
+            false => Settings::default().permissions,
+        },
         ..Settings::default()
     })?;
+    if let Some(i) = args.iter().position(|a| a == "--cs") {
+        let cs = args.get(i + 1).cloned().expect("--cs needs a path");
+        manager.set_agent(Some(cs_session::AgentSetup {
+            args: Vec::new(),
+            note: "You have Commonshell's learning memory (`memory_search`, `memory_record`).".into(),
+            on_close: None,
+            mcp: vec![cs_session::acp::McpServer { name: "commonshell".into(), command: cs, args: vec!["mcp".into()] }],
+            recall: None,
+        }));
+    }
     let history: History = Arc::new(|_, _| Box::pin(async { anyhow::bail!("no test runs") }));
     let store: SharedStore = Arc::new(Mutex::new(Store::open_in_memory()?));
     let cfg = SyncConfig { device_name: Some("Agent test Mac".into()), relay: true, ..Default::default() };

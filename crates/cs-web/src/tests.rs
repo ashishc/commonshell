@@ -31,6 +31,13 @@ while IFS= read -r line; do
     *'"subtype":"interrupt"'*) echo '{"type":"result","is_error":true,"result":"interrupted","permission_denials":[]}'; continue ;;
     # A prompt saying SLOW keeps its turn going until it is interrupted.
     *SLOW*) echo '{"type":"system","subtype":"init"}'; continue ;;
+    # A prompt saying LIMIT ends the turn on Claude's usage limit.
+    *LIMIT*)
+      echo '{"type":"system","subtype":"init"}'
+      echo '{"type":"assistant","message":{"content":[{"type":"text","text":"started checking"}]}}'
+      echo '{"type":"rate_limit_event","rate_limit_info":{"status":"rejected","resetsAt":1796331677,"rateLimitType":"five_hour"}}'
+      echo '{"type":"result","subtype":"success","is_error":true,"api_error_status":429,"api_error":"usage_limit_reached","result":"You'\''ve hit your limit · resets 4:50pm (America/Chicago)"}'
+      continue ;;
   esac
   echo '{"type":"system","subtype":"init"}'
   case "$line" in
@@ -688,4 +695,198 @@ fn relay_urls_must_be_https_except_on_this_computer() {
     assert!(r("http://relay.example.com").is_err());
     assert!(r("not a url").is_err());
     assert!(Relays::default().map().is_err());
+}
+
+fn fake_antigravity(dir: &Path, auth_fail: bool) -> cs_session::engines::Engine {
+    let name = if auth_fail { "fake-agy-unauth.py" } else { "fake-agy.py" };
+    let path = dir.join(name);
+    let session_new = if auth_fail {
+        r#"reply(mid, err={"code": -32000, "message": "Authentication required"})"#
+    } else {
+        r#"reply(mid, {"sessionId": "agy-s1"})"#
+    };
+    let script = format!(
+        r#"#!/usr/bin/env python3
+import json, sys
+
+def send(obj):
+    sys.stdout.write(json.dumps(obj) + "\n")
+    sys.stdout.flush()
+
+def reply(mid, result=None, err=None):
+    if err is not None:
+        send({{"jsonrpc": "2.0", "id": mid, "error": err}})
+    else:
+        send({{"jsonrpc": "2.0", "id": mid, "result": result}})
+
+history = []
+for line in sys.stdin:
+    line = line.strip()
+    if not line:
+        continue
+    msg = json.loads(line)
+    mid = msg.get("id")
+    method = msg.get("method")
+    if method == "initialize":
+        reply(mid, {{"protocolVersion": 1, "agentCapabilities": {{"loadSession": True}}}})
+    elif method == "session/new":
+        {session_new}
+    elif method == "session/load":
+        for role, text in history:
+            upd = "user_message_chunk" if role == "user" else "agent_message_chunk"
+            send({{"jsonrpc": "2.0", "method": "session/update", "params": {{"sessionId": "agy-s1", "update": {{"sessionUpdate": upd, "content": {{"type": "text", "text": text}}}}}}}})
+        reply(mid, {{}})
+    elif method == "session/prompt":
+        parts = [p.get("text", "") for p in msg.get("params", {{}}).get("prompt", [])]
+        prompt = "\n".join(parts)
+        ans = f"antigravity: {{prompt}}"
+        history.append(("user", prompt))
+        history.append(("agent", ans))
+        send({{"jsonrpc": "2.0", "method": "session/update", "params": {{"sessionId": "agy-s1", "update": {{"sessionUpdate": "agent_message_chunk", "content": {{"type": "text", "text": ans}}}}}}}})
+        reply(mid, {{"stopReason": "end_turn"}})
+    elif mid is not None:
+        reply(mid, {{}})
+"#
+    );
+    std::fs::write(&path, script).unwrap();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+    }
+    cs_session::engines::Engine {
+        id: "antigravity".into(),
+        label: "Antigravity".into(),
+        acp: vec![path.to_string_lossy().into_owned()],
+        pty: vec![],
+        instructions: Some("AGENTS.md".into()),
+    }
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn an_agent_can_use_antigravity_directly_and_as_claude_limit_fallback() {
+    let dir = tempfile::tempdir().unwrap();
+    let (node, manager) = mac(dir.path()).await;
+    // Tasks still run as chats in Terminal mode, and use our stand-in Antigravity ACP.
+    let mut settings = manager.settings();
+    settings.mode = cs_session::Mode::Terminal;
+    settings.engines = vec![fake_antigravity(dir.path(), false)];
+    manager.set_settings(settings).unwrap();
+
+    let muse = Device::start_with(None, false).await.unwrap();
+    let paired = muse.pair_agent(&node.invite().await.unwrap().encode(), "Muse").await.unwrap();
+    let link = muse.connect_agent(&paired.addr, Duration::from_secs(10)).await.unwrap();
+
+    // Unknown agent is refused.
+    let err = link
+        .call("submit", json!({"title": "Bad", "prompt": "hi", "agent": "bogus"}), None)
+        .await
+        .unwrap_err();
+    assert!(format!("{err:#}").contains("no agent called bogus"), "{err:#}");
+
+    // 1. Direct Antigravity selection (`agent: "antigravity"`), follow-up, and close.
+    let direct = link
+        .call("submit", json!({"title": "Direct", "prompt": "Say hi", "agent": "antigravity"}), None)
+        .await
+        .unwrap();
+    assert_eq!(direct["agent"], "antigravity", "{direct}");
+    let direct_id = direct["task"].as_str().unwrap().to_string();
+    let done = wait_for(&link, &direct_id).await;
+    assert_eq!(done["status"], "done", "{done}");
+    assert_eq!(done["agent"], "antigravity", "{done}");
+    assert!(done["fallback"].is_null(), "{done}");
+    assert_eq!(done["result"], "antigravity: Say hi");
+    let tab = manager
+        .list()
+        .into_iter()
+        .find(|s| s.title == "Muse: Direct (Antigravity)")
+        .expect("an Antigravity tab for the task");
+    assert_eq!(tab.engine.as_deref(), Some("antigravity"));
+    assert_eq!(tab.mode, cs_session::Mode::Chat);
+
+    // Follow-up stays on Antigravity in the same tab.
+    let next = link
+        .call("continue", json!({"task": direct_id, "prompt": "Follow up"}), None)
+        .await
+        .unwrap();
+    assert_eq!(next["agent"], "antigravity", "{next}");
+    let next_id = next["task"].as_str().unwrap().to_string();
+    let next_done = wait_for(&link, &next_id).await;
+    assert_eq!(next_done["status"], "done", "{next_done}");
+    assert_eq!(next_done["result"], "antigravity: Follow up");
+    assert_eq!(manager.list().len(), 1);
+    let closed = close(&link, &direct_id, false).await.unwrap();
+    assert_eq!(closed["closed"], json!([direct_id, next_id]));
+    assert!(manager.list().is_empty());
+
+    // 2. Automatic fallback (`agent` omitted / `"auto"`) when Claude hits its usage limit.
+    let auto = link
+        .call("submit", json!({"title": "Fallback", "prompt": "Do LIMIT work"}), None)
+        .await
+        .unwrap();
+    let auto_id = auto["task"].as_str().unwrap().to_string();
+    let done = wait_for(&link, &auto_id).await;
+    assert_eq!(done["status"], "done", "{done}");
+    assert_eq!(done["agent"], "antigravity", "{done}");
+    assert_eq!(done["fallback"]["from"], "claude", "{done}");
+    assert_eq!(done["fallback"]["to"], "antigravity", "{done}");
+    assert!(done["fallback"]["reason"].as_str().unwrap().contains("hit your limit"), "{done}");
+    assert!(done["fallback"]["resets_at"].is_string(), "{done}");
+    assert!(done["fallback"]["error"].is_null(), "{done}");
+    let result = done["result"].as_str().unwrap();
+    assert!(result.starts_with("antigravity: Do LIMIT work"), "{result}");
+    assert!(result.contains("<handover>") && result.contains("started checking"), "{result}");
+    // Both Claude's tab and Antigravity's tab are open in the same work folder.
+    let tabs = manager.list();
+    assert_eq!(tabs.len(), 2, "{tabs:?}");
+    assert_eq!(tabs[0].cwd, tabs[1].cwd);
+    // Continuing after fallback stays with Antigravity.
+    let after = link
+        .call("continue", json!({"task": auto_id, "prompt": "Keep going"}), None)
+        .await
+        .unwrap();
+    assert_eq!(after["agent"], "antigravity", "{after}");
+    let after_id = after["task"].as_str().unwrap().to_string();
+    let after_done = wait_for(&link, &after_id).await;
+    assert_eq!(after_done["status"], "done", "{after_done}");
+    assert_eq!(after_done["result"], "antigravity: Keep going");
+    // Closing closes BOTH tabs (Claude and Antigravity).
+    let closed = close(&link, &auto_id, false).await.unwrap();
+    assert_eq!(closed["closed"], json!([auto_id, after_id]));
+    assert!(manager.list().is_empty(), "both Claude and Antigravity tabs must close");
+
+    // 3. Explicit `agent: "claude"` does NOT fall back on a limit.
+    let only = link
+        .call("submit", json!({"title": "Claude only", "prompt": "Do LIMIT work", "agent": "claude"}), None)
+        .await
+        .unwrap();
+    let only_id = only["task"].as_str().unwrap().to_string();
+    let failed = wait_for(&link, &only_id).await;
+    assert_eq!(failed["status"], "failed", "{failed}");
+    assert_eq!(failed["agent"], "claude", "{failed}");
+    assert!(failed["fallback"].is_null(), "{failed}");
+    let _ = close(&link, &only_id, false).await.unwrap();
+
+    // 4. When Antigravity is not signed in, fallback reports why instead of spinning.
+    let mut settings = manager.settings();
+    settings.engines = vec![fake_antigravity(dir.path(), true)];
+    manager.set_settings(settings).unwrap();
+    let err = link
+        .call("submit", json!({"title": "No auth", "prompt": "hi", "agent": "antigravity"}), None)
+        .await
+        .unwrap_err();
+    assert!(format!("{err:#}").contains("not signed in"), "{err:#}");
+    let fb_fail = link
+        .call("submit", json!({"title": "Fallback fail", "prompt": "Do LIMIT work"}), None)
+        .await
+        .unwrap();
+    let fb_fail_id = fb_fail["task"].as_str().unwrap().to_string();
+    let failed = wait_for(&link, &fb_fail_id).await;
+    assert_eq!(failed["status"], "failed", "{failed}");
+    assert_eq!(failed["agent"], "claude", "{failed}");
+    assert!(failed["fallback"]["error"].as_str().unwrap().contains("not signed in"), "{failed}");
+    assert!(failed["result"].as_str().unwrap().contains("Antigravity could not take over:"), "{failed}");
+    let _ = close(&link, &fb_fail_id, false).await.unwrap();
+    assert!(manager.list().is_empty());
 }

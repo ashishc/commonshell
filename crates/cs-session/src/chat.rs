@@ -100,6 +100,37 @@ pub struct Parsed {
     pub turn_done: bool,
     /// A permission request: the turn waits for an answer.
     pub awaiting: bool,
+    /// The turn ended because Claude's limit is used up: what Claude said.
+    pub limit: Option<String>,
+    /// When a used-up plan limit resets (Unix seconds); comes before `limit`.
+    pub limit_resets_at: Option<i64>,
+}
+
+/// Claude's usage limit stopped a session's last turn.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Limit {
+    /// Claude's words, e.g. "You've hit your session limit · resets 3pm".
+    pub message: String,
+    /// Unix seconds, when Claude gave it.
+    pub resets_at: Option<i64>,
+}
+
+/// Claude Code's message for a used-up plan limit ("You've hit your session /
+/// 5-hour / weekly limit · resets …"). Only for text with no status beside
+/// it: a transcript read back, or a Claude Code too old to send one.
+pub fn is_limit_text(text: &str) -> bool {
+    let t = text.trim();
+    t.len() < 300 && t.starts_with("You've hit your ") && t.contains("limit")
+}
+
+/// Whether a `result` line says the turn ended on a limit: a plan's
+/// (`usage_limit_reached`), or a 429 that Claude Code stopped retrying.
+/// Overload, sign-in and other errors are not limits.
+fn hit_limit(v: &Value) -> bool {
+    v["is_error"] == true
+        && (v["api_error"] == "usage_limit_reached"
+            || v["api_error_status"] == 429
+            || v["result"].as_str().is_some_and(is_limit_text))
 }
 
 /// Parse one stdout line. Non-JSON lines (login-shell noise) are ignored.
@@ -129,8 +160,15 @@ pub fn parse_stream_line(line: &str) -> Parsed {
                 decision: None,
             });
         }
+        // Sent whenever the plan's limits are reported; only `rejected` is used up.
+        Some("rate_limit_event") if v["rate_limit_info"]["status"] == "rejected" => {
+            out.limit_resets_at = v["rate_limit_info"]["resetsAt"].as_i64();
+        }
         Some("result") => {
             out.turn_done = true;
+            if hit_limit(&v) {
+                out.limit = Some(v["result"].as_str().unwrap_or("Claude's usage limit is used up").to_string());
+            }
             let denied = v["permission_denials"]
                 .as_array()
                 .map(|a| {
@@ -382,6 +420,29 @@ pub fn has_conversation(session_id: &str) -> bool {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn a_used_up_limit_is_told_from_other_errors() {
+        // As Claude Code 2.1.335 sends them, trimmed.
+        let event = r#"{"type":"rate_limit_event","rate_limit_info":{"status":"rejected","resetsAt":1796331677,"rateLimitType":"five_hour"}}"#;
+        assert_eq!(parse_stream_line(event).limit_resets_at, Some(1796331677));
+        let allowed = r#"{"type":"rate_limit_event","rate_limit_info":{"status":"allowed","resetsAt":1796331677}}"#;
+        assert_eq!(parse_stream_line(allowed), Parsed::default());
+        let limit = |line: &str| parse_stream_line(line).limit;
+        let plan = r#"{"type":"result","subtype":"success","is_error":true,"api_error_status":429,"api_error":"usage_limit_reached","result":"You've hit your limit · resets 3:01pm (America/Chicago)"}"#;
+        assert_eq!(limit(plan).as_deref(), Some("You've hit your limit · resets 3:01pm (America/Chicago)"));
+        let api_key = r#"{"type":"result","is_error":true,"api_error_status":429,"result":"API Error: Request rejected (429)"}"#;
+        assert!(limit(api_key).is_some());
+        let older = r#"{"type":"result","is_error":true,"result":"You've hit your weekly limit · resets Nov 18 at 3pm"}"#;
+        assert!(limit(older).is_some());
+        for other in [
+            r#"{"type":"result","is_error":true,"api_error_status":529,"result":"API Error: Overloaded"}"#,
+            r#"{"type":"result","is_error":true,"api_error_status":401,"result":"Login expired · Please run /login"}"#,
+            r#"{"type":"result","is_error":false,"result":"You've hit your limit is what the page says"}"#,
+        ] {
+            assert_eq!(limit(other), None, "{other}");
+        }
+    }
 
     #[test]
     fn init_marks_ready() {
