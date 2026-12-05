@@ -1152,3 +1152,203 @@ async fn complete_muse_task_ownership_lifecycle_and_safety() {
     assert!(format!("{err:#}").contains("not one the agent protocol started"), "{err:#}");
     assert!(!is_open(&ashish_tab));
 }
+
+/// Non-regression guard for OpenAloud work: ownership commands (close, kill,
+/// reopen, reassign --agent / --owner, parent-closes-follow-ups) must never
+/// close, kill, or alter OpenAloud tasks or workspaces — whether done, running,
+/// closed, owned by another agent, or a human OpenAloud session outside
+/// `agents/work/` — except a finished OpenAloud task explicitly closed by its
+/// own creator (Muse).
+#[cfg(unix)]
+#[tokio::test]
+async fn openaloud_tasks_and_workspaces_are_untouched_by_ownership_operations() {
+    let dir = tempfile::tempdir().unwrap();
+    let (node, manager) = mac(dir.path()).await;
+    patch(&manager, |s| {
+        s.agent_tasks.daily_cap = 50;
+        s.agent_tasks.concurrent = 10;
+        s.engines = vec![fake_antigravity(dir.path(), false)];
+    });
+
+    let muse = Device::start_with(None, false).await.unwrap();
+    let mac_addr = muse.pair_agent(&node.invite().await.unwrap().encode(), "Muse").await.unwrap();
+    let muse_link = muse.connect_agent(&mac_addr.addr, Duration::from_secs(10)).await.unwrap();
+
+    let other = Device::start_with(None, false).await.unwrap();
+    let mac_addr2 = other.pair_agent(&node.invite().await.unwrap().encode(), "Other").await.unwrap();
+    let other_link = other.connect_agent(&mac_addr2.addr, Duration::from_secs(10)).await.unwrap();
+
+    let is_open = |sid: &str| manager.list().iter().any(|s| s.id == sid);
+    let tab_by_cwd_suffix = |suffix: &str| manager.list().into_iter().find(|s| s.cwd.ends_with(suffix));
+
+    // Human user's own OpenAloud workspace tab (outside agents/work/).
+    let oa_human_dir = dir.path().join("NaturalReader-ios-payments");
+    std::fs::create_dir_all(&oa_human_dir).unwrap();
+    let oa_human_tab = manager.create(Some(oa_human_dir.to_string_lossy().into_owned())).unwrap().id;
+
+    // 1. Seed representative OpenAloud tasks:
+    //    - done (Muse)
+    //    - running (Muse, scan cleanup)
+    //    - closed (Muse, full result preserved)
+    //    - done (Other agent — NOT created by Muse)
+    let oa_done = submitted(&muse_link, "OpenAloud iOS: audit Pro vs Free feature gating", "Audit gating").await;
+    assert_eq!(wait_for(&muse_link, &oa_done).await["status"], "done");
+    let oa_done_tab = tab_by_cwd_suffix(&oa_done).unwrap().id;
+
+    let oa_closed = submitted(&muse_link, "OpenAloud iOS: Pro payments via StoreKit (TestFlight only)", "StoreKit").await;
+    assert_eq!(wait_for(&muse_link, &oa_closed).await["status"], "done");
+    close(&muse_link, &oa_closed, false).await.unwrap();
+
+    let oa_running = submitted(
+        &muse_link,
+        "OpenAloud: build scan cleanup smallest version (on-device rules, no LLM)",
+        "SLOW scan cleanup",
+    )
+    .await;
+    assert_eq!(muse_link.call("status", json!({"task": oa_running}), None).await.unwrap()["status"], "running");
+    let oa_running_tab = tab_by_cwd_suffix(&oa_running).unwrap().id;
+
+    let oa_other = submitted(&other_link, "OpenAloud: external agent build", "Check build").await;
+    assert_eq!(wait_for(&other_link, &oa_other).await["status"], "done");
+    let oa_other_tab = tab_by_cwd_suffix(&oa_other).unwrap().id;
+
+    // 2. Run a full suite of ownership operations on UNRELATED Muse tasks
+    //    (parent + follow-up chain close, kill, reopen, reassign --agent / --owner)
+    //    and verify every OpenAloud task & tab is 100% untouched.
+    let unrelated = submitted(&muse_link, "Commonshell chore", "Run chore").await;
+    assert_eq!(wait_for(&muse_link, &unrelated).await["status"], "done");
+    let unrelated_child = muse_link
+        .call("continue", json!({"task": unrelated, "prompt": "Follow up chore"}), None)
+        .await
+        .unwrap()["task"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    assert_eq!(wait_for(&muse_link, &unrelated_child).await["status"], "done");
+    let closed_unrelated = close(&muse_link, &unrelated, false).await.unwrap();
+    assert_eq!(closed_unrelated["closed"], json!([unrelated, unrelated_child]));
+    muse_link.call("reopen", json!({"task": unrelated}), None).await.unwrap();
+    muse_link
+        .call("reassign", json!({"task": unrelated, "agent": "antigravity", "prompt": "Finish"}), None)
+        .await
+        .unwrap();
+    assert_eq!(wait_for(&muse_link, &unrelated).await["status"], "done");
+    close(&muse_link, &unrelated, false).await.unwrap();
+
+    assert!(is_open(&oa_human_tab), "human OpenAloud tab must stay open");
+    assert!(is_open(&oa_done_tab), "done OpenAloud task must stay open");
+    assert!(is_open(&oa_running_tab), "running OpenAloud task must stay open");
+    assert!(is_open(&oa_other_tab), "other agent OpenAloud task must stay open");
+    assert_eq!(muse_link.call("status", json!({"task": oa_done}), None).await.unwrap()["status"], "done");
+    assert_eq!(muse_link.call("status", json!({"task": oa_running}), None).await.unwrap()["status"], "running");
+    assert_eq!(muse_link.call("status", json!({"task": oa_closed}), None).await.unwrap()["status"], "closed");
+    assert_eq!(muse_link.call("status", json!({"task": oa_closed}), None).await.unwrap()["result"], "hello from the Mac");
+
+    // 3. Ownership commands refuse on ANY task not created by Muse (human OpenAloud tab & other agent's OpenAloud task).
+    for target in [&oa_human_tab, &oa_other] {
+        assert!(close(&muse_link, target, false).await.is_err());
+        assert!(close(&muse_link, target, true).await.is_err());
+        assert!(muse_link.call("reopen", json!({"task": target}), None).await.is_err());
+        assert!(muse_link.call("reassign", json!({"task": target, "agent": "antigravity", "force": true}), None).await.is_err());
+        assert!(muse_link.call("reassign", json!({"task": target, "owner": other.id(), "force": true}), None).await.is_err());
+        assert!(muse_link.call("continue", json!({"task": target, "prompt": "hi"}), None).await.is_err());
+    }
+    assert!(is_open(&oa_human_tab));
+    assert!(is_open(&oa_other_tab));
+    assert_eq!(other_link.call("status", json!({"task": oa_other}), None).await.unwrap()["status"], "done");
+
+    // 4. Another agent cannot close, kill, reopen, reassign, or continue Muse's OpenAloud tasks (done or running).
+    for target in [&oa_done, &oa_running, &oa_closed] {
+        let err = close(&other_link, target, true).await.unwrap_err();
+        assert!(format!("{err:#}").contains("not submitted by this agent"), "{err:#}");
+        let err = other_link.call("reopen", json!({"task": target}), None).await.unwrap_err();
+        assert!(format!("{err:#}").contains("not submitted by this agent"), "{err:#}");
+        let err = other_link
+            .call("reassign", json!({"task": target, "agent": "antigravity", "force": true}), None)
+            .await
+            .unwrap_err();
+        assert!(format!("{err:#}").contains("not submitted by this agent"), "{err:#}");
+        let err = other_link
+            .call("reassign", json!({"task": target, "owner": other.id(), "force": true}), None)
+            .await
+            .unwrap_err();
+        assert!(format!("{err:#}").contains("not submitted by this agent"), "{err:#}");
+    }
+
+    // 5. Running OpenAloud task owned by Muse is refused by non-force close AND non-force reassign (both --agent AND --owner!).
+    let err = close(&muse_link, &oa_running, false).await.unwrap_err();
+    assert!(format!("{err:#}").contains("still working on a turn"), "{err:#}");
+    let err = muse_link
+        .call("reassign", json!({"task": oa_running, "agent": "antigravity"}), None)
+        .await
+        .unwrap_err();
+    assert!(format!("{err:#}").contains("still working on a turn"), "{err:#}");
+    let err = muse_link
+        .call("reassign", json!({"task": oa_running, "owner": other.id()}), None)
+        .await
+        .unwrap_err();
+    assert!(format!("{err:#}").contains("still working on a turn"), "{err:#}");
+    // Verify running OpenAloud task is completely unaltered (still running, still owned by Muse, title intact).
+    let st_run = muse_link.call("status", json!({"task": oa_running}), None).await.unwrap();
+    assert_eq!(st_run["status"], "running", "{st_run}");
+    assert_eq!(st_run["owner"], muse.id(), "{st_run}");
+    let run_tab = manager.list().into_iter().find(|s| s.id == oa_running_tab).unwrap();
+    assert!(run_tab.title.starts_with("Muse: OpenAloud: build scan cleanup"), "{}", run_tab.title);
+
+    // 6. Tampered tasks.json pointing to the human OpenAloud tab is refused by EVERY mutation including `reassign --owner`.
+    let tasks_path = manager.agent_tasks_dir().join("tasks.json");
+    let mut raw: Vec<Value> = serde_json::from_slice(&std::fs::read(&tasks_path).unwrap()).unwrap();
+    raw.push(json!({
+        "id": "tampered0a00000000000001",
+        "owner": muse.id(),
+        "session": oa_human_tab,
+        "title": "OpenAloud human tab tamper",
+        "created_at": "2026-12-05T12:00:00Z",
+        "turn": 0
+    }));
+    std::fs::write(&tasks_path, serde_json::to_vec_pretty(&raw).unwrap()).unwrap();
+    for (cmd, args) in [
+        ("close", json!({"task": "tampered0a00000000000001", "force": true})),
+        ("reassign", json!({"task": "tampered0a00000000000001", "agent": "antigravity", "force": true})),
+        ("reassign", json!({"task": "tampered0a00000000000001", "owner": other.id(), "force": true})),
+    ] {
+        let err = muse_link.call(cmd, args, None).await.unwrap_err();
+        assert!(format!("{err:#}").contains("not one the agent protocol started"), "{cmd}: {err:#}");
+    }
+    assert!(is_open(&oa_human_tab));
+
+    // 7. A fresh OpenAloud task can still be created by Muse, runs to done, reports full result,
+    //    lists alongside existing OpenAloud tasks, and can be explicitly closed once finished
+    //    without affecting any other OpenAloud task.
+    let oa_fresh = submitted(&muse_link, "OpenAloud: fresh post-ownership verification", "Verify OpenAloud").await;
+    let st_fresh = wait_for(&muse_link, &oa_fresh).await;
+    assert_eq!(st_fresh["status"], "done", "{st_fresh}");
+    assert_eq!(st_fresh["result"], "hello from the Mac", "{st_fresh}");
+
+    let all_muse = muse_link.call("tasks", json!({}), None).await.unwrap();
+    let oa_listed: Vec<&Value> = all_muse["tasks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|t| t["title"].as_str().unwrap_or("").starts_with("OpenAloud"))
+        .collect();
+    // oa_done, oa_closed, oa_running, tampered entry, oa_fresh
+    assert!(oa_listed.iter().any(|t| t["task"] == oa_done && t["status"] == "done"));
+    assert!(oa_listed.iter().any(|t| t["task"] == oa_running && t["status"] == "running"));
+    assert!(oa_listed.iter().any(|t| t["task"] == oa_closed && t["status"] == "closed"));
+    assert!(oa_listed.iter().any(|t| t["task"] == oa_fresh && t["status"] == "done"));
+
+    // Closing the fresh finished task closes ONLY it; done + running OpenAloud tasks stay intact.
+    let closed_fresh = close(&muse_link, &oa_fresh, false).await.unwrap();
+    assert_eq!(closed_fresh["closed"], json!([oa_fresh]));
+    assert!(is_open(&oa_done_tab));
+    assert!(is_open(&oa_running_tab));
+    assert_eq!(muse_link.call("status", json!({"task": oa_done}), None).await.unwrap()["status"], "done");
+    assert_eq!(muse_link.call("status", json!({"task": oa_running}), None).await.unwrap()["status"], "running");
+
+    // Cleanup test tabs.
+    close(&muse_link, &oa_running, true).await.unwrap();
+    close(&muse_link, &oa_done, false).await.unwrap();
+    close(&other_link, &oa_other, false).await.unwrap();
+    manager.close(&oa_human_tab).unwrap();
+}

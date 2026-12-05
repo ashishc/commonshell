@@ -694,23 +694,34 @@ impl AgentServer {
         let tasks = self.load()?;
         let mut task = self.owned_task_for_mutation(&tasks, peer, id, "reassign")?;
         let (chain_ids, chain_sessions) = chain(&tasks, &task);
+        let chain_tabs: Vec<_> = self.manager.list().into_iter().filter(|s| chain_sessions.contains(&s.id)).collect();
+        // Belt-and-braces: verify EVERY tab (open or in Recent) in this chain
+        // belongs strictly to `agents/work/` before any `--agent` or `--owner`
+        // mutation, and never alter a running/waiting chain without `force`.
+        for tab in &chain_tabs {
+            self.verify_agent_workspace(&tab.cwd, id)?;
+        }
+        for sid in &chain_sessions {
+            if !chain_tabs.iter().any(|t| &t.id == sid)
+                && let Some(cwd) = self.manager.recent_cwd(sid)
+            {
+                self.verify_agent_workspace(&cwd, id)?;
+            }
+        }
+        if !force && chain_tabs.iter().any(|t| matches!(t.status, Status::Busy | Status::Waiting | Status::Starting)) {
+            bail!(
+                "task {id}'s session is still working on a turn; wait until it is done, or reassign with force to stop that turn first"
+            );
+        }
         let mut reassigned_from: Option<Value> = None;
 
         // 1. Optional coding-engine reassignment (claude <-> antigravity / auto).
         if let Some(target_agent) = new_agent {
             self.may_start(peer, target_agent.as_deref() != Some(FALLBACK))?;
-            let open_tab = self.manager.list().into_iter().find(|s| s.id == task.session);
-            let (folder, log) = if let Some(tab) = &open_tab {
-                self.verify_agent_workspace(&tab.cwd, id)?;
-                if matches!(tab.status, Status::Busy | Status::Waiting | Status::Starting) {
-                    if !force {
-                        bail!(
-                            "task {id}'s session is still working on a turn; wait until it is done, or reassign with force to stop that turn first"
-                        );
-                    }
-                    if tab.status != Status::Starting {
-                        self.stop_turn(&tab.id)?;
-                    }
+            let open_tab = chain_tabs.iter().find(|s| s.id == task.session);
+            let (folder, log) = if let Some(tab) = open_tab {
+                if matches!(tab.status, Status::Busy | Status::Waiting) {
+                    self.stop_turn(&tab.id)?;
                 }
                 let log = self.manager.chat_log(&tab.id).unwrap_or_default();
                 (PathBuf::from(&tab.cwd), log)
@@ -1109,11 +1120,16 @@ fn last_notice(log: &[ChatItem]) -> Option<String> {
 /// so closing a parent always closes every follow-up and every tab in the chain.
 fn chain(tasks: &[Task], task: &Task) -> (Vec<String>, Vec<String>) {
     let sessions_of = |t: &Task| -> Vec<String> {
-        let mut s = vec![t.session.clone()];
-        if let Some(f) = &t.fallback {
+        let mut s = Vec::new();
+        if !t.session.is_empty() {
+            s.push(t.session.clone());
+        }
+        if let Some(f) = &t.fallback
+            && !f.from.is_empty()
+        {
             s.push(f.from.clone());
         }
-        s.extend(t.previous_sessions.iter().cloned());
+        s.extend(t.previous_sessions.iter().filter(|id| !id.is_empty()).cloned());
         s
     };
     let mut ids: HashSet<String> = HashSet::from([task.id.clone()]);
@@ -1454,5 +1470,76 @@ mod tests {
         assert_eq!(outcome0(&[user.clone(), done("ok")], Status::Ready), ("done", Some("ok".into())));
         // A text before the prompt (a notice, say) isn't the reply.
         assert_eq!(outcome0(&[said, user, done("x")], Status::Ready), ("done", Some("x".into())));
+    }
+
+    #[test]
+    fn chain_is_isolated_by_owner_and_ignores_unrelated_openaloud_tasks() {
+        let mut parent = stub_task("parent1", "muse", "s-parent");
+        parent.previous_sessions = vec!["s-parent-old".into()];
+        let mut followup = stub_task("follow1", "muse", "s-parent");
+        followup.continues = Some("parent1".into());
+
+        // Same-owner OpenAloud tasks (done + running) in separate sessions must NEVER be pulled in.
+        let mut oa_done = stub_task("oa-done", "muse", "s-oa-done");
+        oa_done.title = "OpenAloud iOS: audit Pro vs Free feature gating".into();
+        let mut oa_running = stub_task("oa-run", "muse", "s-oa-run");
+        oa_running.title = "OpenAloud: build scan cleanup smallest version (on-device rules, no LLM)".into();
+
+        // Another owner's task even if it somehow shared a session or continues id must NEVER be pulled in.
+        let mut foreign = stub_task("oa-foreign", "other-agent", "s-parent");
+        foreign.continues = Some("parent1".into());
+        foreign.title = "OpenAloud external".into();
+
+        // Empty session IDs must never accidentally link unrelated tasks.
+        let empty_a = stub_task("empty-a", "muse", "");
+        let empty_b = stub_task("empty-b", "muse", "");
+
+        let all = vec![parent.clone(), followup, oa_done, oa_running, foreign, empty_a.clone(), empty_b];
+        let (ids, sessions) = chain(&all, &parent);
+        assert_eq!(ids, vec!["parent1", "follow1"]);
+        assert_eq!(sessions, vec!["s-parent", "s-parent-old"]);
+
+        let (empty_ids, empty_sessions) = chain(&all, &empty_a);
+        assert_eq!(empty_ids, vec!["empty-a"]);
+        assert!(empty_sessions.is_empty());
+    }
+
+    #[test]
+    fn legacy_openaloud_tasks_json_deserializes_without_loss() {
+        // Exact pre-ownership JSON shape from ~/.commonshell/agents/tasks.json.
+        let raw = json!([
+            {
+                "id": "3e933cff3de8a2b976df0447",
+                "owner": "2c14d67c1dcc3b3974f33aad99974d0fb954affced66e95445d5badbd0303ab2",
+                "session": "sess-scan-cleanup",
+                "title": "OpenAloud: build scan cleanup smallest version (on-device rules, no LLM)",
+                "created_at": "2026-12-05T12:25:00Z",
+                "turn": 0,
+                "fallback": {
+                    "from": "sess-claude-old",
+                    "limit": {
+                        "message": "You've hit your 5-hour limit",
+                        "resets_at": 1796475000
+                    }
+                }
+            },
+            {
+                "id": "2245edbc0000000000000001",
+                "owner": "2c14d67c1dcc3b3974f33aad99974d0fb954affced66e95445d5badbd0303ab2",
+                "session": "sess-pricing",
+                "title": "OpenAloud - make yearly $19.99 + lifetime $39.99 the pricing canon everywhere",
+                "created_at": "2026-12-05T11:00:00Z",
+                "turn": 1,
+                "continues": "ba50c5530000000000000001"
+            }
+        ]);
+        let tasks: Vec<Task> = serde_json::from_value(raw).expect("legacy tasks.json must deserialize cleanly");
+        assert_eq!(tasks.len(), 2);
+        assert_eq!(tasks[0].agent(), FALLBACK);
+        assert!(tasks[0].previous_sessions.is_empty());
+        assert!(tasks[0].closed_at.is_none());
+        assert!(tasks[0].last_result.is_none());
+        assert_eq!(tasks[1].continues.as_deref(), Some("ba50c5530000000000000001"));
+        assert_eq!(tasks[1].turn, 1);
     }
 }
