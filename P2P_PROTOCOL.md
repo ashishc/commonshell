@@ -205,20 +205,27 @@ at once); otherwise the Mac replies with an error and closes (code 2,
 | Name | Args | Value |
 |---|---|---|
 | `pair` | `{token, name}` | `{name}`: the Mac's name |
-| `submit` | `{title, prompt, context?}` | the task's status (below) |
+| `submit` | `{title, prompt, context?, agent?}` | the task's status (below) |
 | `continue` | `{task, prompt, context?, title?}` | the follow-up task's status |
-| `status` | `{task}` | the task's status |
-| `tasks` | `{}` | `{tasks: [status, …]}` (this agent's only) |
+| `status` | `{task}` | the task's status, live progress/waiting info, and full result |
+| `tasks` | `{status?, include_result?}` | `{tasks: [status, …]}` (this agent's only, optionally filtered) |
 | `close` | `{task, force?}` | `{task, status: "closed", closed: [task ids], already?}` |
+| `reopen` | `{task}` | the reopened task's status (`reopened: true` or `already: true`) |
+| `reassign` | `{task, agent?, owner?, prompt?, context?, force?}` | updated task status (`reassigned: [task ids]`, `reassigned_from`?) |
 
 A status is
-`{"task", "title", "created_at", "status", "result"?, "continues"?}`, where `status` is
-`running`, `waiting` (Claude is waiting for a permission answer on the
-Mac), `done`, `failed` or `closed` (the tab was closed, by the person or by
-the agent's `close`), and `result` is the agent's reply text once it ended. A
-turn also counts as ended once the session is idle again or the next message
-was sent, since a tab restored after Commonshell restarts has no end-of-turn
-record in its log.
+`{"task", "owner", "title", "created_at", "status", "agent", "result"?, "final_status"?, "closed_at"?, "partial"?, "activity"?, "waiting_for"?, "continues"?, "fallback"?}`, where `status` is
+`running`, `waiting` (the agent is waiting for a permission answer on the
+Mac; `waiting_for` names the tool), `done`, `failed` or `closed` (the tab was closed, by the person or by
+the agent's `close`), and `result` is the agent's full reply text once it ended —
+retained even after `close` (snapshotted on close and backed by the saved
+transcript). While `running` or `waiting`, `partial` and `activity` report
+mid-turn progress. A turn also counts as ended once the session is idle again
+or the next message was sent, since a tab restored after Commonshell restarts
+has no end-of-turn record in its log. `agent` is `"claude"` or `"antigravity"`;
+when `submit` passes `"auto"` (or omits `agent`), Claude starts the task and
+Antigravity takes over automatically if Claude hits its usage limit (`fallback`
+records the reason and reset time).
 
 **What a task does on the Mac.** `submit` creates an empty folder
 `<data dir>/agents/work/<task id>/`, opens a chat tab there named
@@ -254,8 +261,19 @@ unknown id reads as "no task", and only tabs the agent protocol opened (under
 working on a turn (running or waiting for a permission answer) is refused
 unless `force` is true. Then the turn is stopped as with the stop button, and
 the tab closes once Claude has stopped (at most 10 s later). Closing a task
-that is already closed returns `already: true`. A later `continue` on a
-closed task reopens its tab, as when the person closed it.
+that is already closed returns `already: true`. A later `reopen` or `continue`
+on a closed task brings its tab back from Recent without losing history.
+
+**Reopening and reassigning a task.** `reopen` restores one of the agent's own
+closed task tabs from the Mac's Recent list without sending a new prompt
+(verifying both task ownership and that the session lives under `agents/work/`).
+`reassign` moves one of the agent's own tasks to another coding agent on the
+Mac (`agent: "auto" | "claude" | "antigravity"`) in the same `agents/work/`
+folder with conversation handover (tracking the previous session so `close`
+closes every tab in the chain, and never auto-closing tabs), and/or transfers
+ownership of the task and its chain to another paired agent in `agents.json`
+(`owner: "<agent peer ID>"`). Unpaired target owners, other agents' tasks, and
+the person's own tabs are refused.
 
 **Rules every task runs under** (`crates/cs-session/src/tasks.rs`), whatever
 the Mac's other settings are:

@@ -1,7 +1,7 @@
 //! Desktop side of the agent protocol (`commonshell/agent/1`): an AI agent
-//! (Muse, say) paired with this Mac hands it tasks and reads their results,
-//! as a peer on the same iroh endpoint as phones, so the same encryption,
-//! relays and hole punching. A relay may carry the traffic; it can't read it.
+//! (Muse, say) paired with this Mac hands it tasks and owns their full
+//! lifecycle over the same iroh endpoint as phones (same encryption, relays
+//! and hole punching). A relay may carry the traffic; it can't read it.
 //!
 //! The rules (`cs_session::tasks`), all enforced here on the Mac:
 //! - no agent can pair and no task is taken until the person has said, in
@@ -18,12 +18,19 @@
 //! - `submit {title, prompt, context, agent?}`: start a task; each runs as a
 //!   new chat tab ("Muse: <title>") in its own empty folder, so the person
 //!   sees it and answers its permission prompts on the Mac as usual;
-//! - `continue {task, prompt, context}`: a follow-up in the same agent
+//! - `continue {task, prompt, context, title?}`: a follow-up in the same agent
 //!   session (same tab, same conversation) as one of its own tasks, as a new
 //!   task; a closed tab is reopened and its conversation resumed;
-//! - `status {task}`: a task's status and, once done, its result;
-//! - `tasks`: its own tasks;
-//! - `close {task, force?}`: close one of its own tasks' tab (see `close`).
+//! - `status {task}`: a task's status, live progress/waiting details, and full
+//!   result (even after the task is closed);
+//! - `tasks {status?, include_result?}`: its own tasks (optionally filtered);
+//! - `close {task, force?}`: close one of its own tasks and its follow-up chain
+//!   (see `close`);
+//! - `reopen {task}`: reopen one of its own closed tasks from Recent without
+//!   sending a new prompt;
+//! - `reassign {task, agent?, owner?, prompt?, context?, force?}`: move one of
+//!   its own tasks to a different coding agent (`auto|claude|antigravity`) in
+//!   the same folder, and/or transfer chain ownership to another paired agent.
 //!
 //! Claude does the tasks. When its usage limit ends a task's turn, Antigravity
 //! takes the task over in a new tab in the same folder (see `hand_over`),
@@ -32,6 +39,7 @@
 //!
 //! The Mac never closes an agent's task on its own, not when it is done and
 //! not when a follow-up chain looks finished: the agent decides, and closes it.
+//! Closed tasks stay in the Mac's Recent/History list and can be reopened.
 //!
 //! Frames as on the session protocol (`crate::read_frame`): requests
 //! `{"id", "name", "args"}`, replies `{"id", "ok", "value" | "error"}`. No
@@ -53,7 +61,16 @@ use serde_json::{Value, json};
 use crate::{read_frame, write_frame};
 
 /// Everything an agent may ask. Anything else is refused.
-pub const AGENT_COMMANDS: &[&str] = &["pair", "submit", "continue", "status", "tasks", "close"];
+pub const AGENT_COMMANDS: &[&str] = &[
+    "pair",
+    "submit",
+    "continue",
+    "status",
+    "tasks",
+    "close",
+    "reopen",
+    "reassign",
+];
 
 const MAX_TITLE: usize = 120;
 const MAX_TEXT: usize = 256 << 10;
@@ -61,11 +78,11 @@ const MAX_TEXT: usize = 256 << 10;
 const MAX_TASKS: usize = 500;
 /// How long a reopened or restored tab may take to start before a follow-up.
 const START_WAIT: std::time::Duration = std::time::Duration::from_secs(60);
-/// How long a forced close waits for an interrupted turn to stop.
+/// How long a forced close/reassign waits for an interrupted turn to stop.
 const STOP_WAIT: std::time::Duration = std::time::Duration::from_secs(10);
 /// How often to look for tasks that Claude's limit stopped.
 const LIMIT_CHECK: std::time::Duration = std::time::Duration::from_secs(1);
-/// How much of Claude's conversation the agent taking over gets (its end).
+/// How much of an earlier conversation a handover or reassignment includes.
 const MAX_HANDOVER: usize = 60 << 10;
 
 const CLAUDE: &str = cs_session::engines::CLAUDE;
@@ -81,7 +98,7 @@ pub struct AgentServer {
     tasks: Arc<StdMutex<()>>,
     /// Held while a task starts, so two submits at once can't both fit under a limit.
     starting: Arc<StdMutex<()>>,
-    /// Held while a task moves to another tab, or closes: never both at once.
+    /// Held while a task moves to another tab, reopens, reassigns, or closes: never two at once.
     moving: Arc<StdMutex<()>>,
 }
 
@@ -94,7 +111,7 @@ impl std::fmt::Debug for AgentServer {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 struct Task {
     id: String,
-    /// The agent's key: only it can see this task.
+    /// The agent's key: only it can see and manage this task.
     owner: String,
     session: String,
     title: String,
@@ -103,7 +120,7 @@ struct Task {
     /// task); its reply is the task's result.
     #[serde(default)]
     turn: usize,
-    /// The task this one follows up, in the same session.
+    /// The task this one follows up, in the same chain.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     continues: Option<String>,
     /// The only agent that may do it. `None`: Claude, then `FALLBACK` if
@@ -113,6 +130,20 @@ struct Task {
     /// Claude's limit stopped it, and `FALLBACK` took over (or could not).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     fallback: Option<Fallback>,
+    /// Earlier sessions this task ran in (e.g. before `reassign`), so `close`
+    /// still closes every tab in the chain.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    previous_sessions: Vec<String>,
+    /// When the task was closed (RFC 3339), if closed via the agent protocol.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    closed_at: Option<String>,
+    /// Outcome observed before closing (`"done"` or `"failed"`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    last_outcome: Option<String>,
+    /// Full result text snapshotted before closing so closed tasks keep
+    /// readable results.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    last_result: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -243,13 +274,38 @@ impl AgentServer {
                 Ok(this.status(&task))
             }
             "close" => this.close(&peer, &args),
-            "tasks" => {
-                let tasks = this.load()?.into_iter().filter(|t| t.owner == peer);
-                Ok(json!({ "tasks": tasks.map(|t| this.status(&t)).collect::<Vec<_>>() }))
-            }
+            "reopen" => this.reopen(&peer, &args),
+            "reassign" => this.reassign(&peer, &args),
+            "tasks" => this.list_tasks(&peer, &args),
             other => bail!("`{other}` is not available to an agent"),
         })
         .await?
+    }
+
+    fn list_tasks(&self, peer: &str, args: &Value) -> Result<Value> {
+        let filter = match args["status"].as_str().map(str::trim) {
+            None | Some("" | "all") => None,
+            Some(s @ ("open" | "running" | "waiting" | "done" | "failed" | "closed")) => Some(s),
+            Some(other) => bail!("unknown status filter `{other}`: use all, open, running, waiting, done, failed, or closed"),
+        };
+        let include_result = args["include_result"].as_bool().unwrap_or(true);
+        let mut out = Vec::new();
+        for t in self.load()?.into_iter().filter(|t| t.owner == peer) {
+            let mut s = self.status(&t);
+            let keep = match filter {
+                None => true,
+                Some("open") => s["status"].as_str() != Some("closed"),
+                Some(want) => s["status"].as_str() == Some(want),
+            };
+            if !keep {
+                continue;
+            }
+            if !include_result && let Some(obj) = s.as_object_mut() {
+                obj.remove("result");
+            }
+            out.push(s);
+        }
+        Ok(json!({ "tasks": out }))
     }
 
     fn submit(&self, peer: &str, args: &Value) -> Result<Value> {
@@ -258,11 +314,7 @@ impl AgentServer {
             bail!("`title` and `prompt` must not be empty");
         }
         let message = message(args)?;
-        let agent = match args["agent"].as_str().map(str::trim) {
-            None | Some("" | "auto") => None,
-            Some(a @ (CLAUDE | FALLBACK)) => Some(a.to_string()),
-            Some(other) => bail!("no agent called {other}: use auto, {CLAUDE} or {FALLBACK}"),
-        };
+        let agent = parse_agent_arg(&args["agent"])?;
         let _one_at_a_time = self.starting.lock().unwrap_or_else(|e| e.into_inner());
         self.may_start(peer, agent.as_deref() != Some(FALLBACK))?;
         let title: String = title.chars().take(MAX_TITLE).collect();
@@ -270,25 +322,7 @@ impl AgentServer {
         let folder = self.dir.join("work").join(&id);
         std::fs::create_dir_all(&folder)?;
         let name = self.tab_name(peer, &title);
-        let session = match agent.as_deref() {
-            Some(FALLBACK) => {
-                let session = self.start_fallback(&folder.to_string_lossy(), &name)?;
-                self.first_message(&session, &message)?;
-                session
-            }
-            _ => {
-                let session = self.manager.create(Some(folder.to_string_lossy().into_owned()))?.id;
-                let started = (|| {
-                    self.manager.rename(&session, &name)?;
-                    self.manager.send(&session, &message)
-                })();
-                if let Err(e) = started {
-                    let _ = self.manager.close(&session);
-                    return Err(e);
-                }
-                session
-            }
-        };
+        let session = self.start_engine_session(&folder, &name, agent.as_deref(), &message)?;
         let task = Task {
             id,
             owner: peer.to_string(),
@@ -299,15 +333,55 @@ impl AgentServer {
             continues: None,
             agent,
             fallback: None,
+            previous_sessions: Vec::new(),
+            closed_at: None,
+            last_outcome: None,
+            last_result: None,
         };
         self.record(peer, &task)?;
         Ok(self.status(&task))
+    }
+
+    /// Start a new Claude or Antigravity tab in `folder` and send its first message.
+    fn start_engine_session(&self, folder: &Path, name: &str, agent: Option<&str>, message: &str) -> Result<String> {
+        match agent {
+            Some(FALLBACK) => {
+                let session = self.start_fallback(&folder.to_string_lossy(), name)?;
+                self.first_message(&session, message)?;
+                Ok(session)
+            }
+            _ => {
+                let session = self.manager.create(Some(folder.to_string_lossy().into_owned()))?.id;
+                let started = (|| {
+                    self.manager.rename(&session, name)?;
+                    self.manager.send(&session, message)
+                })();
+                if let Err(e) = started {
+                    let _ = self.manager.close(&session);
+                    return Err(e);
+                }
+                Ok(session)
+            }
+        }
     }
 
     /// What a task's tab is called: the agent it is for, and its title.
     fn tab_name(&self, peer: &str, title: &str) -> String {
         let agent = self.trust.agents().into_iter().find(|a| a.id == peer).map_or("Agent".into(), |a| a.name);
         format!("{agent}: {title}")
+    }
+
+    /// Belt-and-braces isolation: every tab touched by the agent protocol MUST
+    /// live under `<data_dir>/agents/work/`, never in the person's own folders.
+    fn verify_agent_workspace(&self, cwd: &str, id: &str) -> Result<()> {
+        let work = self.dir.join("work");
+        let work_canon = std::fs::canonicalize(&work).unwrap_or_else(|_| work.clone());
+        let cwd_path = Path::new(cwd);
+        let cwd_canon = std::fs::canonicalize(cwd_path).unwrap_or_else(|_| cwd_path.to_path_buf());
+        if !cwd_canon.starts_with(&work_canon) || cwd_canon == work_canon {
+            bail!("task {id}'s tab is not one the agent protocol started; refusing to touch it");
+        }
+        Ok(())
     }
 
     /// Send a new tab its task, or close the tab if it can't take it.
@@ -347,6 +421,20 @@ impl AgentServer {
                 other => return other,
             }
         }
+    }
+
+    /// Interrupt a busy/waiting tab and wait up to `STOP_WAIT` for its turn to end.
+    fn stop_turn(&self, session: &str) -> Result<()> {
+        self.manager.interrupt(session)?;
+        let started = std::time::Instant::now();
+        while started.elapsed() < STOP_WAIT {
+            let status = self.manager.list().into_iter().find(|s| s.id == session).map(|s| s.status);
+            if !matches!(status, Some(Status::Busy | Status::Waiting)) {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(200));
+        }
+        Ok(())
     }
 
     /// The limit that stopped this task, if `FALLBACK` should take it over:
@@ -404,8 +492,14 @@ impl AgentServer {
         let _one_at_a_time = self.starting.lock().unwrap_or_else(|e| e.into_inner());
         self.may_start(peer, parent.agent() != FALLBACK)?;
         // Closed on the Mac: bring the tab back and resume its conversation.
-        let open = self.manager.list().into_iter().any(|s| s.id == parent.session);
-        if !open {
+        let open_tab = self.manager.list().into_iter().find(|s| s.id == parent.session);
+        if let Some(tab) = &open_tab {
+            self.verify_agent_workspace(&tab.cwd, &parent.id)?;
+        } else {
+            let cwd = self.manager.recent_cwd(&parent.session).ok_or_else(|| {
+                anyhow!("the session for task {} is gone from this Mac (closed and forgotten); submit a new task", parent.id)
+            })?;
+            self.verify_agent_workspace(&cwd, &parent.id)?;
             self.manager.reopen(&parent.session).map_err(|_| {
                 anyhow!("the session for task {} is gone from this Mac (closed and forgotten); submit a new task", parent.id)
             })?;
@@ -433,21 +527,25 @@ impl AgentServer {
             // In Antigravity's session already: there it stays.
             agent: if parent.agent() == FALLBACK { Some(FALLBACK.into()) } else { parent.agent.clone() },
             fallback: None,
+            previous_sessions: Vec::new(),
+            closed_at: None,
+            last_outcome: None,
+            last_result: None,
         };
         self.record(peer, &task)?;
         Ok(self.status(&task))
     }
 
     /// Close one of `peer`'s tasks because the agent says its work is done:
-    /// its tab closes and the agent stops. All tasks in a `continue` chain share
-    /// one session (two if Antigravity took over from Claude), so closing any
-    /// of them closes the whole chain; the reply lists them. The conversation
-    /// stays in the Mac's History, so the person (or a later `continue`) can
-    /// still reopen it.
+    /// its tab closes and the agent stops. All tasks in a `continue` chain
+    /// (including follow-ups, Antigravity fallbacks, and reassigned sessions)
+    /// close together; the reply lists them. The conversation stays in the
+    /// Mac's History/Recent so the person or a later `reopen`/`continue` can
+    /// restore it, and each task's full result stays readable via `status`.
     ///
-    /// Only the agent that submitted a task can close it, and only tabs the
-    /// agent protocol started (in a folder under `work/`) are ever touched:
-    /// the person's own tabs, and other agents' tasks, are not reachable.
+    /// Only the agent that owns a task can close it, and only tabs the agent
+    /// protocol started (in a folder under `work/`) are ever touched: the
+    /// person's own tabs, and other agents' tasks, are not reachable.
     ///
     /// A task whose agent is mid-turn (running, or waiting for a permission
     /// answer on the Mac) is refused, unless `force` is set: then the turn is
@@ -457,42 +555,264 @@ impl AgentServer {
         let id = text(args, "task")?.trim();
         let force = args["force"].as_bool().unwrap_or(false);
         let _held = self.moving.lock().unwrap_or_else(|e| e.into_inner());
-        let tasks = self.load()?;
-        let task = match tasks.iter().find(|t| t.id == id) {
-            Some(t) if t.owner == peer => t.clone(),
-            Some(_) => bail!("task {id} was not submitted by this agent; an agent can close only its own tasks"),
-            None => bail!("no task {id} on this Mac; an agent can close only tasks it submitted"),
-        };
-        let (chain, sessions) = chain(&tasks, &task);
+        let mut tasks = self.load()?;
+        let task = self.owned_task_for_mutation(&tasks, peer, id, "close")?;
+        let (chain_ids, sessions) = chain(&tasks, &task);
         let tabs: Vec<_> = self.manager.list().into_iter().filter(|s| sessions.contains(&s.id)).collect();
         if tabs.is_empty() {
-            return Ok(json!({"task": task.id, "status": "closed", "closed": chain, "already": true}));
+            return Ok(json!({"task": task.id, "status": "closed", "closed": chain_ids, "already": true}));
         }
-        // Belt and braces: a task's tab always runs in its folder under `work/`.
-        let work = self.dir.join("work");
-        if tabs.iter().any(|t| !Path::new(&t.cwd).starts_with(&work)) {
-            bail!("task {id}'s tab is not one the agent protocol started; not closing it");
+        // Belt and braces: every tab in the chain MUST live under `agents/work/`.
+        for tab in &tabs {
+            self.verify_agent_workspace(&tab.cwd, id)?;
         }
         if !force && tabs.iter().any(|t| matches!(t.status, Status::Busy | Status::Waiting | Status::Starting)) {
             bail!(
                 "task {id}'s session is still working on a turn; wait until it is done, or close with force to stop that turn first"
             );
         }
+        // Snapshot outcomes & full results before closing so closed tasks
+        // retain their full results even when transcripts aren't on disk.
+        let now = chrono::Utc::now().to_rfc3339();
+        {
+            let _tasks_lock = self.tasks.lock().unwrap_or_else(|e| e.into_inner());
+            tasks = self.load()?;
+            for t in tasks.iter_mut().filter(|t| t.owner == peer && chain_ids.contains(&t.id)) {
+                if let Some(info) = tabs.iter().find(|s| s.id == t.session) {
+                    let log = self.manager.chat_log(&t.session).unwrap_or_default();
+                    let (state, mut res) = outcome(&log, t.turn, info.status);
+                    if let (Some(Fallback { error: Some(e), .. }), Some(said)) = (&t.fallback, &mut res) {
+                        said.push_str(&format!("\n\nAntigravity could not take over: {e}"));
+                    }
+                    if matches!(state, "done" | "failed") {
+                        t.last_outcome = Some(state.to_string());
+                        if let Some(r) = res {
+                            t.last_result = Some(r);
+                        }
+                    } else if force {
+                        // Capture any partial output before killing a running turn.
+                        let (partial, _) = live_progress(&log, t.turn);
+                        if t.last_outcome.is_none() {
+                            t.last_outcome = Some("killed".into());
+                        }
+                        if t.last_result.is_none() && let Some(p) = partial {
+                            t.last_result = Some(p);
+                        }
+                    }
+                }
+                t.closed_at = Some(now.clone());
+            }
+            self.save(&tasks)?;
+        }
         for tab in &tabs {
             if matches!(tab.status, Status::Busy | Status::Waiting) {
-                self.manager.interrupt(&tab.id)?;
-                let started = std::time::Instant::now();
-                while started.elapsed() < STOP_WAIT {
-                    let status = self.manager.list().into_iter().find(|s| s.id == tab.id).map(|s| s.status);
-                    if !matches!(status, Some(Status::Busy | Status::Waiting)) {
-                        break;
-                    }
-                    std::thread::sleep(std::time::Duration::from_millis(200));
-                }
+                self.stop_turn(&tab.id)?;
             }
             self.manager.close(&tab.id)?;
         }
-        Ok(json!({"task": task.id, "status": "closed", "closed": chain}))
+        Ok(json!({"task": task.id, "status": "closed", "closed": chain_ids}))
+    }
+
+    /// Reopen one of `peer`'s closed tasks from the Mac's Recent/History list
+    /// without sending a new prompt. Only touches sessions owned by `peer` and
+    /// located under `agents/work/`.
+    fn reopen(&self, peer: &str, args: &Value) -> Result<Value> {
+        let id = text(args, "task")?.trim();
+        let _held = self.moving.lock().unwrap_or_else(|e| e.into_inner());
+        let tasks = self.load()?;
+        let task = self.owned_task_for_mutation(&tasks, peer, id, "reopen")?;
+        self.own_agents()?;
+        if let Some(tab) = self.manager.list().into_iter().find(|s| s.id == task.session) {
+            self.verify_agent_workspace(&tab.cwd, id)?;
+            let mut value = self.status(&task);
+            value["already"] = json!(true);
+            return Ok(value);
+        }
+        if task.agent() != FALLBACK {
+            self.manager.agent_task_env()?;
+        }
+        let cwd = self.manager.recent_cwd(&task.session).ok_or_else(|| {
+            anyhow!("the session for task {} is gone from this Mac (closed and forgotten); cannot reopen", task.id)
+        })?;
+        self.verify_agent_workspace(&cwd, id)?;
+        self.manager.reopen(&task.session)?;
+        self.manager.ensure(&task.session)?;
+        let _ = self.wait_started(&task.session);
+        let updated = {
+            let _tasks_lock = self.tasks.lock().unwrap_or_else(|e| e.into_inner());
+            let mut tasks = self.load()?;
+            for t in tasks.iter_mut().filter(|t| t.owner == peer && t.session == task.session) {
+                t.closed_at = None;
+            }
+            self.save(&tasks)?;
+            tasks.into_iter().find(|t| t.id == task.id).unwrap_or(task)
+        };
+        let mut value = self.status(&updated);
+        value["reopened"] = json!(true);
+        Ok(value)
+    }
+
+    /// Reassign one of `peer`'s tasks to another coding agent on the Mac
+    /// (`agent: "auto" | "claude" | "antigravity"`) and/or transfer chain
+    /// ownership to another paired agent (`owner: "<paired agent peer id>"`).
+    ///
+    /// Engine reassignment starts a new tab in the task's same `agents/work/`
+    /// folder with a conversation handover (and optional new prompt), keeping
+    /// the earlier session tracked in `previous_sessions` so `close` still
+    /// closes every tab in the chain (never auto-closing tabs on its own).
+    fn reassign(&self, peer: &str, args: &Value) -> Result<Value> {
+        let id = text(args, "task")?.trim();
+        let force = args["force"].as_bool().unwrap_or(false);
+        let has_agent = args["agent"].as_str().is_some_and(|s| !s.trim().is_empty());
+        let new_agent = if has_agent { Some(parse_agent_arg(&args["agent"])?) } else { None };
+        let new_owner = args["owner"].as_str().map(str::trim).filter(|s| !s.is_empty()).map(str::to_string);
+        if new_agent.is_none() && new_owner.is_none() {
+            bail!("reassign requires `agent` (auto|claude|antigravity) and/or `owner` (a paired agent ID)");
+        }
+        if let Some(target_owner) = &new_owner
+            && !self.trust.is_agent(target_owner)
+        {
+            bail!("target owner {target_owner} is not a paired agent on this Mac");
+        }
+        let extra_prompt = match args["prompt"].as_str().map(str::trim) {
+            Some(p) if !p.is_empty() => {
+                let ctx = args["context"].as_str().unwrap_or_default().trim();
+                if p.len() + ctx.len() > MAX_TEXT {
+                    bail!("`prompt` and `context` are too long (at most {} KB together)", MAX_TEXT >> 10);
+                }
+                Some(if ctx.is_empty() {
+                    p.to_string()
+                } else {
+                    format!("{p}\n\n<context>\n{ctx}\n</context>")
+                })
+            }
+            _ => None,
+        };
+
+        let _one_at_a_time = self.starting.lock().unwrap_or_else(|e| e.into_inner());
+        let _held = self.moving.lock().unwrap_or_else(|e| e.into_inner());
+        let tasks = self.load()?;
+        let mut task = self.owned_task_for_mutation(&tasks, peer, id, "reassign")?;
+        let (chain_ids, chain_sessions) = chain(&tasks, &task);
+        let mut reassigned_from: Option<Value> = None;
+
+        // 1. Optional coding-engine reassignment (claude <-> antigravity / auto).
+        if let Some(target_agent) = new_agent {
+            self.may_start(peer, target_agent.as_deref() != Some(FALLBACK))?;
+            let open_tab = self.manager.list().into_iter().find(|s| s.id == task.session);
+            let (folder, log) = if let Some(tab) = &open_tab {
+                self.verify_agent_workspace(&tab.cwd, id)?;
+                if matches!(tab.status, Status::Busy | Status::Waiting | Status::Starting) {
+                    if !force {
+                        bail!(
+                            "task {id}'s session is still working on a turn; wait until it is done, or reassign with force to stop that turn first"
+                        );
+                    }
+                    if tab.status != Status::Starting {
+                        self.stop_turn(&tab.id)?;
+                    }
+                }
+                let log = self.manager.chat_log(&tab.id).unwrap_or_default();
+                (PathBuf::from(&tab.cwd), log)
+            } else if let Some(cwd) = self.manager.recent_cwd(&task.session) {
+                self.verify_agent_workspace(&cwd, id)?;
+                let log = self.manager.closed_chat_log(&task.session);
+                (PathBuf::from(cwd), log)
+            } else {
+                // Find the root task's folder under `work/`.
+                let root_id = chain_ids.first().cloned().unwrap_or_else(|| task.id.clone());
+                let folder = self.dir.join("work").join(&root_id);
+                if !folder.exists() {
+                    std::fs::create_dir_all(&folder)?;
+                }
+                self.verify_agent_workspace(&folder.to_string_lossy(), id)?;
+                (folder, Vec::new())
+            };
+
+            let from_agent = task.agent().to_string();
+            let from_session = task.session.clone();
+            let to_agent_label = target_agent.as_deref().unwrap_or(CLAUDE);
+            let prompt = reassign_handover_message(
+                &log,
+                task.last_result.as_deref(),
+                extra_prompt.as_deref(),
+                &from_agent,
+                to_agent_label,
+                &task.title,
+            );
+            let owner_for_name = new_owner.as_deref().unwrap_or(peer);
+            let name = self.tab_name(owner_for_name, &task.title);
+            let new_session = self.start_engine_session(&folder, &name, target_agent.as_deref(), &prompt)?;
+
+            let _tasks_lock = self.tasks.lock().unwrap_or_else(|e| e.into_inner());
+            let mut tasks = self.load()?;
+            if let Some(t) = tasks.iter_mut().find(|t| t.id == task.id) {
+                if !t.previous_sessions.contains(&t.session) {
+                    t.previous_sessions.push(t.session.clone());
+                }
+                t.session = new_session.clone();
+                t.turn = 0;
+                t.agent = target_agent;
+                t.fallback = None;
+                t.closed_at = None;
+                t.last_outcome = None;
+                t.last_result = None;
+                task = t.clone();
+            }
+            self.save(&tasks)?;
+            reassigned_from = Some(json!({ "agent": from_agent, "session": from_session }));
+        }
+
+        // 2. Optional ownership transfer to another paired agent.
+        if let Some(target_owner) = &new_owner {
+            let (chain_ids, all_sessions) = {
+                let _tasks_lock = self.tasks.lock().unwrap_or_else(|e| e.into_inner());
+                let mut tasks = self.load()?;
+                let (c_ids, c_sessions) = chain(&tasks, &task);
+                for t in tasks.iter_mut().filter(|t| t.owner == peer && c_ids.contains(&t.id)) {
+                    t.owner = target_owner.clone();
+                }
+                self.save(&tasks)?;
+                task.owner = target_owner.clone();
+                (c_ids, c_sessions)
+            };
+            // Rename any open tabs in this chain to reflect the new owner.
+            for tab in self.manager.list().into_iter().filter(|s| all_sessions.contains(&s.id)) {
+                if self.verify_agent_workspace(&tab.cwd, id).is_ok() {
+                    let base = self.tab_name(target_owner, &task.title);
+                    let new_title = if tab.engine.as_deref() == Some(FALLBACK) {
+                        format!("{base} (Antigravity)")
+                    } else {
+                        base
+                    };
+                    let _ = self.manager.rename(&tab.id, &new_title);
+                }
+            }
+            let mut value = self.status(&task);
+            value["reassigned"] = json!(chain_ids);
+            if let Some(from) = reassigned_from {
+                value["reassigned_from"] = from;
+            }
+            return Ok(value);
+        }
+
+        let _ = chain_sessions;
+        let mut value = self.status(&task);
+        value["reassigned"] = json!(chain_ids);
+        if let Some(from) = reassigned_from {
+            value["reassigned_from"] = from;
+        }
+        Ok(value)
+    }
+
+    /// Strict ownership lookup for mutating operations (`close`, `reopen`,
+    /// `reassign`): distinguishes another agent's task from a missing/person tab.
+    fn owned_task_for_mutation(&self, tasks: &[Task], peer: &str, id: &str, action: &str) -> Result<Task> {
+        match tasks.iter().find(|t| t.id == id) {
+            Some(t) if t.owner == peer => Ok(t.clone()),
+            Some(_) => bail!("task {id} was not submitted by this agent; an agent can {action} only its own tasks"),
+            None => bail!("no task {id} on this Mac; an agent can {action} only tasks it submitted"),
+        }
     }
 
     /// How many user messages the session has had.
@@ -567,7 +887,13 @@ impl AgentServer {
 
     fn status(&self, task: &Task) -> Value {
         let base = |status: &str| {
-            let mut v = json!({"task": task.id, "title": task.title, "created_at": task.created_at, "status": status});
+            let mut v = json!({
+                "task": task.id,
+                "owner": task.owner,
+                "title": task.title,
+                "created_at": task.created_at,
+                "status": status,
+            });
             if let Some(parent) = &task.continues {
                 v["continues"] = json!(parent);
             }
@@ -585,20 +911,67 @@ impl AgentServer {
             v
         };
         let Some(info) = self.manager.list().into_iter().find(|s| s.id == task.session) else {
-            return base("closed");
+            let mut value = base("closed");
+            if let Some(closed_at) = &task.closed_at {
+                value["closed_at"] = json!(closed_at);
+            }
+            // Closed tasks still expose their full result: from the snapshot
+            // saved before closing, or read back from the saved transcript.
+            let mut final_outcome = task.last_outcome.clone();
+            let mut final_result = task.last_result.clone();
+            if final_result.is_none() {
+                let log = self.manager.closed_chat_log(&task.session);
+                if !log.is_empty() {
+                    let (st, res) = outcome(&log, task.turn, Status::Stopped);
+                    if matches!(st, "done" | "failed") {
+                        final_outcome.get_or_insert_with(|| st.to_string());
+                        final_result = res;
+                    }
+                }
+            }
+            if let Some(fo) = final_outcome {
+                value["final_status"] = json!(fo);
+            }
+            if let Some(r) = final_result {
+                value["result"] = json!(r);
+            }
+            return value;
         };
         // Not failed: Antigravity is about to take it over.
         if self.to_hand_over(task).is_some() {
             return base("running");
         }
         let log = self.manager.chat_log(&task.session).unwrap_or_default();
-        let (state, mut result) = outcome(&log, task.turn, info.status);
+        let (mut state, mut result) = outcome(&log, task.turn, info.status);
+        // A reopened tab whose transcript wasn't reloaded yet is idle (`Ready`
+        // or `Stopped`), not running: restore its known finished outcome/result.
+        if state == "running"
+            && matches!(info.status, Status::Ready | Status::Stopped)
+            && let Some(prev) = task.last_outcome.as_deref()
+            && matches!(prev, "done" | "failed")
+        {
+            state = if prev == "failed" { "failed" } else { "done" };
+            result = task.last_result.clone();
+        }
         if let (Some(Fallback { error: Some(e), .. }), Some(said)) = (&task.fallback, &mut result) {
             said.push_str(&format!("\n\nAntigravity could not take over: {e}"));
         }
         let mut value = base(state);
         if let Some(result) = result {
             value["result"] = json!(result);
+        } else if matches!(state, "running" | "waiting") {
+            let (partial, activity) = live_progress(&log, task.turn);
+            if let Some(p) = partial {
+                value["partial"] = json!(p);
+            }
+            if let Some(a) = activity {
+                value["activity"] = a;
+            }
+            if state == "waiting"
+                && let Some(perm) = pending_permission(&log, task.turn)
+            {
+                value["waiting_for"] = perm;
+            }
         }
         value
     }
@@ -618,6 +991,65 @@ impl AgentServer {
         std::fs::rename(tmp, path)?;
         Ok(())
     }
+}
+
+fn parse_agent_arg(val: &Value) -> Result<Option<String>> {
+    match val.as_str().map(str::trim) {
+        None | Some("" | "auto") => Ok(None),
+        Some(a @ (CLAUDE | FALLBACK)) => Ok(Some(a.to_string())),
+        Some(other) => bail!("no agent called {other}: use auto, {CLAUDE} or {FALLBACK}"),
+    }
+}
+
+/// Slice of `log` belonging to `turn` (items after the `turn`th user message,
+/// up to the next user message if any).
+fn turn_slice(log: &[ChatItem], turn: usize) -> Option<&[ChatItem]> {
+    let mut users = 0;
+    let start = log.iter().position(|i| {
+        let user = matches!(i, ChatItem::User { .. });
+        users += user as usize;
+        user && users > turn
+    })?;
+    let rest = &log[start + 1..];
+    let end = rest.iter().position(|i| matches!(i, ChatItem::User { .. })).unwrap_or(rest.len());
+    Some(&rest[..end])
+}
+
+/// Live monitoring snapshot while a turn is in progress: any assistant text
+/// streamed so far plus tool activity counts.
+fn live_progress(log: &[ChatItem], turn: usize) -> (Option<String>, Option<Value>) {
+    let Some(items) = turn_slice(log, turn) else { return (None, None) };
+    let mut partial = Vec::new();
+    let mut tool_calls = 0usize;
+    let mut last_tool: Option<String> = None;
+    for item in items {
+        match item {
+            ChatItem::Text { text } if !text.trim().is_empty() => partial.push(text.trim().to_string()),
+            ChatItem::ToolUse { name, .. } => {
+                tool_calls += 1;
+                last_tool = Some(name.clone());
+            }
+            _ => {}
+        }
+    }
+    let partial = (!partial.is_empty()).then(|| partial.join("\n\n"));
+    let activity = (tool_calls > 0).then(|| json!({ "tool_calls": tool_calls, "last_tool": last_tool }));
+    (partial, activity)
+}
+
+/// The first unanswered permission prompt in `turn`, if any.
+fn pending_permission(log: &[ChatItem], turn: usize) -> Option<Value> {
+    let items = turn_slice(log, turn)?;
+    items.iter().find_map(|i| match i {
+        ChatItem::Permission { tool_name, description, decision: None, .. } => {
+            let mut v = json!({ "tool": tool_name });
+            if let Some(d) = description {
+                v["description"] = json!(d);
+            }
+            Some(v)
+        }
+        _ => None,
+    })
 }
 
 /// A task's state from its chat log: the end of its turn (the reply to the
@@ -671,29 +1103,57 @@ fn last_notice(log: &[ChatItem]) -> Option<String> {
     })
 }
 
-/// The ids of the tasks in `task`'s `continue` chain, and its sessions: one,
-/// and another for each time Antigravity took over from Claude.
+/// The ids of all tasks in `task`'s chain (same owner), and all of their
+/// sessions (active, Antigravity `fallback.from`, and `previous_sessions`).
+/// Connected across BOTH shared sessions AND `continues` parent/child links,
+/// so closing a parent always closes every follow-up and every tab in the chain.
 fn chain(tasks: &[Task], task: &Task) -> (Vec<String>, Vec<String>) {
-    let of = |t: &Task| {
+    let sessions_of = |t: &Task| -> Vec<String> {
         let mut s = vec![t.session.clone()];
-        s.extend(t.fallback.as_ref().map(|f| f.from.clone()));
+        if let Some(f) = &t.fallback {
+            s.push(f.from.clone());
+        }
+        s.extend(t.previous_sessions.iter().cloned());
         s
     };
-    let mut sessions = of(task);
+    let mut ids: HashSet<String> = HashSet::from([task.id.clone()]);
+    let mut sessions: Vec<String> = Vec::new();
+    for s in sessions_of(task) {
+        if !sessions.contains(&s) {
+            sessions.push(s);
+        }
+    }
     loop {
-        let linked = tasks.iter().filter(|t| t.owner == task.owner).map(of);
-        let more: Vec<String> = linked
-            .filter(|s| s.iter().any(|x| sessions.contains(x)))
-            .flatten()
-            .filter(|x| !sessions.contains(x))
-            .collect();
-        if more.is_empty() {
+        let mut changed = false;
+        for t in tasks.iter().filter(|t| t.owner == task.owner) {
+            let t_sessions = sessions_of(t);
+            let linked_by_session = t_sessions.iter().any(|s| sessions.contains(s));
+            let linked_by_continues = ids.contains(&t.id)
+                || t.continues.as_ref().is_some_and(|p| ids.contains(p))
+                || tasks.iter().any(|other| {
+                    other.owner == task.owner
+                        && ids.contains(&other.id)
+                        && other.continues.as_deref() == Some(t.id.as_str())
+                });
+            if linked_by_session || linked_by_continues {
+                if ids.insert(t.id.clone()) {
+                    changed = true;
+                }
+                for s in t_sessions {
+                    if !sessions.contains(&s) {
+                        sessions.push(s);
+                        changed = true;
+                    }
+                }
+            }
+        }
+        if !changed {
             break;
         }
-        sessions.extend(more);
     }
-    let ids = tasks.iter().filter(|t| t.owner == task.owner && sessions.contains(&t.session));
-    (ids.map(|t| t.id.clone()).collect(), sessions)
+    // Keep original task-list order for deterministic output.
+    let ordered_ids = tasks.iter().filter(|t| t.owner == task.owner && ids.contains(&t.id)).map(|t| t.id.clone()).collect();
+    (ordered_ids, sessions)
 }
 
 /// What the agent taking over from Claude is told: the task Claude was on
@@ -732,6 +1192,50 @@ fn handover_message(log: &[ChatItem], limit: &str) -> String {
         "{task}\n\n<handover>\nClaude Code was working on this and reached its usage limit, so you are taking over, in \
          the same folder. Check what is already done before doing it again, then finish the task. The conversation so \
          far:\n\n{so_far}\n</handover>"
+    )
+}
+
+/// Prompt sent to the new engine when Muse explicitly reassigns a task.
+fn reassign_handover_message(
+    log: &[ChatItem],
+    last_result: Option<&str>,
+    extra_prompt: Option<&str>,
+    from_agent: &str,
+    to_agent: &str,
+    title: &str,
+) -> String {
+    let cut = |s: &str, n: usize| match s.char_indices().nth(n) {
+        Some((i, _)) => format!("{}…", &s[..i]),
+        None => s.to_string(),
+    };
+    let mut history: Vec<String> = log
+        .iter()
+        .filter_map(|i| match i {
+            ChatItem::User { text } => Some(format!("User: {text}")),
+            ChatItem::Text { text } => Some(format!("{from_agent}: {text}")),
+            ChatItem::ToolUse { name, input, .. } => Some(format!("{from_agent} used {name}: {}", cut(&input.to_string(), 1000))),
+            ChatItem::ToolResult { content, .. } => Some(format!("Result: {}", cut(content, 1000))),
+            _ => None,
+        })
+        .collect();
+    if history.is_empty() && let Some(res) = last_result.filter(|r| !r.trim().is_empty()) {
+        history.push(format!("{from_agent}: {res}"));
+    }
+    let lead = match extra_prompt {
+        Some(p) => p.to_string(),
+        None => format!("Continue and complete task \"{title}\" (reassigned from {from_agent} to {to_agent})."),
+    };
+    if history.is_empty() {
+        return lead;
+    }
+    let mut so_far = history.join("\n\n");
+    if so_far.len() > MAX_HANDOVER {
+        let from = (so_far.len() - MAX_HANDOVER..).find(|&i| so_far.is_char_boundary(i)).unwrap_or(0);
+        so_far = format!("…{}", &so_far[from..]);
+    }
+    format!(
+        "{lead}\n\n<reassignment>\nThis task was reassigned from {from_agent} to {to_agent} in the same folder. \
+         Review what has already been done and continue from there:\n\n{so_far}\n</reassignment>"
     )
 }
 
@@ -796,6 +1300,24 @@ mod tests {
         outcome(log, 0, status)
     }
 
+    fn stub_task(id: &str, owner: &str, session: &str) -> Task {
+        Task {
+            id: id.into(),
+            owner: owner.into(),
+            session: session.into(),
+            title: "t".into(),
+            created_at: String::new(),
+            turn: 0,
+            continues: None,
+            agent: None,
+            fallback: None,
+            previous_sessions: Vec::new(),
+            closed_at: None,
+            last_outcome: None,
+            last_result: None,
+        }
+    }
+
     #[test]
     fn a_follow_up_reads_its_own_turn() {
         let user = |t: &str| ChatItem::User { text: t.into() };
@@ -850,21 +1372,67 @@ mod tests {
     fn old_task_records_still_load() {
         let t: Task = serde_json::from_str(r#"{"id":"a","owner":"o","session":"s","title":"t","created_at":""}"#).unwrap();
         assert_eq!((t.agent(), t.fallback.is_none()), (CLAUDE, true));
+        assert!(t.previous_sessions.is_empty());
+        assert!(t.closed_at.is_none());
+        assert!(t.last_result.is_none());
+    }
+
+    #[test]
+    fn chain_follows_continues_fallback_and_previous_sessions_within_owner() {
+        let mut parent = stub_task("p", "muse", "s2");
+        parent.previous_sessions = vec!["s1".into()];
+        let mut child = stub_task("c", "muse", "s3");
+        child.continues = Some("p".into());
+        let mut grandchild = stub_task("g", "muse", "s4");
+        grandchild.continues = Some("c".into());
+        grandchild.fallback = Some(Fallback {
+            from: "s3b".into(),
+            limit: Limit { message: "limit".into(), resets_at: None },
+            error: None,
+        });
+        // Unrelated task by another agent even if same session string.
+        let other = stub_task("x", "other", "s2");
+        let all = [parent.clone(), child.clone(), grandchild.clone(), other];
+
+        let (ids, sessions) = chain(&all, &parent);
+        assert_eq!(ids, vec!["p", "c", "g"]);
+        for s in ["s1", "s2", "s3", "s3b", "s4"] {
+            assert!(sessions.contains(&s.to_string()), "missing {s} in {sessions:?}");
+        }
+        // Starting from the leaf finds the exact same chain.
+        let (ids2, _) = chain(&all, &grandchild);
+        assert_eq!(ids2, vec!["p", "c", "g"]);
+    }
+
+    #[test]
+    fn live_progress_and_pending_permission_surface_mid_turn_details() {
+        let log = [
+            ChatItem::User { text: "check repo".into() },
+            ChatItem::Text { text: "Inspecting files".into() },
+            ChatItem::ToolUse { id: "t1".into(), name: "Read".into(), input: json!({"path": "a"}) },
+            ChatItem::Permission {
+                request_id: "r1".into(),
+                tool_use_id: Some("t1".into()),
+                tool_name: "Bash".into(),
+                description: Some("Run tests".into()),
+                input: json!({}),
+                suggestions: vec![],
+                decision: None,
+            },
+        ];
+        let (partial, activity) = live_progress(&log, 0);
+        assert_eq!(partial.as_deref(), Some("Inspecting files"));
+        assert_eq!(activity, Some(json!({"tool_calls": 1, "last_tool": "Read"})));
+        let perm = pending_permission(&log, 0).unwrap();
+        assert_eq!(perm, json!({"tool": "Bash", "description": "Run tests"}));
     }
 
     #[test]
     fn the_daily_cap_counts_the_last_24_hours() {
         let now = chrono::Utc::now();
         let task = |created_at: String| Task {
-            id: "t".into(),
-            owner: "a".into(),
-            session: "s".into(),
-            title: "x".into(),
             created_at,
-            turn: 0,
-            continues: None,
-            agent: None,
-            fallback: None,
+            ..stub_task("t", "a", "s")
         };
         let ago = |h: i64| task((now - chrono::Duration::hours(h)).to_rfc3339());
         assert_eq!(started_in_a_day(&[ago(0), ago(23), ago(25), ago(300)], now), 2);

@@ -1817,6 +1817,25 @@ impl Manager {
         })
     }
 
+    /// The working folder of a closed session still in Recent, if present.
+    pub fn recent_cwd(&self, id: &str) -> Option<String> {
+        self.lock().recent.iter().find(|r| r.id == id).map(|r| r.cwd.clone())
+    }
+
+    /// A closed session's saved conversation (from Claude Code's transcript,
+    /// Kiro's chat, or Antigravity's transcript), if still in Recent.
+    pub fn closed_chat_log(&self, id: &str) -> Vec<ChatItem> {
+        let convo = {
+            let inner = self.lock();
+            inner.recent.iter().find(|r| r.id == id).and_then(|r| match r.engine.as_deref() {
+                Some("kiro") => r.engine_session.clone().map(cli::Convo::Kiro),
+                Some("antigravity") => r.engine_session.clone().map(cli::Convo::Antigravity),
+                _ => Some(cli::Convo::Claude(r.id.clone())),
+            })
+        };
+        convo.map(|c| c.load()).unwrap_or_default()
+    }
+
     /// A chat-mode tab's own log, or else where its conversation is saved:
     /// Claude Code's transcript, Kiro's chat, or the one an agent started by
     /// hand in a shell writes.

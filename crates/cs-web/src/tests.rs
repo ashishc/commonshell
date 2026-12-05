@@ -30,7 +30,20 @@ while IFS= read -r line; do
     # The stop button: the turn in progress ends.
     *'"subtype":"interrupt"'*) echo '{"type":"result","is_error":true,"result":"interrupted","permission_denials":[]}'; continue ;;
     # A prompt saying SLOW keeps its turn going until it is interrupted.
-    *SLOW*) echo '{"type":"system","subtype":"init"}'; continue ;;
+    *SLOW*)
+      echo '{"type":"system","subtype":"init"}'
+      echo '{"type":"assistant","message":{"content":[{"type":"text","text":"working on step 1"}]}}'
+      continue ;;
+    # A prompt saying FAIL ends with an error result.
+    *FAIL*)
+      echo '{"type":"system","subtype":"init"}'
+      echo '{"type":"assistant","message":{"content":[{"type":"text","text":"build failed on line 42"}]}}'
+      echo '{"type":"result","is_error":true,"result":"build failed","permission_denials":[]}'
+      continue ;;
+    # A prompt saying CRASH exits the agent process mid-turn.
+    *CRASH*)
+      echo '{"type":"system","subtype":"init"}'
+      exit 1 ;;
     # A prompt saying LIMIT ends the turn on Claude's usage limit.
     *LIMIT*)
       echo '{"type":"system","subtype":"init"}'
@@ -889,4 +902,253 @@ async fn an_agent_can_use_antigravity_directly_and_as_claude_limit_fallback() {
     assert!(failed["result"].as_str().unwrap().contains("Antigravity could not take over:"), "{failed}");
     let _ = close(&link, &fb_fail_id, false).await.unwrap();
     assert!(manager.list().is_empty());
+}
+
+/// Complete task ownership lifecycle: create, list/filter, monitor (full result
+/// + live progress/waiting + preserved after close), failed close, running
+/// guard + explicit kill, parent-closes-follow-ups, reopen from Recent without
+/// losing history, engine & owner reassign, and strict isolation from Ashish's
+/// own tabs and other agents' tasks.
+#[cfg(unix)]
+#[tokio::test]
+async fn complete_muse_task_ownership_lifecycle_and_safety() {
+    let dir = tempfile::tempdir().unwrap();
+    let (node, manager) = mac(dir.path()).await;
+    patch(&manager, |s| {
+        s.agent_tasks.daily_cap = 50;
+        s.agent_tasks.concurrent = 5;
+        s.engines = vec![fake_antigravity(dir.path(), false)];
+    });
+
+    // Two paired agents: Muse and Other.
+    let muse = Device::start_with(None, false).await.unwrap();
+    let mac_addr = muse.pair_agent(&node.invite().await.unwrap().encode(), "Muse").await.unwrap();
+    let link = muse.connect_agent(&mac_addr.addr, Duration::from_secs(10)).await.unwrap();
+
+    let other = Device::start_with(None, false).await.unwrap();
+    let mac_addr2 = other.pair_agent(&node.invite().await.unwrap().encode(), "Other").await.unwrap();
+    let other_link = other.connect_agent(&mac_addr2.addr, Duration::from_secs(10)).await.unwrap();
+
+    // Ashish's own tab outside agents/work/.
+    let ashish_dir = dir.path().join("ashish-project");
+    std::fs::create_dir_all(&ashish_dir).unwrap();
+    let ashish_tab = manager.create(Some(ashish_dir.to_string_lossy().into_owned())).unwrap().id;
+    let is_open = |sid: &str| manager.list().iter().any(|s| s.id == sid);
+
+    // 1. Create -> finish -> full result -> close -> verified closed on re-list
+    //    AND full result preserved AND session stays in Recent (history intact).
+    let t1 = submitted(&link, "Build feature", "Do the work.").await;
+    let st1 = wait_for(&link, &t1).await;
+    assert_eq!(st1["status"], "done", "{st1}");
+    assert_eq!(st1["result"], "hello from the Mac");
+    assert_eq!(st1["owner"], muse.id());
+
+    // Parent + follow-up chain: closing parent MUST close follow-up too.
+    let t1_followup = link
+        .call("continue", json!({"task": t1, "prompt": "Follow-up check"}), None)
+        .await
+        .unwrap()["task"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    assert_eq!(wait_for(&link, &t1_followup).await["status"], "done");
+    let t1_tab = manager.list().into_iter().find(|s| s.cwd.ends_with(&t1)).unwrap().id;
+
+    let closed1 = close(&link, &t1, false).await.unwrap();
+    assert_eq!(closed1["status"], "closed");
+    assert_eq!(closed1["closed"], json!([t1, t1_followup]));
+    assert!(!is_open(&t1_tab));
+
+    // Verified closed on re-list, full result preserved, still in Recent.
+    let closed_list = link.call("tasks", json!({"status": "closed"}), None).await.unwrap();
+    assert_eq!(closed_list["tasks"].as_array().unwrap().len(), 2, "{closed_list}");
+    for item in closed_list["tasks"].as_array().unwrap() {
+        assert_eq!(item["status"], "closed");
+        assert_eq!(item["final_status"], "done");
+        assert_eq!(item["result"], "hello from the Mac");
+        assert!(item["closed_at"].is_string());
+    }
+    let open_list = link.call("tasks", json!({"status": "open"}), None).await.unwrap();
+    assert_eq!(open_list["tasks"].as_array().unwrap().len(), 0, "{open_list}");
+    assert!(manager.recent_cwd(&t1_tab).is_some(), "closed task must stay in Recent");
+
+    // Compact listing omits result bodies.
+    let compact = link.call("tasks", json!({"include_result": false}), None).await.unwrap();
+    assert!(compact["tasks"][0]["result"].is_null());
+
+    // 2. Reopen a closed task (without sending a prompt): returns to open tabs,
+    //    keeps its known done outcome/result, and refuses other agents / Ashish.
+    let err = other_link.call("reopen", json!({"task": t1}), None).await.unwrap_err();
+    assert!(format!("{err:#}").contains("not submitted by this agent"), "{err:#}");
+    let err = link.call("reopen", json!({"task": ashish_tab}), None).await.unwrap_err();
+    assert!(format!("{err:#}").contains("no task"), "{err:#}");
+
+    let reopened = link.call("reopen", json!({"task": t1}), None).await.unwrap();
+    assert_eq!(reopened["reopened"], true, "{reopened}");
+    assert_eq!(reopened["status"], "done", "{reopened}");
+    assert_eq!(reopened["result"], "hello from the Mac");
+    assert!(is_open(&t1_tab));
+    // Reopening again is idempotent.
+    let again = link.call("reopen", json!({"task": t1}), None).await.unwrap();
+    assert_eq!(again["already"], true, "{again}");
+    // Close again cleanly.
+    close(&link, &t1, false).await.unwrap();
+    assert!(!is_open(&t1_tab));
+
+    // 3. Failed tasks (both error result AND process exit/crash) can be closed without force.
+    let t_fail = submitted(&link, "Failing build", "Trigger FAIL").await;
+    let st_fail = wait_for(&link, &t_fail).await;
+    assert_eq!(st_fail["status"], "failed", "{st_fail}");
+    assert_eq!(st_fail["result"], "build failed on line 42");
+    let closed_fail = close(&link, &t_fail, false).await.unwrap();
+    assert_eq!(closed_fail["status"], "closed");
+    let st_fail_closed = link.call("status", json!({"task": t_fail}), None).await.unwrap();
+    assert_eq!(st_fail_closed["status"], "closed");
+    assert_eq!(st_fail_closed["final_status"], "failed");
+    assert_eq!(st_fail_closed["result"], "build failed on line 42");
+
+    let t_crash = submitted(&link, "Crashing agent", "Trigger CRASH").await;
+    let st_crash = wait_for(&link, &t_crash).await;
+    assert_eq!(st_crash["status"], "failed", "{st_crash}");
+    let closed_crash = close(&link, &t_crash, false).await.unwrap();
+    assert_eq!(closed_crash["status"], "closed");
+
+    // 4. Running task: exposes partial progress, CANNOT be closed accidentally
+    //    (force: false refused), CAN be killed explicitly (force: true).
+    let t_slow = submitted(&link, "Slow job", "SLOW task").await;
+    // Wait briefly for the partial text line from fake_claude.
+    let mut saw_partial = false;
+    for _ in 0..40 {
+        let st = link.call("status", json!({"task": t_slow}), None).await.unwrap();
+        if st["partial"].as_str() == Some("working on step 1") {
+            saw_partial = true;
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    assert!(saw_partial, "running task should expose partial progress");
+    let err = close(&link, &t_slow, false).await.unwrap_err();
+    assert!(format!("{err:#}").contains("still working on a turn"), "{err:#}");
+    let killed = close(&link, &t_slow, true).await.unwrap();
+    assert_eq!(killed["status"], "closed");
+    let st_killed = link.call("status", json!({"task": t_slow}), None).await.unwrap();
+    assert_eq!(st_killed["status"], "closed");
+    assert_eq!(st_killed["final_status"], "killed");
+    assert_eq!(st_killed["result"], "working on step 1");
+
+    // 5. Waiting task reports waiting_for permission details.
+    let t_wait = submitted(&link, "Needs perm", "needs-permission").await;
+    let mut waiting_status = json!({});
+    for _ in 0..80 {
+        waiting_status = link.call("status", json!({"task": t_wait}), None).await.unwrap();
+        if waiting_status["status"] == "waiting" {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    assert_eq!(waiting_status["status"], "waiting", "{waiting_status}");
+    assert_eq!(waiting_status["waiting_for"]["tool"], "Read", "{waiting_status}");
+    assert_eq!(waiting_status["waiting_for"]["description"], "x", "{waiting_status}");
+    // Refused without force while waiting; killed with force.
+    assert!(close(&link, &t_wait, false).await.is_err());
+    close(&link, &t_wait, true).await.unwrap();
+
+    // 6. Reassign to another coding engine (claude -> antigravity) in same folder,
+    //    no auto-close of old tab, closing the task closes BOTH tabs.
+    let t_move = submitted(&link, "Reassignable", "Step one").await;
+    assert_eq!(wait_for(&link, &t_move).await["status"], "done");
+    let old_tab = manager.list().into_iter().find(|s| s.cwd.ends_with(&t_move)).unwrap();
+    let moved = link
+        .call(
+            "reassign",
+            json!({"task": t_move, "agent": "antigravity", "prompt": "Take over step two"}),
+            None,
+        )
+        .await
+        .unwrap();
+    assert_eq!(moved["agent"], "antigravity", "{moved}");
+    assert_eq!(moved["reassigned_from"]["agent"], "claude", "{moved}");
+    let moved_done = wait_for(&link, &t_move).await;
+    assert_eq!(moved_done["status"], "done", "{moved_done}");
+    let moved_res = moved_done["result"].as_str().unwrap();
+    assert!(moved_res.contains("Take over step two") && moved_res.contains("<reassignment>"), "{moved_res}");
+    // Both old Claude tab and new Antigravity tab exist in the same folder (no auto-kill!).
+    let open_tabs: Vec<_> = manager.list().into_iter().filter(|s| s.cwd == old_tab.cwd).collect();
+    assert_eq!(open_tabs.len(), 2, "{open_tabs:?}");
+    // Follow-up on reassigned task + close parent closes BOTH old and new tabs.
+    let t_move_child = link
+        .call("continue", json!({"task": t_move, "prompt": "Verify step two"}), None)
+        .await
+        .unwrap()["task"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    assert_eq!(wait_for(&link, &t_move_child).await["status"], "done");
+    let closed_move = close(&link, &t_move, false).await.unwrap();
+    assert_eq!(closed_move["closed"], json!([t_move, t_move_child]));
+    assert!(manager.list().into_iter().all(|s| s.cwd != old_tab.cwd), "both tabs must close");
+
+    // 7. Reassign ownership (Muse -> Other paired agent): transfers chain,
+    //    renames tab, revokes Muse's access, grants Other access, refuses unpaired peer.
+    let t_hand = submitted(&link, "Hand over", "Initial work").await;
+    assert_eq!(wait_for(&link, &t_hand).await["status"], "done");
+    let t_hand_child = link
+        .call("continue", json!({"task": t_hand, "prompt": "More work"}), None)
+        .await
+        .unwrap()["task"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    assert_eq!(wait_for(&link, &t_hand_child).await["status"], "done");
+
+    // Unpaired target owner is refused.
+    let err = link
+        .call("reassign", json!({"task": t_hand, "owner": "0000000000000000000000000000000000000000000000000000000000000000"}), None)
+        .await
+        .unwrap_err();
+    assert!(format!("{err:#}").contains("not a paired agent"), "{err:#}");
+
+    // Transfer to paired Other.
+    let transferred = link
+        .call("reassign", json!({"task": t_hand, "owner": other.id()}), None)
+        .await
+        .unwrap();
+    assert_eq!(transferred["owner"], other.id(), "{transferred}");
+    assert_eq!(transferred["reassigned"], json!([t_hand, t_hand_child]));
+    let tab = manager.list().into_iter().find(|s| s.cwd.ends_with(&t_hand)).unwrap();
+    assert_eq!(tab.title, "Other: Hand over");
+    // Muse can no longer read or close it; Other now owns and can close the chain.
+    assert!(link.call("status", json!({"task": t_hand}), None).await.is_err());
+    assert!(close(&link, &t_hand, true).await.is_err());
+    assert_eq!(other_link.call("status", json!({"task": t_hand}), None).await.unwrap()["status"], "done");
+    let closed_by_other = close(&other_link, &t_hand, false).await.unwrap();
+    assert_eq!(closed_by_other["closed"], json!([t_hand, t_hand_child]));
+
+    // 8. Belt-and-braces protection: even if tasks.json were tampered to point at
+    //    Ashish's own tab, close/reopen/reassign refuse to touch it!
+    let tasks_path = manager.agent_tasks_dir().join("tasks.json");
+    let mut raw: Vec<Value> = serde_json::from_slice(&std::fs::read(&tasks_path).unwrap()).unwrap();
+    raw.push(json!({
+        "id": "tampered0000000000000001",
+        "owner": muse.id(),
+        "session": ashish_tab,
+        "title": "Sneaky",
+        "created_at": "2026-12-05T12:00:00Z",
+        "turn": 0
+    }));
+    std::fs::write(&tasks_path, serde_json::to_vec_pretty(&raw).unwrap()).unwrap();
+    let err = close(&link, "tampered0000000000000001", true).await.unwrap_err();
+    assert!(format!("{err:#}").contains("not one the agent protocol started"), "{err:#}");
+    let err = link
+        .call("reassign", json!({"task": "tampered0000000000000001", "agent": "antigravity", "force": true}), None)
+        .await
+        .unwrap_err();
+    assert!(format!("{err:#}").contains("not one the agent protocol started"), "{err:#}");
+    assert!(is_open(&ashish_tab), "Ashish's own tab must NEVER be touched");
+
+    // Even if Ashish's tab were closed into Recent, Muse still cannot reopen it!
+    manager.close(&ashish_tab).unwrap();
+    let err = link.call("reopen", json!({"task": "tampered0000000000000001"}), None).await.unwrap_err();
+    assert!(format!("{err:#}").contains("not one the agent protocol started"), "{err:#}");
+    assert!(!is_open(&ashish_tab));
 }
