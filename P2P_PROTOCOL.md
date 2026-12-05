@@ -212,6 +212,10 @@ at once); otherwise the Mac replies with an error and closes (code 2,
 | `close` | `{task, force?}` | `{task, status: "closed", closed: [task ids], already?}` |
 | `reopen` | `{task}` | the reopened task's status (`reopened: true` or `already: true`) |
 | `reassign` | `{task, agent?, owner?, prompt?, context?, force?}` | updated task status (`reassigned: [task ids]`, `reassigned_from`?) |
+| `files` | `{path?}` | `{roots, max_download_bytes, chunk_bytes}`, or `{path, entries: [{name, path, type, size}]}` |
+| `download` | `{path, offset?, sha256?}` | `{path, size, sha256, offset, length, eof, data}` (`data`: base64, at most 4 MiB) |
+| `exec` | `{script, args?, wait?}` or `{command}` | a run `{run, status, exit_code, stdout, stderr, output_sha256, …}`, or `{status: "needs_approval", task}` |
+| `exec_status` | `{run, wait?}` | the run |
 
 A status is
 `{"task", "owner", "title", "created_at", "status", "agent", "result"?, "final_status"?, "closed_at"?, "partial"?, "activity"?, "waiting_for"?, "continues"?, "fallback"?}`, where `status` is
@@ -305,6 +309,35 @@ relay's).
 
 Remove an agent: delete its entry from `<data dir>/sync/agents.json`
 (`Trust::remove_agent`). Its tabs stay on the Mac.
+
+**Files and scripts.** `files`, `download`, `exec` and `exec_status` are
+off for every agent until the person grants that agent, by its ID, in
+`<data dir>/agents/access.json` (no agent command can write it). The checks
+on every request: paired (`sync/agents.json`), agents turned on in Settings,
+and a grant for that ID. Then:
+
+- `download` serves only regular files inside the grant's `download_roots`,
+  `<data dir>/agents/outbox/`, or the folder of one of the agent's own tasks,
+  after symlinks are resolved; never the rest of the data folder, and never a
+  secret by name (`.ssh`, `.env*`, `*.pem`, `*.key`, keychains, `.aws`,
+  `.netrc`, `credentials`, names with `secret`/`token`/`password`, …) or by
+  contents (private keys, Anthropic/GitHub/AWS/Slack/Stripe tokens). At most
+  `max_download_mb` (default 512, cap 2048). The agent reads 4 MiB chunks,
+  sends back the file's SHA-256 with each so a file that changes mid-download
+  is refused, and checks the SHA-256 of what it got before saving.
+- `exec {script}` runs one of the grant's named `scripts` (fixed `argv` and
+  `cwd`; extra `args` only with `allow_args`, each checked) directly, without a
+  shell, in a scrubbed environment (no tokens or keys), with a time limit
+  (default 600 s, cap 3600 s), at most 2 at once per agent; output is capped at
+  1 MiB per stream and secret-looking lines are redacted. `exec {command}`
+  refuses dangerous commands outright (privilege, recursive/forced delete,
+  credential or environment access, network transfer, system-wide changes,
+  `git push`, Commonshell's data); any other command becomes a Claude task in
+  the agent's own folder that runs it only after the person approves its Bash
+  prompt on the Mac or phone (grant `"approval": false` turns this off).
+- Every request, run and refusal is appended to `<data dir>/agents/audit.jsonl`
+  (time, agent ID and name, action, outcome, path/command, size, SHA-256, exit
+  code, output SHA-256).
 
 ## 6. Security summary
 

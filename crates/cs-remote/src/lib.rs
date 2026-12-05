@@ -24,6 +24,8 @@ use serde_json::Value;
 #[cfg(feature = "server")]
 mod agent;
 #[cfg(feature = "server")]
+pub mod agent_access;
+#[cfg(feature = "server")]
 mod browsers;
 mod client;
 #[cfg(feature = "server")]

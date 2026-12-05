@@ -31,6 +31,14 @@
 //! - `reassign {task, agent?, owner?, prompt?, context?, force?}`: move one of
 //!   its own tasks to a different coding agent (`auto|claude|antigravity`) in
 //!   the same folder, and/or transfer chain ownership to another paired agent.
+//! - `files {path?}`, `download {path, offset?, sha256?}`: list and download
+//!   files the person granted it (see `crate::agent_access`), in SHA-256
+//!   checked chunks over this link;
+//! - `exec {script, args?, wait?}` / `exec {command, wait?}`, `exec_status
+//!   {run, wait?}`: run a script the person granted it, or ask to run any other
+//!   command, which the person approves on the Mac/phone first; dangerous
+//!   commands are refused. Every download, run and refusal is in
+//!   `agents/audit.jsonl`.
 //!
 //! Claude does the tasks. When its usage limit ends a task's turn, Antigravity
 //! takes the task over in a new tab in the same folder (see `hand_over`),
@@ -49,7 +57,7 @@ use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex as StdMutex};
 
-use anyhow::{Result, anyhow, bail};
+use anyhow::{Context, Result, anyhow, bail};
 use cs_session::chat::{self, Limit};
 use cs_session::{ChatItem, Manager, Status};
 use cs_sync::Trust;
@@ -58,6 +66,7 @@ use iroh::protocol::{AcceptError, ProtocolHandler};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
+use crate::agent_access::{self as access, AccessFile, Audit, Grant, Run, Runs};
 use crate::{read_frame, write_frame};
 
 /// Everything an agent may ask. Anything else is refused.
@@ -70,6 +79,10 @@ pub const AGENT_COMMANDS: &[&str] = &[
     "close",
     "reopen",
     "reassign",
+    "files",
+    "download",
+    "exec",
+    "exec_status",
 ];
 
 const MAX_TITLE: usize = 120;
@@ -89,6 +102,9 @@ const CLAUDE: &str = cs_session::engines::CLAUDE;
 /// The agent that takes over when Claude's limit is used up.
 const FALLBACK: &str = "antigravity";
 
+/// SHA-256 of a file by (path, size, mtime).
+type HashCache = std::collections::HashMap<(PathBuf, u64, u64), String>;
+
 #[derive(Clone)]
 pub struct AgentServer {
     manager: Manager,
@@ -100,6 +116,11 @@ pub struct AgentServer {
     starting: Arc<StdMutex<()>>,
     /// Held while a task moves to another tab, reopens, reassigns, or closes: never two at once.
     moving: Arc<StdMutex<()>>,
+    /// `agents/audit.jsonl`: every download, run and refusal.
+    audit: Audit,
+    /// Script runs (`agents/runs/`).
+    runs: Runs,
+    hashes: Arc<StdMutex<HashCache>>,
 }
 
 impl std::fmt::Debug for AgentServer {
@@ -178,10 +199,13 @@ impl AgentServer {
         let this = Self {
             manager,
             trust,
-            dir,
             tasks: Arc::default(),
             starting: Arc::default(),
             moving: Arc::default(),
+            audit: Audit::new(dir.join("audit.jsonl")),
+            runs: Runs::new(dir.join("runs")),
+            hashes: Arc::default(),
+            dir,
         };
         this.spawn_limit_watcher();
         Ok(this)
@@ -212,6 +236,9 @@ impl AgentServer {
                 let this = Self {
                     manager: manager.clone(),
                     trust: trust.clone(),
+                    audit: Audit::new(dir.join("audit.jsonl")),
+                    runs: Runs::new(dir.join("runs")),
+                    hashes: Arc::default(),
                     dir: dir.clone(),
                     tasks,
                     starting,
@@ -277,6 +304,10 @@ impl AgentServer {
             "reopen" => this.reopen(&peer, &args),
             "reassign" => this.reassign(&peer, &args),
             "tasks" => this.list_tasks(&peer, &args),
+            "files" => this.files(&peer, &args),
+            "download" => this.download(&peer, &args),
+            "exec" => this.exec(&peer, &args),
+            "exec_status" => this.exec_status(&peer, &args),
             other => bail!("`{other}` is not available to an agent"),
         })
         .await?
@@ -824,6 +855,424 @@ impl AgentServer {
             Some(_) => bail!("task {id} was not submitted by this agent; an agent can {action} only its own tasks"),
             None => bail!("no task {id} on this Mac; an agent can {action} only tasks it submitted"),
         }
+    }
+
+    // ---- Files and scripts (`crate::agent_access`) ----
+
+    /// The person's grant to `peer`, after the same identity checks as tasks:
+    /// agents are on, `peer` is a paired agent in `sync/agents.json`, and
+    /// `agents/access.json` names it. No grant, nothing.
+    fn grant(&self, peer: &str, action: &str) -> Result<Grant> {
+        let refuse = |why: String| -> Result<Grant> {
+            self.audit.log(
+                peer,
+                &self.agent_name(peer),
+                action,
+                "refused",
+                json!({ "reason": why }),
+            );
+            bail!("{why}")
+        };
+        if let Err(e) = self.own_agents() {
+            return refuse(format!("{e:#}"));
+        }
+        if !self.trust.is_agent(peer) {
+            return refuse("not paired: only a paired agent may use files or scripts".into());
+        }
+        let path = self.dir.join("access.json");
+        let file: AccessFile = match std::fs::read(&path) {
+            Ok(b) => serde_json::from_slice(&b)
+                .with_context(|| format!("{} is not valid", path.display()))?,
+            Err(_) => AccessFile::default(),
+        };
+        match file.agents.get(peer) {
+            Some(g) => Ok(g.clone()),
+            None => refuse(format!(
+                "this agent has no access to files or scripts on this Mac; its owner grants it in {}",
+                path.display()
+            )),
+        }
+    }
+
+    fn agent_name(&self, peer: &str) -> String {
+        self.trust
+            .agents()
+            .into_iter()
+            .find(|a| a.id == peer)
+            .map_or("unknown".into(), |a| a.name)
+    }
+
+    fn home() -> PathBuf {
+        std::env::var_os("HOME")
+            .map(PathBuf::from)
+            .unwrap_or_else(|| PathBuf::from("/nonexistent"))
+    }
+
+    /// Where `peer` may download from: the granted roots, the outbox, and the
+    /// folders of its own tasks (checked as task folders). The second list is
+    /// the parts of Commonshell's data folder among them.
+    fn download_roots(&self, peer: &str, grant: &Grant) -> Result<(Vec<PathBuf>, Vec<PathBuf>)> {
+        let home = Self::home();
+        let mut roots: Vec<PathBuf> = grant
+            .download_roots
+            .iter()
+            .map(|r| access::expand(&home, r))
+            .collect();
+        // A root at or above the home folder (or `/`) would grant everything: never.
+        roots.retain(|r| {
+            let c = std::fs::canonicalize(r).unwrap_or_else(|_| r.clone());
+            r.is_absolute() && c != Path::new("/") && !home.starts_with(&c)
+        });
+        let outbox = self.dir.join("outbox");
+        let _ = std::fs::create_dir_all(&outbox);
+        let mut data = vec![outbox.clone()];
+        for t in self.load()?.into_iter().filter(|t| t.owner == peer) {
+            let folder = self.dir.join("work").join(&t.id);
+            if folder.is_dir()
+                && self
+                    .verify_agent_workspace(&folder.to_string_lossy(), &t.id)
+                    .is_ok()
+            {
+                data.push(folder);
+            }
+        }
+        roots.extend(data.iter().cloned());
+        Ok((roots, data))
+    }
+
+    fn data_dir(&self) -> PathBuf {
+        self.dir
+            .parent()
+            .map(Path::to_path_buf)
+            .unwrap_or_else(|| self.dir.clone())
+    }
+
+    /// `files {}`: the folders `peer` may download from. `files {path}`: what
+    /// is in one of them (secrets left out).
+    fn files(&self, peer: &str, args: &Value) -> Result<Value> {
+        let grant = self.grant(peer, "files")?;
+        let (roots, data) = self.download_roots(peer, &grant)?;
+        let Some(path) = args["path"].as_str().filter(|p| !p.trim().is_empty()) else {
+            let list: Vec<String> = roots
+                .iter()
+                .filter(|r| r.is_dir())
+                .map(|r| r.to_string_lossy().into_owned())
+                .collect();
+            return Ok(
+                json!({ "roots": list, "max_download_bytes": grant.max_download(), "chunk_bytes": access::CHUNK }),
+            );
+        };
+        let path = access::expand(&Self::home(), path.trim());
+        let real =
+            std::fs::canonicalize(&path).map_err(|_| anyhow!("no folder {}", path.display()))?;
+        let inside = roots
+            .iter()
+            .filter_map(|r| std::fs::canonicalize(r).ok())
+            .any(|r| real.starts_with(&r));
+        let in_data = real.starts_with(std::fs::canonicalize(self.data_dir()).unwrap_or_default())
+            && !data
+                .iter()
+                .filter_map(|d| std::fs::canonicalize(d).ok())
+                .any(|d| real.starts_with(&d));
+        if !inside || in_data || access::secret_name(&real).is_some() || !real.is_dir() {
+            self.audit.log(
+                peer,
+                &self.agent_name(peer),
+                "files",
+                "refused",
+                json!({ "path": path }),
+            );
+            bail!(
+                "refused: {} is not a folder this agent may list",
+                path.display()
+            );
+        }
+        let mut entries = Vec::new();
+        for e in std::fs::read_dir(&real)?.flatten().take(1000) {
+            let p = e.path();
+            if access::secret_name(Path::new(&e.file_name())).is_some() {
+                continue;
+            }
+            let Ok(meta) = std::fs::metadata(&p) else {
+                continue;
+            };
+            entries.push(json!({
+                "name": e.file_name().to_string_lossy(),
+                "path": p.to_string_lossy(),
+                "type": if meta.is_dir() { "dir" } else { "file" },
+                "size": meta.len(),
+            }));
+        }
+        entries.sort_by(|a, b| a["name"].as_str().cmp(&b["name"].as_str()));
+        Ok(json!({ "path": real.to_string_lossy(), "entries": entries }))
+    }
+
+    /// `download {path, offset?, sha256?}`: up to `CHUNK` bytes of a file from
+    /// `offset`, base64, with the whole file's size and SHA-256. The agent puts
+    /// the chunks together and checks the hash; passing back `sha256` makes
+    /// the Mac refuse a file that changed mid-download.
+    fn download(&self, peer: &str, args: &Value) -> Result<Value> {
+        let grant = self.grant(peer, "download")?;
+        let name = self.agent_name(peer);
+        let raw = text(args, "path")?.trim();
+        let path = access::expand(&Self::home(), raw);
+        let offset = args["offset"].as_u64().unwrap_or(0);
+        let checked = (|| -> Result<(PathBuf, u64, u64, String)> {
+            let (roots, data) = self.download_roots(peer, &grant)?;
+            let real = access::check_download(&path, &roots, &self.data_dir(), &data)?;
+            let meta = std::fs::metadata(&real)?;
+            if meta.len() > grant.max_download() {
+                bail!(
+                    "refused: {} is {} MB; this agent may download at most {} MB",
+                    path.display(),
+                    meta.len() >> 20,
+                    grant.max_download() >> 20
+                );
+            }
+            let key = (real.clone(), meta.len(), access::mtime(&meta));
+            let cached = self
+                .hashes
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .get(&key)
+                .cloned();
+            let sha = match cached {
+                Some(sha) => sha,
+                None => {
+                    let (size, mtime, sha) = access::hash_and_scan(&real)?;
+                    if (size, mtime) != (key.1, key.2) {
+                        bail!("{} changed while it was read; try again", path.display());
+                    }
+                    self.hashes
+                        .lock()
+                        .unwrap_or_else(|e| e.into_inner())
+                        .insert(key.clone(), sha.clone());
+                    sha
+                }
+            };
+            if let Some(want) = args["sha256"].as_str()
+                && want != sha
+            {
+                bail!(
+                    "{} changed during the download (SHA-256 differs); start again",
+                    path.display()
+                );
+            }
+            Ok((real, key.1, key.2, sha))
+        })();
+        let (real, size, _, sha) = match checked {
+            Ok(v) => v,
+            Err(e) => {
+                self.audit.log(
+                    peer,
+                    &name,
+                    "download",
+                    "refused",
+                    json!({ "path": path, "reason": format!("{e:#}") }),
+                );
+                return Err(e);
+            }
+        };
+        if offset > size {
+            bail!("offset {offset} is past the end ({size} bytes)");
+        }
+        let bytes = access::read_chunk(&real, offset, access::CHUNK.min(size - offset))?;
+        let end = offset + bytes.len() as u64;
+        if offset == 0 {
+            self.audit.log(
+                peer,
+                &name,
+                "download",
+                "started",
+                json!({ "path": real, "size": size, "sha256": sha }),
+            );
+        }
+        if end == size {
+            self.audit.log(
+                peer,
+                &name,
+                "download",
+                "served",
+                json!({ "path": real, "size": size, "sha256": sha }),
+            );
+        }
+        Ok(json!({
+            "path": real.to_string_lossy(),
+            "size": size,
+            "sha256": sha,
+            "offset": offset,
+            "length": bytes.len(),
+            "eof": end == size,
+            "data": access::b64(&bytes),
+        }))
+    }
+
+    /// `exec {script, args?, wait?}`: run a script the person granted, with a
+    /// scrubbed environment and time limit; replies with the run (finished if
+    /// it ended within `wait` seconds, at most 60; else `exec_status` it).
+    /// `exec {command}`: anything else. Refused if dangerous; otherwise a
+    /// Claude task in the agent's own folder that runs that exact command only
+    /// once the person approves the Bash prompt on the Mac or phone (like every
+    /// agent task, it always asks). `cs-muse result <task>` reads its output.
+    fn exec(&self, peer: &str, args: &Value) -> Result<Value> {
+        let grant = self.grant(peer, "exec")?;
+        let name = self.agent_name(peer);
+        let wait = std::time::Duration::from_secs(args["wait"].as_u64().unwrap_or(30).min(60));
+        if let Some(script) = args["script"].as_str() {
+            let extra: Vec<String> = match &args["args"] {
+                Value::Null => Vec::new(),
+                Value::Array(a) => a
+                    .iter()
+                    .map(|v| {
+                        v.as_str()
+                            .map(str::to_string)
+                            .ok_or_else(|| anyhow!("`args` must be strings"))
+                    })
+                    .collect::<Result<_>>()?,
+                _ => bail!("`args` must be a list of strings"),
+            };
+            let refuse = |why: String| -> Result<Value> {
+                self.audit.log(
+                    peer,
+                    &name,
+                    "exec",
+                    "refused",
+                    json!({ "script": script, "args": extra, "reason": why }),
+                );
+                bail!("{why}")
+            };
+            let Some(s) = grant.scripts.get(script) else {
+                let known: Vec<&String> = grant.scripts.keys().collect();
+                return refuse(format!(
+                    "refused: `{script}` is not a script this agent may run (granted: {known:?})"
+                ));
+            };
+            if s.argv.is_empty() {
+                return refuse(format!("refused: script `{script}` has no command"));
+            }
+            if !extra.is_empty() && !s.allow_args {
+                return refuse(format!("refused: script `{script}` takes no arguments"));
+            }
+            if let Err(e) = access::check_args(&extra) {
+                return refuse(format!("{e:#}"));
+            }
+            let cwd = access::expand(&Self::home(), &s.cwd);
+            let Ok(cwd) = std::fs::canonicalize(&cwd) else {
+                return refuse(format!(
+                    "refused: script `{script}`'s folder {} does not exist",
+                    cwd.display()
+                ));
+            };
+            if access::secret_name(&cwd).is_some() || cwd == Self::home() || cwd == Path::new("/") {
+                return refuse(format!(
+                    "refused: script `{script}` may not run in {}",
+                    cwd.display()
+                ));
+            }
+            // Held from the count to the start, so two at once can't both fit.
+            let _one_at_a_time = self.starting.lock().unwrap_or_else(|e| e.into_inner());
+            if self.runs.running(peer) >= access::MAX_RUNNING {
+                return refuse(format!(
+                    "refused: {} of this agent's runs are still going; wait for one",
+                    access::MAX_RUNNING
+                ));
+            }
+            let mut argv = s.argv.clone();
+            argv.extend(extra.iter().cloned());
+            let timeout = s
+                .timeout_secs
+                .unwrap_or(access::DEFAULT_TIMEOUT)
+                .clamp(1, access::HARD_TIMEOUT);
+            let run = Run {
+                run: random_id(),
+                owner: peer.to_string(),
+                script: script.to_string(),
+                argv: argv.clone(),
+                cwd: cwd.to_string_lossy().into_owned(),
+                started_at: chrono::Utc::now().to_rfc3339(),
+                status: "running".into(),
+                exit_code: None,
+                duration_ms: None,
+                stdout: String::new(),
+                stderr: String::new(),
+                truncated: false,
+                output_sha256: None,
+                error: None,
+            };
+            let (audit, peer2, name2) = (self.audit.clone(), peer.to_string(), name.clone());
+            let started = self.runs.start(run, &s.env, std::time::Duration::from_secs(timeout), move |r| {
+                audit.log(&peer2, &name2, "exec", &r.status, json!({
+                    "run": r.run, "script": r.script, "argv": r.argv, "cwd": r.cwd,
+                    "exit_code": r.exit_code, "duration_ms": r.duration_ms, "output_sha256": r.output_sha256,
+                }));
+            });
+            drop(_one_at_a_time);
+            let started = match started {
+                Ok(r) => r,
+                Err(e) => return refuse(format!("{e:#}")),
+            };
+            self.audit.log(peer, &name, "exec", "started", json!({ "run": started.run, "script": script, "argv": argv, "cwd": started.cwd, "timeout_secs": timeout }));
+            return Ok(self.runs.wait(peer, &started.run, wait)?.view());
+        }
+        let command = text(args, "command")
+            .map_err(|_| anyhow!("pass `script` (a granted script) or `command`"))?
+            .trim()
+            .to_string();
+        let refuse = |why: String| -> Result<Value> {
+            self.audit.log(
+                peer,
+                &name,
+                "exec",
+                "refused",
+                json!({ "command": command, "reason": why }),
+            );
+            bail!("{why}")
+        };
+        if command.is_empty() || command.len() > 4096 || command.contains('\0') {
+            return refuse("refused: the command is empty or too long".into());
+        }
+        if let Some(why) = access::blocked(&command) {
+            return refuse(format!(
+                "refused: {why} is never run for an agent; ask the Mac's owner to run it themselves"
+            ));
+        }
+        if !grant.approval() {
+            return refuse("refused: this agent may run only its granted scripts".into());
+        }
+        let short: String = command.chars().take(60).collect();
+        let prompt = format!(
+            "An AI agent paired with this Mac asks to run one shell command here. Run exactly this command, \
+             once, unchanged, with the Bash tool in the current folder; the Mac's owner approves or denies it in the \
+             permission prompt. Do not run any other command, do not change it, do not read or print credentials, \
+             keys, tokens or .env files. If the prompt is denied, reply `DENIED` and stop. Otherwise reply with the \
+             exit code and the full output.\n\n```sh\n{command}\n```"
+        );
+        let task = self.submit(peer, &json!({ "title": format!("Approve command: {short}"), "prompt": prompt, "agent": CLAUDE }));
+        let task = match task {
+            Ok(t) => t,
+            Err(e) => return refuse(format!("{e:#}")),
+        };
+        self.audit.log(
+            peer,
+            &name,
+            "exec",
+            "needs_approval",
+            json!({ "command": command, "task": task["task"] }),
+        );
+        Ok(json!({
+            "status": "needs_approval",
+            "task": task["task"],
+            "command": command,
+            "note": "Runs only after the Mac's owner approves it on the Mac or phone; read the output with `cs-muse result <task> --wait`.",
+        }))
+    }
+
+    /// `exec_status {run, wait?}`: one of `peer`'s runs.
+    fn exec_status(&self, peer: &str, args: &Value) -> Result<Value> {
+        self.grant(peer, "exec_status")?;
+        let run = access::safe_run_id(text(args, "run")?);
+        let wait = std::time::Duration::from_secs(args["wait"].as_u64().unwrap_or(0).min(60));
+        Ok(self.runs.wait(peer, &run, wait)?.view())
     }
 
     /// How many user messages the session has had.
