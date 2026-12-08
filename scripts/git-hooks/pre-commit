@@ -1,0 +1,16 @@
+#!/bin/sh
+# No direct commits on main: every change goes on a branch and lands through a
+# pull request. Installed by scripts/install-git-hooks.sh.
+branch=$(git symbolic-ref --short -q HEAD || true)
+case "$branch" in
+  main|master)
+    cat >&2 <<MSG
+Blocked: commits never go directly to $branch; every change goes through a pull request.
+  git switch -c <topic-branch>    # your staged changes come along
+  git commit ...
+  git push -u origin <topic-branch>
+  gh pr create
+MSG
+    exit 1 ;;
+esac
+exit 0

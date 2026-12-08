@@ -1,5 +1,8 @@
 {
   "hooks": {
+    "PreToolUse": [
+      { "matcher": "Bash", "hooks": [{ "type": "command", "command": "python3 -I \"$CLAUDE_PROJECT_DIR\"/scripts/agent-hooks/no-direct-commit.py", "timeout": 10 }] }
+    ],
     "SessionStart": [
       { "hooks": [{ "type": "command", "command": "\"$CLAUDE_PROJECT_DIR\"/memory/hooks/cs-hook.sh session-start", "timeout": 20 }] }
     ],
