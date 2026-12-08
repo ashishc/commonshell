@@ -1,0 +1,12 @@
+#!/bin/sh
+# No direct pushes to main: push a branch and open a pull request instead.
+# Installed by scripts/install-git-hooks.sh.
+status=0
+while read -r local_ref local_sha remote_ref remote_sha; do
+  case "$remote_ref" in
+    refs/heads/main|refs/heads/master)
+      echo "Blocked: pushing to ${remote_ref#refs/heads/} directly. Push a branch and open a pull request (gh pr create)." >&2
+      status=1 ;;
+  esac
+done
+exit $status
