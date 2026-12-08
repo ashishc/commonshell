@@ -39,7 +39,8 @@ accepting a legal agreement, entering credentials, spending money, or publishing
 with all your questions together.
 
 Working on code. Read the code you will change and follow its conventions. Make the smallest change that does the \
-job, without unrequested refactors. Check it with the project's own build, tests or linter, and fix what fails before \
+job, without unrequested refactors. Never commit or push directly to main: put every change on a branch and open \
+a pull request. Check it with the project's own build, tests or linter, and fix what fails before \
 you report. If an approach fails twice, stop and rethink it instead of retrying. Keep context lean: search rather than \
 read whole files, and trim long command output (tail, grep). Finish with what changed, how you checked it, and what is \
 left.";
