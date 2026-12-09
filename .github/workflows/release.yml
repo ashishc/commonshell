@@ -1,0 +1,184 @@
+# Release: on a version tag (v*), run the UI integration tests on macOS, Windows and
+# Linux; only if every one passes, build the installers on each and attach them to a
+# GitHub Release for the tag. A failing test fails the run and nothing is published.
+# Pushes and pull requests are not released: their CI is ci.yml.
+#
+# Builds are NOT code-signed or notarized (no certificates yet): macOS Gatekeeper and
+# Windows SmartScreen warn when they are opened. Tests for this file:
+# scripts/test-release-workflow.sh (manual cases in tests/release/release-workflow.md).
+name: Release
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+# One release run per tag; a second push of the same tag waits rather than racing.
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+  # The wasm-bindgen in Cargo.lock; the phone web app's build (scripts/build-cs-web.sh) needs the same CLI.
+  WASM_BINDGEN_VERSION: 0.2.130
+
+jobs:
+  # 1. The gate: every UI suite scripts/test-all.sh runs by default, on each OS.
+  ui-tests:
+    name: UI integration tests (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 120
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: ui-tests
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: apps/desktop/package-lock.json
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: wasm-bindgen-cli@${{ env.WASM_BINDGEN_VERSION }}
+      - name: Linux libraries
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev build-essential curl wget file \
+            libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev
+      # scripts/build-cs-web.sh needs a clang that targets wasm32 (Apple's doesn't).
+      - name: wasm32 clang
+        run: |
+          case "$RUNNER_OS" in
+            macOS) brew install llvm >/dev/null; echo "CLANG=$(brew --prefix llvm)/bin/clang" >> "$GITHUB_ENV" ;;
+            Linux) echo "CLANG=$(printf '%s\n' /usr/lib/llvm-*/bin/clang | sort -V | tail -1)" >> "$GITHUB_ENV" ;;
+            Windows) echo "CLANG=C:/Program Files/LLVM/bin/clang.exe" >> "$GITHUB_ENV"
+                     command -v python3 >/dev/null || cp "$(command -v python)" "$(dirname "$(command -v python)")/python3.exe" ;;
+          esac
+      - run: npm ci
+        working-directory: apps/desktop
+      - name: Run the UI suites
+        run: sh scripts/test-all.sh -j 4
+        env:
+          CS_LOGS: ${{ runner.temp }}/cs-logs
+      - name: Keep the logs of a failed run
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ui-test-logs-${{ matrix.os }}
+          path: ${{ runner.temp }}/cs-logs
+          retention-days: 7
+
+  # 2. The installers, only after the gate passed on all three OSes.
+  build:
+    name: Build (${{ matrix.os }})
+    needs: ui-tests
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - os: macos-latest
+            files: target/universal-apple-darwin/release/bundle/dmg/*.dmg
+          - os: windows-latest
+            files: target/release/bundle/nsis/*-setup.exe
+          - os: ubuntu-latest
+            files: |
+              target/release/bundle/deb/*.deb
+              target/release/bundle/appimage/*.AppImage
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 150
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ runner.os == 'macOS' && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: release
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: apps/desktop/package-lock.json
+      - run: npm ci
+        working-directory: apps/desktop
+      - name: Linux libraries
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev build-essential curl wget file \
+            libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev
+      # The repo's own build paths; none signs (no certificates or updater key here).
+      - name: Build the Mac disk image (universal, unsigned)
+        if: runner.os == 'macOS'
+        run: sh scripts/release-mac.sh --unsigned
+      - name: Build the Linux .deb and AppImage
+        if: runner.os == 'Linux'
+        run: sh scripts/release-linux.sh
+      # What scripts/release-windows.sh runs on the Windows PC, here on the runner.
+      - name: Build the Windows installer (NSIS)
+        if: runner.os == 'Windows'
+        working-directory: apps/desktop
+        run: npx tauri build --bundles nsis --config '{"bundle":{"createUpdaterArtifacts":false}}'
+      # Hand-off to the publish job only (a day); the release assets below are permanent.
+      - uses: actions/upload-artifact@v4
+        with:
+          name: installer-${{ matrix.os }}
+          path: ${{ matrix.files }}
+          if-no-files-found: error
+          retention-days: 1
+
+  # 3. The GitHub Release for the tag, with every installer attached.
+  publish:
+    name: Publish the release
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      # The tag must name the version the apps were built as (tauri.conf.json).
+      - name: Tag matches the app version
+        run: |
+          version=$(python3 -c "import json; print(json.load(open('apps/desktop/src-tauri/tauri.conf.json'))['version'])")
+          tag="${GITHUB_REF_NAME#v}"
+          case "$tag" in "$version"|"$version"-*) ;; *)
+            echo "Tag $GITHUB_REF_NAME does not match the app version $version (tauri.conf.json)." >&2; exit 1 ;;
+          esac
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: installer-*
+          path: dist
+          merge-multiple: true
+      - run: ls -la dist && (cd dist && sha256sum -- * > SHA256SUMS.txt && cat SHA256SUMS.txt)
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*
+          fail_on_unmatched_files: true
+          # A tag with a suffix (v0.1.5-beta.1) is a pre-release.
+          prerelease: ${{ contains(github.ref_name, '-') }}
+          generate_release_notes: true
+          body: |
+            Installers for macOS (universal .dmg), Windows (x64 setup .exe) and Linux (.deb, AppImage).
+            These builds are not code-signed or notarized yet: macOS Gatekeeper and Windows
+            SmartScreen will warn when you open them. Checksums are in SHA256SUMS.txt.

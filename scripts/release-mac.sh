@@ -6,6 +6,10 @@
 #   scripts/release-mac.sh --upload   also upload to the R2 bucket behind dl.commonshell.com:
 #                                     the disk image, and the signed update installed apps
 #                                     download (updates/latest.json; see tauri.conf.json)
+#   scripts/release-mac.sh --unsigned build the app and the disk image only: no signing,
+#                                     notarization, update archive or upload (the GitHub
+#                                     release workflow, which has no certificates; macOS
+#                                     warns when opening it)
 # NOTES: what changed, shown in the app's update prompt. Never reuse a version number:
 # installed apps only update to a higher one.
 # Needs a "Developer ID Application" certificate in the keychain and notarytool
@@ -15,8 +19,13 @@ set -eu
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 PROFILE=${NOTARY_PROFILE:-commonshell-notary}
 BUCKET=${R2_BUCKET:-commonshell-releases}
-UPLOAD=no
-[ "${1:-}" = "--upload" ] && UPLOAD=yes
+UPLOAD=no UNSIGNED=no
+case "${1:-}" in
+  "") ;;
+  --upload) UPLOAD=yes ;;
+  --unsigned) UNSIGNED=yes ;;
+  *) echo "usage: scripts/release-mac.sh [--upload | --unsigned]" >&2; exit 2 ;;
+esac
 export PATH="$HOME/.cargo/bin:$PATH"
 # The auto-update package is signed with the updater key (its public half is in tauri.conf.json).
 # (The key made before the rename is still called pathfinder-updater.key.)
@@ -36,12 +45,17 @@ if [ "$UPLOAD" = yes ] && [ -z "${TAURI_SIGNING_PRIVATE_KEY:-}" ]; then
   exit 1
 fi
 
+if [ "$UNSIGNED" = yes ]; then
+  # Unsigned: no updater signature either (an unsigned app must never become an update).
+  unset TAURI_SIGNING_PRIVATE_KEY TAURI_SIGNING_PRIVATE_KEY_PASSWORD
+else
 IDENTITY=$(security find-identity -v -p codesigning | sed -n 's/.*"\(Developer ID Application: [^"]*\)".*/\1/p' | head -n 1)
 [ -n "$IDENTITY" ] || { echo "No Developer ID Application certificate in the keychain." >&2; exit 1; }
 # (Checked through a variable: notarytool fails when its output goes to /dev/null.)
 _=$(xcrun notarytool history --keychain-profile "$PROFILE" 2>&1) ||
   { echo "No notarytool credentials saved as '$PROFILE'." >&2; exit 1; }
 echo "Signing as: $IDENTITY"
+fi
 
 VERSION=$(python3 -c "import json,sys; print(json.load(open(sys.argv[1]))['version'])" "$ROOT/apps/desktop/src-tauri/tauri.conf.json")
 OUT="$ROOT/target/universal-apple-darwin/release/bundle"
@@ -65,7 +79,12 @@ notarize() {
 # 1. Build the app only (the disk image is made below, without Finder). The
 # embedding and reranking models go in Resources/models once, instead of inside
 # the program, where a universal app would carry them twice (cs-core/src/models.rs).
-(cd "$ROOT/apps/desktop" && npx tauri build --target universal-apple-darwin --bundles app --features external-models)
+if [ "$UNSIGNED" = yes ]; then
+  (cd "$ROOT/apps/desktop" && npx tauri build --target universal-apple-darwin --bundles app --features external-models \
+    --config '{"bundle":{"createUpdaterArtifacts":false}}')
+else
+  (cd "$ROOT/apps/desktop" && npx tauri build --target universal-apple-darwin --bundles app --features external-models)
+fi
 MODELS=""
 for arch in aarch64 x86_64; do
   out=$(ls -td "$ROOT"/target/$arch-apple-darwin/release/build/cs-core-*/out 2>/dev/null | while read -r d; do
@@ -82,6 +101,18 @@ mkdir -p "$APP/Contents/Resources/models/rerank"
 for f in minilm.f16.safetensors tokenizer.json config.json rerank/model.f16.safetensors rerank/tokenizer.json rerank/config.json; do
   cp "$MODELS/$f" "$APP/Contents/Resources/models/$f"
 done
+
+# Unsigned: the disk image (as in step 4) and stop.
+if [ "$UNSIGNED" = yes ]; then
+  mkdir -p "$WORK/dmg" "$OUT/dmg"
+  cp -R "$APP" "$WORK/dmg/"
+  ln -s /Applications "$WORK/dmg/Applications"
+  rm -f "$DMG"
+  hdiutil create -volname Commonshell -srcfolder "$WORK/dmg" -ov -format UDZO "$DMG"
+  echo "Installer (unsigned): $DMG"
+  echo "SHA-256:   $(shasum -a 256 "$DMG" | awk '{print $1}')"
+  exit 0
+fi
 
 # 2. Sign with the hardened runtime and a secure timestamp, as notarization requires:
 # the helper programs inside the bundle first (such as Resources/bin/cs), then the app.
