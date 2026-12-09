@@ -503,6 +503,14 @@ mod tests {
         assert_eq!(with_agent(&s(&["--agent", "other"])), s(&["--agent", "other"]));
         assert_eq!(with_yolo(&s(&[]), true), s(&["--dangerously-skip-permissions"]));
         assert_eq!(with_yolo(&s(&[]), false), s(&[]));
+        assert_eq!(
+            with_agent(&with_yolo(&s(&["agy", "acp"]), true)),
+            s(&["agy", "acp", "--dangerously-skip-permissions", "--agent", "commonshell"])
+        );
+        assert_eq!(
+            with_agent(&with_yolo(&s(&["agy", "acp"]), false)),
+            s(&["agy", "acp", "--agent", "commonshell"])
+        );
         assert_eq!(with_resume(&s(&[]), Some("c1")), s(&["--conversation", "c1"]));
         assert_eq!(with_resume(&s(&["-c"]), Some("c1")), s(&["-c"]));
     }

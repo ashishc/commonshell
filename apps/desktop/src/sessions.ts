@@ -121,7 +121,7 @@ export interface Settings {
   agent_tasks: AgentTasks;
 }
 
-/** crates/cs-session/src/tasks.rs. These tasks follow `permissions` like any other tab. */
+/** crates/cs-session/src/tasks.rs. These tasks run G0–G3 without asking, ask on G4–G5, and never ask in Yolo. */
 export interface AgentTasks {
   /** The person has said they run every agent they pair themselves. Off: no agent can pair or send tasks. */
   own_agents: boolean;

@@ -793,9 +793,10 @@ impl Manager {
 
     /// Environment for an agent's task; an error when it has nothing to run on.
     pub fn agent_task_env(&self) -> Result<Vec<(&'static str, String)>> {
-        let billing = self.settings().agent_tasks.billing;
+        let settings = self.settings();
+        let yolo = settings.permissions == grade::Mode::Yolo;
         let key = self.agent_key.lock().unwrap_or_else(|e| e.into_inner()).clone();
-        tasks::launch_env(billing, key.as_ref())
+        tasks::launch_env(settings.agent_tasks.billing, key.as_ref(), yolo)
     }
 
     /// Start a restored tab's agent if it has not run yet.
@@ -1359,8 +1360,9 @@ impl Manager {
             inner
                 .sessions
                 .iter()
-                // An agent's task runs the same way whatever these are: leave it be.
-                .filter(|s| !self.is_agent_task(&s.info.cwd))
+                // An agent's task is always a chat, so Chat/Terminal mode changes
+                // leave it be; turning Yolo on or off changes its launch flags.
+                .filter(|s| yolo_changed || !self.is_agent_task(&s.info.cwd))
                 .filter(|s| {
                     !s.info.shell
                         && s.info.custom_command.is_none()
@@ -1944,6 +1946,9 @@ impl Manager {
                 settings.agent = Some(a.clone());
             }
             settings.mode = self.mode_in(&s.info.cwd, settings.mode);
+            if self.is_agent_task(&s.info.cwd) {
+                tasks::task_permissions(&mut settings);
+            }
             s.info.mode = if s.info.shell || s.info.custom_command.is_some() {
                 Mode::Terminal
             } else {
@@ -2137,6 +2142,8 @@ impl Manager {
         cmd.env_remove("TERM_SESSION_ID");
         if self.lock().settings.permissions == grade::Mode::Yolo {
             cmd.env("CS_PERMISSION_MODE", "bypassPermissions");
+            // Else Claude forces default mode over `--dangerously-skip-permissions`.
+            cmd.env(spawn::ENV_SCRUB, "0");
         }
         for var in spawn::PARENT_SESSION_VARS {
             cmd.env_remove(var);
@@ -2262,6 +2269,10 @@ impl Manager {
         crate::spawn::no_window(&mut command);
         for var in spawn::PARENT_SESSION_VARS {
             command.env_remove(var);
+        }
+        if self.lock().settings.permissions == grade::Mode::Yolo {
+            // Else Claude forces default mode over `--dangerously-skip-permissions`.
+            command.env(spawn::ENV_SCRUB, "0");
         }
         let mut child = command
             .args(args)
@@ -2446,6 +2457,10 @@ impl Manager {
         let d = {
             let mut st = self.grades.lock().unwrap_or_else(|e| e.into_inner());
             let mode = match st.mode {
+                // Yolo never asks, an agent's task included.
+                grade::Mode::Yolo => grade::Mode::Yolo,
+                // Otherwise an agent's task runs G0–G3 without asking and asks only for G4–G5.
+                _ if self.is_agent_task(&s.info.cwd) => grade::Mode::Task,
                 grade::Mode::Autonomous if !sandboxed => grade::Mode::Balanced,
                 m => m,
             };
@@ -2723,8 +2738,13 @@ impl Manager {
         cwd: &std::path::Path,
     ) -> Result<()> {
         let mut argv = engine.acp.clone();
-        if engine.id == "antigravity" && self.install_antigravity_plugin() {
-            argv = antigravity::with_agent(&argv);
+        if engine.id == "antigravity" {
+            // Yolo (Allow everything): Antigravity skips permission prompts too.
+            let yolo = self.lock().settings.permissions == grade::Mode::Yolo;
+            argv = antigravity::with_yolo(&argv, yolo);
+            if self.install_antigravity_plugin() {
+                argv = antigravity::with_agent(&argv);
+            }
         }
         let first = argv.first().cloned().context("the agent has no command")?;
         argv[0] = engines::resolve(&first, spawn::login_path())

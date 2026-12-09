@@ -359,7 +359,7 @@
         },
         {
           "command": "executeScript",
-          "target": "if (!document.querySelector('[data-testid=settings]').textContent.includes('follow the permission mode chosen above')) throw new Error('the card does not say tasks follow the permission mode'); return 1",
+          "target": "if (!document.querySelector('[data-testid=settings]').textContent.includes('without asking for each command') || !document.querySelector('[data-testid=settings]').textContent.includes('still ask unless Allow everything is chosen above')) throw new Error('the card does not describe task approval rules'); return 1",
           "value": ""
         },
         {
