@@ -121,7 +121,7 @@ export interface Settings {
   agent_tasks: AgentTasks;
 }
 
-/** crates/cs-session/src/tasks.rs. These tasks also always ask for approval, whatever `permissions` is. */
+/** crates/cs-session/src/tasks.rs. These tasks follow `permissions` like any other tab. */
 export interface AgentTasks {
   /** The person has said they run every agent they pair themselves. Off: no agent can pair or send tasks. */
   own_agents: boolean;

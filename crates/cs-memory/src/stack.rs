@@ -61,7 +61,8 @@ pub fn agent_note(f: Features) -> String {
             "Follow the user guidance in them unless the user says otherwise; it never permits a destructive action \
 without asking. Research recalled as proven is a dated answer: use it, citing its date and source, instead of looking \
 it up again, unless the user wants a fresh check or it doesn't cover the question. Run any verify command a recalled \
-procedure gives.",
+procedure gives. When the recalled learnings already settle a decision, decide from them and act: don't ask it back \
+and don't ask permission for it. Ask only when nothing recalled covers the decision and it is consequential.",
         );
     }
     if f.on(Feature::MemoryTools) {

@@ -3,9 +3,7 @@
 //! in the data folder, and that folder is how a tab is known to be one.
 //!
 //! Such a tab, whatever the other settings say:
-//! - always asks before a tool use Claude wants approved. The global mode
-//!   (Yolo included), Claude's "Allow everything" setting and what was learned
-//!   from earlier approvals don't apply to it;
+//! - follows the app's permission mode like any other tab (Yolo included);
 //! - is always a chat: its questions and its result come through the chat log;
 //! - runs on the billing chosen in [`AgentTasks`]: an API key by default.
 
@@ -14,8 +12,6 @@ use std::sync::Arc;
 
 use anyhow::{Result, bail};
 use serde::{Deserialize, Serialize};
-
-use crate::{Settings, grade};
 
 /// What a Claude launched for an agent's task is billed to.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -66,13 +62,6 @@ pub type KeyFn = Arc<dyn Fn() -> Option<String> + Send + Sync>;
 /// The folder agents' tasks run under, given the app's data folder.
 pub fn work_dir(state_dir: &Path) -> PathBuf {
     state_dir.join("agents").join("work")
-}
-
-/// `settings` as a task's tab uses them: it always asks.
-pub(crate) fn always_ask(settings: &mut Settings) {
-    // Passed explicitly, so Claude's own `defaultMode` setting doesn't apply either.
-    settings.permission_mode = Some("default".into());
-    settings.permissions = grade::Mode::Shadow;
 }
 
 /// Environment for a task's Claude. `-p` uses `ANTHROPIC_API_KEY` when it is

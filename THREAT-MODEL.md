@@ -82,8 +82,8 @@ the page and host it yourself (Settings → Phone sets the address). It is not
 solved: there are no published build hashes yet.
 
 **An AI agent you paired.** It can submit tasks and read the results of its own
-tasks, nothing else. Every task asks you before Claude uses a tool that needs
-approval, whatever the app's permission mode, is limited per day and at once, and
+tasks, nothing else. Every task follows the app's permission mode (in Yolo it
+doesn't ask), is limited per day and at once, and
 runs on an API key unless you chose otherwise
 ([the rules](P2P_PROTOCOL.md#5-agents-commonshellagent1-muse--mac)). What is left:
 
@@ -119,8 +119,8 @@ You don't have to take our word for it.
    `crates/cs-session/src/tasks.rs` (what an agent may do).
 2. **Run the tests that try to get in.** `cargo test -p cs-web -p cs-remote
    --features cs-remote/server`. They include a used-up code, an unpaired device, a removed agent,
-   an agent trying a phone's commands, and an agent's task on a computer set to
-   never ask.
+   an agent trying a phone's commands, and an agent's task following the
+   computer's permission mode.
 3. **Watch the traffic.** Capture with Wireshark while you use the phone. You see
    QUIC, or HTTPS to a relay, and none of your text. Better, run your own
    `iroh-relay`, point `sync.relay_urls` at it, and log what reaches it.
