@@ -1944,9 +1944,6 @@ impl Manager {
                 settings.agent = Some(a.clone());
             }
             settings.mode = self.mode_in(&s.info.cwd, settings.mode);
-            if self.is_agent_task(&s.info.cwd) {
-                tasks::always_ask(&mut settings);
-            }
             s.info.mode = if s.info.shell || s.info.custom_command.is_some() {
                 Mode::Terminal
             } else {
@@ -2449,8 +2446,6 @@ impl Manager {
         let d = {
             let mut st = self.grades.lock().unwrap_or_else(|e| e.into_inner());
             let mode = match st.mode {
-                // An agent's task always asks (see `tasks`).
-                _ if self.is_agent_task(&s.info.cwd) => grade::Mode::Shadow,
                 grade::Mode::Autonomous if !sandboxed => grade::Mode::Balanced,
                 m => m,
             };

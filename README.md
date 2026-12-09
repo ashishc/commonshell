@@ -106,7 +106,7 @@ starts the Claude Code you installed, and Claude Code talks to Anthropic.
 | Tabs you open | Whatever your Claude Code is signed in with | Your choice in Settings → Permissions. New installs ask as Claude Code does |
 | Short background calls: tab titles and end-of-session summaries | The same | They use no tools. Turn them off with Settings → "Name sessions automatically" and `cs agent off writeback` |
 | Sessions you schedule | The same | As for tabs you open |
-| **Tasks sent by an AI agent you paired** | **Your Anthropic API key, by default.** Without one they are refused | **Always required**, even if the rest of the app is set to never ask |
+| **Tasks sent by an AI agent you paired** | **Your Anthropic API key, by default.** Without one they are refused | As for your own tabs: your choice in Settings → Permissions |
 
 Tasks from AI agents are off until you turn them on in **Settings → Permissions →
 Tasks from AI agents**, where you confirm that you run every agent you pair. Each

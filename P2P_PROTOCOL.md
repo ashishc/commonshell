@@ -260,12 +260,9 @@ closed task reopens its tab, as when the person closed it.
 **Rules every task runs under** (`crates/cs-session/src/tasks.rs`), whatever
 the Mac's other settings are:
 
-- **It always asks.** Claude is started with `--permission-mode default`, and
-  Commonshell's automatic approval never answers for it, even with the Mac in
-  Yolo mode or Claude set to "Allow everything". Only the person, on the Mac
-  or a paired phone, can approve. What Claude Code itself allows without
-  asking still applies: reading files in the task's own folder, Commonshell's own memory tools, and any
-  `permissions.allow` rules in the person's `~/.claude/settings.json`.
+- **It follows the Mac's permission mode,** like the person's own tabs: in
+  Yolo mode it doesn't ask; otherwise the person approves on the Mac or a
+  paired phone.
 - **It is billed to an Anthropic API key** by default. Without a key the task
   is refused; it never falls back to a plan login. Using the Claude Code login
   instead is a choice in Settings. The key is kept out of the commands Claude

@@ -6,7 +6,7 @@
 //! The rules (`cs_session::tasks`), all enforced here on the Mac:
 //! - no agent can pair and no task is taken until the person has said, in
 //!   Settings, that they run every agent they pair themselves;
-//! - a task always asks before a tool use, whatever the global mode;
+//! - a task follows the app's permission mode, like any other tab;
 //! - tasks run on an API key unless the person chose their Claude login;
 //! - each agent has a daily cap and a limit on unfinished tasks.
 //!

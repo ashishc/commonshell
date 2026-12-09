@@ -390,38 +390,46 @@ async fn submit(link: &Session, prompt: &str) -> anyhow::Result<Value> {
     link.call("submit", json!({"title": "T", "prompt": prompt}), None).await
 }
 
-#[tokio::test]
-async fn an_agents_task_asks_even_on_a_mac_that_never_asks() {
-    let dir = tempfile::tempdir().unwrap();
-    let (node, manager) = mac(dir.path()).await;
-    // Every way to say "never ask", and Terminal mode.
-    patch(&manager, |s| {
-        s.permissions = cs_session::grade::Mode::Yolo;
-        s.permission_mode = Some("bypassPermissions".into());
-        s.mode = cs_session::Mode::Terminal;
-    });
-    let (_agent, link) = agent_on(&node).await;
-    let task = submit(&link, "needs-permission").await.unwrap();
-    let id = task["task"].as_str().unwrap().to_string();
+/// Polls `id` until it is done or waiting; whether it waited.
+async fn waits(link: &Session, id: &str) -> bool {
     let start = Instant::now();
     loop {
         let status = link.call("status", json!({"task": id}), None).await.unwrap();
         match status["status"].as_str() {
-            Some("waiting") => break,
+            Some("waiting") => return true,
+            Some("done") => return false,
             Some("running") => {}
-            _ => panic!("the task went ahead without asking: {status}"),
+            _ => panic!("{status}"),
         }
-        assert!(start.elapsed() < Duration::from_secs(20), "never asked: {status}");
+        assert!(start.elapsed() < Duration::from_secs(20), "neither done nor waiting: {status}");
         tokio::time::sleep(Duration::from_millis(50)).await;
     }
+}
+
+#[tokio::test]
+async fn an_agents_task_follows_the_macs_permission_mode() {
+    let dir = tempfile::tempdir().unwrap();
+    let (node, manager) = mac(dir.path()).await;
+    let (_agent, link) = agent_on(&node).await;
+    // Yolo: the task goes ahead without asking, as the person's own tabs do.
+    patch(&manager, |s| s.permissions = cs_session::grade::Mode::Yolo);
+    let task = submit(&link, "needs-permission").await.unwrap();
+    let id = task["task"].as_str().unwrap().to_string();
+    assert!(!waits(&link, &id).await, "the task asked on a Mac that never asks");
     let args = std::fs::read_to_string(dir.path().join("args")).unwrap();
-    assert!(args.contains("--permission-mode default"), "{args}");
-    assert!(!args.contains("bypassPermissions"), "{args}");
-    // The person answers, and only then does it finish.
-    let tab = manager.list().into_iter().find(|s| s.title == "Muse: T").unwrap();
+    assert!(!args.contains("--permission-mode default"), "{args}");
+
+    // A Mac that asks: the task asks too, and finishes once the person answers.
+    patch(&manager, |s| s.permissions = cs_session::grade::Mode::Shadow);
+    let task = submit(&link, "needs-permission").await.unwrap();
+    let id = task["task"].as_str().unwrap().to_string();
+    assert!(waits(&link, &id).await, "the task went ahead without asking");
+    let tab = manager.list().into_iter().find(|s| s.status == cs_session::Status::Waiting).unwrap();
     manager.respond(&tab.id, "r1", cs_session::Decision::Allow).unwrap();
     assert_eq!(wait_for(&link, &id).await["status"], "done");
-    manager.close(&tab.id).unwrap();
+    for s in manager.list() {
+        manager.close(&s.id).unwrap();
+    }
 }
 
 #[tokio::test]
