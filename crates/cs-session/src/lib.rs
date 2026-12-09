@@ -1584,6 +1584,25 @@ impl Manager {
 
     /// Answer a permission request shown in chat mode.
     pub fn respond(&self, id: &str, request_id: &str, decision: Decision) -> Result<()> {
+        self.respond_by(id, request_id, decision, None)
+    }
+
+    /// [`Self::respond`] for a paired agent (`answer_prompt`), on the tab of
+    /// one of its own tasks: once only (`Allow` or `Deny`, never for the
+    /// session), marked `answered_by: agent`, and never learned, so an agent's
+    /// answers don't change what the person's tabs approve without asking.
+    pub fn respond_as_agent(&self, id: &str, request_id: &str, decision: Decision, agent: &str) -> Result<()> {
+        if decision == Decision::AllowSession {
+            bail!("an agent answers once: `allow` or `deny`, never for the session");
+        }
+        let cwd = self.lock().get(id)?.info.cwd.clone();
+        if !self.is_agent_task(&cwd) {
+            bail!("an agent may answer only its own tasks' prompts");
+        }
+        self.respond_by(id, request_id, decision, Some(agent))
+    }
+
+    fn respond_by(&self, id: &str, request_id: &str, decision: Decision, agent: Option<&str>) -> Result<()> {
         let mut inner = self.lock();
         let s = inner.get(id)?;
         let seq = s
@@ -1615,21 +1634,21 @@ impl Manager {
                 .and_then(|_| stdin.flush())
                 .context("claude is not reading input")?;
         }
-        if let ChatItem::Permission { decision: d, .. } = &mut s.log[seq] {
+        if let ChatItem::Permission { decision: d, answered_by, .. } = &mut s.log[seq] {
             *d = Some(decision);
+            *answered_by = agent.map(str::to_string);
         }
-        self.grades
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .answered(
-                id,
-                request_id,
-                match decision {
-                    Decision::Allow => grade::Answer::Allow,
-                    Decision::AllowSession => grade::Answer::AllowAlways,
-                    Decision::Deny => grade::Answer::Deny,
-                },
-            );
+        let answer = match decision {
+            Decision::Allow => grade::Answer::Allow,
+            Decision::AllowSession => grade::Answer::AllowAlways,
+            Decision::Deny => grade::Answer::Deny,
+        };
+        let mut grades = self.grades.lock().unwrap_or_else(|e| e.into_inner());
+        match agent {
+            Some(name) => grades.answered_by_agent(id, request_id, answer, name),
+            None => grades.answered(id, request_id, answer),
+        }
+        drop(grades);
         let item = s.log[seq].clone();
         let still_waiting = s
             .log
@@ -2541,9 +2560,9 @@ impl Manager {
         let d = {
             let mut st = self.grades.lock().unwrap_or_else(|e| e.into_inner());
             let mode = match st.mode {
-                // A careful task (an agent's `exec {command}`) asks for all
-                // but reads, Yolo included: the person approves the command.
-                _ if self.is_careful_task(&cwd) => grade::Mode::Careful,
+                // A careful task (an agent's `exec {command}`) asks for
+                // everything, Yolo included: the person approves the command.
+                _ if self.is_careful_task(&cwd) => grade::Mode::Approve,
                 // Yolo never asks, an agent's task included.
                 grade::Mode::Yolo => grade::Mode::Yolo,
                 // Otherwise an agent's task runs G0–G3 without asking and asks only for G4–G5.

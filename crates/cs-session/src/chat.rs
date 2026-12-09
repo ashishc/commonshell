@@ -52,6 +52,11 @@ pub enum ChatItem {
         /// Rules Claude Code suggests for "allow for this session".
         suggestions: Vec<Value>,
         decision: Option<Decision>,
+        /// Who answered, when not the person: a paired agent's name (its
+        /// `answer_prompt`, see [`crate::Manager::respond_as_agent`]), so the
+        /// Mac and phone cards say "Allowed by Muse".
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        answered_by: Option<String>,
     },
     /// Something the app says, not Claude (process exited, failed to start).
     Notice {
@@ -273,6 +278,7 @@ pub fn parse_stream_line(line: &str) -> Parsed {
                     .cloned()
                     .unwrap_or_default(),
                 decision: None,
+                answered_by: None,
             });
         }
         // Sent whenever the plan's limits are reported; only `rejected` is used up.

@@ -211,6 +211,7 @@ mod tests {
             input: serde_json::json!({"questions": [{"question": "Which database?"}]}),
             suggestions: vec![],
             decision: None,
+            answered_by: None,
         };
         assert_eq!(open_request(ask).unwrap(), "Which database?");
         let bash = ChatItem::Permission {
@@ -221,6 +222,7 @@ mod tests {
             input: serde_json::json!({}),
             suggestions: vec![],
             decision: None,
+            answered_by: None,
         };
         assert_eq!(open_request(bash).unwrap(), "Allow Bash: Run the tests?");
     }

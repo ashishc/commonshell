@@ -500,6 +500,7 @@ pub fn permission_item(id: &Value, params: &Value, known: Option<&Value>) -> Cha
         input,
         suggestions: params["options"].as_array().cloned().unwrap_or_default(),
         decision: None,
+        answered_by: None,
     }
 }
 

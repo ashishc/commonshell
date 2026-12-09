@@ -60,6 +60,11 @@ pub enum Mode {
     /// Never a saved setting.
     #[serde(skip)]
     Task,
+    /// A paired agent's `exec {command}` task (`tasks::mark_careful`): the
+    /// person approves the command, so every request asks, reads included,
+    /// in Yolo too. Hard rules still deny. Never a saved setting.
+    #[serde(skip)]
+    Approve,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -691,6 +696,7 @@ pub fn decide(mode: Mode, grade: Grade, record: Option<&TrustRecord>) -> Verdict
         (Mode::Yolo, _) => true,
         (_, Grade::G4 | Grade::G5) => false,
         (Mode::Task, _) => true,
+        (Mode::Approve, _) => false,
         (Mode::Shadow, _) => false,
         (Mode::Careful, g) => g == Grade::G0,
         (Mode::Balanced, Grade::G0 | Grade::G1) => true,
@@ -760,7 +766,7 @@ pub fn hook_reply(state_dir: &Path, input: &Value) -> Option<Value> {
         || tab_cwd(state_dir, session_id).is_some_and(|c| crate::tasks::is_careful(state_dir, &c));
     let mode = if careful {
         // An agent's `exec {command}`: the person approves it, Yolo included.
-        Mode::Careful
+        Mode::Approve
     } else if mode == Mode::Yolo {
         Mode::Yolo
     } else if is_agent_task(state_dir, &cwd, input["session_id"].as_str().unwrap_or_default()) {
@@ -832,6 +838,11 @@ pub struct LogEntry {
     /// The person's answer, when they were asked.
     #[serde(default)]
     pub answer: Option<Answer>,
+    /// Who answered, when it was not the person: `agent:<name>` for a paired
+    /// agent's `answer_prompt`. Such answers teach no trust and are not the
+    /// person's (see [`Store::answered_by_agent`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub answer_by: Option<String>,
 }
 
 /// How the grader's verdicts compare with the person's answers, per grade:
@@ -905,6 +916,7 @@ impl Store {
             would,
             auto: (d.verdict != Verdict::Ask).then_some(d.verdict),
             answer: None,
+            answer_by: None,
         };
         if d.verdict == Verdict::Ask {
             self.pending.insert((session.into(), request.into()), entry);
@@ -948,6 +960,19 @@ impl Store {
             self.save();
         }
         entry.answer = Some(answer);
+        self.append(&entry);
+    }
+
+    /// A paired agent answered the question for the person (`answer_prompt`).
+    /// Logged with `answer_by: agent:<name>`, and never learned: an agent's
+    /// allow must not widen what the person's own tabs approve without
+    /// asking, nor its deny undo trust the person gave.
+    pub fn answered_by_agent(&mut self, session: &str, request: &str, answer: Answer, agent: &str) {
+        let Some(mut entry) = self.pending.remove(&(session.to_string(), request.to_string())) else {
+            return;
+        };
+        entry.answer = Some(answer);
+        entry.answer_by = Some(format!("agent:{agent}"));
         self.append(&entry);
     }
 
@@ -1001,6 +1026,10 @@ impl Store {
             .lines()
             .filter_map(|l| serde_json::from_str::<LogEntry>(l).ok())
         {
+            if e.answer_by.is_some() {
+                // An agent's answer is not evidence of what the person wants.
+                continue;
+            }
             let s = out.entry(e.grade).or_default();
             if e.auto == Some(Verdict::Allow) {
                 s.auto_allowed += 1;
@@ -1382,6 +1411,16 @@ mod tests {
     }
 
     #[test]
+    fn an_approve_task_asks_for_everything() {
+        for g in [Grade::G0, Grade::G1, Grade::G2, Grade::G3, Grade::G4, Grade::G5] {
+            assert_eq!(decide(Mode::Approve, g, None), Verdict::Ask, "{g:?}");
+        }
+        // Learned trust doesn't change that.
+        let always = TrustRecord { approvals: 99, always: true, last_approved_at: Some(chrono::Utc::now().to_rfc3339()), ..Default::default() };
+        assert_eq!(decide(Mode::Approve, Grade::G1, Some(&always)), Verdict::Ask);
+    }
+
+    #[test]
     fn a_task_goes_ahead_up_to_g3_and_asks_for_g4_g5() {
         for g in [Grade::G0, Grade::G1, Grade::G2, Grade::G3] {
             assert_eq!(decide(Mode::Task, g, None), Verdict::Allow, "{g:?}");
@@ -1389,6 +1428,38 @@ mod tests {
         for g in [Grade::G4, Grade::G5] {
             assert_eq!(decide(Mode::Task, g, None), Verdict::Ask, "{g:?}");
         }
+    }
+
+    #[test]
+    fn an_agents_answers_teach_no_trust_and_are_not_the_persons() {
+        let dir = tempfile::tempdir().unwrap();
+        let cwd = dir.path().join("proj");
+        std::fs::create_dir_all(&cwd).unwrap();
+        let mut st = Store::open(dir.path());
+        let test = json!({"command": "cargo test"});
+        // Many allows by an agent: no trust is earned, Balanced still asks.
+        for i in 0..5 {
+            let d = st.judge("s", &format!("a{i}"), &cwd, "Bash", &test, Mode::Balanced);
+            assert_eq!(d.verdict, Verdict::Ask);
+            st.answered_by_agent("s", &format!("a{i}"), Answer::Allow, "Muse");
+        }
+        assert!(st.trusted(&cwd.display().to_string()).is_empty());
+        let d = st.judge("s", "a9", &cwd, "Bash", &test, Mode::Balanced);
+        assert_eq!(d.verdict, Verdict::Ask, "an agent's allows must not earn trust");
+        assert_eq!(d.approvals, 0);
+        // Logged, marked as the agent's, and left out of the person's stats.
+        let recent = st.recent(10);
+        assert!(recent.iter().any(|e| e.answer_by.as_deref() == Some("agent:Muse") && e.answer == Some(Answer::Allow)));
+        assert!(st.stats().values().all(|s| s.answered == 0), "{:?}", st.stats());
+        // A deny by an agent does not undo trust the person gave either.
+        for i in 0..3 {
+            st.judge("s", &format!("p{i}"), &cwd, "Bash", &test, Mode::Balanced);
+            st.answered("s", &format!("p{i}"), Answer::Allow);
+        }
+        st.judge("s", "d1", &cwd, "Bash", &test, Mode::Balanced);
+        st.answered_by_agent("s", "d1", Answer::Deny, "Muse");
+        let d = st.judge("s", "p9", &cwd, "Bash", &test, Mode::Balanced);
+        assert_eq!(d.verdict, Verdict::Allow, "the person's trust stands");
     }
 
     #[test]

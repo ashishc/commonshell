@@ -428,7 +428,7 @@ fn task_folder_name(work: &Path, cwd: &Path) -> Option<String> {
 
 /// Marks the task in `folder` (`agents/work/<name>`) as careful *before* its
 /// tab starts: every request in it, ordinary work included, asks the person,
-/// even in Yolo. For an agent's `exec {command}`, which runs only once the
+/// even in Yolo ([`grade::Mode::Approve`]). For an agent's `exec {command}`, which runs only once the
 /// person approves it (MUSE-CONTROL-API-DESIGN.md §3.4).
 pub fn mark_careful(folder: &Path) -> Result<()> {
     let work = folder.parent().ok_or_else(|| anyhow::anyhow!("not a task folder"))?;
@@ -453,7 +453,7 @@ pub fn is_careful(state_dir: &Path, cwd: &Path) -> bool {
 /// `--dangerously-skip-permissions` is never passed.
 pub(crate) fn careful_permissions(settings: &mut Settings) {
     settings.permission_mode = Some("default".into());
-    settings.permissions = grade::Mode::Careful;
+    settings.permissions = grade::Mode::Approve;
 }
 
 /// `settings` as a task's tab uses them.
@@ -576,7 +576,7 @@ mod tests {
         // A careful task never launches in Yolo, and grades in Careful.
         let mut s = Settings { permissions: grade::Mode::Yolo, ..Settings::default() };
         careful_permissions(&mut s);
-        assert_eq!(s.permissions, grade::Mode::Careful);
+        assert_eq!(s.permissions, grade::Mode::Approve);
         assert_eq!(s.permission_mode.as_deref(), Some("default"));
     }
 

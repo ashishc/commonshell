@@ -79,6 +79,16 @@ while IFS= read -r line; do
     *destructive-work*)
       echo '{"type":"control_request","request_id":"r1","request":{"subtype":"can_use_tool","tool_name":"Bash","input":{"command":"git push --force origin main"},"description":"x","permission_suggestions":[],"tool_use_id":"t1"}}'
       IFS= read -r answer ;;
+    *needs-permission*)
+      echo '{"type":"control_request","request_id":"r1","request":{"subtype":"can_use_tool","tool_name":"Read","input":{"file_path":"notes.txt"},"description":"x","permission_suggestions":[],"tool_use_id":"t1"}}'
+      IFS= read -r answer; echo "$answer" >> "$(dirname "$0")/answers" ;;
+    # Risky commands an agent must never approve for the person.
+    *needs-push*)
+      echo '{"type":"control_request","request_id":"r2","request":{"subtype":"can_use_tool","tool_name":"Bash","input":{"command":"git push origin main"},"description":"push","permission_suggestions":[],"tool_use_id":"t2"}}'
+      IFS= read -r answer; echo "$answer" >> "$(dirname "$0")/answers" ;;
+    *needs-rm*)
+      echo '{"type":"control_request","request_id":"r3","request":{"subtype":"can_use_tool","tool_name":"Bash","input":{"command":"rm -rf ~/code"},"description":"rm","permission_suggestions":[],"tool_use_id":"t3"}}'
+      IFS= read -r answer; echo "$answer" >> "$(dirname "$0")/answers" ;;
   esac
   echo '{"type":"assistant","message":{"content":[{"type":"text","text":"hello from the Mac"}]}}'
   echo '{"type":"result","is_error":false,"result":"ok","permission_denials":[]}'
@@ -473,7 +483,9 @@ async fn an_agents_exec_command_waits_for_the_person_even_in_yolo() {
         assert_eq!(status["waiting_for"]["tool"], "Bash", "{status}");
         // Nothing answered the request on the person's behalf.
         let answered = std::fs::read_to_string(&answers).unwrap_or_default();
-        assert!(!answered.lines().any(|l| l.starts_with("exec ")), "yolo={yolo}: answered unasked: {answered}");
+        // (A forced close's interrupt is read there too; it is not an answer.)
+        let unasked = answered.lines().any(|l| l.starts_with("exec ") && l.contains("behavior"));
+        assert!(!unasked, "yolo={yolo}: answered unasked: {answered}");
         // Launched without Yolo's flags, and with Claude's credential scrub on.
         let args = std::fs::read_to_string(dir.path().join("args")).unwrap();
         assert!(!args.contains("--dangerously-skip-permissions"), "yolo={yolo}: {args}");
@@ -1888,5 +1900,167 @@ async fn muse_downloads_files_and_runs_scripts_only_as_granted() {
     assert_eq!(
         std::fs::read_to_string(own.join("pricing.md")).unwrap(),
         "yearly $19.99, lifetime $39.99"
+    );
+}
+
+async fn waiting(link: &Session, task: &str) -> Value {
+    for _ in 0..100 {
+        let st = link.call("status", json!({"task": task}), None).await.unwrap();
+        if st["status"] == "waiting" {
+            return st;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    panic!("task {task} never waited for a prompt");
+}
+
+/// MUSE-CONTROL-API-DESIGN.md §1: Muse answers the permission prompts of its
+/// own tasks over the agent link. A deny needs no grant. An allow needs
+/// `approve_prompts`, and goes up to `approve_up_to` (G3 unless set, G4 at
+/// most). It is never for the session, never on another agent's task or an
+/// `exec {command}` task, never for a G5 or hard-blocked command, and never
+/// for an input other than the one Muse saw. Muse's answers teach no trust.
+/// The card says who answered, and the audit log has the full command.
+#[tokio::test]
+async fn muse_answers_its_own_prompts_only_as_granted() {
+    let dir = tempfile::tempdir().unwrap();
+    let (node, manager) = mac(dir.path()).await;
+    patch(&manager, |s| {
+        s.agent_tasks.daily_cap = 50;
+        s.agent_tasks.concurrent = 10;
+    });
+    let muse = Device::start_with(None, false).await.unwrap();
+    let mac_addr = muse.pair_agent(&node.invite().await.unwrap().encode(), "Muse").await.unwrap();
+    let link = muse.connect_agent(&mac_addr.addr, Duration::from_secs(10)).await.unwrap();
+    let other = Device::start_with(None, false).await.unwrap();
+    let mac_addr2 = other.pair_agent(&node.invite().await.unwrap().encode(), "Other").await.unwrap();
+    let other_link = other.connect_agent(&mac_addr2.addr, Duration::from_secs(10)).await.unwrap();
+    let agents_dir = manager.agent_tasks_dir();
+    let grant = |g: Value| {
+        std::fs::write(agents_dir.join("access.json"), serde_json::to_vec(&json!({ "agents": g })).unwrap()).unwrap()
+    };
+    let answers = || std::fs::read_to_string(dir.path().join("answers")).unwrap_or_default();
+    let allow = |task: &str| json!({"task": task, "decision": "allow"});
+
+    // A push (G4) waits for an answer; the status shows what and its hash.
+    let task = submitted(&link, "Push", "needs-push").await;
+    let st = waiting(&link, &task).await;
+    assert_eq!(st["waiting_for"]["request_id"], "r2", "{st}");
+    assert_eq!(st["waiting_for"]["input"]["command"], "git push origin main", "{st}");
+    let sha = st["waiting_for"]["input_sha256"].as_str().unwrap().to_string();
+    assert_eq!(sha.len(), 64, "{st}");
+
+    // No grant, or one without `approve_prompts`: an allow is refused.
+    let e = link.call("answer_prompt", allow(&task), None).await.unwrap_err();
+    assert!(e.to_string().contains("approve_prompts"), "{e}");
+    grant(json!({ muse.id().to_string(): { "download_roots": [] } }));
+    let e = link.call("answer_prompt", allow(&task), None).await.unwrap_err();
+    assert!(e.to_string().contains("approve_prompts"), "{e}");
+    // The default ceiling is G3: the push stays with the person.
+    grant(json!({
+        muse.id().to_string(): { "approve_prompts": true },
+        other.id().to_string(): { "approve_prompts": true, "approve_up_to": "G4" },
+    }));
+    let e = link.call("answer_prompt", allow(&task), None).await.unwrap_err();
+    assert!(e.to_string().contains("above what this agent may allow"), "{e}");
+    // `prompts` says the same.
+    let p = link.call("prompts", json!({}), None).await.unwrap();
+    let mine = p["prompts"].as_array().unwrap();
+    assert_eq!(mine.len(), 1, "{p}");
+    assert_eq!(mine[0]["task"], task.as_str(), "{p}");
+    assert_eq!(mine[0]["grade"], "G4", "{p}");
+    assert_eq!(mine[0]["input_sha256"], sha.as_str(), "{p}");
+    assert_eq!(mine[0]["can_allow"], false, "{p}");
+
+    // The decided ceiling, G4.
+    grant(json!({
+        muse.id().to_string(): { "approve_prompts": true, "approve_up_to": "G4" },
+        other.id().to_string(): { "approve_prompts": true, "approve_up_to": "G4" },
+    }));
+    // Another agent, even granted, can't answer or see Muse's task.
+    let e = other_link.call("answer_prompt", allow(&task), None).await.unwrap_err();
+    assert!(e.to_string().contains("no task"), "{e}");
+    let p = other_link.call("prompts", json!({}), None).await.unwrap();
+    assert!(p["prompts"].as_array().unwrap().is_empty(), "{p}");
+    // Never "for the session", never a wrong request id, never a changed input.
+    for (args, why) in [
+        (json!({"task": task, "decision": "allow_session"}), "`allow` or `deny`"),
+        (json!({"task": task, "decision": "allow", "request_id": "r9"}), "no open permission prompt"),
+        (json!({"task": task, "decision": "allow", "input_sha256": "00"}), "input changed"),
+    ] {
+        let e = link.call("answer_prompt", args.clone(), None).await.unwrap_err();
+        assert!(e.to_string().contains(why), "{args}: {e}");
+    }
+    assert_eq!(link.call("status", json!({"task": task}), None).await.unwrap()["status"], "waiting");
+    let p = link.call("prompts", json!({"task": task}), None).await.unwrap();
+    assert_eq!(p["prompts"][0]["can_allow"], true, "{p}");
+
+    // Allowed by Muse: the task goes on with no answer from the Mac.
+    let r = link
+        .call("answer_prompt", json!({"task": task, "decision": "allow", "input_sha256": sha}), None)
+        .await
+        .unwrap();
+    assert_eq!(r["decision"], "allowed", "{r}");
+    let done = wait_for(&link, &task).await;
+    assert_eq!(done["status"], "done", "{done}");
+    assert!(answers().contains(r#""behavior":"allow""#), "{}", answers());
+    // The card says Muse answered; no trust was learned from it.
+    let session = manager.list().into_iter().find(|s| s.cwd.ends_with(&task)).unwrap().id;
+    let card = manager
+        .chat_log(&session)
+        .unwrap()
+        .into_iter()
+        .find_map(|i| match i {
+            cs_session::ChatItem::Permission { answered_by, decision, .. } => Some((answered_by, decision)),
+            _ => None,
+        })
+        .unwrap();
+    assert_eq!(card, (Some("Muse".into()), Some(cs_session::Decision::Allow)));
+    let trust = std::fs::read_to_string(dir.path().join("sessions/trust.json")).unwrap_or_default();
+    assert!(!trust.contains("git push"), "an agent's allow taught trust: {trust}");
+    let grades = std::fs::read_to_string(dir.path().join("sessions/grades.jsonl")).unwrap();
+    assert!(grades.contains(r#""answer_by":"agent:Muse""#), "{grades}");
+    // Answered once: nothing left to answer.
+    let e = link.call("answer_prompt", allow(&task), None).await.unwrap_err();
+    assert!(e.to_string().contains("no open permission prompt"), "{e}");
+
+    // `rm -rf` never passes, even with a G5 grant (capped at G4); Muse may deny it.
+    grant(json!({ muse.id().to_string(): { "approve_prompts": true, "approve_up_to": "G5" } }));
+    let t = submitted(&link, "rm", "needs-rm").await;
+    waiting(&link, &t).await;
+    let e = link.call("answer_prompt", allow(&t), None).await.unwrap_err();
+    assert!(e.to_string().contains("refused"), "{e}");
+    assert_eq!(link.call("status", json!({"task": t}), None).await.unwrap()["status"], "waiting");
+    let r = link.call("answer_prompt", json!({"task": t, "decision": "deny"}), None).await.unwrap();
+    assert_eq!(r["decision"], "denied", "{r}");
+    assert_eq!(wait_for(&link, &t).await["status"], "done");
+    assert!(answers().contains(r#""behavior":"deny""#), "{}", answers());
+
+    // A deny needs no grant at all.
+    std::fs::remove_file(agents_dir.join("access.json")).unwrap();
+    let t = submitted(&link, "Push 2", "needs-push").await;
+    waiting(&link, &t).await;
+    let r = link.call("answer_prompt", json!({"task": t, "decision": "deny"}), None).await.unwrap();
+    assert_eq!(r["decision"], "denied", "{r}");
+    assert_eq!(wait_for(&link, &t).await["status"], "done");
+
+    // An `exec {command}` task: the person approves its command, never Muse.
+    grant(json!({ muse.id().to_string(): { "approve_prompts": true, "approve_up_to": "G4" } }));
+    let asked = link.call("exec", json!({ "command": "uname -a" }), None).await.unwrap();
+    let t = asked["task"].as_str().unwrap().to_string();
+    waiting(&link, &t).await;
+    let e = link.call("answer_prompt", allow(&t), None).await.unwrap_err();
+    assert!(e.to_string().contains("exec {command}"), "{e}");
+    assert_eq!(link.call("status", json!({"task": t}), None).await.unwrap()["status"], "waiting");
+    close(&link, &t, true).await.unwrap();
+
+    // The audit log has the answers and refusals, with the full command.
+    let audit = std::fs::read_to_string(agents_dir.join("audit.jsonl")).unwrap();
+    let lines: Vec<Value> = audit.lines().map(|l| serde_json::from_str(l).unwrap()).collect();
+    let has = |outcome: &str| lines.iter().any(|l| l["action"] == "answer_prompt" && l["outcome"] == outcome);
+    assert!(has("allowed") && has("denied") && has("refused") && has("left_for_owner"), "{audit}");
+    assert!(
+        lines.iter().any(|l| l["outcome"] == "allowed" && l["command"] == "git push origin main"),
+        "{audit}"
     );
 }
