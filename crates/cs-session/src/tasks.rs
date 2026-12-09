@@ -40,7 +40,11 @@ pub struct AgentTasks {
     /// then no agent can pair and no task is taken.
     pub own_agents: bool,
     pub billing: Billing,
-    /// Tasks one agent may start in any 24 hours.
+    /// Whether [`daily_cap`](Self::daily_cap) is enforced. Off by default, and
+    /// for settings saved before this switch existed: no daily cap.
+    pub daily_cap_on: bool,
+    /// Tasks one agent may start in any 24 hours, when `daily_cap_on`. Kept
+    /// while the cap is off, so turning it back on restores the number.
     pub daily_cap: u32,
     /// Tasks of one agent that may be unfinished at the same time.
     pub concurrent: u32,
@@ -50,15 +54,18 @@ impl AgentTasks {
     pub const MAX_DAILY: u32 = 200;
     pub const MAX_CONCURRENT: u32 = 10;
 
-    /// The limits in force: a hand-edited file can't lift them altogether.
-    pub fn limits(&self) -> (u32, u32) {
-        (self.daily_cap.min(Self::MAX_DAILY), self.concurrent.min(Self::MAX_CONCURRENT))
+    /// The limits in force: the daily cap (`None` when the person turned it
+    /// off) and the tasks allowed at once. When on, a hand-edited file can't
+    /// lift either past its maximum.
+    pub fn limits(&self) -> (Option<u32>, u32) {
+        let daily = self.daily_cap_on.then(|| self.daily_cap.min(Self::MAX_DAILY));
+        (daily, self.concurrent.min(Self::MAX_CONCURRENT))
     }
 }
 
 impl Default for AgentTasks {
     fn default() -> Self {
-        Self { own_agents: false, billing: Billing::default(), daily_cap: 20, concurrent: 2 }
+        Self { own_agents: false, billing: Billing::default(), daily_cap_on: false, daily_cap: 20, concurrent: 2 }
     }
 }
 
@@ -113,6 +120,37 @@ pub const NO_KEY: &str = "tasks from AI agents run on an Anthropic API key, and 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_daily_cap_is_off_by_default_and_a_choice() {
+        let d = AgentTasks::default();
+        assert!(!d.daily_cap_on);
+        assert_eq!(d.daily_cap, 20, "the number offered when it is turned on");
+        assert_eq!(d.limits(), (None, 2), "no daily cap; 2 at once is unchanged");
+
+        let on = AgentTasks { daily_cap_on: true, ..d.clone() };
+        assert_eq!(on.limits(), (Some(20), 2));
+        let huge = AgentTasks { daily_cap_on: true, daily_cap: 5000, concurrent: 99, ..d.clone() };
+        assert_eq!(huge.limits(), (Some(AgentTasks::MAX_DAILY), AgentTasks::MAX_CONCURRENT));
+        // Off ignores the stored number, however large.
+        let off = AgentTasks { daily_cap: 5000, ..d };
+        assert_eq!(off.limits().0, None);
+    }
+
+    #[test]
+    fn the_daily_cap_choice_survives_a_save_and_reload() {
+        for on in [true, false] {
+            let saved = AgentTasks { own_agents: true, daily_cap_on: on, daily_cap: 7, ..AgentTasks::default() };
+            let back: AgentTasks = serde_json::from_str(&serde_json::to_string(&saved).unwrap()).unwrap();
+            assert_eq!(back, saved);
+        }
+        // Saved before the switch existed: the number is kept, the cap is off.
+        let old: AgentTasks =
+            serde_json::from_str(r#"{"own_agents":true,"billing":"claude_login","daily_cap":200,"concurrent":3}"#).unwrap();
+        assert!(!old.daily_cap_on);
+        assert_eq!((old.daily_cap, old.concurrent, old.billing), (200, 3, Billing::ClaudeLogin));
+        assert_eq!(old.limits(), (None, 3));
+    }
 
     #[test]
     fn task_permissions_respects_yolo_and_grades_otherwise() {

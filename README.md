@@ -110,8 +110,9 @@ starts the Claude Code you installed, and Claude Code talks to Anthropic.
 
 Tasks from AI agents are off until you turn them on in **Settings → Permissions →
 Tasks from AI agents**, where you confirm that you run every agent you pair. Each
-agent may start 20 tasks in 24 hours and have 2 unfinished at once, and you can
-change both. You can choose to run these tasks on your Claude Code login instead
+agent may have 2 unfinished tasks at once, which you can change. There is no daily
+limit unless you turn on "Limit tasks per day" there and pick a number (20 is
+offered, at most 200). You can choose to run these tasks on your Claude Code login instead
 of an API key. They then count against your plan, and Anthropic may restrict
 plans used for automated work, so an API key is the safer choice.
 

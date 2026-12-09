@@ -10,7 +10,8 @@
 //!   command; G4–G5 (shared state, destructive, spending) still ask unless
 //!   the Mac is in Yolo ("Allow everything");
 //! - tasks run on an API key unless the person chose their Claude login;
-//! - each agent has a daily cap and a limit on unfinished tasks.
+//! - each agent has a limit on unfinished tasks, and a daily cap if the person
+//!   turns one on (off by default).
 //!
 //! An agent is not a device: it pairs with the same one-time code as a phone
 //! but only on this protocol, and is kept in `sync/agents.json`, never in the
@@ -347,7 +348,7 @@ impl AgentServer {
         let (daily, concurrent) = self.manager.settings().agent_tasks.limits();
         let mine: Vec<Task> = self.load()?.into_iter().filter(|t| t.owner == peer).collect();
         let today = started_in_a_day(&mine, chrono::Utc::now());
-        if today >= daily as usize {
+        if let Some(daily) = daily.filter(|&d| today >= d as usize) {
             bail!("daily limit reached: this Mac takes {daily} tasks from one agent in 24 hours; try again later");
         }
         let open = self.manager.list();

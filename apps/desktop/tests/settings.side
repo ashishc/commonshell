@@ -305,7 +305,7 @@
     },
     {
       "id": "settings-agent-tasks",
-      "name": "settings: tasks from AI agents are off, on an API key and capped until changed",
+      "name": "settings: tasks from AI agents are off, on an API key, with no daily cap until changed",
       "commands": [
         {
           "command": "open",
@@ -353,6 +353,16 @@
           "value": "20"
         },
         {
+          "command": "assertElementPresent",
+          "target": "css=[data-testid=agent-daily_cap_on][aria-checked=false]",
+          "value": ""
+        },
+        {
+          "command": "assertElementPresent",
+          "target": "css=[data-testid=agent-daily_cap]:disabled",
+          "value": ""
+        },
+        {
           "command": "assertValue",
           "target": "css=[data-testid=agent-concurrent]",
           "value": "2"
@@ -386,6 +396,31 @@
           "command": "waitForElementPresent",
           "target": "xpath=//p[contains(.,'count against the plan')]",
           "value": ""
+        },
+        {
+          "command": "assertElementPresent",
+          "target": "css=[data-testid=agent-daily_cap]:disabled",
+          "value": ""
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=agent-daily_cap_on]",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=agent-daily_cap_on][aria-checked=true]",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=agent-daily_cap]:not([disabled])",
+          "value": ""
+        },
+        {
+          "command": "assertValue",
+          "target": "css=[data-testid=agent-daily_cap]",
+          "value": "20"
         },
         {
           "command": "type",
@@ -436,6 +471,56 @@
           "command": "assertValue",
           "target": "css=[data-testid=agent-billing]",
           "value": "claude_login"
+        },
+        {
+          "command": "assertValue",
+          "target": "css=[data-testid=agent-daily_cap]",
+          "value": "200"
+        },
+        {
+          "command": "assertElementPresent",
+          "target": "css=[data-testid=agent-daily_cap_on][aria-checked=true]",
+          "value": ""
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=agent-daily_cap_on]",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=agent-daily_cap_on][aria-checked=false]",
+          "value": ""
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=settings-close]",
+          "value": ""
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=view-settings]",
+          "value": ""
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=settings-tab-permissions]",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=agent-daily_cap_on]",
+          "value": ""
+        },
+        {
+          "command": "assertElementPresent",
+          "target": "css=[data-testid=agent-daily_cap_on][aria-checked=false]",
+          "value": ""
+        },
+        {
+          "command": "assertElementPresent",
+          "target": "css=[data-testid=agent-daily_cap]:disabled",
+          "value": ""
         },
         {
           "command": "assertValue",
