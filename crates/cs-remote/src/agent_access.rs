@@ -10,6 +10,7 @@
 //!     "download_roots": ["~/.cache/muse-dist-0.1.4/pkg"],
 //!     "max_download_mb": 512,
 //!     "approval": true,
+//!     "approve_prompts": true, "approve_up_to": "G3",
 //!     "scripts": { "unit-tests": {
 //!         "argv": ["cargo", "test", "-p", "cs-remote"],
 //!         "cwd": "~/code/commonshell", "allow_args": true, "timeout_secs": 1800 } }
@@ -27,7 +28,12 @@
 //!   command is refused if it is on the hard-block list (sudo, rm -r/-f,
 //!   credential access, network tools, ...), and otherwise becomes a task that
 //!   asks the person on the Mac/phone before it runs (see `AgentServer::exec`).
-//! - Every download, run and refusal is appended to `agents/audit.jsonl`.
+//! - Prompts: with `approve_prompts`, the agent may answer the permission
+//!   prompts of its own tasks (`answer_prompt`), once each: never "allow for the
+//!   session", never a hard-denied action or a hard-blocked command, and
+//!   never above `approve_up_to` (G3 unless set; G4 at most; G5 never). The
+//!   person can still answer any prompt on the Mac/phone first.
+//! - Every download, run, answer and refusal is appended to `agents/audit.jsonl`.
 
 use std::collections::{BTreeMap, HashMap};
 use std::io::{Read, Seek, SeekFrom, Write};
@@ -38,6 +44,7 @@ use std::time::{Duration, Instant, SystemTime};
 
 use anyhow::{Context, Result, anyhow, bail};
 use base64::Engine;
+use cs_session::grade::Grade;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
@@ -74,6 +81,12 @@ pub struct Grant {
     pub approval: Option<bool>,
     #[serde(default)]
     pub scripts: BTreeMap<String, Script>,
+    /// The agent may answer its own tasks' permission prompts. Default off.
+    #[serde(default)]
+    pub approve_prompts: bool,
+    /// The riskiest grade it may allow (see `cs_session::grade`).
+    #[serde(default)]
+    pub approve_up_to: Option<Grade>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -99,6 +112,10 @@ impl Grant {
     }
     pub fn approval(&self) -> bool {
         self.approval.unwrap_or(true)
+    }
+    /// The riskiest grade the agent may allow: G3 unless set, G4 at most.
+    pub fn approve_up_to(&self) -> Grade {
+        self.approve_up_to.unwrap_or(Grade::G3).min(Grade::G4)
     }
 }
 
@@ -772,6 +789,18 @@ pub fn safe_run_id(run: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn approving_prompts_is_off_by_default_and_capped_at_g4() {
+        let g: Grant = serde_json::from_value(json!({})).unwrap();
+        assert!(!g.approve_prompts);
+        assert_eq!(g.approve_up_to(), Grade::G3);
+        let g: Grant = serde_json::from_value(json!({ "approve_prompts": true, "approve_up_to": "G5" })).unwrap();
+        assert!(g.approve_prompts);
+        assert_eq!(g.approve_up_to(), Grade::G4);
+        let g: Grant = serde_json::from_value(json!({ "approve_up_to": "G1" })).unwrap();
+        assert_eq!(g.approve_up_to(), Grade::G1);
+    }
 
     #[test]
     fn secret_names_are_refused_anywhere() {

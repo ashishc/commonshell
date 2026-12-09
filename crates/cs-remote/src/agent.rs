@@ -39,6 +39,9 @@
 //!   command, which the person approves on the Mac/phone first; dangerous
 //!   commands are refused. Every download, run and refusal is in
 //!   `agents/audit.jsonl`.
+//! - `answer_prompt {task, request_id?, decision}`: answer (`allow` or `deny`, once)
+//!   a permission prompt of one of its own tasks, only if the person granted
+//!   `approve_prompts` in `agents/access.json`; see `answer_prompt` for the limits.
 //!
 //! Claude does the tasks. When its usage limit ends a task's turn, Antigravity
 //! takes the task over in a new tab in the same folder (see `hand_over`),
@@ -59,7 +62,7 @@ use std::sync::{Arc, Mutex as StdMutex};
 
 use anyhow::{Context, Result, anyhow, bail};
 use cs_session::chat::{self, Limit};
-use cs_session::{ChatItem, Manager, Status};
+use cs_session::{ChatItem, Decision, Manager, Status, grade};
 use cs_sync::Trust;
 use iroh::endpoint::Connection;
 use iroh::protocol::{AcceptError, ProtocolHandler};
@@ -83,6 +86,7 @@ pub const AGENT_COMMANDS: &[&str] = &[
     "download",
     "exec",
     "exec_status",
+    "answer_prompt",
 ];
 
 const MAX_TITLE: usize = 120;
@@ -308,6 +312,7 @@ impl AgentServer {
             "download" => this.download(&peer, &args),
             "exec" => this.exec(&peer, &args),
             "exec_status" => this.exec_status(&peer, &args),
+            "answer_prompt" => this.answer_prompt(&peer, &args),
             other => bail!("`{other}` is not available to an agent"),
         })
         .await?
@@ -1275,6 +1280,95 @@ impl AgentServer {
         Ok(self.runs.wait(peer, &run, wait)?.view())
     }
 
+    /// Answer a permission prompt in the tab of one of `peer`'s own tasks, for
+    /// the person, if they granted it `approve_prompts`. Only once (`allow` or
+    /// `deny`, never "allow for the session"), and an `allow` must pass what the
+    /// person would never want an agent to approve unseen: no hard-denied
+    /// action (`grade::classify`), no hard-blocked command (`access::blocked`),
+    /// nothing above the grant's `approve_up_to`. The tab must be one the agent
+    /// protocol started. Prompts of the person's own tabs are never reachable.
+    fn answer_prompt(&self, peer: &str, args: &Value) -> Result<Value> {
+        let id = text(args, "task")?.trim().to_string();
+        let task = self.task(peer, &id)?;
+        let grant = self.grant(peer, "answer_prompt")?;
+        let name = self.agent_name(peer);
+        let wanted = args["request_id"].as_str().map(str::to_string);
+        let refuse = |why: String| -> Result<Value> {
+            self.audit.log(
+                peer,
+                &name,
+                "answer_prompt",
+                "refused",
+                json!({ "task": id, "request_id": wanted, "reason": why }),
+            );
+            bail!("{why}")
+        };
+        if !grant.approve_prompts {
+            return refuse(format!(
+                "this agent may not answer permission prompts on this Mac; its owner grants it with `approve_prompts` in {}",
+                self.dir.join("access.json").display()
+            ));
+        }
+        let decision = match text(args, "decision")?.trim() {
+            "allow" => Decision::Allow,
+            "deny" => Decision::Deny,
+            other => return refuse(format!("`decision` must be `allow` or `deny`, not `{other}`")),
+        };
+        let Some(tab) = self.manager.list().into_iter().find(|s| s.id == task.session) else {
+            return refuse(format!("task {id}'s tab is closed; nothing to answer"));
+        };
+        if let Err(e) = self.verify_agent_workspace(&tab.cwd, &id) {
+            return refuse(format!("{e:#}"));
+        }
+        let log = self.manager.chat_log(&task.session)?;
+        let open = log.iter().find_map(|i| match i {
+            ChatItem::Permission { request_id, tool_name, input, decision: None, .. }
+                if wanted.as_deref().is_none_or(|w| w == request_id) =>
+            {
+                Some((request_id.clone(), tool_name.clone(), input.clone()))
+            }
+            _ => None,
+        });
+        let Some((request_id, tool, input)) = open else {
+            return refuse(format!("task {id} has no open permission prompt to answer"));
+        };
+        let mut detail = json!({ "task": id, "request_id": request_id, "tool": tool });
+        if let Some(c) = input["command"].as_str() {
+            detail["command"] = json!(c);
+        }
+        if decision == Decision::Allow {
+            let cwd = Path::new(&tab.cwd);
+            let action = grade::action(&tool, &input, cwd);
+            let limit = grant.approve_up_to();
+            let why = match grade::classify(&action, cwd, &Self::home()) {
+                Err(why) => Some(format!("refused: {why}; never allowed for an agent")),
+                Ok((g, sig, _)) if g > limit => Some(format!(
+                    "refused: `{sig}` is {g:?}, above what this agent may allow ({limit:?}); the Mac's owner answers it"
+                )),
+                Ok((g, sig, _)) => {
+                    detail["grade"] = json!(g);
+                    detail["signature"] = json!(sig);
+                    None
+                }
+            };
+            let why = why.or_else(|| {
+                input["command"]
+                    .as_str()
+                    .and_then(access::blocked)
+                    .map(|w| format!("refused: {w} is never approved by an agent"))
+            });
+            if let Some(why) = why {
+                detail["reason"] = json!(why);
+                self.audit.log(peer, &name, "answer_prompt", "refused", detail);
+                bail!("{why}");
+            }
+        }
+        self.manager.respond(&task.session, &request_id, decision)?;
+        let outcome = if decision == Decision::Allow { "allowed" } else { "denied" };
+        self.audit.log(peer, &name, "answer_prompt", outcome, detail);
+        Ok(json!({ "task": id, "request_id": request_id, "tool": tool, "decision": outcome }))
+    }
+
     /// How many user messages the session has had.
     fn users(&self, session: &str) -> usize {
         let log = self.manager.chat_log(session).unwrap_or_default();
@@ -1501,8 +1595,8 @@ fn live_progress(log: &[ChatItem], turn: usize) -> (Option<String>, Option<Value
 fn pending_permission(log: &[ChatItem], turn: usize) -> Option<Value> {
     let items = turn_slice(log, turn)?;
     items.iter().find_map(|i| match i {
-        ChatItem::Permission { tool_name, description, decision: None, .. } => {
-            let mut v = json!({ "tool": tool_name });
+        ChatItem::Permission { request_id, tool_name, description, input, decision: None, .. } => {
+            let mut v = json!({ "tool": tool_name, "request_id": request_id, "input": input });
             if let Some(d) = description {
                 v["description"] = json!(d);
             }
@@ -1889,7 +1983,7 @@ mod tests {
         assert_eq!(partial.as_deref(), Some("Inspecting files"));
         assert_eq!(activity, Some(json!({"tool_calls": 1, "last_tool": "Read"})));
         let perm = pending_permission(&log, 0).unwrap();
-        assert_eq!(perm, json!({"tool": "Bash", "description": "Run tests"}));
+        assert_eq!(perm, json!({"tool": "Bash", "description": "Run tests", "request_id": "r1", "input": {}}));
     }
 
     #[test]
