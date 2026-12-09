@@ -767,6 +767,21 @@ mod tests {
     }
 
     #[test]
+    fn defaults_keep_both_the_daily_cap_switch_and_the_routing() {
+        let d = AgentTasks::default();
+        assert!(!d.daily_cap_on, "PR #6: the daily cap is off by default");
+        assert_eq!(d.routing, AgentRouting::default());
+        assert_eq!(d.limits(), (None, 2));
+        // Saved before either field existed: cap off, default routing, number kept.
+        let old: AgentTasks = serde_json::from_str(r#"{"own_agents":true,"daily_cap":50,"concurrent":4}"#).unwrap();
+        assert!(!old.daily_cap_on);
+        assert_eq!(old.routing, AgentRouting::default());
+        assert_eq!((old.daily_cap, old.limits()), (50, (None, 4)));
+        let back: AgentTasks = serde_json::from_str(&serde_json::to_string(&d).unwrap()).unwrap();
+        assert_eq!(back, d);
+    }
+
+    #[test]
     fn old_agent_tasks_json_without_routing_deserializes_with_defaults() {
         let old = r#"{"own_agents":true,"billing":"claude_login","daily_cap":50,"concurrent":4}"#;
         let parsed: AgentTasks = serde_json::from_str(old).unwrap();

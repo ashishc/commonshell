@@ -1194,8 +1194,9 @@ async fn complete_muse_task_ownership_lifecycle_and_safety() {
     assert_eq!(st_killed["final_status"], "killed");
     assert_eq!(st_killed["result"], "working on step 1");
 
-    // 5. Waiting task reports waiting_for permission details.
-    let t_wait = submitted(&link, "Needs perm", "needs-permission").await;
+    // 5. Waiting task reports waiting_for permission details. Ordinary work
+    //    (a Read) no longer asks (PR #4), so this one asks for a force-push.
+    let t_wait = submitted(&link, "Needs perm", "destructive-work").await;
     let mut waiting_status = json!({});
     for _ in 0..80 {
         waiting_status = link.call("status", json!({"task": t_wait}), None).await.unwrap();
@@ -1205,7 +1206,7 @@ async fn complete_muse_task_ownership_lifecycle_and_safety() {
         tokio::time::sleep(Duration::from_millis(50)).await;
     }
     assert_eq!(waiting_status["status"], "waiting", "{waiting_status}");
-    assert_eq!(waiting_status["waiting_for"]["tool"], "Read", "{waiting_status}");
+    assert_eq!(waiting_status["waiting_for"]["tool"], "Bash", "{waiting_status}");
     assert_eq!(waiting_status["waiting_for"]["description"], "x", "{waiting_status}");
     // Refused without force while waiting; killed with force.
     assert!(close(&link, &t_wait, false).await.is_err());

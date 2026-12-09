@@ -204,13 +204,19 @@ fn usage_now(force: bool) -> anyhow::Result<serde_json::Value> {
         .get(&cs_memory::tokens::local_day(chrono::Utc::now()))
         .copied()
         .unwrap_or(0);
-    for (key, n) in [("total", answered), ("today", answered_today)] {
-        v[key]["answered"] = serde_json::json!(n);
-        v[key]["saved_est_tokens"] = serde_json::json!(n * cs_memory::tokens::LOOKUP_TOKENS);
-    }
+    set_answered(&mut v, answered, answered_today);
     apply_cache_savings(&mut v, short, &cs_by_day, cs_total);
     *guard = Some((std::time::Instant::now(), v.clone()));
     Ok(v)
+}
+
+/// Lookups answered from memory, all-time and today, and the tokens they
+/// saved. Runs before [`apply_cache_savings`], which adds the cache's share.
+fn set_answered(v: &mut serde_json::Value, total: u64, today: u64) {
+    for (key, n) in [("total", total), ("today", today)] {
+        v[key]["answered"] = serde_json::json!(n);
+        v[key]["saved_est_tokens"] = serde_json::json!(n * cs_memory::tokens::LOOKUP_TOKENS);
+    }
 }
 
 /// The tokens Commonshell's longer cache saved in its own Claude tabs, added
@@ -452,4 +458,27 @@ pub async fn agent_set_feature(
     })
     .await
     .map_err(|e| e.to_string())?
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn todays_answered_lookups_survive_the_cache_savings_step() {
+        let mut v = serde_json::json!({ "total": {}, "today": {} });
+        set_answered(&mut v, 5, 2);
+        let today = cs_memory::tokens::local_day(chrono::Utc::now());
+        let saving = cs_memory::tokens::CacheSaving { warm_hits: 1, warm_tokens: 1000, write_1h: 0 };
+        let by_day = std::collections::BTreeMap::from([(today, saving)]);
+        apply_cache_savings(&mut v, true, &by_day, saving);
+        let per = cs_memory::tokens::LOOKUP_TOKENS;
+        assert_eq!(v["today"]["answered"], 2);
+        assert_eq!(v["total"]["answered"], 5);
+        assert_eq!(v["today"]["lookup_saved_tokens"], 2 * per);
+        assert_eq!(v["total"]["lookup_saved_tokens"], 5 * per);
+        assert_eq!(v["today"]["cache_saved_tokens"], saving.saved());
+        assert_eq!(v["today"]["saved_est_tokens"], 2 * per + saving.saved());
+        assert_eq!(v["total"]["short_cache_default"], true);
+    }
 }
