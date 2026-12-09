@@ -518,6 +518,7 @@ async fn each_agent_has_a_daily_cap_and_a_limit_on_unfinished_tasks() {
     let dir = tempfile::tempdir().unwrap();
     let (node, manager) = mac(dir.path()).await;
     patch(&manager, |s| {
+        s.agent_tasks.daily_cap_on = true;
         s.agent_tasks.daily_cap = 3;
         s.agent_tasks.concurrent = 1;
     });
@@ -544,6 +545,13 @@ async fn each_agent_has_a_daily_cap_and_a_limit_on_unfinished_tasks() {
     }
     let err = submit(&link, "hi").await.unwrap_err();
     assert!(format!("{err:#}").contains("daily limit reached"), "{err:#}");
+    // Turning the daily cap off lifts it at once, the number kept for later.
+    patch(&manager, |s| s.agent_tasks.daily_cap_on = false);
+    let task = submit(&link, "hi").await.unwrap();
+    wait_for(&link, task["task"].as_str().unwrap()).await;
+    assert_eq!(manager.settings().agent_tasks.daily_cap, 3);
+    // Off is how a new install starts.
+    assert!(!AgentTasks::default().daily_cap_on);
 }
 
 #[tokio::test]
@@ -569,6 +577,7 @@ async fn a_follow_up_is_held_to_the_same_limits_as_a_task() {
     let dir = tempfile::tempdir().unwrap();
     let (node, manager) = mac(dir.path()).await;
     patch(&manager, |s| {
+        s.agent_tasks.daily_cap_on = true;
         s.agent_tasks.daily_cap = 4;
         s.agent_tasks.concurrent = 2;
     });

@@ -172,7 +172,7 @@ function DefaultAgentRow(props: { value: string | null; onChange: (agent: string
 /** Settings → Permissions: the rules for tasks from paired AI agents. */
 function AgentTasksCard(props: { value: AgentTasks; /** On a phone: shown, changed only on the Mac. */ locked: boolean; onChange: (next: AgentTasks) => void }): React.JSX.Element {
   const v = props.value;
-  const limit = (key: "daily_cap" | "concurrent", max: number) => (
+  const limit = (key: "daily_cap" | "concurrent", max: number, off = false) => (
     <input
       id={`agent-${key}`}
       data-testid={`agent-${key}`}
@@ -180,7 +180,7 @@ function AgentTasksCard(props: { value: AgentTasks; /** On a phone: shown, chang
       min={1}
       max={max}
       defaultValue={v[key]}
-      disabled={props.locked || !v.own_agents}
+      disabled={props.locked || !v.own_agents || off}
       onBlur={(e) => {
         const n = Math.min(max, Math.max(1, Math.round(Number(e.target.value)) || 1));
         e.target.value = String(n);
@@ -222,8 +222,20 @@ function AgentTasksCard(props: { value: AgentTasks; /** On a phone: shown, chang
           <option value="claude_login">My Claude Code login</option>
         </select>
       </Row>
-      <Row label="Tasks per day" hint="For each agent, in any 24 hours." htmlFor="agent-daily_cap">
-        {limit("daily_cap", 200)}
+      <Row
+        label="Limit tasks per day"
+        hint={v.daily_cap_on ? "Each agent may start this many tasks in any 24 hours." : "Off: no daily limit. Turn on to cap how many tasks each agent starts in 24 hours."}
+        htmlFor="agent-daily_cap_on"
+      >
+        <RowSwitch
+          id="agent-daily_cap_on"
+          on={v.daily_cap_on}
+          disabled={props.locked || !v.own_agents}
+          onChange={(daily_cap_on) => props.onChange({ ...v, daily_cap_on })}
+        />
+      </Row>
+      <Row label="Tasks per day" hint="For each agent, in any 24 hours, while the limit is on." htmlFor="agent-daily_cap">
+        {limit("daily_cap", 200, !v.daily_cap_on)}
       </Row>
       <Row label="Tasks at once" hint="For each agent. More are refused until one finishes." htmlFor="agent-concurrent">
         {limit("concurrent", 10)}

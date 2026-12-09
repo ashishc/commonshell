@@ -272,9 +272,10 @@ the Mac's other settings are:
   instead is a choice in Settings. Outside Yolo, the key is kept out of the
   commands Claude runs (`CLAUDE_CODE_SUBPROCESS_ENV_SCRUB=1`); in Yolo, it is
   set to `0` so Claude honours `--dangerously-skip-permissions`.
-- **It counts against that agent's limits:** 20 tasks in any 24 hours and 2
-  unfinished at once by default (at most 200 and 10). A `continue` counts as a
-  task too; a `continue` chain shares one session, so it is at most one of the
+- **It counts against that agent's limits:** 2 unfinished at once by default
+  (at most 10), and, only if the person turns on "Limit tasks per day" in
+  Settings, a daily cap they choose (20 offered, at most 200) over any 24
+  hours. There is no daily cap by default. A `continue` counts as a task too; a `continue` chain shares one session, so it is at most one of the
   unfinished ones. Over a limit, `submit` and `continue` return an error that
   says so.
 

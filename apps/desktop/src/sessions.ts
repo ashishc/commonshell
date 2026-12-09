@@ -127,7 +127,9 @@ export interface AgentTasks {
   own_agents: boolean;
   /** An Anthropic API key, or what the person's own Claude Code is signed in with. */
   billing: "api_key" | "claude_login";
-  /** Tasks one agent may start in any 24 hours. */
+  /** Whether `daily_cap` is enforced. Off by default: no daily cap. */
+  daily_cap_on: boolean;
+  /** Tasks one agent may start in any 24 hours, while `daily_cap_on`. Kept while off. */
   daily_cap: number;
   /** Tasks of one agent that may be unfinished at once. */
   concurrent: number;

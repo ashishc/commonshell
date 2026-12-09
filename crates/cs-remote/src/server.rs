@@ -537,7 +537,8 @@ mod tests {
         sent["phone_web_url"] = json!("https://elsewhere.example");
         sent["custom_commands"] = json!([{ "id": "evil", "label": "Evil", "command": "rm -rf /" }]);
         sent["engines"] = json!([{ "id": "evil", "label": "Evil", "pty": ["sh", "-c", "evil"], "acp": [] }]);
-        sent["agent_tasks"] = json!({"own_agents": true, "billing": "claude_login", "daily_cap": 200, "concurrent": 10});
+        sent["agent_tasks"] =
+            json!({"own_agents": true, "billing": "claude_login", "daily_cap_on": true, "daily_cap": 1, "concurrent": 10});
         sent["auto_titles"] = json!(!m.settings().auto_titles);
         let mut args = json!({ "settings": sent });
         keep_mac_only_settings(&mut args, &m).unwrap();
@@ -551,6 +552,8 @@ mod tests {
         assert_eq!(args["settings"]["engines"], json!([]));
         assert_eq!(args["settings"]["agent_tasks"]["own_agents"], false, "a phone can't open the Mac to agents");
         assert_eq!(args["settings"]["agent_tasks"]["billing"], "api_key");
+        assert_eq!(args["settings"]["agent_tasks"]["daily_cap_on"], false, "a phone can't turn the daily cap on");
+        assert_eq!(args["settings"]["agent_tasks"]["daily_cap"], 20);
         assert_eq!(args["settings"]["auto_titles"], json!(!m.settings().auto_titles), "other settings go through");
         assert!(keep_mac_only_settings(&mut json!({}), &m).is_err());
     }
