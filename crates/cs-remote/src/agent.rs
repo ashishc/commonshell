@@ -6,7 +6,9 @@
 //! The rules (`cs_session::tasks`), all enforced here on the Mac:
 //! - no agent can pair and no task is taken until the person has said, in
 //!   Settings, that they run every agent they pair themselves;
-//! - a task follows the app's permission mode, like any other tab;
+//! - a task asks once, when it is taken, then works without asking for each
+//!   command; G4–G5 (shared state, destructive, spending) still ask unless
+//!   the Mac is in Yolo ("Allow everything");
 //! - tasks run on an API key unless the person chose their Claude login;
 //! - each agent has a daily cap and a limit on unfinished tasks.
 //!
@@ -95,7 +97,7 @@ struct Task {
 impl AgentServer {
     /// Tasks are recorded in the manager's `agent_tasks_dir` and run in folders
     /// under its `work/`, which is trusted for chat sessions (the folders start
-    /// empty) and always runs them as chats that ask (`cs_session::tasks`).
+    /// empty) and always runs them as chats (`cs_session::tasks`).
     pub fn new(manager: Manager, trust: Trust) -> Result<Self> {
         let dir = manager.agent_tasks_dir();
         let work = dir.join("work");

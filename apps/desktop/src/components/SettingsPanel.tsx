@@ -169,7 +169,7 @@ function DefaultAgentRow(props: { value: string | null; onChange: (agent: string
   );
 }
 
-/** Settings → Permissions: the rules for tasks from paired AI agents. They follow the permission mode above. */
+/** Settings → Permissions: the rules for tasks from paired AI agents. */
 function AgentTasksCard(props: { value: AgentTasks; /** On a phone: shown, changed only on the Mac. */ locked: boolean; onChange: (next: AgentTasks) => void }): React.JSX.Element {
   const v = props.value;
   const limit = (key: "daily_cap" | "concurrent", max: number) => (
@@ -192,7 +192,7 @@ function AgentTasksCard(props: { value: AgentTasks; /** On a phone: shown, chang
   return (
     <Card title="Tasks from AI agents">
       <p className="px-4 py-3 text-[length:calc(12px*var(--cs-text,1))] leading-relaxed text-dim">
-        {props.locked ? "Change these on your Mac. " : ""}Tasks an agent you paired sends here follow the permission mode chosen above.
+        {props.locked ? "Change these on your Mac. " : ""}Tasks an agent you paired sends here run without asking for each command. Destructive steps, spending and changes others see still ask unless Allow everything is chosen above.
       </p>
       <Row
         label="I run every agent I pair myself"

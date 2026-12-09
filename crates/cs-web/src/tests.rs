@@ -34,8 +34,15 @@ while IFS= read -r line; do
   esac
   echo '{"type":"system","subtype":"init"}'
   case "$line" in
-    *needs-permission*)
-      echo '{"type":"control_request","request_id":"r1","request":{"subtype":"can_use_tool","tool_name":"Read","input":{"file_path":"notes.txt"},"description":"x","permission_suggestions":[],"tool_use_id":"t1"}}'
+    # An ordinary task's commands: a read, a build, a fetch.
+    *ordinary-work*)
+      for c in 'ls -la' 'cargo build' 'curl -s https://example.com'; do
+        echo '{"type":"control_request","request_id":"r-'"$c"'","request":{"subtype":"can_use_tool","tool_name":"Bash","input":{"command":"'"$c"'"},"description":"x","permission_suggestions":[],"tool_use_id":"t1"}}'
+        IFS= read -r answer
+        echo "$answer" >> "$(dirname "$0")/answers"
+      done ;;
+    *destructive-work*)
+      echo '{"type":"control_request","request_id":"r1","request":{"subtype":"can_use_tool","tool_name":"Bash","input":{"command":"git push --force origin main"},"description":"x","permission_suggestions":[],"tool_use_id":"t1"}}'
       IFS= read -r answer ;;
   esac
   echo '{"type":"assistant","message":{"content":[{"type":"text","text":"hello from the Mac"}]}}'
@@ -390,43 +397,88 @@ async fn submit(link: &Session, prompt: &str) -> anyhow::Result<Value> {
     link.call("submit", json!({"title": "T", "prompt": prompt}), None).await
 }
 
-/// Polls `id` until it is done or waiting; whether it waited.
-async fn waits(link: &Session, id: &str) -> bool {
+/// Poll a task until it is waiting for the person or has ended.
+async fn wait_or_end(link: &Session, task: &str) -> Value {
     let start = Instant::now();
     loop {
-        let status = link.call("status", json!({"task": id}), None).await.unwrap();
-        match status["status"].as_str() {
-            Some("waiting") => return true,
-            Some("done") => return false,
-            Some("running") => {}
-            _ => panic!("{status}"),
+        let status = link.call("status", json!({"task": task}), None).await.unwrap();
+        if status["status"] != "running" {
+            return status;
         }
-        assert!(start.elapsed() < Duration::from_secs(20), "neither done nor waiting: {status}");
+        assert!(start.elapsed() < Duration::from_secs(20), "still running: {status}");
         tokio::time::sleep(Duration::from_millis(50)).await;
     }
 }
 
 #[tokio::test]
-async fn an_agents_task_follows_the_macs_permission_mode() {
+async fn an_agents_ordinary_task_runs_without_asking_for_each_command() {
     let dir = tempfile::tempdir().unwrap();
     let (node, manager) = mac(dir.path()).await;
+    patch(&manager, |s| {
+        s.permissions = cs_session::grade::Mode::Balanced;
+        s.mode = cs_session::Mode::Terminal;
+    });
     let (_agent, link) = agent_on(&node).await;
-    // Yolo: the task goes ahead without asking, as the person's own tabs do.
-    patch(&manager, |s| s.permissions = cs_session::grade::Mode::Yolo);
-    let task = submit(&link, "needs-permission").await.unwrap();
+    let task = submit(&link, "ordinary-work").await.unwrap();
     let id = task["task"].as_str().unwrap().to_string();
-    assert!(!waits(&link, &id).await, "the task asked on a Mac that never asks");
+    // Taken once (the person runs every agent they pair), then no per-command prompts.
+    let status = wait_or_end(&link, &id).await;
+    assert_eq!(status["status"], "done", "{status}");
+    let answers = std::fs::read_to_string(dir.path().join("answers")).unwrap();
+    assert_eq!(answers.matches(r#""behavior":"allow""#).count(), 3, "{answers}");
+    // In non-Yolo, Claude still raises requests so the grader can catch G4–G5.
     let args = std::fs::read_to_string(dir.path().join("args")).unwrap();
-    assert!(!args.contains("--permission-mode default"), "{args}");
+    assert!(args.contains("--permission-mode default"), "{args}");
+    assert!(!args.contains("--dangerously-skip-permissions"), "{args}");
+    for s in manager.list() {
+        manager.close(&s.id).unwrap();
+    }
+}
 
-    // A Mac that asks: the task asks too, and finishes once the person answers.
-    patch(&manager, |s| s.permissions = cs_session::grade::Mode::Shadow);
-    let task = submit(&link, "needs-permission").await.unwrap();
+#[tokio::test]
+async fn an_agents_destructive_command_still_asks_when_not_in_yolo() {
+    let dir = tempfile::tempdir().unwrap();
+    let (node, manager) = mac(dir.path()).await;
+    patch(&manager, |s| {
+        s.permissions = cs_session::grade::Mode::Balanced;
+        s.permission_mode = Some("bypassPermissions".into());
+        s.mode = cs_session::Mode::Terminal;
+    });
+    let (_agent, link) = agent_on(&node).await;
+    let task = submit(&link, "destructive-work").await.unwrap();
     let id = task["task"].as_str().unwrap().to_string();
-    assert!(waits(&link, &id).await, "the task went ahead without asking");
-    let tab = manager.list().into_iter().find(|s| s.status == cs_session::Status::Waiting).unwrap();
+    let status = wait_or_end(&link, &id).await;
+    assert_eq!(status["status"], "waiting", "the push went ahead without asking: {status}");
+    let args = std::fs::read_to_string(dir.path().join("args")).unwrap();
+    assert!(args.contains("--permission-mode default"), "{args}");
+    assert!(!args.contains("bypassPermissions"), "{args}");
+    // The person answers, and only then does it finish.
+    let tab = manager.list().into_iter().find(|s| s.title == "Muse: T").unwrap();
     manager.respond(&tab.id, "r1", cs_session::Decision::Allow).unwrap();
     assert_eq!(wait_for(&link, &id).await["status"], "done");
+    manager.close(&tab.id).unwrap();
+}
+
+#[tokio::test]
+async fn an_agents_task_in_yolo_never_asks_and_skips_permissions() {
+    let dir = tempfile::tempdir().unwrap();
+    let (node, manager) = mac(dir.path()).await;
+    patch(&manager, |s| {
+        s.permissions = cs_session::grade::Mode::Yolo;
+        // Even a saved "default" Claude permission mode must not override Yolo.
+        s.permission_mode = Some("default".into());
+        s.mode = cs_session::Mode::Terminal;
+    });
+    let (_agent, link) = agent_on(&node).await;
+    let task = submit(&link, "destructive-work").await.unwrap();
+    let id = task["task"].as_str().unwrap().to_string();
+    let status = wait_or_end(&link, &id).await;
+    assert_eq!(status["status"], "done", "Yolo should never prompt: {status}");
+    let args = std::fs::read_to_string(dir.path().join("args")).unwrap();
+    assert!(args.contains("--dangerously-skip-permissions"), "{args}");
+    assert!(!args.contains("--permission-mode"), "{args}");
+    let env = std::fs::read_to_string(dir.path().join("env")).unwrap();
+    assert_eq!(env.trim(), "test-key 0", "Yolo must disable ENV_SCRUB so Claude honors skip flag");
     for s in manager.list() {
         manager.close(&s.id).unwrap();
     }
@@ -470,7 +522,8 @@ async fn each_agent_has_a_daily_cap_and_a_limit_on_unfinished_tasks() {
         s.agent_tasks.concurrent = 1;
     });
     let (_agent, link) = agent_on(&node).await;
-    let first = submit(&link, "needs-permission").await.unwrap();
+    // A force-push waits for the person, so the task stays unfinished.
+    let first = submit(&link, "destructive-work").await.unwrap();
     let err = submit(&link, "hi").await.unwrap_err();
     assert!(format!("{err:#}").contains("allows 1 at a time"), "{err:#}");
     // Another agent has limits of its own.

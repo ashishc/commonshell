@@ -27,6 +27,12 @@ pub const PARENT_SESSION_VARS: &[&str] = &[
     "CLAUDE_EFFORT",
 ];
 
+/// When set (Claude sets it for its own tools' commands, so an app started
+/// from a Claude session can inherit it), Claude Code ignores
+/// `--dangerously-skip-permissions` and forces default mode. Yolo launches
+/// explicitly set it to `"0"`.
+pub const ENV_SCRUB: &str = "CLAUDE_CODE_SUBPROCESS_ENV_SCRUB";
+
 /// Marks PATH in a shell's output, so banners and rc-file noise around it are ignored.
 const PATH_MARK: &str = "__CS_PATH__";
 
@@ -235,17 +241,16 @@ pub fn claude_args_with(
     if let Some(m) = settings.model.as_deref().filter(|m| !m.trim().is_empty()) {
         args.extend(["--model".into(), m.trim().into()]);
     }
-    match settings
+    if settings.permissions == crate::grade::Mode::Yolo {
+        // Yolo: Claude never asks, whatever Settings → Claude → Permissions
+        // says (a saved "default" there must not bring prompts back).
+        args.push("--dangerously-skip-permissions".into());
+    } else if let Some(p) = settings
         .permission_mode
         .as_deref()
         .filter(|p| !p.trim().is_empty())
     {
-        Some(p) => args.extend(["--permission-mode".into(), p.trim().into()]),
-        // Yolo: Claude never asks (it shows its own warning once, to accept).
-        None if settings.permissions == crate::grade::Mode::Yolo => {
-            args.extend(["--permission-mode".into(), "bypassPermissions".into()])
-        }
-        None => {}
+        args.extend(["--permission-mode".into(), p.trim().into()]);
     }
     if let Some(a) = settings.agent.as_deref().map(str::trim).filter(|a| !a.is_empty()) {
         args.extend(["--agent".into(), a.into()]);
@@ -409,6 +414,35 @@ mod tests {
                 "acceptEdits"
             ]
         );
+    }
+
+    #[test]
+    fn yolo_skips_permissions_and_non_yolo_keeps_permission_mode() {
+        use crate::grade::Mode as P;
+        let skip = "--dangerously-skip-permissions";
+        for mode in [Mode::Chat, Mode::Terminal] {
+            // Yolo wins over any saved Claude permission mode.
+            for pm in [None, Some("default"), Some("acceptEdits"), Some("bypassPermissions")] {
+                let s = Settings {
+                    permissions: P::Yolo,
+                    permission_mode: pm.map(String::from),
+                    ..Settings::default()
+                };
+                let a = claude_args(mode, "s1", false, &s);
+                assert!(a.iter().any(|x| x == skip), "{a:?}");
+                assert!(!a.iter().any(|x| x == "--permission-mode"), "{a:?}");
+            }
+            for p in [P::Balanced, P::Shadow, P::Task] {
+                let s = Settings {
+                    permissions: p,
+                    permission_mode: Some("default".into()),
+                    ..Settings::default()
+                };
+                let a = claude_args(mode, "s1", false, &s);
+                assert!(!a.iter().any(|x| x == skip), "{a:?}");
+                assert!(a.windows(2).any(|w| w == ["--permission-mode", "default"]), "{a:?}");
+            }
+        }
     }
 
     #[test]

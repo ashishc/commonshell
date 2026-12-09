@@ -260,13 +260,18 @@ closed task reopens its tab, as when the person closed it.
 **Rules every task runs under** (`crates/cs-session/src/tasks.rs`), whatever
 the Mac's other settings are:
 
-- **It follows the Mac's permission mode,** like the person's own tabs: in
-  Yolo mode it doesn't ask; otherwise the person approves on the Mac or a
-  paired phone.
+- **Ask once for the task, then only on destructive or shared steps.** In
+  non-Yolo modes, Claude is started with `--permission-mode default` and
+  Commonshell's `Mode::Task` grader allows ordinary work (G0–G3) without
+  per-command prompts, while destructive, irreversible, spending or
+  shared-state steps (G4–G5) still ask on the Mac or a paired phone. In Yolo
+  mode ("Allow everything"), Claude and Antigravity launch with
+  `--dangerously-skip-permissions` and nothing asks.
 - **It is billed to an Anthropic API key** by default. Without a key the task
   is refused; it never falls back to a plan login. Using the Claude Code login
-  instead is a choice in Settings. The key is kept out of the commands Claude
-  runs (`CLAUDE_CODE_SUBPROCESS_ENV_SCRUB`).
+  instead is a choice in Settings. Outside Yolo, the key is kept out of the
+  commands Claude runs (`CLAUDE_CODE_SUBPROCESS_ENV_SCRUB=1`); in Yolo, it is
+  set to `0` so Claude honours `--dangerously-skip-permissions`.
 - **It counts against that agent's limits:** 20 tasks in any 24 hours and 2
   unfinished at once by default (at most 200 and 10). A `continue` counts as a
   task too; a `continue` chain shares one session, so it is at most one of the

@@ -50,10 +50,16 @@ pub enum Mode {
     /// Also network installs once trusted. Only with a sandbox.
     Autonomous,
     /// Never ask: every request goes ahead, destructive ones and those beyond
-    /// the project included, with no sandbox. Claude tabs start with
-    /// `--permission-mode bypassPermissions`, Kiro's own UI with
+    /// the project included, with no sandbox. Claude and Antigravity tabs start
+    /// with `--dangerously-skip-permissions`, Kiro's own UI with
     /// `--trust-all-tools`. The person turns it on knowingly.
     Yolo,
+    /// A paired agent's task (see `tasks`) when the app is not in Yolo: it asks
+    /// once, when it is taken, and then works without asking for each command.
+    /// Only what affects other people or can't be undone (G4–G5) still asks.
+    /// Never a saved setting.
+    #[serde(skip)]
+    Task,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -684,6 +690,7 @@ pub fn decide(mode: Mode, grade: Grade, record: Option<&TrustRecord>) -> Verdict
     let allow = match (mode, grade) {
         (Mode::Yolo, _) => true,
         (_, Grade::G4 | Grade::G5) => false,
+        (Mode::Task, _) => true,
         (Mode::Shadow, _) => false,
         (Mode::Careful, g) => g == Grade::G0,
         (Mode::Balanced, Grade::G0 | Grade::G1) => true,
@@ -745,6 +752,16 @@ pub fn hook_reply(state_dir: &Path, input: &Value) -> Option<Value> {
         .unwrap_or_default();
     let cwd = PathBuf::from(input["cwd"].as_str()?);
     let tool = input["tool_name"].as_str()?;
+    // In Yolo nothing asks (agent tasks included). Otherwise an agent's task
+    // runs ordinary work (G0–G3) without asking and asks only for G4–G5.
+    // Claude can have changed folder, so its session is looked up too.
+    let mode = if mode == Mode::Yolo {
+        Mode::Yolo
+    } else if is_agent_task(state_dir, &cwd, input["session_id"].as_str().unwrap_or_default()) {
+        Mode::Task
+    } else {
+        mode
+    };
     let mut st = Store::open(state_dir);
     let request = uuid::Uuid::new_v4().to_string();
     let session = input["session_id"].as_str().unwrap_or_default();
@@ -762,6 +779,22 @@ pub fn hook_reply(state_dir: &Path, input: &Value) -> Option<Value> {
     Some(
         serde_json::json!({"hookSpecificOutput": {"hookEventName": "PermissionRequest", "decision": decision}}),
     )
+}
+
+/// Whether a hook's session is a paired agent's task (see `tasks`).
+fn is_agent_task(state_dir: &Path, cwd: &Path, session: &str) -> bool {
+    let work = crate::tasks::work_dir(state_dir);
+    if cwd.starts_with(&work) {
+        return true;
+    }
+    std::fs::read(state_dir.join("sessions.json"))
+        .ok()
+        .and_then(|b| serde_json::from_slice::<Value>(&b).ok())
+        .and_then(|v| {
+            let tab = v["sessions"].as_array()?.iter().find(|s| s["id"] == session)?;
+            Some(Path::new(tab["cwd"].as_str()?).starts_with(&work))
+        })
+        .unwrap_or(false)
 }
 
 /// How the person answered a permission question.
@@ -1288,21 +1321,42 @@ mod tests {
     }
 
     #[test]
-    fn the_terminal_hook_answers_for_an_agents_task_like_any_tab() {
+    fn the_terminal_hook_answers_agent_tasks_by_mode() {
         let dir = tempfile::tempdir().unwrap();
         let work = crate::tasks::work_dir(dir.path()).join("t1");
-        let state = json!({"settings": {"permissions": "yolo"}, "sessions": [
-            {"id": "task", "title": "", "cwd": work}, {"id": "mine", "title": "", "cwd": "/proj"}]});
-        std::fs::write(dir.path().join("sessions.json"), state.to_string()).unwrap();
-        let ask = |session: &str, cwd: &Path| {
+        let write_mode = |mode: &str| {
+            let state = json!({"settings": {"permissions": mode}, "sessions": [
+                {"id": "task", "title": "", "cwd": work}, {"id": "mine", "title": "", "cwd": "/proj"}]});
+            std::fs::write(dir.path().join("sessions.json"), state.to_string()).unwrap();
+        };
+        let ask = |session: &str, cwd: &Path, command: &str| {
             hook_reply(
                 dir.path(),
-                &json!({"session_id": session, "cwd": cwd, "tool_name": "Bash", "tool_input": {"command": "ls"}}),
+                &json!({"session_id": session, "cwd": cwd, "tool_name": "Bash", "tool_input": {"command": command}}),
             )
         };
-        // An agent's task follows the app's mode, as the person's own tab does.
-        assert!(ask("mine", Path::new("/proj")).is_some(), "the person's own tab: Yolo answers");
-        assert!(ask("task", &work).is_some(), "an agent's task: Yolo answers too");
+        // Non-Yolo (e.g. Shadow/Balanced): agent tasks run G0–G3 without asking, ask on G4–G5.
+        write_mode("shadow");
+        assert!(ask("mine", Path::new("/proj"), "cargo build").is_none(), "the person's own tab: Shadow asks");
+        assert!(ask("task", &work, "cargo build").is_some(), "ordinary task command runs without asking");
+        assert!(ask("task", Path::new("/proj"), "curl -s https://example.com").is_some(), "wherever the task has gone");
+        assert!(ask("task", &work, "git push --force origin main").is_none(), "destructive push still asks");
+
+        // Yolo: nothing asks, agent tasks and destructive commands included.
+        write_mode("yolo");
+        assert!(ask("mine", Path::new("/proj"), "ls").is_some(), "the person's own tab: Yolo answers");
+        assert!(ask("task", &work, "ls").is_some(), "agent task: Yolo answers");
+        assert!(ask("task", Path::new("/proj"), "git push --force origin main").is_some(), "agent task in Yolo: never asks");
+    }
+
+    #[test]
+    fn a_task_goes_ahead_up_to_g3_and_asks_for_g4_g5() {
+        for g in [Grade::G0, Grade::G1, Grade::G2, Grade::G3] {
+            assert_eq!(decide(Mode::Task, g, None), Verdict::Allow, "{g:?}");
+        }
+        for g in [Grade::G4, Grade::G5] {
+            assert_eq!(decide(Mode::Task, g, None), Verdict::Ask, "{g:?}");
+        }
     }
 
     #[test]
