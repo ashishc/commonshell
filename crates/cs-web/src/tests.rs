@@ -56,7 +56,14 @@ while IFS= read -r line; do
   case "$line" in
     *needs-permission*)
       echo '{"type":"control_request","request_id":"r1","request":{"subtype":"can_use_tool","tool_name":"Read","input":{"file_path":"notes.txt"},"description":"x","permission_suggestions":[],"tool_use_id":"t1"}}'
-      IFS= read -r answer ;;
+      IFS= read -r answer; echo "$answer" >> "$(dirname "$0")/answers" ;;
+    # Risky commands an agent must never approve for the person.
+    *needs-push*)
+      echo '{"type":"control_request","request_id":"r2","request":{"subtype":"can_use_tool","tool_name":"Bash","input":{"command":"git push origin main"},"description":"push","permission_suggestions":[],"tool_use_id":"t2"}}'
+      IFS= read -r answer; echo "$answer" >> "$(dirname "$0")/answers" ;;
+    *needs-rm*)
+      echo '{"type":"control_request","request_id":"r3","request":{"subtype":"can_use_tool","tool_name":"Bash","input":{"command":"rm -rf ~/code"},"description":"rm","permission_suggestions":[],"tool_use_id":"t3"}}'
+      IFS= read -r answer; echo "$answer" >> "$(dirname "$0")/answers" ;;
   esac
   echo '{"type":"assistant","message":{"content":[{"type":"text","text":"hello from the Mac"}]}}'
   echo '{"type":"result","is_error":false,"result":"ok","permission_denials":[]}'
@@ -1679,4 +1686,107 @@ async fn muse_downloads_files_and_runs_scripts_only_as_granted() {
         std::fs::read_to_string(own.join("pricing.md")).unwrap(),
         "yearly $19.99, lifetime $39.99"
     );
+}
+
+async fn waiting(link: &Session, task: &str) -> Value {
+    for _ in 0..100 {
+        let st = link.call("status", json!({"task": task}), None).await.unwrap();
+        if st["status"] == "waiting" {
+            return st;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    panic!("task {task} never waited for a prompt");
+}
+
+/// With `approve_prompts` granted, Muse answers the permission prompts of its
+/// own tasks over the agent link, so they go on with no tap on the Mac; but
+/// never without the grant, never another agent's or the person's tabs, never
+/// "for the session", and never a risky or hard-blocked command.
+#[tokio::test]
+async fn muse_answers_its_own_prompts_only_as_granted() {
+    let dir = tempfile::tempdir().unwrap();
+    let (node, manager) = mac(dir.path()).await;
+    patch(&manager, |s| {
+        s.agent_tasks.daily_cap = 50;
+        s.agent_tasks.concurrent = 5;
+    });
+    let muse = Device::start_with(None, false).await.unwrap();
+    let mac_addr = muse.pair_agent(&node.invite().await.unwrap().encode(), "Muse").await.unwrap();
+    let link = muse.connect_agent(&mac_addr.addr, Duration::from_secs(10)).await.unwrap();
+    let other = Device::start_with(None, false).await.unwrap();
+    let mac_addr2 = other.pair_agent(&node.invite().await.unwrap().encode(), "Other").await.unwrap();
+    let other_link = other.connect_agent(&mac_addr2.addr, Duration::from_secs(10)).await.unwrap();
+    let agents_dir = manager.agent_tasks_dir();
+    let grant = |g: Value| {
+        std::fs::write(agents_dir.join("access.json"), serde_json::to_vec(&json!({ "agents": g })).unwrap()).unwrap()
+    };
+    let answers = || std::fs::read_to_string(dir.path().join("answers")).unwrap_or_default();
+
+    let task = submitted(&link, "Read notes", "needs-permission").await;
+    let st = waiting(&link, &task).await;
+    assert_eq!(st["waiting_for"]["request_id"], "r1", "{st}");
+    assert_eq!(st["waiting_for"]["input"]["file_path"], "notes.txt", "{st}");
+
+    // No grant, or a grant without `approve_prompts`: refused, still waiting.
+    let e = link.call("answer_prompt", json!({"task": task, "decision": "allow"}), None).await.unwrap_err();
+    assert!(e.to_string().contains("no access"), "{e}");
+    grant(json!({ muse.id().to_string(): { "download_roots": [] } }));
+    let e = link.call("answer_prompt", json!({"task": task, "decision": "allow"}), None).await.unwrap_err();
+    assert!(e.to_string().contains("approve_prompts"), "{e}");
+
+    grant(json!({
+        muse.id().to_string(): { "approve_prompts": true },
+        other.id().to_string(): { "approve_prompts": true },
+    }));
+    // Another agent, even granted, can't answer Muse's task.
+    let e = other_link.call("answer_prompt", json!({"task": task, "decision": "allow"}), None).await.unwrap_err();
+    assert!(e.to_string().contains("no task"), "{e}");
+    // Never "for the session", never a wrong request id.
+    for (args, why) in [
+        (json!({"task": task, "decision": "allow_session"}), "`allow` or `deny`"),
+        (json!({"task": task, "decision": "allow", "request_id": "r9"}), "no open permission prompt"),
+    ] {
+        let e = link.call("answer_prompt", args.clone(), None).await.unwrap_err();
+        assert!(e.to_string().contains(why), "{args}: {e}");
+    }
+    assert_eq!(link.call("status", json!({"task": task}), None).await.unwrap()["status"], "waiting");
+
+    // Allowed by Muse: the task goes on with no answer from the Mac.
+    let r = link.call("answer_prompt", json!({"task": task, "decision": "allow"}), None).await.unwrap();
+    assert_eq!(r["decision"], "allowed", "{r}");
+    let done = wait_for(&link, &task).await;
+    assert_eq!(done["status"], "done", "{done}");
+    assert!(answers().contains(r#""behavior":"allow""#), "{}", answers());
+    // Answered once: nothing left to answer.
+    let e = link.call("answer_prompt", json!({"task": task, "decision": "allow"}), None).await.unwrap_err();
+    assert!(e.to_string().contains("no open permission prompt"), "{e}");
+
+    // A push (G4) is above the default limit, and `rm -rf` never passes: both
+    // stay waiting for the person, and Muse may still deny them.
+    for (prompt, why) in [("needs-push", "above what this agent may allow"), ("needs-rm", "refused")] {
+        let t = submitted(&link, prompt, prompt).await;
+        waiting(&link, &t).await;
+        let e = link.call("answer_prompt", json!({"task": t, "decision": "allow"}), None).await.unwrap_err();
+        assert!(e.to_string().contains(why), "{prompt}: {e}");
+        assert_eq!(link.call("status", json!({"task": t}), None).await.unwrap()["status"], "waiting");
+        let r = link.call("answer_prompt", json!({"task": t, "decision": "deny"}), None).await.unwrap();
+        assert_eq!(r["decision"], "denied", "{r}");
+        assert_eq!(wait_for(&link, &t).await["status"], "done");
+    }
+    assert!(answers().contains(r#""behavior":"deny""#), "{}", answers());
+    // Even asking for G5 (capped at G4), `rm -rf` stays refused.
+    grant(json!({ muse.id().to_string(): { "approve_prompts": true, "approve_up_to": "G5" } }));
+    let t = submitted(&link, "rm", "needs-rm").await;
+    waiting(&link, &t).await;
+    let e = link.call("answer_prompt", json!({"task": t, "decision": "allow"}), None).await.unwrap_err();
+    assert!(e.to_string().contains("refused"), "{e}");
+    close(&link, &t, true).await.unwrap();
+
+    // The audit log has the answers and the refusals.
+    let audit = std::fs::read_to_string(agents_dir.join("audit.jsonl")).unwrap();
+    let has = |outcome: &str| {
+        audit.lines().map(|l| serde_json::from_str::<Value>(l).unwrap()).any(|l| l["action"] == "answer_prompt" && l["outcome"] == outcome)
+    };
+    assert!(has("allowed") && has("denied") && has("refused"), "{audit}");
 }
