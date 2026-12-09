@@ -696,6 +696,9 @@ pub struct ReuseStats {
     pub skips: u64,
     /// Offers or skips after which the agent searched for the same thing anyway.
     pub searched_again: u64,
+    /// Answers and skips (lookups that didn't run) by local day (`YYYY-MM-DD`).
+    #[serde(skip)]
+    pub saved_by_day: std::collections::BTreeMap<String, u64>,
 }
 
 pub fn stats(ledger: &Ledger) -> Result<ReuseStats> {
@@ -709,9 +712,21 @@ pub fn stats(ledger: &Ledger) -> Result<ReuseStats> {
         if !research.contains(e.learning()) {
             continue;
         }
-        match e.body {
-            Body::Served { mode, .. } if mode == "skip" => s.skips += 1,
-            Body::Served { mode, .. } if mode == "answer" => s.answers += 1,
+        let saved_on = |s: &mut ReuseStats| {
+            let day = chrono::DateTime::parse_from_rfc3339(&e.at)
+                .map(|t| crate::tokens::local_day(t.with_timezone(&chrono::Utc)))
+                .unwrap_or_else(|_| "unknown".into());
+            *s.saved_by_day.entry(day).or_default() += 1;
+        };
+        match &e.body {
+            Body::Served { mode, .. } if mode == "skip" => {
+                s.skips += 1;
+                saved_on(&mut s);
+            }
+            Body::Served { mode, .. } if mode == "answer" => {
+                s.answers += 1;
+                saved_on(&mut s);
+            }
             Body::Served { .. } => s.offers += 1,
             Body::Graded { signal, .. } if signal == RETRIED => s.searched_again += 1,
             _ => {}
@@ -932,6 +947,10 @@ mod tests {
         record_use(&l, &id, Some("s3"), "q", "skip").unwrap();
         let s = stats(&l).unwrap();
         assert_eq!((s.answers, s.offers, s.skips), (1, 1, 1));
+        // Answers and skips count on the day they were served (offers still searched).
+        let today = crate::tokens::local_day(chrono::Utc::now());
+        assert_eq!(s.saved_by_day.get(&today), Some(&2));
+        assert_eq!(s.saved_by_day.values().sum::<u64>(), 2);
     }
 
     #[test]

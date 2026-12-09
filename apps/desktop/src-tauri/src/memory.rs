@@ -160,9 +160,18 @@ fn usage_now() -> anyhow::Result<serde_json::Value> {
     let reuse = cs_memory::Ledger::open(&cfg.ledger_path())
         .and_then(|l| cs_memory::research::stats(&l))
         .unwrap_or_default();
+    // Today reads the same log, by the person's clock: the transcripts' hook
+    // refusals alone left it at 0 while the all-time figure grew.
     let answered = reuse.answers + reuse.skips;
-    v["total"]["answered"] = serde_json::json!(answered);
-    v["total"]["saved_est_tokens"] = serde_json::json!(answered * cs_memory::tokens::LOOKUP_TOKENS);
+    let answered_today = reuse
+        .saved_by_day
+        .get(&cs_memory::tokens::local_day(chrono::Utc::now()))
+        .copied()
+        .unwrap_or(0);
+    for (key, n) in [("total", answered), ("today", answered_today)] {
+        v[key]["answered"] = serde_json::json!(n);
+        v[key]["saved_est_tokens"] = serde_json::json!(n * cs_memory::tokens::LOOKUP_TOKENS);
+    }
     add_cache_savings(&mut v, &projects);
     if let Ok(mut last) = USAGE_LAST.lock() {
         *last = Some((std::time::Instant::now(), v.clone()));
