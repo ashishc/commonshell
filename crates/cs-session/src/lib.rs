@@ -150,7 +150,8 @@ impl Default for Settings {
             open_at_login: true,
             engines: Vec::new(),
             custom_commands: Vec::new(),
-            permissions: grade::Mode::default(),
+            // Public default: reads and project edits go ahead, commands ask until trusted.
+            permissions: grade::Mode::Balanced,
             phone_web_url: None,
             agent: None,
             app_url: None,
@@ -443,6 +444,10 @@ struct Session {
     cli: Option<CliRun>,
     /// Allowed, for this run of the app, to start in the home folder.
     home_ok: bool,
+    /// Claude's limit ended the last turn; cleared by the next message.
+    limit: Option<chat::Limit>,
+    /// When the limit Claude last reported as used up resets.
+    limit_resets_at: Option<i64>,
 }
 
 /// Claude Code, Kiro or Antigravity, started by hand in a shell tab.
@@ -768,6 +773,38 @@ impl Manager {
             .iter()
             .find(|s| s.info.id == id)
             .map(|s| s.info.clone())
+    }
+
+    /// The limit that ended this session's last turn, if one did (Claude chats).
+    pub fn limit(&self, id: &str) -> Option<chat::Limit> {
+        self.lock().get(id).ok()?.limit.clone()
+    }
+
+    /// Open sessions whose last turn a limit ended.
+    pub fn limited(&self) -> Vec<String> {
+        self.lock()
+            .sessions
+            .iter()
+            .filter(|s| s.limit.is_some())
+            .map(|s| s.info.id.clone())
+            .collect()
+    }
+
+    /// Latest known Claude plan-limit reset timestamp across open sessions.
+    pub fn claude_limit_resets_at(&self) -> Option<i64> {
+        self.lock()
+            .sessions
+            .iter()
+            .filter_map(|s| s.limit.as_ref().and_then(|l| l.resets_at).or(s.limit_resets_at))
+            .max()
+    }
+
+    /// Probe Claude Code's subscription quota via `claude -p "/usage"` without
+    /// spending model tokens. Only meaningful when Claude login billing is in use.
+    pub fn probe_claude_quota(&self, timeout: std::time::Duration) -> Option<chat::ClaudeQuota> {
+        let settings = self.settings();
+        let bin = spawn::claude_bin(&settings).ok()?;
+        chat::probe_claude_usage(&bin, timeout)
     }
 
     /// Where paired AI agents' tasks are kept; each runs in its own folder
@@ -1510,6 +1547,8 @@ impl Manager {
             text: text.to_string(),
         };
         s.log.push(item.clone());
+        s.limit = None;
+        s.limit_resets_at = None;
         s.info.status = Status::Busy;
         let (seq, mode) = (s.log.len() - 1, s.info.mode);
         (self.sink)(SessionEvent::Chat {
@@ -1801,6 +1840,25 @@ impl Manager {
             (Some(items), _) => items,
             (None, convo) => convo.map(|c| c.load()).unwrap_or_default(),
         })
+    }
+
+    /// The working folder of a closed session still in Recent, if present.
+    pub fn recent_cwd(&self, id: &str) -> Option<String> {
+        self.lock().recent.iter().find(|r| r.id == id).map(|r| r.cwd.clone())
+    }
+
+    /// A closed session's saved conversation (from Claude Code's transcript,
+    /// Kiro's chat, or Antigravity's transcript), if still in Recent.
+    pub fn closed_chat_log(&self, id: &str) -> Vec<ChatItem> {
+        let convo = {
+            let inner = self.lock();
+            inner.recent.iter().find(|r| r.id == id).and_then(|r| match r.engine.as_deref() {
+                Some("kiro") => r.engine_session.clone().map(cli::Convo::Kiro),
+                Some("antigravity") => r.engine_session.clone().map(cli::Convo::Antigravity),
+                _ => Some(cli::Convo::Claude(r.id.clone())),
+            })
+        };
+        convo.map(|c| c.load()).unwrap_or_default()
     }
 
     /// A chat-mode tab's own log, or else where its conversation is saved:
@@ -2342,6 +2400,13 @@ impl Manager {
                 }
                 let (awaiting, turn_done, ready) =
                     (parsed.awaiting, parsed.turn_done, parsed.ready);
+                s.limit_resets_at = parsed.limit_resets_at.or(s.limit_resets_at);
+                if let Some(message) = parsed.limit {
+                    s.limit = Some(chat::Limit {
+                        message,
+                        resets_at: s.limit_resets_at,
+                    });
+                }
                 for item in parsed.items {
                     if let Some(answer) = me.grade_item(s, &item) {
                         // Answered without asking: reply to Claude, show the line.
@@ -2373,6 +2438,7 @@ impl Manager {
                             .any(|i| matches!(i, ChatItem::Permission { decision: None, .. })),
                     turn_done,
                     ready,
+                    ..Default::default()
                 };
                 if parsed.turn_done {
                     note_lessons(&me.sink, s);
@@ -2679,6 +2745,9 @@ impl Manager {
 
     pub fn install_antigravity_plugin(&self) -> bool {
         let (note, mcp) = self.agent_note_and_mcp();
+        if note.is_empty() && mcp.is_empty() {
+            return false;
+        }
         let Some(config) = antigravity::config_dir() else {
             return false;
         };
@@ -3045,7 +3114,7 @@ impl Manager {
             acp::Incoming::Closed { code, stderr } => {
                 let mut inner = self.lock();
                 let Ok(s) = inner.get(id) else { return };
-                if s.generation != generation {
+                if s.generation != generation || s.proc.is_none() {
                     return;
                 }
                 s.proc = None;
@@ -3283,6 +3352,8 @@ fn new_session(info: SessionInfo) -> Session {
         lessons: Vec::new(),
         cli: None,
         home_ok: false,
+        limit: None,
+        limit_resets_at: None,
         size: PtySize {
             rows: 30,
             cols: 100,

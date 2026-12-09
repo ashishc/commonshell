@@ -11,7 +11,8 @@ use iroh::protocol::{AcceptError, ProtocolHandler};
 use cs_session::{Manager, Mode, SessionEvent};
 use cs_sync::Trust;
 use serde_json::{Value, json};
-use tokio::sync::{Mutex, broadcast};
+use tokio::sync::{Mutex, Semaphore, broadcast};
+use tokio::task::JoinSet;
 
 use crate::{PHONE_COMMANDS, read_frame, write_frame};
 
@@ -270,29 +271,50 @@ impl SessionServer {
 
         // The browser this connection attached, if any: (attachment, forwarder).
         let mut attached: Option<(u64, tokio::task::JoinHandle<()>)> = None;
+        // Run phone RPCs concurrently (capped per connection) so slow calls like
+        // `usage` or `knowledge` never head-of-line block chat, settings, or
+        // other tabs on the shared stream. Clients correlate replies by `id`.
+        const MAX_IN_FLIGHT: usize = 8;
+        let permits = Arc::new(Semaphore::new(MAX_IN_FLIGHT));
+        let mut inflight: JoinSet<()> = JoinSet::new();
         let result = async {
             while let Some(req) = read_frame(&mut recv).await? {
+                // Reap finished RPC tasks without blocking the read loop.
+                while inflight.try_join_next().is_some() {}
                 let id = req["id"].clone();
                 // Revoking a phone cuts it off mid-connection too.
-                let reply = if !self.trust.is_trusted(&peer)? {
+                if !self.trust.is_trusted(&peer)? {
                     conn.close(2u32.into(), b"revoked");
                     bail!("device {peer} was revoked");
-                } else if let Some(browser) = self.browser_request(&req, &peer, &send, &mut attached) {
-                    match browser {
+                }
+                if let Some(browser) = self.browser_request(&req, &peer, &send, &mut attached) {
+                    let reply = match browser {
                         Ok(value) => json!({"id": id, "ok": true, "value": value}),
                         Err(e) => json!({"id": id, "ok": false, "error": format!("{e:#}")}),
-                    }
-                } else {
-                    match self.run(&req, &peer).await {
-                        Ok(value) => json!({"id": id, "ok": true, "value": value}),
-                        Err(e) => json!({"id": id, "ok": false, "error": format!("{e:#}")}),
-                    }
+                    };
+                    write_frame(&mut *send.lock().await, &reply).await?;
+                    continue;
+                }
+                let Ok(permit) = permits.clone().acquire_owned().await else {
+                    break;
                 };
-                write_frame(&mut *send.lock().await, &reply).await?;
+                let server = self.clone();
+                let peer = peer.clone();
+                let send = send.clone();
+                inflight.spawn(async move {
+                    let _permit = permit;
+                    let reply = match server.run(&req, &peer).await {
+                        Ok(value) => json!({"id": id, "ok": true, "value": value}),
+                        Err(e) => json!({"id": id, "ok": false, "error": format!("{e:#}")}),
+                    };
+                    let _ = write_frame(&mut *send.lock().await, &reply).await;
+                });
             }
+            while inflight.join_next().await.is_some() {}
             Ok(())
         }
         .await;
+        inflight.abort_all();
         if let (Some((seq, forwarder)), Some(browsers)) = (attached, &self.browsers) {
             forwarder.abort();
             browsers.detach(&peer, seq);
@@ -403,7 +425,10 @@ impl SessionServer {
             let team = self.team.clone().ok_or_else(|| anyhow!("teams are off on this desktop"))?;
             return team(&name, &args).await;
         }
-        if matches!(name.as_str(), "knowledge" | "usage" | "memory_settings" | "memory_set") {
+        if matches!(
+            name.as_str(),
+            "knowledge" | "knowledge_graph" | "knowledge_node" | "usage" | "memory_settings" | "memory_set" | "client_log"
+        ) {
             let memory = self
                 .memory
                 .clone()

@@ -13,3 +13,9 @@ apps/desktop/src/pwa/pkg/
 apps/desktop/dist-pwa/
 dist-linux/
 apps/browser-mcp/pkg/
+
+# Private: kept out of main and the public repository
+specs/
+docs/research/
+tests/experiments/
+tools/todo_sync.py

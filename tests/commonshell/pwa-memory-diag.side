@@ -1,0 +1,747 @@
+{
+ "id": "pwa-memory-diag",
+ "version": "2.0",
+ "name": "pwa-memory-diag",
+ "url": "http://127.0.0.1:1441",
+ "tests": [
+  {
+   "id": "t1",
+   "name": "diag: new Mac, Memory and Token use load, logs go to client_log",
+   "commands": [
+    {
+     "id": "",
+     "comment": "",
+     "command": "open",
+     "target": "/",
+     "targets": [],
+     "value": ""
+    },
+    {
+     "id": "",
+     "comment": "",
+     "command": "executeScript",
+     "target": "localStorage.clear();",
+     "targets": [],
+     "value": ""
+    },
+    {
+     "id": "",
+     "comment": "",
+     "command": "open",
+     "target": "/",
+     "targets": [],
+     "value": ""
+    },
+    {
+     "id": "",
+     "comment": "",
+     "command": "setWindowSize",
+     "target": "420x860",
+     "targets": [],
+     "value": ""
+    },
+    {
+     "id": "",
+     "comment": "",
+     "command": "waitForElementPresent",
+     "target": "xpath=//summary[contains(., 'Paste the code')]",
+     "targets": [],
+     "value": "15000"
+    },
+    {
+     "id": "",
+     "comment": "",
+     "command": "executeScript",
+     "target": "await new Promise(r=>setTimeout(r,1500));const b=[...document.querySelectorAll('button')].find(b=>b.textContent.trim()==='Not now');if(b)b.click();return 1;",
+     "targets": [],
+     "value": ""
+    },
+    {
+     "id": "",
+     "comment": "",
+     "command": "click",
+     "target": "xpath=//summary[contains(., 'Paste the code')]",
+     "targets": [],
+     "value": ""
+    },
+    {
+     "id": "",
+     "comment": "",
+     "command": "type",
+     "target": "css=textarea",
+     "targets": [],
+     "value": "__CODE__"
+    },
+    {
+     "id": "",
+     "comment": "",
+     "command": "click",
+     "target": "xpath=//button[normalize-space()='Pair']",
+     "targets": [],
+     "value": ""
+    },
+    {
+     "id": "",
+     "comment": "",
+     "command": "waitForElementPresent",
+     "target": "css=[data-testid=chat-input]",
+     "targets": [],
+     "value": "60000"
+    },
+    {
+     "id": "",
+     "comment": "",
+     "command": "click",
+     "target": "css=[data-testid=phone-tab-apps]",
+     "targets": [],
+     "value": ""
+    },
+    {
+     "id": "",
+     "comment": "",
+     "command": "waitForElementPresent",
+     "target": "css=[data-testid=phone-app-memory]",
+     "targets": [],
+     "value": "20000"
+    },
+    {
+     "id": "",
+     "comment": "",
+     "command": "executeScript",
+     "target": "window.__t0=performance.now();return 1;",
+     "targets": [],
+     "value": ""
+    },
+    {
+     "id": "",
+     "comment": "",
+     "command": "click",
+     "target": "css=[data-testid=phone-app-memory]",
+     "targets": [],
+     "value": ""
+    },
+    {
+     "id": "",
+     "comment": "",
+     "command": "waitForElementPresent",
+     "target": "css=[data-testid=phone-memory]",
+     "targets": [],
+     "value": "20000"
+    },
+    {
+     "id": "",
+     "comment": "",
+     "command": "waitForElementPresent",
+     "target": "css=[data-testid=knowledge-empty]",
+     "targets": [],
+     "value": "20000"
+    },
+    {
+     "id": "",
+     "comment": "",
+     "command": "assertElementNotPresent",
+     "target": "xpath=//*[contains(., \"Couldn't read what the agents learned\")]",
+     "targets": [],
+     "value": ""
+    },
+    {
+     "id": "",
+     "comment": "",
+     "command": "click",
+     "target": "css=[data-testid=phone-app-back]",
+     "targets": [],
+     "value": ""
+    },
+    {
+     "id": "",
+     "comment": "",
+     "command": "waitForElementPresent",
+     "target": "css=[data-testid=phone-app-usage]",
+     "targets": [],
+     "value": "20000"
+    },
+    {
+     "id": "",
+     "comment": "",
+     "command": "click",
+     "target": "css=[data-testid=phone-app-usage]",
+     "targets": [],
+     "value": ""
+    },
+    {
+     "id": "",
+     "comment": "",
+     "command": "waitForElementPresent",
+     "target": "css=[data-testid=phone-memory]",
+     "targets": [],
+     "value": "20000"
+    },
+    {
+     "id": "",
+     "comment": "",
+     "command": "waitForElementNotPresent",
+     "target": "css=[data-testid=usage-loading]",
+     "targets": [],
+     "value": "20000"
+    },
+    {
+     "id": "",
+     "comment": "",
+     "command": "executeScript",
+     "target": "const L=window.csDiag();const k=L.find(l=>/^load knowledge/.test(l.ev)&&l.ok===true);if(!k||typeof k.ms!=='number'||!/^\\d{4}-\\d\\d-\\d\\dT/.test(k.t))throw new Error('no timed knowledge line: '+JSON.stringify(L.slice(-8)));const u=L.find(l=>/^load usage/.test(l.ev)&&l.ok===true);if(!u)throw new Error('no usage line');return 1;",
+     "targets": [],
+     "value": ""
+    },
+    {
+     "id": "",
+     "comment": "",
+     "command": "executeScript",
+     "target": "await new Promise(r=>setTimeout(r,5000));return 1;",
+     "targets": [],
+     "value": ""
+    },
+    {
+     "id": "",
+     "comment": "",
+     "command": "executeScript",
+     "target": "const L=window.csDiag();if(Number(localStorage.getItem('cs.diag.sent')||0)<1)throw new Error('nothing marked sent');return 1;",
+     "targets": [],
+     "value": ""
+    },
+    {
+     "id": "",
+     "comment": "",
+     "command": "executeScript",
+     "target": "return JSON.stringify({screenMs: Math.round(performance.now()-window.__t0), log: JSON.parse(localStorage.getItem('cs.diag.log')||'[]').filter(l=>/knowledge|usage|screen|client_log|diag/.test(l.ev))});",
+     "targets": [],
+     "value": "dump"
+    },
+    {
+     "id": "",
+     "comment": "",
+     "command": "echo",
+     "target": "DIAG ${dump}",
+     "targets": [],
+     "value": ""
+    }
+   ]
+  },
+  {
+   "id": "t2",
+   "name": "diag: old Mac, knowledge fails, exact error logged and sent to the PWA diagnostics task",
+   "commands": [
+    {
+     "id": "",
+     "comment": "",
+     "command": "open",
+     "target": "/",
+     "targets": [],
+     "value": ""
+    },
+    {
+     "id": "",
+     "comment": "",
+     "command": "executeScript",
+     "target": "localStorage.clear();",
+     "targets": [],
+     "value": ""
+    },
+    {
+     "id": "",
+     "comment": "",
+     "command": "open",
+     "target": "/",
+     "targets": [],
+     "value": ""
+    },
+    {
+     "id": "",
+     "comment": "",
+     "command": "setWindowSize",
+     "target": "420x860",
+     "targets": [],
+     "value": ""
+    },
+    {
+     "id": "",
+     "comment": "",
+     "command": "waitForElementPresent",
+     "target": "xpath=//summary[contains(., 'Paste the code')]",
+     "targets": [],
+     "value": "15000"
+    },
+    {
+     "id": "",
+     "comment": "",
+     "command": "executeScript",
+     "target": "await new Promise(r=>setTimeout(r,1500));const b=[...document.querySelectorAll('button')].find(b=>b.textContent.trim()==='Not now');if(b)b.click();return 1;",
+     "targets": [],
+     "value": ""
+    },
+    {
+     "id": "",
+     "comment": "",
+     "command": "click",
+     "target": "xpath=//summary[contains(., 'Paste the code')]",
+     "targets": [],
+     "value": ""
+    },
+    {
+     "id": "",
+     "comment": "",
+     "command": "type",
+     "target": "css=textarea",
+     "targets": [],
+     "value": "__CODE__"
+    },
+    {
+     "id": "",
+     "comment": "",
+     "command": "click",
+     "target": "xpath=//button[normalize-space()='Pair']",
+     "targets": [],
+     "value": ""
+    },
+    {
+     "id": "",
+     "comment": "",
+     "command": "waitForElementPresent",
+     "target": "css=[data-testid=chat-input]",
+     "targets": [],
+     "value": "60000"
+    },
+    {
+     "id": "",
+     "comment": "",
+     "command": "click",
+     "target": "css=[data-testid=phone-tab-apps]",
+     "targets": [],
+     "value": ""
+    },
+    {
+     "id": "",
+     "comment": "",
+     "command": "waitForElementPresent",
+     "target": "css=[data-testid=phone-app-memory]",
+     "targets": [],
+     "value": "20000"
+    },
+    {
+     "id": "",
+     "comment": "",
+     "command": "executeScript",
+     "target": "window.__t0=performance.now();return 1;",
+     "targets": [],
+     "value": ""
+    },
+    {
+     "id": "",
+     "comment": "",
+     "command": "click",
+     "target": "css=[data-testid=phone-app-memory]",
+     "targets": [],
+     "value": ""
+    },
+    {
+     "id": "",
+     "comment": "",
+     "command": "waitForElementPresent",
+     "target": "css=[data-testid=phone-memory]",
+     "targets": [],
+     "value": "20000"
+    },
+    {
+     "id": "",
+     "comment": "",
+     "command": "waitForElementPresent",
+     "target": "xpath=//*[contains(., \"Couldn't read what the agents learned: test Mac: knowledge failed on purpose (ledger locked)\")]",
+     "targets": [],
+     "value": "30000"
+    },
+    {
+     "id": "",
+     "comment": "",
+     "command": "executeScript",
+     "target": "const L=window.csDiag();const k=L.find(l=>/knowledge/.test(l.ev)&&l.ok===false&&/failed on purpose \\(ledger locked\\)/.test(l.err||''));if(!k||typeof k.ms!=='number')throw new Error('no failed knowledge line: '+JSON.stringify(L.slice(-8)));return 1;",
+     "targets": [],
+     "value": ""
+    },
+    {
+     "id": "",
+     "comment": "",
+     "command": "executeScript",
+     "target": "await new Promise(r=>setTimeout(r,5000));return 1;",
+     "targets": [],
+     "value": ""
+    },
+    {
+     "id": "",
+     "comment": "",
+     "command": "executeScript",
+     "target": "const L=window.csDiag();if(!localStorage.getItem('cs.diag.task'))throw new Error('no diagnostics task id saved');return 1;",
+     "targets": [],
+     "value": ""
+    },
+    {
+     "id": "",
+     "comment": "",
+     "command": "executeScript",
+     "target": "return JSON.stringify({screenMs: Math.round(performance.now()-window.__t0), log: JSON.parse(localStorage.getItem('cs.diag.log')||'[]').filter(l=>/knowledge|usage|screen|client_log|diag/.test(l.ev))});",
+     "targets": [],
+     "value": "dump"
+    },
+    {
+     "id": "",
+     "comment": "",
+     "command": "echo",
+     "target": "DIAG ${dump}",
+     "targets": [],
+     "value": ""
+    }
+   ]
+  },
+  {
+   "id": "t3",
+   "name": "diag: old Mac, knowledge slow (3.5s), timing logged and sent to the task",
+   "commands": [
+    {
+     "id": "",
+     "comment": "",
+     "command": "open",
+     "target": "/",
+     "targets": [],
+     "value": ""
+    },
+    {
+     "id": "",
+     "comment": "",
+     "command": "executeScript",
+     "target": "localStorage.clear();",
+     "targets": [],
+     "value": ""
+    },
+    {
+     "id": "",
+     "comment": "",
+     "command": "open",
+     "target": "/",
+     "targets": [],
+     "value": ""
+    },
+    {
+     "id": "",
+     "comment": "",
+     "command": "setWindowSize",
+     "target": "420x860",
+     "targets": [],
+     "value": ""
+    },
+    {
+     "id": "",
+     "comment": "",
+     "command": "waitForElementPresent",
+     "target": "xpath=//summary[contains(., 'Paste the code')]",
+     "targets": [],
+     "value": "15000"
+    },
+    {
+     "id": "",
+     "comment": "",
+     "command": "executeScript",
+     "target": "await new Promise(r=>setTimeout(r,1500));const b=[...document.querySelectorAll('button')].find(b=>b.textContent.trim()==='Not now');if(b)b.click();return 1;",
+     "targets": [],
+     "value": ""
+    },
+    {
+     "id": "",
+     "comment": "",
+     "command": "click",
+     "target": "xpath=//summary[contains(., 'Paste the code')]",
+     "targets": [],
+     "value": ""
+    },
+    {
+     "id": "",
+     "comment": "",
+     "command": "type",
+     "target": "css=textarea",
+     "targets": [],
+     "value": "__CODE__"
+    },
+    {
+     "id": "",
+     "comment": "",
+     "command": "click",
+     "target": "xpath=//button[normalize-space()='Pair']",
+     "targets": [],
+     "value": ""
+    },
+    {
+     "id": "",
+     "comment": "",
+     "command": "waitForElementPresent",
+     "target": "css=[data-testid=chat-input]",
+     "targets": [],
+     "value": "60000"
+    },
+    {
+     "id": "",
+     "comment": "",
+     "command": "click",
+     "target": "css=[data-testid=phone-tab-apps]",
+     "targets": [],
+     "value": ""
+    },
+    {
+     "id": "",
+     "comment": "",
+     "command": "waitForElementPresent",
+     "target": "css=[data-testid=phone-app-memory]",
+     "targets": [],
+     "value": "20000"
+    },
+    {
+     "id": "",
+     "comment": "",
+     "command": "executeScript",
+     "target": "window.__t0=performance.now();return 1;",
+     "targets": [],
+     "value": ""
+    },
+    {
+     "id": "",
+     "comment": "",
+     "command": "click",
+     "target": "css=[data-testid=phone-app-memory]",
+     "targets": [],
+     "value": ""
+    },
+    {
+     "id": "",
+     "comment": "",
+     "command": "waitForElementPresent",
+     "target": "css=[data-testid=phone-memory]",
+     "targets": [],
+     "value": "20000"
+    },
+    {
+     "id": "",
+     "comment": "",
+     "command": "waitForElementPresent",
+     "target": "css=[data-testid=knowledge-empty]",
+     "targets": [],
+     "value": "30000"
+    },
+    {
+     "id": "",
+     "comment": "",
+     "command": "executeScript",
+     "target": "const L=window.csDiag();const k=L.find(l=>/^load knowledge/.test(l.ev)&&l.ok===true&&l.ms>=3000);if(!k)throw new Error('no slow knowledge line: '+JSON.stringify(L.slice(-8)));return 1;",
+     "targets": [],
+     "value": ""
+    },
+    {
+     "id": "",
+     "comment": "",
+     "command": "executeScript",
+     "target": "await new Promise(r=>setTimeout(r,5000));return 1;",
+     "targets": [],
+     "value": ""
+    },
+    {
+     "id": "",
+     "comment": "",
+     "command": "executeScript",
+     "target": "const L=window.csDiag();if(!localStorage.getItem('cs.diag.task'))throw new Error('no diagnostics task id saved');return 1;",
+     "targets": [],
+     "value": ""
+    },
+    {
+     "id": "",
+     "comment": "",
+     "command": "executeScript",
+     "target": "return JSON.stringify({screenMs: Math.round(performance.now()-window.__t0), log: JSON.parse(localStorage.getItem('cs.diag.log')||'[]').filter(l=>/knowledge|usage|screen|client_log|diag/.test(l.ev))});",
+     "targets": [],
+     "value": "dump"
+    },
+    {
+     "id": "",
+     "comment": "",
+     "command": "echo",
+     "target": "DIAG ${dump}",
+     "targets": [],
+     "value": ""
+    }
+   ]
+  },
+  {
+   "id": "t4",
+   "name": "diag: old Mac, all fast, nothing sent",
+   "commands": [
+    {
+     "id": "",
+     "comment": "",
+     "command": "open",
+     "target": "/",
+     "targets": [],
+     "value": ""
+    },
+    {
+     "id": "",
+     "comment": "",
+     "command": "executeScript",
+     "target": "localStorage.clear();",
+     "targets": [],
+     "value": ""
+    },
+    {
+     "id": "",
+     "comment": "",
+     "command": "open",
+     "target": "/",
+     "targets": [],
+     "value": ""
+    },
+    {
+     "id": "",
+     "comment": "",
+     "command": "setWindowSize",
+     "target": "420x860",
+     "targets": [],
+     "value": ""
+    },
+    {
+     "id": "",
+     "comment": "",
+     "command": "waitForElementPresent",
+     "target": "xpath=//summary[contains(., 'Paste the code')]",
+     "targets": [],
+     "value": "15000"
+    },
+    {
+     "id": "",
+     "comment": "",
+     "command": "executeScript",
+     "target": "await new Promise(r=>setTimeout(r,1500));const b=[...document.querySelectorAll('button')].find(b=>b.textContent.trim()==='Not now');if(b)b.click();return 1;",
+     "targets": [],
+     "value": ""
+    },
+    {
+     "id": "",
+     "comment": "",
+     "command": "click",
+     "target": "xpath=//summary[contains(., 'Paste the code')]",
+     "targets": [],
+     "value": ""
+    },
+    {
+     "id": "",
+     "comment": "",
+     "command": "type",
+     "target": "css=textarea",
+     "targets": [],
+     "value": "__CODE__"
+    },
+    {
+     "id": "",
+     "comment": "",
+     "command": "click",
+     "target": "xpath=//button[normalize-space()='Pair']",
+     "targets": [],
+     "value": ""
+    },
+    {
+     "id": "",
+     "comment": "",
+     "command": "waitForElementPresent",
+     "target": "css=[data-testid=chat-input]",
+     "targets": [],
+     "value": "60000"
+    },
+    {
+     "id": "",
+     "comment": "",
+     "command": "click",
+     "target": "css=[data-testid=phone-tab-apps]",
+     "targets": [],
+     "value": ""
+    },
+    {
+     "id": "",
+     "comment": "",
+     "command": "waitForElementPresent",
+     "target": "css=[data-testid=phone-app-memory]",
+     "targets": [],
+     "value": "20000"
+    },
+    {
+     "id": "",
+     "comment": "",
+     "command": "executeScript",
+     "target": "window.__t0=performance.now();return 1;",
+     "targets": [],
+     "value": ""
+    },
+    {
+     "id": "",
+     "comment": "",
+     "command": "click",
+     "target": "css=[data-testid=phone-app-memory]",
+     "targets": [],
+     "value": ""
+    },
+    {
+     "id": "",
+     "comment": "",
+     "command": "waitForElementPresent",
+     "target": "css=[data-testid=phone-memory]",
+     "targets": [],
+     "value": "20000"
+    },
+    {
+     "id": "",
+     "comment": "",
+     "command": "waitForElementPresent",
+     "target": "css=[data-testid=knowledge-empty]",
+     "targets": [],
+     "value": "20000"
+    },
+    {
+     "id": "",
+     "comment": "",
+     "command": "executeScript",
+     "target": "await new Promise(r=>setTimeout(r,5000));return 1;",
+     "targets": [],
+     "value": ""
+    },
+    {
+     "id": "",
+     "comment": "",
+     "command": "executeScript",
+     "target": "const L=window.csDiag();if(localStorage.getItem('cs.diag.task'))throw new Error('task made although nothing failed');return 1;",
+     "targets": [],
+     "value": ""
+    },
+    {
+     "id": "",
+     "comment": "",
+     "command": "executeScript",
+     "target": "return JSON.stringify({screenMs: Math.round(performance.now()-window.__t0), log: JSON.parse(localStorage.getItem('cs.diag.log')||'[]').filter(l=>/knowledge|usage|screen|client_log|diag/.test(l.ev))});",
+     "targets": [],
+     "value": "dump"
+    },
+    {
+     "id": "",
+     "comment": "",
+     "command": "echo",
+     "target": "DIAG ${dump}",
+     "targets": [],
+     "value": ""
+    }
+   ]
+  }
+ ],
+ "suites": [],
+ "urls": [],
+ "plugins": []
+}

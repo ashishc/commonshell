@@ -343,6 +343,14 @@ export const mocks: Record<string, (payload?: unknown) => unknown> = {
     return {};
   },
   knowledge: () => knowledge,
+  // The phone loads the graph and node details on demand (crates/cs-memory knowledge::graph_slim, node_detail, search_graph).
+  knowledge_graph: (p?: unknown) => {
+    const q = (p as { q?: string } | undefined)?.q?.toLowerCase();
+    if (q === undefined) return knowledge.graph;
+    const matches = knowledge.graph.nodes.filter((n) => JSON.stringify(n).toLowerCase().includes(q)).map((n) => n.id);
+    return { matches };
+  },
+  knowledge_node: (p?: unknown) => knowledge.graph.nodes.find((n) => n.id === (p as { id?: string } | undefined)?.id) ?? null,
   usage: () => ({ total, today: days[29], days, tabs }),
   memory_settings: () => settings,
   memory_set: (p: unknown) => {

@@ -1,5 +1,5 @@
 import { Check, Circle, ListChecks, ShieldAlert } from "lucide-react";
-import { useEffect, useState } from "react";
+import { memo, useEffect, useState } from "react";
 import {
   type Correction,
   type Guidance,
@@ -7,9 +7,13 @@ import {
   type MemorySettings,
   type Procedure,
   loadMemorySettings,
+  peekMemorySettings,
   saveMemorySetting,
 } from "../knowledge";
 import { Card } from "./SettingsPanel";
+
+/** On mobile, collapse long lists to a compact first page with one-tap expand. */
+const PHONE_LIST_LIMIT = 4;
 
 // The parts of Settings → Knowledge → Learnings that show how far each lesson
 // can be trusted, what the user asked agents to do, the procedures learned
@@ -38,7 +42,7 @@ function day(iso?: string | null): string {
 }
 
 /** How far each lesson can be trusted: one bar per kind, segments by level. */
-export function TrustCard(props: { trust: Knowledge["trust"]; grades: Knowledge["grades"] }): React.JSX.Element {
+export const TrustCard = memo(function TrustCard(props: { trust: Knowledge["trust"]; grades: Knowledge["grades"] }): React.JSX.Element {
   return (
     <Card title="How far to trust it">
       <div data-testid="knowledge-trust" className="flex flex-col gap-4 px-4 py-3.5">
@@ -56,7 +60,7 @@ export function TrustCard(props: { trust: Knowledge["trust"]; grades: Knowledge[
       </div>
     </Card>
   );
-}
+});
 
 function TrustBar(props: { label: string; counts: number[]; testid: string }): React.JSX.Element {
   const total = props.counts.reduce((a, b) => a + b, 0);
@@ -98,8 +102,11 @@ function Grade(props: { label: string; value: number; testid: string }): React.J
 }
 
 /** The standing instructions the user gave, and whether they've been confirmed. */
-export function GuidanceCard(props: { guidance: Knowledge["guidance"] }): React.JSX.Element {
+export const GuidanceCard = memo(function GuidanceCard(props: { guidance: Knowledge["guidance"]; phone?: boolean }): React.JSX.Element {
   const g = props.guidance;
+  const [expanded, setExpanded] = useState(false);
+  const capped = !!props.phone && !expanded && g.items.length > PHONE_LIST_LIMIT;
+  const items = capped ? g.items.slice(0, PHONE_LIST_LIMIT) : g.items;
   return (
     <Card title="What you asked for">
       <div data-testid="knowledge-guidance" className="flex flex-col">
@@ -113,16 +120,28 @@ export function GuidanceCard(props: { guidance: Knowledge["guidance"] }): React.
             Say how you want things done ("always…", "never…", "from now on…") and it's kept here and handed to every later task.
           </p>
         ) : (
-          <ul className="flex flex-col divide-y divide-line">
-            {g.items.map((item, i) => (
-              <GuidanceRow key={i} item={item} />
-            ))}
-          </ul>
+          <>
+            <ul className="flex flex-col divide-y divide-line">
+              {items.map((item, i) => (
+                <GuidanceRow key={i} item={item} />
+              ))}
+            </ul>
+            {props.phone && g.items.length > PHONE_LIST_LIMIT && (
+              <button
+                type="button"
+                data-testid="knowledge-guidance-toggle"
+                onClick={() => setExpanded((e) => !e)}
+                className="border-t border-line px-4 py-2 text-left text-[length:calc(12px*var(--cs-text,1))] font-medium text-dim active:bg-raised"
+              >
+                {expanded ? "Show fewer" : `Show all ${g.items.length}`}
+              </button>
+            )}
+          </>
         )}
       </div>
     </Card>
   );
-}
+});
 
 function GuidanceRow(props: { item: Guidance }): React.JSX.Element {
   const c = props.item.confirmed;
@@ -143,7 +162,10 @@ function GuidanceRow(props: { item: Guidance }): React.JSX.Element {
 }
 
 /** Procedures learned from commands that failed and what worked instead. */
-export function ProceduresCard(props: { procedures: Procedure[] }): React.JSX.Element {
+export const ProceduresCard = memo(function ProceduresCard(props: { procedures: Procedure[]; phone?: boolean }): React.JSX.Element {
+  const [expanded, setExpanded] = useState(false);
+  const capped = !!props.phone && !expanded && props.procedures.length > PHONE_LIST_LIMIT;
+  const items = capped ? props.procedures.slice(0, PHONE_LIST_LIMIT) : props.procedures;
   return (
     <Card title="Procedures learned">
       <div data-testid="knowledge-procedures" className="flex flex-col">
@@ -153,16 +175,28 @@ export function ProceduresCard(props: { procedures: Procedure[] }): React.JSX.El
             kept here with a command to check it.
           </p>
         ) : (
-          <ul className="flex flex-col divide-y divide-line">
-            {props.procedures.map((p, i) => (
-              <ProcedureRow key={i} p={p} />
-            ))}
-          </ul>
+          <>
+            <ul className="flex flex-col divide-y divide-line">
+              {items.map((p, i) => (
+                <ProcedureRow key={i} p={p} />
+              ))}
+            </ul>
+            {props.phone && props.procedures.length > PHONE_LIST_LIMIT && (
+              <button
+                type="button"
+                data-testid="knowledge-procedures-toggle"
+                onClick={() => setExpanded((e) => !e)}
+                className="border-t border-line px-4 py-2 text-left text-[length:calc(12px*var(--cs-text,1))] font-medium text-dim active:bg-raised"
+              >
+                {expanded ? "Show fewer" : `Show all ${props.procedures.length}`}
+              </button>
+            )}
+          </>
         )}
       </div>
     </Card>
   );
-}
+});
 
 function ProcedureRow(props: { p: Procedure }): React.JSX.Element {
   const p = props.p;
@@ -209,7 +243,10 @@ function Code(props: { children: React.ReactNode }): React.JSX.Element {
 }
 
 /** Corrections: lessons that were wrong when used, and what showed it. */
-export function CorrectionsCard(props: { corrections: Correction[] }): React.JSX.Element {
+export const CorrectionsCard = memo(function CorrectionsCard(props: { corrections: Correction[]; phone?: boolean }): React.JSX.Element {
+  const [expanded, setExpanded] = useState(false);
+  const capped = !!props.phone && !expanded && props.corrections.length > PHONE_LIST_LIMIT;
+  const items = capped ? props.corrections.slice(0, PHONE_LIST_LIMIT) : props.corrections;
   return (
     <Card title="Corrections">
       <div data-testid="knowledge-corrections" className="flex flex-col">
@@ -219,24 +256,36 @@ export function CorrectionsCard(props: { corrections: Correction[] }): React.JSX
             listed here with what showed it.
           </p>
         ) : (
-          <ul className="flex flex-col divide-y divide-line">
-            {props.corrections.map((c, i) => (
-              <li key={i} className="flex flex-col gap-1 px-4 py-2.5 text-[length:calc(12.5px*var(--cs-text,1))]">
-                <span className="flex items-center gap-1.5 text-[length:calc(11.5px*var(--cs-text,1))] text-danger">
-                  <ShieldAlert size={13} className="shrink-0" />
-                  <span className="font-medium">Corrected</span>
-                  <span className="text-subtle">· {day(c.at)}</span>
-                </span>
-                <span className="line-clamp-2 leading-snug">{c.text}</span>
-                <span className="line-clamp-1 text-[length:calc(11.5px*var(--cs-text,1))] text-subtle">{c.signal}</span>
-              </li>
-            ))}
-          </ul>
+          <>
+            <ul className="flex flex-col divide-y divide-line">
+              {items.map((c, i) => (
+                <li key={i} className="flex flex-col gap-1 px-4 py-2.5 text-[length:calc(12.5px*var(--cs-text,1))]">
+                  <span className="flex items-center gap-1.5 text-[length:calc(11.5px*var(--cs-text,1))] text-danger">
+                    <ShieldAlert size={13} className="shrink-0" />
+                    <span className="font-medium">Corrected</span>
+                    <span className="text-subtle">· {day(c.at)}</span>
+                  </span>
+                  <span className="line-clamp-2 leading-snug">{c.text}</span>
+                  <span className="line-clamp-1 text-[length:calc(11.5px*var(--cs-text,1))] text-subtle">{c.signal}</span>
+                </li>
+              ))}
+            </ul>
+            {props.phone && props.corrections.length > PHONE_LIST_LIMIT && (
+              <button
+                type="button"
+                data-testid="knowledge-corrections-toggle"
+                onClick={() => setExpanded((e) => !e)}
+                className="border-t border-line px-4 py-2 text-left text-[length:calc(12px*var(--cs-text,1))] font-medium text-dim active:bg-raised"
+              >
+                {expanded ? "Show fewer" : `Show all ${props.corrections.length}`}
+              </button>
+            )}
+          </>
         )}
       </div>
     </Card>
   );
-}
+});
 
 const REUSE: { value: string; label: string; hint: string }[] = [
   { value: "auto", label: "By trust", hint: "Proven answers are handed over in place of a search; the rest is offered." },
@@ -252,8 +301,8 @@ const MODELS: { value: string; label: string; hint: string }[] = [
 ];
 
 /** How agents reuse research, and which model writes the learnings. Saved to the settings file. */
-export function ReuseSettings(): React.JSX.Element {
-  const [s, setS] = useState<MemorySettings | null>(null);
+export const ReuseSettings = memo(function ReuseSettings(): React.JSX.Element {
+  const [s, setS] = useState<MemorySettings | null>(() => peekMemorySettings());
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState<string | null>(null);
   useEffect(() => {
@@ -303,7 +352,7 @@ export function ReuseSettings(): React.JSX.Element {
       </div>
     </Card>
   );
-}
+});
 
 function Choice(props: {
   testid: string;

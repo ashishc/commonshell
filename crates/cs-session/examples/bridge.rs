@@ -219,10 +219,10 @@ fn handle(
                 "microbrowser_replay" => Ok(json!({ "events": feed.replay() })),
                 "test_runs" | "screenshot" => core_api(&name, args),
                 "browse" => browse(args),
-                // Like the app (src-tauri/src/memory.rs): upkeep, then the summary.
+                // Like the app (src-tauri/src/memory.rs): upkeep if needed, then the summary.
                 "knowledge" => (|| {
                     let ledger = cs_memory::Ledger::open(&cs_memory::Config::load()?.ledger_path())?;
-                    let _ = cs_memory::maintain::run(&ledger);
+                    let _ = cs_memory::maintain::run_if_needed(&ledger);
                     cs_memory::knowledge::summary(&ledger)
                 })(),
                 // The Mac app's usage counts (src-tauri/src/telemetry.rs), in this bridge's home.

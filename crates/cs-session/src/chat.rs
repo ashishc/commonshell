@@ -100,6 +100,152 @@ pub struct Parsed {
     pub turn_done: bool,
     /// A permission request: the turn waits for an answer.
     pub awaiting: bool,
+    /// The turn ended because Claude's limit is used up: what Claude said.
+    pub limit: Option<String>,
+    /// When a used-up plan limit resets (Unix seconds); comes before `limit`.
+    pub limit_resets_at: Option<i64>,
+}
+
+/// Claude's usage limit stopped a session's last turn.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Limit {
+    /// Claude's words, e.g. "You've hit your session limit · resets 3pm".
+    pub message: String,
+    /// Unix seconds, when Claude gave it.
+    pub resets_at: Option<i64>,
+}
+
+/// Claude Code subscription quota snapshot parsed from `claude -p "/usage"`.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ClaudeQuota {
+    /// Percentage used of the rolling 5-hour session window (0..=100).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub session_used_pct: Option<u8>,
+    /// Human-readable reset string for the 5-hour window, e.g. "Dec 5 at 11:50am (America/Chicago)".
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub session_resets: Option<String>,
+    /// Percentage used of the rolling 7-day weekly window (0..=100), max across weekly lines.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub weekly_used_pct: Option<u8>,
+    /// Human-readable reset string for the weekly window.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub weekly_resets: Option<String>,
+}
+
+/// Parse the text output of `claude -p "/usage" --no-session-persistence --output-format text`.
+///
+/// Expected lines (Claude Code 2.1.x):
+/// - `Current session: 100% used · resets Dec 5 at 11:50am (America/Chicago)`
+/// - `Current week (all models): 70% used · resets Dec 7 at 10pm (America/Chicago)`
+pub fn parse_claude_usage_output(text: &str) -> Option<ClaudeQuota> {
+    let mut quota = ClaudeQuota::default();
+    for raw in text.lines() {
+        let line = raw.trim();
+        let lower = line.to_ascii_lowercase();
+        let is_session = lower.starts_with("current session");
+        let is_week = lower.starts_with("current week");
+        if !is_session && !is_week {
+            continue;
+        }
+        let Some((_, rest)) = line.split_once(':') else { continue };
+        let pct = parse_leading_pct(rest);
+        let resets = extract_resets(rest);
+        if is_session {
+            if let Some(p) = pct {
+                quota.session_used_pct = Some(p);
+            }
+            if resets.is_some() {
+                quota.session_resets = resets;
+            }
+        } else if is_week {
+            if let Some(p) = pct {
+                if quota.weekly_used_pct.is_none_or(|cur| p >= cur) {
+                    quota.weekly_used_pct = Some(p);
+                    if resets.is_some() {
+                        quota.weekly_resets = resets;
+                    }
+                }
+            }
+        }
+    }
+    if quota.session_used_pct.is_some() || quota.weekly_used_pct.is_some() {
+        Some(quota)
+    } else {
+        None
+    }
+}
+
+fn parse_leading_pct(s: &str) -> Option<u8> {
+    let pct_pos = s.find('%')?;
+    let num_part = s[..pct_pos].trim();
+    let digits: String = num_part.chars().rev().take_while(|c| c.is_ascii_digit()).collect();
+    if digits.is_empty() {
+        return None;
+    }
+    let rev: String = digits.chars().rev().collect();
+    rev.parse::<u16>().ok().map(|v| v.min(100) as u8)
+}
+
+fn extract_resets(s: &str) -> Option<String> {
+    let lower = s.to_ascii_lowercase();
+    let idx = lower.find("resets ")?;
+    let val = s[idx + "resets ".len()..].trim();
+    (!val.is_empty()).then(|| val.to_string())
+}
+
+/// Probe Claude Code's subscription quota without consuming model tokens:
+/// `claude -p "/usage" --no-session-persistence --output-format text`.
+/// Returns `None` if the binary is unavailable, times out, or produces no usage lines.
+pub fn probe_claude_usage(claude_bin: &Path, timeout: std::time::Duration) -> Option<ClaudeQuota> {
+    use std::process::{Command, Stdio};
+    let mut child = Command::new(claude_bin)
+        .args(["-p", "/usage", "--no-session-persistence", "--output-format", "text"])
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .ok()?;
+    let start = std::time::Instant::now();
+    loop {
+        match child.try_wait() {
+            Ok(Some(status)) => {
+                if !status.success() {
+                    return None;
+                }
+                let mut buf = String::new();
+                if let Some(mut out) = child.stdout.take() {
+                    let _ = out.read_to_string(&mut buf);
+                }
+                return parse_claude_usage_output(&buf);
+            }
+            Ok(None) if start.elapsed() < timeout => {
+                std::thread::sleep(std::time::Duration::from_millis(50));
+            }
+            _ => {
+                let _ = child.kill();
+                let _ = child.wait();
+                return None;
+            }
+        }
+    }
+}
+
+/// Claude Code's message for a used-up plan limit ("You've hit your session /
+/// 5-hour / weekly limit · resets …"). Only for text with no status beside
+/// it: a transcript read back, or a Claude Code too old to send one.
+pub fn is_limit_text(text: &str) -> bool {
+    let t = text.trim();
+    t.len() < 300 && t.starts_with("You've hit your ") && t.contains("limit")
+}
+
+/// Whether a `result` line says the turn ended on a limit: a plan's
+/// (`usage_limit_reached`), or a 429 that Claude Code stopped retrying.
+/// Overload, sign-in and other errors are not limits.
+fn hit_limit(v: &Value) -> bool {
+    v["is_error"] == true
+        && (v["api_error"] == "usage_limit_reached"
+            || v["api_error_status"] == 429
+            || v["result"].as_str().is_some_and(is_limit_text))
 }
 
 /// Parse one stdout line. Non-JSON lines (login-shell noise) are ignored.
@@ -129,8 +275,20 @@ pub fn parse_stream_line(line: &str) -> Parsed {
                 decision: None,
             });
         }
+        // Sent whenever the plan's limits are reported; only `rejected` is used up.
+        Some("rate_limit_event") if v["rate_limit_info"]["status"] == "rejected" => {
+            out.limit_resets_at = v["rate_limit_info"]["resetsAt"].as_i64();
+        }
         Some("result") => {
             out.turn_done = true;
+            if hit_limit(&v) {
+                out.limit = Some(
+                    v["result"]
+                        .as_str()
+                        .unwrap_or("Claude's usage limit is used up")
+                        .to_string(),
+                );
+            }
             let denied = v["permission_denials"]
                 .as_array()
                 .map(|a| {
@@ -382,6 +540,59 @@ pub fn has_conversation(session_id: &str) -> bool {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn a_used_up_limit_is_told_from_other_errors() {
+        // As Claude Code 2.1.335+ sends them, trimmed.
+        let event = r#"{"type":"rate_limit_event","rate_limit_info":{"status":"rejected","resetsAt":1796331677,"rateLimitType":"five_hour"}}"#;
+        assert_eq!(parse_stream_line(event).limit_resets_at, Some(1796331677));
+        let allowed = r#"{"type":"rate_limit_event","rate_limit_info":{"status":"allowed","resetsAt":1796331677}}"#;
+        assert_eq!(parse_stream_line(allowed), Parsed::default());
+        let limit = |line: &str| parse_stream_line(line).limit;
+        let plan = r#"{"type":"result","subtype":"success","is_error":true,"api_error_status":429,"api_error":"usage_limit_reached","result":"You've hit your limit · resets 3:01pm (America/Chicago)"}"#;
+        assert_eq!(limit(plan).as_deref(), Some("You've hit your limit · resets 3:01pm (America/Chicago)"));
+        let api_key = r#"{"type":"result","is_error":true,"api_error_status":429,"result":"API Error: Request rejected (429)"}"#;
+        assert!(limit(api_key).is_some());
+        let older = r#"{"type":"result","is_error":true,"result":"You've hit your weekly limit · resets Nov 18 at 3pm"}"#;
+        assert!(limit(older).is_some());
+        for other in [
+            r#"{"type":"result","is_error":true,"api_error_status":529,"result":"API Error: Overloaded"}"#,
+            r#"{"type":"result","is_error":true,"api_error_status":401,"result":"Login expired · Please run /login"}"#,
+            r#"{"type":"result","is_error":false,"result":"You've hit your limit is what the page says"}"#,
+        ] {
+            assert_eq!(limit(other), None, "{other}");
+        }
+    }
+
+    #[test]
+    fn parses_claude_slash_usage_output() {
+        let sample = "\
+You are currently using your subscription to power your Claude Code usage
+
+Current session: 100% used · resets Dec 5 at 11:50am (America/Chicago)
+Current week (all models): 70% used · resets Dec 7 at 10pm (America/Chicago)
+
+What's contributing to your usage?
+";
+        let q = parse_claude_usage_output(sample).expect("parsed quota");
+        assert_eq!(q.session_used_pct, Some(100));
+        assert_eq!(q.session_resets.as_deref(), Some("Dec 5 at 11:50am (America/Chicago)"));
+        assert_eq!(q.weekly_used_pct, Some(70));
+        assert_eq!(q.weekly_resets.as_deref(), Some("Dec 7 at 10pm (America/Chicago)"));
+
+        // When both all-models and per-model weekly lines exist, takes the stricter (max) percentage.
+        let multi = "\
+Current session: 42% used · resets 3:00pm
+Current week (all models): 55% used · resets Dec 8 at 1pm
+Current week (Opus only): 88% used · resets Dec 8 at 1pm
+";
+        let q2 = parse_claude_usage_output(multi).expect("parsed multi");
+        assert_eq!(q2.session_used_pct, Some(42));
+        assert_eq!(q2.weekly_used_pct, Some(88));
+
+        // Unrelated output returns None.
+        assert_eq!(parse_claude_usage_output("hello world"), None);
+    }
 
     #[test]
     fn init_marks_ready() {

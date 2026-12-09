@@ -56,8 +56,41 @@ fn week_of(t: DateTime<Utc>) -> chrono::NaiveDate {
     d - Duration::days(d.weekday().num_days_from_monday() as i64)
 }
 
+/// Cheap ledger fingerprint used to cache [`summary`] in memory across
+/// repeated Knowledge screen opens when nothing in the ledger changed.
+pub fn fingerprint(ledger: &Ledger) -> Result<String> {
+    let c = ledger.conn();
+    let (ep_cnt, ep_max): (i64, i64) = c.query_row(
+        "SELECT COUNT(*), COALESCE(MAX(rowid), 0) FROM episodes",
+        [],
+        |r| Ok((r.get(0)?, r.get(1)?)),
+    )?;
+    let (ev_cnt, ev_max): (i64, i64) = c.query_row(
+        "SELECT COUNT(*), COALESCE(MAX(rowid), 0) FROM events",
+        [],
+        |r| Ok((r.get(0)?, r.get(1)?)),
+    )?;
+    let uses_cnt: i64 = c.query_row("SELECT COUNT(*) FROM episode_uses", [], |r| r.get(0))?;
+    let meta_cnt: i64 = c.query_row("SELECT COUNT(*) FROM episode_meta", [], |r| r.get(0))?;
+    let stamp = ledger.get_meta("maintain_stamp")?.unwrap_or_default();
+    Ok(format!("{ep_cnt}:{ep_max}:{ev_cnt}:{ev_max}:{uses_cnt}:{meta_cnt}:{stamp}"))
+}
+
 /// Everything the Knowledge screen shows (see the module docs).
 pub fn summary(ledger: &Ledger) -> Result<Value> {
+    summary_with(ledger, true)
+}
+
+/// Summary for mobile/P2P initial paint: all counts, trust, guidance,
+/// procedures, corrections, growth and top lessons, without the multi-hundred-KB
+/// graph payload (fetched on demand via [`graph_slim`] and [`node_detail`]).
+pub fn summary_compact(ledger: &Ledger) -> Result<Value> {
+    summary_with(ledger, false)
+}
+
+fn load_episodes_meta_uses(
+    ledger: &Ledger,
+) -> Result<(Vec<(Episode, String)>, HashMap<String, Meta>, HashMap<String, u64>, usize)> {
     let c = ledger.conn();
     let mut episodes: Vec<(Episode, String)> = Vec::new();
     {
@@ -91,6 +124,240 @@ pub fn summary(ledger: &Ledger) -> Result<Value> {
     }
     let duplicates = episodes.iter().filter(|(e, _)| meta.get(&e.uuid).is_some_and(|m| m.0.is_some())).count();
     episodes.retain(|(e, _)| meta.get(&e.uuid).is_none_or(|m| m.0.is_none()));
+    Ok((episodes, meta, uses, duplicates))
+}
+
+fn top_shown<'a>(episodes: &'a [(Episode, String)], uses: &HashMap<String, u64>) -> Vec<&'a (Episode, String)> {
+    let mut shown: Vec<&(Episode, String)> = episodes.iter().collect();
+    shown.sort_by(|a, b| {
+        let ua = uses.get(&a.0.uuid).copied().unwrap_or(0);
+        let ub = uses.get(&b.0.uuid).copied().unwrap_or(0);
+        ub.cmp(&ua).then_with(|| b.0.created_at.cmp(&a.0.created_at))
+    });
+    shown.truncate(MAX_GRAPH_LEARNINGS);
+    shown
+}
+
+fn build_graph(
+    shown: &[&(Episode, String)],
+    meta: &HashMap<String, Meta>,
+    uses: &HashMap<String, u64>,
+    states: &BTreeMap<String, State>,
+    slim: bool,
+) -> Result<(Vec<Value>, Vec<Value>)> {
+    let mut nodes: Vec<Value> = Vec::new();
+    let mut edges: Vec<Value> = Vec::new();
+    let mut have: HashSet<String> = HashSet::new();
+    let mut linked: HashSet<String> = HashSet::new();
+    let mut node = |nodes: &mut Vec<Value>, id: String, v: Value| {
+        if have.insert(id) {
+            nodes.push(v);
+        }
+    };
+    for (e, origin) in shown {
+        let project = e.project.clone().unwrap_or_else(|| "other".into());
+        let pid = format!("project:{project}");
+        node(&mut nodes, pid.clone(), json!({"id": pid, "type": "project", "label": project}));
+        let (_, why_stale, topic) = meta.get(&e.uuid).cloned().unwrap_or_default();
+        let lid = format!("learning:{}", e.uuid);
+        let u = uses.get(&e.uuid).copied().unwrap_or(0);
+        if slim {
+            nodes.push(json!({
+                "id": lid,
+                "type": "learning",
+                "label": short(&e.text, 80),
+                "kind": e.kind.as_str(),
+                "project": project,
+                "uses": u,
+                "topic": topic,
+            }));
+        } else {
+            nodes.push(json!({
+                "id": lid,
+                "type": "learning",
+                "label": short(&e.text, 80),
+                "text": e.text,
+                "why": e.why,
+                "instead": e.instead,
+                "kind": e.kind.as_str(),
+                "project": project,
+                "agent": e.agent.clone().unwrap_or_else(|| "claude".into()),
+                "author": e.author,
+                "team": e.space == Space::Team,
+                "from_team": origin != "local",
+                "created_at": e.created_at,
+                "uses": u,
+                "stale": why_stale,
+                "topic": topic,
+            }));
+        }
+        match topic {
+            Some(t) => {
+                let tid = format!("topic:{project}:{t}");
+                node(&mut nodes, tid.clone(), json!({"id": tid, "type": "topic", "label": t, "project": project}));
+                edges.push(json!({"source": lid, "target": tid}));
+                if linked.insert(format!("{tid}>{pid}")) {
+                    edges.push(json!({"source": tid, "target": pid}));
+                }
+            }
+            None => edges.push(json!({"source": lid, "target": pid})),
+        }
+    }
+    {
+        let now = Utc::now();
+        let mut research = crate::research::current_from_states(states);
+        research.sort_by(|a, b| b.created_at.cmp(&a.created_at));
+        for r in research.into_iter().take(100) {
+            let reused = states.get(&r.learning).map(|s| s.served).unwrap_or(0);
+            let level = states.get(&r.learning).map(|s| s.level(now)).unwrap_or(1);
+            let project = r.project.clone().unwrap_or_else(|| "other".into());
+            let pid = format!("project:{project}");
+            node(&mut nodes, pid.clone(), json!({"id": pid, "type": "project", "label": project}));
+            let rid = format!("research:{}", r.learning);
+            if slim {
+                nodes.push(json!({
+                    "id": rid,
+                    "type": "research",
+                    "label": short(&r.question, 80),
+                    "project": project,
+                    "uses": reused,
+                    "level": level,
+                }));
+            } else {
+                nodes.push(json!({
+                    "id": rid,
+                    "type": "research",
+                    "label": short(&r.question, 80),
+                    "text": r.question,
+                    "project": project,
+                    "created_at": r.fetched_at.clone().unwrap_or(r.created_at.clone()),
+                    "uses": reused,
+                    "level": level,
+                    "sources": r.sources,
+                }));
+            }
+            edges.push(json!({"source": rid, "target": pid}));
+        }
+    }
+    Ok((nodes, edges))
+}
+
+/// Graph nodes and edges for mobile, omitting full `text`/`why`/`instead`/`sources`
+/// so the graph transfers in ~1/5 the bytes; individual node details load via [`node_detail`].
+pub fn graph_slim(ledger: &Ledger) -> Result<Value> {
+    let (episodes, meta, uses, _) = load_episodes_meta_uses(ledger)?;
+    let shown = top_shown(&episodes, &uses);
+    let states = learnlog::states(ledger)?;
+    let (nodes, edges) = build_graph(&shown, &meta, &uses, &states, true)?;
+    Ok(json!({"nodes": nodes, "edges": edges}))
+}
+
+/// Search graph learning and research nodes against their full text/why/instead/topic
+/// on the Mac, returning only matching node IDs so mobile search stays exact without
+/// transferring full paragraph text for every node.
+pub fn search_graph(ledger: &Ledger, query: &str) -> Result<Value> {
+    let q = query.trim().to_lowercase();
+    if q.is_empty() {
+        return Ok(json!({"matches": []}));
+    }
+    let (episodes, meta, uses, _) = load_episodes_meta_uses(ledger)?;
+    let shown = top_shown(&episodes, &uses);
+    let mut matches: Vec<String> = Vec::new();
+    for (e, _) in &shown {
+        let (_, _, topic) = meta.get(&e.uuid).cloned().unwrap_or_default();
+        let hay = format!(
+            "{} {} {} {}",
+            e.text,
+            e.why.as_deref().unwrap_or(""),
+            e.instead.as_deref().unwrap_or(""),
+            topic.as_deref().unwrap_or("")
+        )
+        .to_lowercase();
+        if hay.contains(&q) {
+            matches.push(format!("learning:{}", e.uuid));
+        }
+    }
+    let mut research = crate::research::current(ledger)?;
+    research.sort_by(|a, b| b.0.created_at.cmp(&a.0.created_at));
+    for (r, _) in research.into_iter().take(100) {
+        if r.question.to_lowercase().contains(&q) {
+            matches.push(format!("research:{}", r.learning));
+        }
+    }
+    Ok(json!({"matches": matches}))
+}
+
+/// Full details for a single graph node (`learning:<uuid>` or `research:<id>`),
+/// fetched on tap from mobile.
+pub fn node_detail(ledger: &Ledger, id: &str) -> Result<Value> {
+    if let Some(uuid) = id.strip_prefix("learning:") {
+        let c = ledger.conn();
+        let row: Option<(String, String)> = rusqlite::OptionalExtension::optional(
+            c.query_row("SELECT json, origin FROM episodes WHERE uuid = ?1", params![uuid], |r| {
+                Ok((r.get(0)?, r.get(1)?))
+            }),
+        )?;
+        let Some((raw, origin)) = row else {
+            anyhow::bail!("learning not found: {uuid}");
+        };
+        let e: Episode = serde_json::from_str(&raw)?;
+        let meta: Option<(Option<String>, Option<String>)> = rusqlite::OptionalExtension::optional(
+            c.query_row("SELECT stale, topic FROM episode_meta WHERE uuid = ?1", params![uuid], |r| {
+                Ok((r.get(0)?, r.get(1)?))
+            }),
+        )?;
+        let (why_stale, topic) = meta.unwrap_or((None, None));
+        let u: i64 = c
+            .query_row("SELECT COUNT(*) FROM episode_uses WHERE uuid = ?1", params![uuid], |r| r.get(0))
+            .unwrap_or(0);
+        let project = e.project.clone().unwrap_or_else(|| "other".into());
+        return Ok(json!({
+            "id": id,
+            "type": "learning",
+            "label": short(&e.text, 80),
+            "text": e.text,
+            "why": e.why,
+            "instead": e.instead,
+            "kind": e.kind.as_str(),
+            "project": project,
+            "agent": e.agent.clone().unwrap_or_else(|| "claude".into()),
+            "author": e.author,
+            "team": e.space == Space::Team,
+            "from_team": origin != "local",
+            "created_at": e.created_at,
+            "uses": u as u64,
+            "stale": why_stale,
+            "topic": topic,
+        }));
+    }
+    if let Some(rid) = id.strip_prefix("research:") {
+        let states = crate::learnlog::states(ledger)?;
+        let research = crate::research::current(ledger)?;
+        for (r, _) in research {
+            if r.learning == rid {
+                let reused = states.get(&r.learning).map(|s| s.served).unwrap_or(0);
+                let level = states.get(&r.learning).map(|s| s.level(Utc::now())).unwrap_or(1);
+                let project = r.project.clone().unwrap_or_else(|| "other".into());
+                return Ok(json!({
+                    "id": id,
+                    "type": "research",
+                    "label": short(&r.question, 80),
+                    "text": r.question,
+                    "project": project,
+                    "created_at": r.fetched_at.clone().unwrap_or(r.created_at.clone()),
+                    "uses": reused,
+                    "level": level,
+                    "sources": r.sources,
+                }));
+            }
+        }
+        anyhow::bail!("research not found: {rid}");
+    }
+    anyhow::bail!("unsupported node id: {id}");
+}
+
+fn summary_with(ledger: &Ledger, include_graph: bool) -> Result<Value> {
+    let (episodes, meta, uses, duplicates) = load_episodes_meta_uses(ledger)?;
 
     let mut kinds: BTreeMap<&str, u64> = BTreeMap::new();
     let mut agents: BTreeMap<String, u64> = BTreeMap::new();
@@ -113,7 +380,13 @@ pub fn summary(ledger: &Ledger) -> Result<Value> {
     let live: HashSet<&str> = episodes.iter().map(|(e, _)| e.uuid.as_str()).collect();
     let learning_uses: u64 = uses.iter().filter(|(u, _)| live.contains(u.as_str())).map(|(_, n)| n).sum();
     let learnings_used = uses.keys().filter(|u| live.contains(u.as_str())).count();
-    let research = crate::research::stats(ledger)?;
+
+    // Load and fold the learning log ONCE for research stats, research nodes,
+    // trust levels, grades, corrections, guidance, and procedures.
+    learnlog::migrate(ledger)?;
+    let events = learnlog::all(ledger)?;
+    let states = learnlog::fold(&events, &learnlog::device(ledger)?);
+    let research = crate::research::stats_from(&events, &states);
 
     // Growth: learnings added each week, and the running total.
     let now = Utc::now();
@@ -134,85 +407,32 @@ pub fn summary(ledger: &Ledger) -> Result<Value> {
     let since = dates.iter().min().map(|d| d.to_rfc3339());
 
     // The graph: projects, the topics learnings group into, learnings, research.
-    let mut shown: Vec<&(Episode, String)> = episodes.iter().collect();
-    shown.sort_by(|a, b| {
-        let ua = uses.get(&a.0.uuid).copied().unwrap_or(0);
-        let ub = uses.get(&b.0.uuid).copied().unwrap_or(0);
-        ub.cmp(&ua).then_with(|| b.0.created_at.cmp(&a.0.created_at))
-    });
-    shown.truncate(MAX_GRAPH_LEARNINGS);
-    let mut nodes: Vec<Value> = Vec::new();
-    let mut edges: Vec<Value> = Vec::new();
-    let mut have: HashSet<String> = HashSet::new();
-    let mut linked: HashSet<String> = HashSet::new();
-    let mut node = |nodes: &mut Vec<Value>, id: String, v: Value| {
-        if have.insert(id) {
-            nodes.push(v);
-        }
-    };
-    for (e, origin) in &shown {
-        let project = e.project.clone().unwrap_or_else(|| "other".into());
-        let pid = format!("project:{project}");
-        node(&mut nodes, pid.clone(), json!({"id": pid, "type": "project", "label": project}));
-        let (_, why_stale, topic) = meta.get(&e.uuid).cloned().unwrap_or_default();
-        let lid = format!("learning:{}", e.uuid);
-        nodes.push(json!({
-            "id": lid,
-            "type": "learning",
-            "label": short(&e.text, 80),
-            "text": e.text,
-            "why": e.why,
-            "instead": e.instead,
-            "kind": e.kind.as_str(),
-            "project": project,
-            "agent": e.agent.clone().unwrap_or_else(|| "claude".into()),
-            "author": e.author,
-            "team": e.space == Space::Team,
-            "from_team": origin != "local",
-            "created_at": e.created_at,
-            "uses": uses.get(&e.uuid).copied().unwrap_or(0),
-            "stale": why_stale,
-            "topic": topic,
-        }));
-        match topic {
-            Some(t) => {
-                let tid = format!("topic:{project}:{t}");
-                node(&mut nodes, tid.clone(), json!({"id": tid, "type": "topic", "label": t, "project": project}));
-                edges.push(json!({"source": lid, "target": tid}));
-                if linked.insert(format!("{tid}>{pid}")) {
-                    edges.push(json!({"source": tid, "target": pid}));
-                }
+    let shown = top_shown(&episodes, &uses);
+    let (nodes, edges, topics, graph_node_count, graph_edge_count) = if include_graph {
+        let (nodes, edges) = build_graph(&shown, &meta, &uses, &states, false)?;
+        let topics = nodes.iter().filter(|n| n["type"] == "topic").count();
+        let nc = nodes.len();
+        let ec = edges.len();
+        (nodes, edges, topics, nc, ec)
+    } else {
+        // Count topics and approximate graph size without allocating 500 KB of JSON nodes.
+        let mut proj_ids: HashSet<String> = HashSet::new();
+        let mut topic_ids: HashSet<String> = HashSet::new();
+        for (e, _) in &shown {
+            let project = e.project.as_deref().unwrap_or("other");
+            proj_ids.insert(project.to_string());
+            if let Some((_, _, Some(t))) = meta.get(&e.uuid) {
+                topic_ids.insert(format!("{project}:{t}"));
             }
-            None => edges.push(json!({"source": lid, "target": pid})),
         }
-    }
-    {
-        let states = crate::learnlog::states(ledger)?;
-        let mut research = crate::research::current(ledger)?;
-        research.sort_by(|a, b| b.0.created_at.cmp(&a.0.created_at));
-        for (r, _) in research.into_iter().take(100) {
-            let reused = states.get(&r.learning).map(|s| s.served).unwrap_or(0);
-            let level = states.get(&r.learning).map(|s| s.level(Utc::now())).unwrap_or(1);
-            let project = r.project.clone().unwrap_or_else(|| "other".into());
-            let pid = format!("project:{project}");
-            node(&mut nodes, pid.clone(), json!({"id": pid, "type": "project", "label": project}));
-            let rid = format!("research:{}", r.learning);
-            nodes.push(json!({
-                "id": rid,
-                "type": "research",
-                "label": short(&r.question, 80),
-                "text": r.question,
-                "project": project,
-                "created_at": r.fetched_at.clone().unwrap_or(r.created_at.clone()),
-                "uses": reused,
-                "level": level,
-                "sources": r.sources,
-            }));
-            edges.push(json!({"source": rid, "target": pid}));
-        }
-    }
+        let research_shown = research.research.min(100) as usize;
+        let topics = topic_ids.len();
+        let nc = proj_ids.len() + topics + shown.len() + research_shown;
+        let ec = shown.len() + topics + research_shown;
+        (Vec::new(), Vec::new(), topics, nc, ec)
+    };
 
-    let log = from_log(ledger, &episodes, &uses)?;
+    let log = from_log(ledger, &states, &episodes, &uses)?;
 
     let top: Vec<Value> = shown
         .iter()
@@ -220,9 +440,8 @@ pub fn summary(ledger: &Ledger) -> Result<Value> {
         .take(5)
         .map(|(e, _)| json!({"text": e.text, "kind": e.kind.as_str(), "uses": uses.get(&e.uuid).copied().unwrap_or(0)}))
         .collect();
-    let topics = nodes.iter().filter(|n| n["type"] == "topic").count();
 
-    Ok(json!({
+    let mut out = json!({
         "totals": {
             "learnings": episodes.len(),
             "kinds": kinds,
@@ -252,7 +471,12 @@ pub fn summary(ledger: &Ledger) -> Result<Value> {
         "since": since,
         "graph": {"nodes": nodes, "edges": edges},
         "top": top,
-    }))
+    });
+    if !include_graph {
+        out["graph_deferred"] = json!(true);
+        out["graph_counts"] = json!({"nodes": graph_node_count, "edges": graph_edge_count});
+    }
+    Ok(out)
 }
 
 /// What the learning log says beyond counts: trust levels, grades, the
@@ -269,9 +493,13 @@ struct FromLog {
 /// How many learnings a list in the summary shows at most.
 const LIST_LIMIT: usize = 12;
 
-fn from_log(ledger: &Ledger, episodes: &[(Episode, String)], uses: &HashMap<String, u64>) -> Result<FromLog> {
+fn from_log(
+    ledger: &Ledger,
+    states: &BTreeMap<String, State>,
+    episodes: &[(Episode, String)],
+    uses: &HashMap<String, u64>,
+) -> Result<FromLog> {
     let now = Utc::now();
-    let states = learnlog::states(ledger)?;
     let by_uuid: HashMap<&str, &State> = states
         .values()
         .filter_map(|s| match s.learning() {
@@ -409,5 +637,40 @@ mod tests {
         assert_eq!(nodes.iter().filter(|n| n["type"] == "learning").count(), 3);
         // Every learning links to its project (no topics yet).
         assert_eq!(s["graph"]["edges"].as_array().unwrap().len(), 3);
+    }
+
+    #[test]
+    fn compact_summary_slim_graph_search_and_node_detail_match_full() {
+        let dir = tempfile::tempdir().unwrap();
+        let l = Ledger::open(&dir.path().join("ledger.db")).unwrap();
+        let mut failed = episode("b", "npm ci failed behind the proxy", Kind::Failed, "app");
+        failed.why = Some("corporate proxy blocks registry".into());
+        failed.instead = Some("set HTTPS_PROXY first".into());
+        l.insert(&episode("a", "cargo needs PATH=$HOME/.cargo/bin", Kind::Environment, "app"), Origin::Local, None)
+            .unwrap();
+        l.insert(&failed, Origin::Local, None).unwrap();
+        record_uses(&l, &["a".into()], "recall").unwrap();
+
+        let compact = summary_compact(&l).unwrap();
+        assert_eq!(compact["totals"]["learnings"], 2);
+        assert_eq!(compact["graph_deferred"], true);
+        assert_eq!(compact["graph"]["nodes"].as_array().unwrap().len(), 0);
+        assert_eq!(compact["graph_counts"]["nodes"], 3);
+
+        let slim = graph_slim(&l).unwrap();
+        let nodes = slim["nodes"].as_array().unwrap();
+        assert_eq!(nodes.len(), 3);
+        let nb = nodes.iter().find(|n| n["id"] == "learning:b").unwrap();
+        assert!(nb.get("text").is_none());
+        assert!(nb.get("why").is_none());
+        assert_eq!(nb["kind"], "failed");
+
+        let hits = search_graph(&l, "HTTPS_PROXY").unwrap();
+        assert_eq!(hits["matches"], json!(["learning:b"]));
+
+        let detail = node_detail(&l, "learning:b").unwrap();
+        assert_eq!(detail["text"], "npm ci failed behind the proxy");
+        assert_eq!(detail["why"], "corporate proxy blocks registry");
+        assert_eq!(detail["instead"], "set HTTPS_PROXY first");
     }
 }

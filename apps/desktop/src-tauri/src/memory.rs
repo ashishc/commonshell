@@ -110,8 +110,13 @@ pub async fn team(name: String, args: serde_json::Value) -> Result<serde_json::V
         .map_err(|e| format!("{e:#}"))
 }
 
+/// In-memory cache of the Knowledge summary, keyed on the ledger fingerprint
+/// so reopening Settings → Knowledge or switching tabs is instant when nothing
+/// changed. The mutex also coalesces concurrent desktop/phone calls.
+static KNOWLEDGE_LAST: std::sync::Mutex<Option<(String, serde_json::Value)>> = std::sync::Mutex::new(None);
+
 /// What the agents have learned, for Settings → Knowledge (`cs_memory::knowledge`).
-/// Upkeep runs first, so topics and duplicates are current.
+/// Upkeep runs only if the ledger changed since the last upkeep.
 #[tauri::command]
 pub async fn knowledge() -> Result<serde_json::Value, String> {
     tauri::async_runtime::spawn_blocking(knowledge_now)
@@ -121,15 +126,25 @@ pub async fn knowledge() -> Result<serde_json::Value, String> {
 }
 
 pub fn knowledge_now() -> anyhow::Result<serde_json::Value> {
+    let mut guard = KNOWLEDGE_LAST.lock().unwrap_or_else(|e| e.into_inner());
     let cfg = Config::load()?;
     let ledger = cs_memory::Ledger::open(&cfg.ledger_path())?;
-    if let Err(e) = cs_memory::maintain::run(&ledger) {
+    if let Err(e) = cs_memory::maintain::run_if_needed(&ledger) {
         hooks::log(&cfg, &format!("knowledge: upkeep: {e:#}"));
     }
-    cs_memory::knowledge::summary(&ledger)
+    let fp = cs_memory::knowledge::fingerprint(&ledger)?;
+    if let Some((cached_fp, v)) = guard.as_ref()
+        && *cached_fp == fp
+    {
+        return Ok(v.clone());
+    }
+    let v = cs_memory::knowledge::summary(&ledger)?;
+    *guard = Some((fp, v.clone()));
+    Ok(v)
 }
 
-/// How long a token report is reused: reading every transcript takes seconds.
+/// How long a token report is reused for background polls (incremental file
+/// caching makes refreshes cheap too, and the mutex coalesces concurrent calls).
 const USAGE_TTL: std::time::Duration = std::time::Duration::from_secs(60);
 
 static USAGE_LAST: std::sync::Mutex<Option<(std::time::Instant, serde_json::Value)>> = std::sync::Mutex::new(None);
@@ -137,22 +152,43 @@ static USAGE_LAST: std::sync::Mutex<Option<(std::time::Instant, serde_json::Valu
 /// Token use for Settings → Knowledge → Token use (`cs_memory::tokens`): what the
 /// agent sessions cost in context, cache hits, and the lookups Commonshell saved.
 #[tauri::command]
-pub async fn usage() -> Result<serde_json::Value, String> {
-    tauri::async_runtime::spawn_blocking(usage_now)
+pub async fn usage(force: Option<bool>) -> Result<serde_json::Value, String> {
+    let force = force.unwrap_or(false);
+    tauri::async_runtime::spawn_blocking(move || usage_now(force))
         .await
         .map_err(|e| e.to_string())?
         .map_err(|e| format!("{e:#}"))
 }
 
-fn usage_now() -> anyhow::Result<serde_json::Value> {
-    if let Some((at, v)) = USAGE_LAST.lock().ok().and_then(|l| l.clone())
+fn usage_now(force: bool) -> anyhow::Result<serde_json::Value> {
+    // Hold the mutex across the scan so simultaneous callers (TitleBar,
+    // DashboardStrip, SavingsChip, Phone) coalesce into one incremental scan.
+    let mut guard = USAGE_LAST.lock().unwrap_or_else(|e| e.into_inner());
+    if !force
+        && let Some((at, v)) = guard.as_ref()
         && at.elapsed() < USAGE_TTL
     {
-        return Ok(v);
+        return Ok(v.clone());
     }
     let cfg = Config::load()?;
     let projects = cs_memory::tokens::projects_dir().ok_or_else(|| anyhow::anyhow!("no home folder"))?;
-    let report = cs_memory::tokens::report_where(&projects, &[&cfg.home.join("usage.jsonl")], |_| true);
+    let short = stack::short_cache_by_default();
+    let ids = if short {
+        cs_core::config::data_dir()
+            .map(|d| cs_session::claude_tab_ids(&d))
+            .unwrap_or_default()
+    } else {
+        Default::default()
+    };
+    let cache_path = cfg.home.join("cache").join("token-tallies.json");
+    let cache_ids = if short && !ids.is_empty() { Some(&ids) } else { None };
+    let (report, cs_by_day, cs_total) = cs_memory::tokens::report_cached(
+        &projects,
+        &[&cfg.home.join("usage.jsonl")],
+        Some(&cache_path),
+        cache_ids,
+        |_| true,
+    );
     let mut v = cs_memory::tokens::to_json(&report, 15);
     // Lookups answered from research (no search ran), read from the learning log.
     // Hook refusals in transcripts are not the whole story: an answer is often given
@@ -172,10 +208,8 @@ fn usage_now() -> anyhow::Result<serde_json::Value> {
         v[key]["answered"] = serde_json::json!(n);
         v[key]["saved_est_tokens"] = serde_json::json!(n * cs_memory::tokens::LOOKUP_TOKENS);
     }
-    add_cache_savings(&mut v, &projects);
-    if let Ok(mut last) = USAGE_LAST.lock() {
-        *last = Some((std::time::Instant::now(), v.clone()));
-    }
+    apply_cache_savings(&mut v, short, &cs_by_day, cs_total);
+    *guard = Some((std::time::Instant::now(), v.clone()));
     Ok(v)
 }
 
@@ -183,15 +217,13 @@ fn usage_now() -> anyhow::Result<serde_json::Value> {
 /// to the dashboard's "saved" counts (`cache_saved_tokens`, `warm_hits`).
 /// Counted only where Claude Code would otherwise cache for 5 minutes (API
 /// key, Bedrock, Vertex): on a Claude subscription it caches for an hour anyway.
-fn add_cache_savings(v: &mut serde_json::Value, projects: &Path) {
-    let short = stack::short_cache_by_default();
+fn apply_cache_savings(
+    v: &mut serde_json::Value,
+    short: bool,
+    by_day: &std::collections::BTreeMap<String, cs_memory::tokens::CacheSaving>,
+    total: cs_memory::tokens::CacheSaving,
+) {
     v["total"]["short_cache_default"] = serde_json::json!(short);
-    let ids = cs_core::config::data_dir().map(|d| cs_session::claude_tab_ids(&d)).unwrap_or_default();
-    let (by_day, total) = if short && !ids.is_empty() {
-        cs_memory::tokens::cache_savings(projects, &ids)
-    } else {
-        Default::default()
-    };
     let today = by_day
         .get(&cs_memory::tokens::local_day(chrono::Utc::now()))
         .copied()
@@ -249,18 +281,87 @@ fn memory_save(name: &str, value: &str) -> anyhow::Result<serde_json::Value> {
 }
 
 /// The learning-memory calls from a phone (`cs_remote`): the same answers as
-/// the desktop's own screens, read from the same store.
+/// the desktop's own screens, read from the same store. Mobile callers may
+/// request slim summaries (`view: "summary"`) and load graph/node details on tap.
 pub fn remote(name: &str, args: &serde_json::Value) -> anyhow::Result<serde_json::Value> {
     match name {
-        "knowledge" => knowledge_now(),
-        "usage" => usage_now(),
+        "knowledge" => {
+            if args["view"].as_str() == Some("summary") {
+                let cfg = Config::load()?;
+                let ledger = cs_memory::Ledger::open(&cfg.ledger_path())?;
+                return cs_memory::knowledge::summary_compact(&ledger);
+            }
+            knowledge_now()
+        }
+        "knowledge_graph" => {
+            let cfg = Config::load()?;
+            let ledger = cs_memory::Ledger::open(&cfg.ledger_path())?;
+            if let Some(q) = args["q"].as_str() {
+                return cs_memory::knowledge::search_graph(&ledger, q);
+            }
+            if args["slim"].as_bool() == Some(true) {
+                return cs_memory::knowledge::graph_slim(&ledger);
+            }
+            let full = cs_memory::knowledge::summary(&ledger)?;
+            Ok(full["graph"].clone())
+        }
+        "knowledge_node" => {
+            let cfg = Config::load()?;
+            let ledger = cs_memory::Ledger::open(&cfg.ledger_path())?;
+            cs_memory::knowledge::node_detail(&ledger, args["id"].as_str().unwrap_or_default())
+        }
+        "usage" => {
+            let v = usage_now(args["force"].as_bool().unwrap_or(false))?;
+            if args["view"].as_str() == Some("summary") {
+                return Ok(serde_json::json!({
+                    "total": v["total"],
+                    "today": v["today"],
+                    "days": [],
+                    "tabs": [],
+                    "summary_only": true,
+                }));
+            }
+            Ok(v)
+        }
         "memory_settings" => settings_now(),
         "memory_set" => memory_save(
             args["name"].as_str().unwrap_or_default(),
             args["value"].as_str().unwrap_or_default(),
         ),
+        "client_log" => client_log(args),
         other => anyhow::bail!("`{other}` is not a learning-memory call"),
     }
+}
+
+/// Most a phone's diagnostics file grows to before it starts over.
+const CLIENT_LOG_MAX: u64 = 4 << 20;
+
+/// The phone web app's diagnostics (`src/diag.ts`): one JSON line per event,
+/// tagged with the phone's build and page load, appended to
+/// `<memory home>/logs/pwa-diag.jsonl` so they can be read on the Mac.
+fn client_log(args: &serde_json::Value) -> anyhow::Result<serde_json::Value> {
+    use std::io::Write;
+    let cfg = Config::load()?;
+    let dir = cfg.home.join("logs");
+    std::fs::create_dir_all(&dir)?;
+    let path = dir.join("pwa-diag.jsonl");
+    if std::fs::metadata(&path).map(|m| m.len() > CLIENT_LOG_MAX).unwrap_or(false) {
+        let _ = std::fs::rename(&path, dir.join("pwa-diag.1.jsonl"));
+    }
+    let lines = args["lines"].as_array().cloned().unwrap_or_default();
+    let mut out = String::new();
+    for line in lines.iter().take(1000) {
+        let mut line = line.clone();
+        if let Some(obj) = line.as_object_mut() {
+            for key in ["build", "page", "device"] {
+                obj.insert(key.into(), args[key].clone());
+            }
+        }
+        out.push_str(&line.to_string());
+        out.push('\n');
+    }
+    std::fs::OpenOptions::new().create(true).append(true).open(&path)?.write_all(out.as_bytes())?;
+    Ok(serde_json::json!({ "written": lines.len().min(1000), "path": path }))
 }
 
 /// How often the saved features are checked for changes made elsewhere

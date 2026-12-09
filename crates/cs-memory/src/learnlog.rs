@@ -262,6 +262,24 @@ pub fn all(ledger: &Ledger) -> Result<Vec<Event>> {
     events_where(ledger, "1", [])
 }
 
+/// Every event belonging to research learnings (those learned without an episode `ref`).
+pub(crate) fn research_events(ledger: &Ledger) -> Result<Vec<Event>> {
+    events_where(
+        ledger,
+        "learning IN (SELECT id FROM events WHERE type = 'learned' AND ref IS NULL)",
+        [],
+    )
+}
+
+/// Map of episode UUID → its lowest learned event ID, in one query.
+pub(crate) fn episode_learnings(ledger: &Ledger) -> Result<HashMap<String, String>> {
+    let mut stmt = ledger
+        .conn()
+        .prepare("SELECT ref, MIN(id) FROM events WHERE type = 'learned' AND ref IS NOT NULL GROUP BY ref")?;
+    let rows = stmt.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))?;
+    Ok(rows.collect::<rusqlite::Result<_>>()?)
+}
+
 pub fn for_learning(ledger: &Ledger, learning: &str) -> Result<Vec<Event>> {
     events_where(ledger, "learning = ?1", [learning])
 }

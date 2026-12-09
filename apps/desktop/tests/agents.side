@@ -251,7 +251,7 @@
         },
         {
           "command": "waitForElementPresent",
-          "target": "css=[data-testid=grading-shadow]:checked",
+          "target": "css=[data-testid=grading-balanced]:checked",
           "value": ""
         },
         {

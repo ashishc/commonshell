@@ -471,6 +471,23 @@ pub(crate) fn legacy_rows(ledger: &Ledger) -> Result<Vec<Research>> {
     Ok(rows.collect::<rusqlite::Result<_>>()?)
 }
 
+/// Research that stands (not superseded or retired), without loading embeddings.
+/// Exact repeats (two peers keeping the same answer) count once: the lowest ID.
+pub(crate) fn current_from_states(states: &std::collections::BTreeMap<String, learnlog::State>) -> Vec<Research> {
+    let mut seen: HashSet<(String, String)> = HashSet::new();
+    let mut out = Vec::new();
+    for (id, st) in states {
+        let Learning::Research(r) = st.learning() else { continue };
+        if !st.current() || !seen.insert((r.question.clone(), r.conclusion.clone())) {
+            continue;
+        }
+        let mut r = r.clone();
+        r.learning = id.clone();
+        out.push(r);
+    }
+    out
+}
+
 /// Research that stands (not superseded or retired), with its embedding.
 /// Exact repeats (two peers keeping the same answer) count once: the lowest ID.
 pub fn current(ledger: &Ledger) -> Result<Vec<(Research, Vec<f32>)>> {
@@ -701,14 +718,17 @@ pub struct ReuseStats {
     pub saved_by_day: std::collections::BTreeMap<String, u64>,
 }
 
-pub fn stats(ledger: &Ledger) -> Result<ReuseStats> {
-    let mut s = ReuseStats { research: current(ledger)?.len() as u64, ..Default::default() };
-    let research: HashSet<String> = learnlog::states(ledger)?
-        .into_iter()
+pub(crate) fn stats_from(
+    events: &[learnlog::Event],
+    states: &std::collections::BTreeMap<String, learnlog::State>,
+) -> ReuseStats {
+    let mut s = ReuseStats { research: current_from_states(states).len() as u64, ..Default::default() };
+    let research: HashSet<&str> = states
+        .iter()
         .filter(|(_, st)| matches!(st.learning(), Learning::Research(_)))
-        .map(|(id, _)| id)
+        .map(|(id, _)| id.as_str())
         .collect();
-    for e in learnlog::all(ledger)? {
+    for e in events {
         if !research.contains(e.learning()) {
             continue;
         }
@@ -732,7 +752,14 @@ pub fn stats(ledger: &Ledger) -> Result<ReuseStats> {
             _ => {}
         }
     }
-    Ok(s)
+    s
+}
+
+pub fn stats(ledger: &Ledger) -> Result<ReuseStats> {
+    learnlog::migrate(ledger)?;
+    let events = learnlog::research_events(ledger)?;
+    let states = learnlog::fold(&events, &learnlog::device(ledger)?);
+    Ok(stats_from(&events, &states))
 }
 
 /// What a tool call looks up on the web, or `None` when it doesn't: a web

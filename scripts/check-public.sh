@@ -30,8 +30,9 @@ check "an old product name" 'hindwise|kiyaan|\bpf-(core|cli|session|web|sync|tea
 check "a private key or token" '-----BEGIN (RSA |EC |OPENSSH )?PRIVATE KEY-----|sk-ant-[a-z0-9]|ghp_[A-Za-z0-9]{20}|AKIA[0-9A-Z]{16}' \
   ':!crates/cs-memory/src/secrets.rs' ':!crates/cs-memory/src/learnlog.rs'
 # Files that stay out of the open-source repository: the Muse connector (closed source,
-# kept in a repository of its own) and internal notes.
-closed=$(git ls-files crates/cs-muse scripts/build-muse-extension.sh '*.mcpb' docs/open-source-validation.md docs/anthropic-letter-draft.md)
+# kept in a repository of its own), internal notes, specs, research and experiments.
+closed=$(git ls-files crates/cs-muse scripts/build-muse-extension.sh '*.mcpb' docs/open-source-validation.md docs/anthropic-letter-draft.md \
+  specs docs/research tests/experiments tools/todo_sync.py)
 if [ -n "$closed" ]; then
   echo "check-public: not for the public repository" >&2
   echo "$closed" >&2

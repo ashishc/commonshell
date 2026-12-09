@@ -91,24 +91,32 @@ fn head(text: &str) -> &str {
 }
 
 /// A topic's name: the words its learnings share that set them apart from
-/// the rest (`group` of `all`, as word sets), most telling first. Words in
+/// the rest (`df` across `total_docs` documents), most telling first. Words in
 /// what a learning says it's about (`heads`) count double.
-fn keywords(group: &[&HashSet<String>], heads: &[HashSet<String>], all: &[HashSet<String>], n: usize) -> String {
-    let mut in_group: HashMap<&String, f64> = HashMap::new();
+fn keywords(
+    group: &[&HashSet<String>],
+    heads: &[HashSet<String>],
+    df: &HashMap<&String, usize>,
+    total_docs: usize,
+    n: usize,
+) -> String {
+    let mut in_group: HashMap<&String, (f64, usize)> = HashMap::new();
     for (words, head) in group.iter().zip(heads) {
         for w in words.iter() {
-            *in_group.entry(w).or_default() += if head.contains(w) { 2.0 } else { 1.0 };
+            let entry = in_group.entry(w).or_default();
+            entry.0 += if head.contains(w) { 2.0 } else { 1.0 };
+            entry.1 += 1;
         }
     }
-    let shared = |w: &String| group.iter().filter(|g| g.contains(w)).count();
-    let total = all.len().max(1) as f64;
+    let min_shared = 2.min(group.len());
+    let total = total_docs.max(1) as f64;
     let mut scored: Vec<(&String, f64)> = in_group
         .into_iter()
         // Shared by at least two of its learnings.
-        .filter(|(w, _)| shared(w) >= 2.min(group.len()))
-        .map(|(w, k)| {
-            let df = all.iter().filter(|a| a.contains(w)).count().max(1) as f64;
-            (w, k * (total / df).ln().max(0.1))
+        .filter(|(_, (_, shared))| *shared >= min_shared)
+        .map(|(w, (k, _))| {
+            let doc_freq = df.get(w).copied().unwrap_or(1).max(1) as f64;
+            (w, k * (total / doc_freq).ln().max(0.1))
         })
         .collect();
     scored.sort_by(|a, b| b.1.total_cmp(&a.1).then_with(|| a.0.cmp(b.0)));
@@ -156,6 +164,37 @@ fn episode_sessions(ledger: &Ledger) -> Result<HashMap<String, String>> {
     Ok(rows.collect::<rusqlite::Result<_>>()?)
 }
 
+/// Cheap ledger watermark used to skip redundant upkeep when nothing changed.
+fn ledger_stamp(ledger: &Ledger) -> Result<(String, i64)> {
+    let c = ledger.conn();
+    let (ep_cnt, ep_max): (i64, i64) = c.query_row(
+        "SELECT COUNT(*), COALESCE(MAX(rowid), 0) FROM episodes",
+        [],
+        |r| Ok((r.get(0)?, r.get(1)?)),
+    )?;
+    let (ev_cnt, ev_max): (i64, i64) = c.query_row(
+        "SELECT COUNT(*), COALESCE(MAX(rowid), 0) FROM events",
+        [],
+        |r| Ok((r.get(0)?, r.get(1)?)),
+    )?;
+    Ok((format!("{ep_cnt}:{ep_max}:{ev_cnt}:{ev_max}"), ep_cnt))
+}
+
+/// Run upkeep only when episodes or events have changed since the last run
+/// (or when `episode_meta` is incomplete). Used on UI reads so opening the
+/// Knowledge screen does not redo O(N²) upkeep when the ledger is unchanged.
+pub fn run_if_needed(ledger: &Ledger) -> Result<bool> {
+    let (stamp, ep_cnt) = ledger_stamp(ledger)?;
+    let meta_cnt: i64 = ledger
+        .conn()
+        .query_row("SELECT COUNT(*) FROM episode_meta", [], |r| r.get(0))?;
+    if meta_cnt == ep_cnt && ledger.get_meta("maintain_stamp")?.as_deref() == Some(stamp.as_str()) {
+        return Ok(false);
+    }
+    run(ledger)?;
+    Ok(true)
+}
+
 /// Run every upkeep job once.
 pub fn run(ledger: &Ledger) -> Result<Report> {
     search::index_pending(ledger)?;
@@ -176,41 +215,63 @@ pub fn run(ledger: &Ledger) -> Result<Report> {
 
     // Duplicates: same space and kind, near-identical. The one with the lowest
     // learning ID stays, so every peer with the same learnings keeps the same one.
-    let mut hash_of: HashMap<String, String> = HashMap::new();
-    for id in episodes.keys() {
-        let h = match crate::learnlog::learning_of_episode(ledger, id)? {
-            Some(h) => h,
-            None => crate::learnlog::learned_episode(ledger, &episodes[id])?,
-        };
-        hash_of.insert(id.clone(), h);
+    let mut hash_of = crate::learnlog::episode_learnings(ledger)?;
+    for (id, ep) in &episodes {
+        if !hash_of.contains_key(id) {
+            let h = crate::learnlog::learned_episode(ledger, ep)?;
+            hash_of.insert(id.clone(), h);
+        }
     }
-    let mut keeper: HashMap<String, String> = HashMap::new();
-    for (i, (a, va)) in vectors.iter().enumerate() {
-        for (b, vb) in &vectors[i + 1..] {
-            let (ea, eb) = (&episodes[a], &episodes[b]);
-            if ea.space != eb.space
-                || ea.kind != eb.kind
-                || cs_core::embed::cosine(va, vb) < DUPLICATE
-            {
-                continue;
+    // Partition by (space, kind) so we only compare compatible episodes, and
+    // merge duplicate components via union-find rooted at the lowest learning ID.
+    let mut buckets: HashMap<(&'static str, &'static str), Vec<usize>> = HashMap::new();
+    for (idx, (id, _)) in vectors.iter().enumerate() {
+        let ep = &episodes[id];
+        buckets.entry((ep.space.as_str(), ep.kind.as_str())).or_default().push(idx);
+    }
+    let mut dup_of: HashMap<String, String> = HashMap::new();
+    for indices in buckets.values() {
+        let m = indices.len();
+        if m < 2 {
+            continue;
+        }
+        let mut parent: Vec<usize> = (0..m).collect();
+        let hashes: Vec<&str> = indices
+            .iter()
+            .map(|&idx| hash_of[&vectors[idx].0].as_str())
+            .collect();
+        fn find(parent: &mut [usize], mut x: usize) -> usize {
+            while parent[x] != x {
+                parent[x] = parent[parent[x]];
+                x = parent[x];
             }
-            // Each joins the group of whichever has the lower hash.
-            let low = |x: &String| keeper.get(x).cloned().unwrap_or_else(|| x.clone());
-            let (ka, kb) = (low(a), low(b));
-            let keep = if hash_of[&ka] <= hash_of[&kb] { ka.clone() } else { kb.clone() };
-            for k in keeper.values_mut() {
-                if *k == ka || *k == kb {
-                    *k = keep.clone();
+            x
+        }
+        for i in 0..m {
+            let va = &vectors[indices[i]].1;
+            for j in (i + 1)..m {
+                let ra = find(&mut parent, i);
+                let rb = find(&mut parent, j);
+                if ra == rb {
+                    continue;
                 }
-            }
-            for x in [a, b, &ka, &kb] {
-                if *x != keep {
-                    keeper.insert(x.clone(), keep.clone());
+                if cs_core::embed::cosine(va, &vectors[indices[j]].1) < DUPLICATE {
+                    continue;
+                }
+                if hashes[ra] <= hashes[rb] {
+                    parent[rb] = ra;
+                } else {
+                    parent[ra] = rb;
                 }
             }
         }
+        for i in 0..m {
+            let r = find(&mut parent, i);
+            if r != i {
+                dup_of.insert(vectors[indices[i]].0.clone(), vectors[indices[r]].0.clone());
+            }
+        }
     }
-    let dup_of: HashMap<String, String> = keeper.into_iter().filter(|(id, k)| id != k).collect();
     report.duplicates = dup_of.len();
 
     // Stale: every file it mentions is gone from its session's project.
@@ -262,12 +323,17 @@ pub fn run(ledger: &Ledger) -> Result<Report> {
     let mut topic_of: HashMap<String, String> = HashMap::new();
     let words: HashMap<&String, HashSet<String>> =
         live.iter().map(|(id, _)| (id, topic_words(&episodes[id].full_text()))).collect();
-    let all_words: Vec<HashSet<String>> = words.values().cloned().collect();
+    let mut df: HashMap<&String, usize> = HashMap::new();
+    for ws in words.values() {
+        for w in ws {
+            *df.entry(w).or_default() += 1;
+        }
+    }
+    let total_docs = words.len();
     for g in &groups {
-        let texts: Vec<String> = g.iter().map(|id| episodes[*id].full_text()).collect();
         let group_words: Vec<&HashSet<String>> = g.iter().map(|id| &words[*id]).collect();
         let heads: Vec<HashSet<String>> = g.iter().map(|id| topic_words(head(&episodes[*id].text))).collect();
-        let label = keywords(&group_words, &heads, &all_words, 3);
+        let label = keywords(&group_words, &heads, &df, total_docs, 3);
         // A topic is two or more learnings; one alone stays with its project.
         if g.len() > 1 && !label.is_empty() {
             for id in g {
@@ -289,25 +355,33 @@ pub fn run(ledger: &Ledger) -> Result<Report> {
             .filter_map(|id| sessions.get(id))
             .collect();
         if g.len() + repeats.len() >= 3 && in_sessions.len() >= 2 {
-            report
-                .suggestions
-                .push((label.clone(), texts.into_iter().take(3).collect()));
+            let texts: Vec<String> = g.iter().take(3).map(|id| episodes[*id].full_text()).collect();
+            report.suggestions.push((label.clone(), texts));
         }
     }
     report.topics = groups.iter().filter(|g| g.len() > 1).count();
 
-    // Write it all.
-    let c = ledger.conn();
-    c.execute("DELETE FROM episode_meta", [])?;
-    for id in episodes.keys() {
-        c.execute(
-            "INSERT INTO episode_meta (uuid, dup_of, stale, topic) VALUES (?1, ?2, ?3, ?4)",
-            params![id, dup_of.get(id), stale.get(id), topic_of.get(id)],
-        )?;
+    // Write it all in a single SQLite transaction instead of one fsync per row.
+    {
+        let c = ledger.conn();
+        let tx = c.unchecked_transaction()?;
+        tx.execute("DELETE FROM episode_meta", [])?;
+        {
+            let mut stmt = tx.prepare_cached(
+                "INSERT INTO episode_meta (uuid, dup_of, stale, topic) VALUES (?1, ?2, ?3, ?4)",
+            )?;
+            for id in episodes.keys() {
+                stmt.execute(params![id, dup_of.get(id), stale.get(id), topic_of.get(id)])?;
+            }
+        }
+        tx.commit()?;
     }
-    report.unsaid = retire_unsaid_guidance(ledger, &episodes, &sessions)?;
+    report.unsaid = retire_unsaid_guidance(ledger, &episodes, &sessions, &hash_of)?;
     // Old research is retired, not deleted: the log keeps what was known.
-    for (r, _) in crate::research::current(ledger)? {
+    crate::learnlog::migrate(ledger)?;
+    let r_events = crate::learnlog::research_events(ledger)?;
+    let r_states = crate::learnlog::fold(&r_events, &crate::learnlog::device(ledger)?);
+    for r in crate::research::current_from_states(&r_states) {
         if r.age_days() >= RESEARCH_KEEP_DAYS {
             crate::learnlog::append(
                 ledger,
@@ -320,6 +394,8 @@ pub fn run(ledger: &Ledger) -> Result<Report> {
             report.research_dropped += 1;
         }
     }
+    let (stamp, _) = ledger_stamp(ledger)?;
+    ledger.set_meta("maintain_stamp", &stamp)?;
     Ok(report)
 }
 
@@ -333,17 +409,32 @@ fn retire_unsaid_guidance(
     ledger: &Ledger,
     episodes: &HashMap<String, Episode>,
     sessions: &HashMap<String, String>,
+    hash_of: &HashMap<String, String>,
 ) -> Result<usize> {
-    let states = crate::learnlog::states(ledger)?;
-    let mut by_session: HashMap<&String, Vec<(&Episode, String)>> = HashMap::new();
+    let checked: HashSet<String> = {
+        let mut stmt = ledger
+            .conn()
+            .prepare("SELECT k FROM meta WHERE k LIKE 'said_checked:%'")?;
+        let rows = stmt.query_map([], |r| r.get::<_, String>(0))?;
+        rows.collect::<rusqlite::Result<_>>()?
+    };
+    let mut candidates: Vec<(&String, &Episode, &String)> = Vec::new();
     for (id, e) in episodes {
         let Some(sid) = sessions.get(id).filter(|_| e.text.starts_with(crate::guidance::PREFIX)) else {
             continue;
         };
-        if ledger.get_meta(&format!("said_checked:{id}"))?.is_some() {
+        if checked.contains(&format!("said_checked:{id}")) {
             continue;
         }
-        let Some(learning) = crate::learnlog::learning_of_episode(ledger, id)? else { continue };
+        candidates.push((sid, e, id));
+    }
+    if candidates.is_empty() {
+        return Ok(0);
+    }
+    let states = crate::learnlog::states(ledger)?;
+    let mut by_session: HashMap<&String, Vec<(&Episode, String)>> = HashMap::new();
+    for (sid, e, id) in candidates {
+        let Some(learning) = hash_of.get(id).cloned() else { continue };
         if states.get(&learning).is_some_and(|s| s.retired.is_some()) {
             continue;
         }
@@ -529,5 +620,10 @@ mod tests {
         assert!(g.stale.is_some());
         // Running again gives the same answer.
         assert_eq!(run(&l).unwrap().duplicates, 1);
+        // Unchanged ledger skips redundant upkeep; adding an episode triggers it again.
+        assert!(!run_if_needed(&l).unwrap());
+        add("A brand new lesson after upkeep", "2026-04-01T00:00:00Z", "s2");
+        assert!(run_if_needed(&l).unwrap());
+        assert!(!run_if_needed(&l).unwrap());
     }
 }
