@@ -1,7 +1,7 @@
 import { Bot, Brain, Info, Minus, MessageSquare, Monitor, Moon, Plus, ShieldCheck, SlidersHorizontal, Smartphone, SquareTerminal, Sun, Users, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { computer } from "../format";
-import { sessions, type AgentInfo, type AgentTasks, type Mode, type Settings } from "../sessions";
+import { sessions, type AgentInfo, type AgentRouting, type AgentTasks, type Mode, type RoutingStrategy, type Settings } from "../sessions";
 import { teamAvailable } from "../team";
 import { setTelemetry, telemetryEnabled, telemetryPanel } from "../telemetry";
 import { TEXT_SCALE_MAX, TEXT_SCALE_MIN, TEXT_SCALE_STEP, desktopTextScale, setDesktopTextScale } from "../theme";
@@ -240,6 +240,105 @@ function AgentTasksCard(props: { value: AgentTasks; /** On a phone: shown, chang
       <Row label="Tasks at once" hint="For each agent. More are refused until one finishes." htmlFor="agent-concurrent">
         {limit("concurrent", 10)}
       </Row>
+      {v.routing && (() => {
+        const r = v.routing;
+        const setRouting = (patch: Partial<AgentRouting>) => props.onChange({ ...v, routing: { ...r, ...patch } });
+        return (
+          <>
+            <Row
+              label="Claude / Antigravity routing"
+              hint={
+                r.strategy === "fallback_only"
+                  ? "Start auto tasks on Claude and hand over to Antigravity only after Claude hits a usage limit."
+                  : r.strategy === "balanced"
+                    ? "Route routine/E2E/heavy work to Antigravity, keep Claude for audits/design, switch proactively before Claude's quota hits 100%, and split parallel tasks."
+                    : "Send auto tasks to Antigravity by default; use Claude only for Claude-strength tasks or explicit agent: claude."
+              }
+              htmlFor="agent-routing-strategy"
+            >
+              <select
+                id="agent-routing-strategy"
+                data-testid="agent-routing-strategy"
+                value={r.strategy}
+                disabled={props.locked || !v.own_agents}
+                onChange={(e) => setRouting({ strategy: e.target.value as RoutingStrategy })}
+                className={`${inputClass} disabled:opacity-60`}
+              >
+                <option value="fallback_only">Fallback only</option>
+                <option value="balanced">Balanced (Claude + Antigravity)</option>
+                <option value="antigravity_first">Antigravity first</option>
+              </select>
+            </Row>
+            {r.strategy !== "fallback_only" && (
+              <>
+                <Row
+                  label="Switch before Claude 5h limit (%)"
+                  hint="Proactively route auto tasks to Antigravity once Claude's 5-hour session usage reaches this percentage."
+                  htmlFor="agent-session-threshold"
+                >
+                  <input
+                    id="agent-session-threshold"
+                    data-testid="agent-session-threshold"
+                    type="number"
+                    min={1}
+                    max={100}
+                    defaultValue={r.claude_session_threshold}
+                    disabled={props.locked || !v.own_agents}
+                    onBlur={(e) => {
+                      const n = Math.min(100, Math.max(1, Math.round(Number(e.target.value)) || 75));
+                      e.target.value = String(n);
+                      if (n !== r.claude_session_threshold) setRouting({ claude_session_threshold: n });
+                    }}
+                    className={`${inputClass} w-20 text-right disabled:opacity-60`}
+                  />
+                </Row>
+                <Row
+                  label="Switch before Claude 7d limit (%)"
+                  hint="Proactively route auto tasks to Antigravity once Claude's weekly usage reaches this percentage."
+                  htmlFor="agent-weekly-threshold"
+                >
+                  <input
+                    id="agent-weekly-threshold"
+                    data-testid="agent-weekly-threshold"
+                    type="number"
+                    min={1}
+                    max={100}
+                    defaultValue={r.claude_weekly_threshold}
+                    disabled={props.locked || !v.own_agents}
+                    onBlur={(e) => {
+                      const n = Math.min(100, Math.max(1, Math.round(Number(e.target.value)) || 80));
+                      e.target.value = String(n);
+                      if (n !== r.claude_weekly_threshold) setRouting({ claude_weekly_threshold: n });
+                    }}
+                    className={`${inputClass} w-20 text-right disabled:opacity-60`}
+                  />
+                </Row>
+                <Row
+                  label="Max parallel Claude tasks"
+                  hint="Additional concurrent auto tasks automatically split to Antigravity."
+                  htmlFor="agent-max-claude-concurrent"
+                >
+                  <input
+                    id="agent-max-claude-concurrent"
+                    data-testid="agent-max-claude-concurrent"
+                    type="number"
+                    min={1}
+                    max={10}
+                    defaultValue={r.max_claude_concurrent}
+                    disabled={props.locked || !v.own_agents}
+                    onBlur={(e) => {
+                      const n = Math.min(10, Math.max(1, Math.round(Number(e.target.value)) || 1));
+                      e.target.value = String(n);
+                      if (n !== r.max_claude_concurrent) setRouting({ max_claude_concurrent: n });
+                    }}
+                    className={`${inputClass} w-20 text-right disabled:opacity-60`}
+                  />
+                </Row>
+              </>
+            )}
+          </>
+        );
+      })()}
     </Card>
   );
 }

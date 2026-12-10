@@ -10,8 +10,12 @@
 //! transcript) log their usage to `usage.jsonl` in the memory home.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
+use std::io::BufRead;
 use std::path::{Path, PathBuf};
+use std::sync::Mutex;
+use std::time::UNIX_EPOCH;
 
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::Config;
@@ -21,7 +25,7 @@ const IDLE_SECS: i64 = 5 * 60;
 /// What Commonshell's research hook says when it stops a lookup.
 const SKIP_MARK: &str = "Not looked up again";
 
-#[derive(Debug, Default, Clone, PartialEq)]
+#[derive(Debug, Default, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Tally {
     pub requests: u64,
     /// Requests by subagents (their own transcripts), counted in `requests` too.
@@ -98,23 +102,6 @@ fn usage_tokens(u: &Value) -> (u64, u64, u64) {
     (n("input_tokens"), n("cache_creation_input_tokens"), n("cache_read_input_tokens"))
 }
 
-/// Whether a user line is something a person typed (not a tool result or a system note).
-fn is_prompt(v: &Value) -> bool {
-    if v["type"] != "user" || v["isMeta"] == true || v["isSidechain"] == true {
-        return false;
-    }
-    match &v["message"]["content"] {
-        Value::String(s) => !s.trim_start().starts_with('<') && !s.trim().is_empty(),
-        Value::Array(b) => {
-            !b.iter().any(|x| x["type"] == "tool_result")
-                && b.iter().any(|x| {
-                    x["type"] == "text" && !x["text"].as_str().unwrap_or_default().trim_start().starts_with('<')
-                })
-        }
-        _ => false,
-    }
-}
-
 /// What a web search result adds to the context, on average: the assumption
 /// behind the "tokens saved" estimate (each lookup answered from memory is a
 /// search that didn't run).
@@ -125,109 +112,284 @@ pub fn local_day(t: chrono::DateTime<chrono::Utc>) -> String {
     t.with_timezone(&chrono::Local).format("%Y-%m-%d").to_string()
 }
 
-/// Totals for one transcript, by day.
-pub fn tally_transcript(jsonl: &str, subagent: bool) -> BTreeMap<String, Tally> {
-    let mut days: BTreeMap<String, Tally> = BTreeMap::new();
-    let mut seen_req: HashSet<String> = HashSet::new();
-    let mut last_at: Option<chrono::DateTime<chrono::Utc>> = None;
-    let mut active_prev: Option<chrono::DateTime<chrono::Utc>> = None;
-    let mut first = true;
-    // Tool calls by id, and the calls a hook refused (name + input).
-    let mut calls: HashMap<String, String> = HashMap::new();
-    let mut refused: HashSet<String> = HashSet::new();
-    for raw in jsonl.lines() {
-        let Ok(v) = serde_json::from_str::<Value>(raw) else { continue };
-        let at = v["timestamp"]
-            .as_str()
-            .and_then(|t| chrono::DateTime::parse_from_rfc3339(t).ok())
-            .map(|t| t.with_timezone(&chrono::Utc));
-        let day = at.map(local_day).unwrap_or_else(|| "unknown".into());
-        // Active time: the main thread's own records, gaps under the idle limit.
-        if let (Some(now), Some(prev), false) = (at, active_prev, subagent) {
-            let gap = (now - prev).num_seconds();
-            if (1..=IDLE_SECS).contains(&gap) {
-                days.entry(day.clone()).or_default().active_secs += gap as u64;
-            }
+/// Cached local-day formatter: transcript lines are chronological, so avoiding
+/// `format!("%Y-%m-%d")` on every line removes almost all day-string allocations.
+struct DayFmt {
+    last: Option<(chrono::NaiveDate, String)>,
+}
+
+impl DayFmt {
+    fn new() -> Self {
+        Self { last: None }
+    }
+    fn day(&mut self, at: Option<chrono::DateTime<chrono::Utc>>) -> &str {
+        let Some(t) = at else {
+            return "unknown";
+        };
+        let d = t.with_timezone(&chrono::Local).date_naive();
+        if self.last.as_ref().is_none_or(|(prev, _)| *prev != d) {
+            self.last = Some((d, d.format("%Y-%m-%d").to_string()));
         }
-        if !subagent && at.is_some() {
-            active_prev = at;
+        &self.last.as_ref().unwrap().1
+    }
+}
+
+#[derive(Deserialize)]
+struct CacheCreationObj {
+    #[serde(default)]
+    ephemeral_1h_input_tokens: u64,
+}
+
+#[derive(Deserialize)]
+struct UsageObj {
+    #[serde(default)]
+    input_tokens: u64,
+    #[serde(default)]
+    cache_creation_input_tokens: u64,
+    #[serde(default)]
+    cache_read_input_tokens: u64,
+    #[serde(default)]
+    cache_creation: Option<CacheCreationObj>,
+}
+
+#[derive(Deserialize)]
+struct FastMessage<'a> {
+    #[serde(borrow)]
+    id: Option<&'a str>,
+    usage: Option<UsageObj>,
+}
+
+#[derive(Deserialize)]
+struct FastLine<'a> {
+    #[serde(rename = "type", borrow)]
+    kind: Option<&'a str>,
+    #[serde(borrow)]
+    timestamp: Option<&'a str>,
+    #[serde(rename = "isMeta", default)]
+    is_meta: bool,
+    #[serde(rename = "isSidechain", default)]
+    is_sidechain: bool,
+    #[serde(rename = "requestId", borrow)]
+    request_id: Option<&'a str>,
+    message: Option<FastMessage<'a>>,
+}
+
+#[derive(Deserialize)]
+struct PromptBlock<'a> {
+    #[serde(rename = "type", borrow)]
+    kind: Option<&'a str>,
+    #[serde(default)]
+    text: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum PromptContent<'a> {
+    Str(String),
+    #[serde(borrow)]
+    Arr(Vec<PromptBlock<'a>>),
+    Other(serde::de::IgnoredAny),
+}
+
+#[derive(Deserialize)]
+struct PromptMessage<'a> {
+    #[serde(borrow)]
+    content: Option<PromptContent<'a>>,
+}
+
+#[derive(Deserialize)]
+struct PromptLine<'a> {
+    #[serde(borrow)]
+    message: Option<PromptMessage<'a>>,
+}
+
+fn is_prompt_fast(raw: &str) -> bool {
+    let Ok(pl) = serde_json::from_str::<PromptLine>(raw) else { return false };
+    let Some(content) = pl.message.and_then(|m| m.content) else { return false };
+    match content {
+        PromptContent::Str(s) => !s.trim_start().starts_with('<') && !s.trim().is_empty(),
+        PromptContent::Arr(b) => {
+            !b.iter().any(|x| x.kind == Some("tool_result"))
+                && b.iter().any(|x| {
+                    x.kind == Some("text") && !x.text.as_deref().unwrap_or_default().trim_start().starts_with('<')
+                })
         }
-        if is_prompt(&v) && !subagent {
-            days.entry(day.clone()).or_default().prompts += 1;
-        }
-        let content = &v["message"]["content"];
-        if v["type"] == "assistant" {
-            for b in content.as_array().into_iter().flatten() {
-                if b["type"] == "tool_use" {
-                    let key = format!("{} {}", b["name"].as_str().unwrap_or_default(), b["input"]);
-                    if refused.contains(&key) {
-                        days.entry(day.clone()).or_default().retried += 1;
-                        refused.remove(&key);
-                    }
-                    calls.insert(b["id"].as_str().unwrap_or_default().to_string(), key);
-                }
-            }
-            let req = v["requestId"]
-                .as_str()
-                .or(v["message"]["id"].as_str())
-                .unwrap_or_default()
-                .to_string();
-            let u = &v["message"]["usage"];
-            if req.is_empty() || u.is_null() || !seen_req.insert(req) {
-                continue;
-            }
-            let (input, write, read) = usage_tokens(u);
-            let ctx = input + write + read;
-            if ctx == 0 {
-                continue;
-            }
-            let t = days.entry(day).or_default();
-            t.requests += 1;
-            if subagent {
-                t.subagent_requests += 1;
-            }
-            t.context += ctx;
-            t.cache_read += read;
-            t.cache_write += write;
-            if read * 2 < ctx {
-                t.misses += 1;
-                if first {
-                    t.cold_misses += 1;
-                } else if let (Some(a), Some(b)) = (last_at, at)
-                    && (b - a).num_seconds() > IDLE_SECS
-                {
-                    t.idle_misses += 1;
-                }
-            }
-            first = false;
-            if at.is_some() {
-                last_at = at;
-            }
-        } else if v["type"] == "user" {
-            for b in content.as_array().into_iter().flatten() {
-                if b["type"] != "tool_result" {
-                    continue;
-                }
-                let text = match &b["content"] {
-                    Value::String(s) => s.clone(),
-                    other => other.to_string(),
-                };
-                if !text.contains("hook error:") && !text.contains("blocked by hook") {
-                    continue;
-                }
-                let t = days.entry(day.clone()).or_default();
-                if text.contains(SKIP_MARK) {
-                    t.skipped += 1;
-                } else {
-                    t.denied += 1;
-                }
-                if let Some(k) = calls.get(b["tool_use_id"].as_str().unwrap_or_default()) {
-                    refused.insert(k.clone());
-                }
-            }
+        PromptContent::Other(_) => false,
+    }
+}
+
+/// Single-pass tally + cache-saving state machine over transcript lines.
+struct TranscriptAcc {
+    subagent: bool,
+    days: BTreeMap<String, Tally>,
+    cache_days: BTreeMap<String, CacheSaving>,
+    seen_req: HashSet<String>,
+    last_at: Option<chrono::DateTime<chrono::Utc>>,
+    cache_last_at: Option<chrono::DateTime<chrono::Utc>>,
+    active_prev: Option<chrono::DateTime<chrono::Utc>>,
+    first: bool,
+    calls: HashMap<String, String>,
+    refused: HashSet<String>,
+    day_fmt: DayFmt,
+}
+
+impl TranscriptAcc {
+    fn new(subagent: bool) -> Self {
+        Self {
+            subagent,
+            days: BTreeMap::new(),
+            cache_days: BTreeMap::new(),
+            seen_req: HashSet::new(),
+            last_at: None,
+            cache_last_at: None,
+            active_prev: None,
+            first: true,
+            calls: HashMap::new(),
+            refused: HashSet::new(),
+            day_fmt: DayFmt::new(),
         }
     }
-    days
+
+    fn feed(&mut self, raw: &str) {
+        let Ok(fl) = serde_json::from_str::<FastLine>(raw) else { return };
+        let at = fl
+            .timestamp
+            .and_then(|t| chrono::DateTime::parse_from_rfc3339(t).ok())
+            .map(|t| t.with_timezone(&chrono::Utc));
+        let day = self.day_fmt.day(at).to_string();
+        // Active time: the main thread's own records, gaps under the idle limit.
+        if let (Some(now), Some(prev), false) = (at, self.active_prev, self.subagent) {
+            let gap = (now - prev).num_seconds();
+            if (1..=IDLE_SECS).contains(&gap) {
+                self.days.entry(day.clone()).or_default().active_secs += gap as u64;
+            }
+        }
+        if !self.subagent && at.is_some() {
+            self.active_prev = at;
+        }
+        match fl.kind {
+            Some("assistant") => {
+                // Only parse `content` when this line actually has a tool_use block.
+                if raw.contains("\"tool_use\"")
+                    && let Ok(v) = serde_json::from_str::<Value>(raw)
+                {
+                    for b in v["message"]["content"].as_array().into_iter().flatten() {
+                        if b["type"] == "tool_use" {
+                            let key = format!("{} {}", b["name"].as_str().unwrap_or_default(), b["input"]);
+                            if self.refused.contains(&key) {
+                                self.days.entry(day.clone()).or_default().retried += 1;
+                                self.refused.remove(&key);
+                            }
+                            self.calls.insert(b["id"].as_str().unwrap_or_default().to_string(), key);
+                        }
+                    }
+                }
+                let req = fl.request_id.or_else(|| fl.message.as_ref().and_then(|m| m.id)).unwrap_or_default();
+                let Some(u) = fl.message.as_ref().and_then(|m| m.usage.as_ref()) else { return };
+                if req.is_empty() || !self.seen_req.insert(req.to_string()) {
+                    return;
+                }
+                let (input, write, read) = (u.input_tokens, u.cache_creation_input_tokens, u.cache_read_input_tokens);
+                // Cache saving (matches `cache_saving` semantics even when ctx == 0).
+                if !self.subagent {
+                    let cd = self.cache_days.entry(day.clone()).or_default();
+                    cd.write_1h += u.cache_creation.as_ref().map(|c| c.ephemeral_1h_input_tokens).unwrap_or(0);
+                    if let (Some(a), Some(b)) = (self.cache_last_at, at) {
+                        let gap = (b - a).num_seconds();
+                        if gap > IDLE_SECS && gap <= HOUR_SECS && read * 2 >= input + write + read && read > 0 {
+                            cd.warm_hits += 1;
+                            cd.warm_tokens += read;
+                        }
+                    }
+                    if at.is_some() {
+                        self.cache_last_at = at;
+                    }
+                }
+                let ctx = input + write + read;
+                if ctx == 0 {
+                    return;
+                }
+                let t = self.days.entry(day).or_default();
+                t.requests += 1;
+                if self.subagent {
+                    t.subagent_requests += 1;
+                }
+                t.context += ctx;
+                t.cache_read += read;
+                t.cache_write += write;
+                if read * 2 < ctx {
+                    t.misses += 1;
+                    if self.first {
+                        t.cold_misses += 1;
+                    } else if let (Some(a), Some(b)) = (self.last_at, at)
+                        && (b - a).num_seconds() > IDLE_SECS
+                    {
+                        t.idle_misses += 1;
+                    }
+                }
+                self.first = false;
+                if at.is_some() {
+                    self.last_at = at;
+                }
+            }
+            Some("user") => {
+                if !fl.is_meta && !fl.is_sidechain && !self.subagent && is_prompt_fast(raw) {
+                    self.days.entry(day.clone()).or_default().prompts += 1;
+                }
+                if (raw.contains("hook error:") || raw.contains("blocked by hook"))
+                    && let Ok(v) = serde_json::from_str::<Value>(raw)
+                {
+                    for b in v["message"]["content"].as_array().into_iter().flatten() {
+                        if b["type"] != "tool_result" {
+                            continue;
+                        }
+                        let text = match &b["content"] {
+                            Value::String(s) => s.clone(),
+                            other => other.to_string(),
+                        };
+                        if !text.contains("hook error:") && !text.contains("blocked by hook") {
+                            continue;
+                        }
+                        let t = self.days.entry(day.clone()).or_default();
+                        if text.contains(SKIP_MARK) {
+                            t.skipped += 1;
+                        } else {
+                            t.denied += 1;
+                        }
+                        if let Some(k) = self.calls.get(b["tool_use_id"].as_str().unwrap_or_default()) {
+                            self.refused.insert(k.clone());
+                        }
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
+fn tally_file_both(path: &Path, subagent: bool) -> Option<(BTreeMap<String, Tally>, BTreeMap<String, CacheSaving>)> {
+    let f = std::fs::File::open(path).ok()?;
+    let mut reader = std::io::BufReader::with_capacity(64 * 1024, f);
+    let mut acc = TranscriptAcc::new(subagent);
+    let mut buf = String::new();
+    loop {
+        buf.clear();
+        match reader.read_line(&mut buf) {
+            Ok(0) => break,
+            Ok(_) => acc.feed(buf.trim_end_matches(['\r', '\n'])),
+            Err(_) => break,
+        }
+    }
+    Some((acc.days, acc.cache_days))
+}
+
+/// Totals for one transcript, by day.
+pub fn tally_transcript(jsonl: &str, subagent: bool) -> BTreeMap<String, Tally> {
+    let mut acc = TranscriptAcc::new(subagent);
+    for raw in jsonl.lines() {
+        acc.feed(raw);
+    }
+    acc.days
 }
 
 /// Summaries Commonshell ran, by day, from `usage.jsonl`.
@@ -282,7 +444,7 @@ fn transcripts(dir: &Path, out: &mut Vec<PathBuf>) {
 }
 
 /// What Commonshell's longer cache saved in one Claude conversation, by day.
-#[derive(Debug, Default, Clone, Copy, PartialEq)]
+#[derive(Debug, Default, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct CacheSaving {
     /// Requests that read their cache after a break of 5 to 60 minutes: with
     /// the 5-minute cache they would have written all of it again.
@@ -315,39 +477,86 @@ const HOUR_SECS: i64 = 60 * 60;
 
 /// [`CacheSaving`] for one transcript, by local day.
 pub fn cache_saving(jsonl: &str) -> BTreeMap<String, CacheSaving> {
-    let mut days: BTreeMap<String, CacheSaving> = BTreeMap::new();
-    let mut seen: HashSet<String> = HashSet::new();
-    let mut last_at: Option<chrono::DateTime<chrono::Utc>> = None;
+    let mut acc = TranscriptAcc::new(false);
     for raw in jsonl.lines() {
-        let Ok(v) = serde_json::from_str::<Value>(raw) else { continue };
-        if v["type"] != "assistant" {
-            continue;
+        acc.feed(raw);
+    }
+    acc.cache_days
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+struct CachedTranscript {
+    len: u64,
+    mtime_secs: i64,
+    mtime_nanos: u32,
+    subagent: bool,
+    days: BTreeMap<String, Tally>,
+    cache_days: BTreeMap<String, CacheSaving>,
+}
+
+#[derive(Debug, Default, Serialize, Deserialize)]
+struct FileCache {
+    version: u32,
+    tz_offset: i32,
+    entries: HashMap<String, CachedTranscript>,
+}
+
+const CACHE_VERSION: u32 = 1;
+
+static MEM_CACHE: Mutex<Option<FileCache>> = Mutex::new(None);
+
+fn current_tz_offset() -> i32 {
+    chrono::Local::now().offset().local_minus_utc()
+}
+
+fn file_sig(path: &Path) -> Option<(u64, i64, u32)> {
+    let meta = std::fs::metadata(path).ok()?;
+    let dur = meta.modified().ok()?.duration_since(UNIX_EPOCH).ok()?;
+    Some((meta.len(), dur.as_secs() as i64, dur.subsec_nanos()))
+}
+
+fn load_cache(cache_path: Option<&Path>, tz_offset: i32) -> FileCache {
+    if let Ok(guard) = MEM_CACHE.lock()
+        && let Some(c) = guard.as_ref()
+        && c.version == CACHE_VERSION
+        && c.tz_offset == tz_offset
+    {
+        return FileCache {
+            version: c.version,
+            tz_offset: c.tz_offset,
+            entries: c.entries.clone(),
+        };
+    }
+    if let Some(p) = cache_path
+        && let Ok(bytes) = std::fs::read(p)
+        && let Ok(c) = serde_json::from_slice::<FileCache>(&bytes)
+        && c.version == CACHE_VERSION
+        && c.tz_offset == tz_offset
+    {
+        return c;
+    }
+    FileCache {
+        version: CACHE_VERSION,
+        tz_offset,
+        entries: HashMap::new(),
+    }
+}
+
+fn save_cache(cache_path: Option<&Path>, cache: FileCache) {
+    if let Some(p) = cache_path {
+        if let Some(parent) = p.parent() {
+            let _ = std::fs::create_dir_all(parent);
         }
-        let u = &v["message"]["usage"];
-        let req = v["requestId"].as_str().or(v["message"]["id"].as_str()).unwrap_or_default();
-        if req.is_empty() || u.is_null() || !seen.insert(req.to_string()) {
-            continue;
-        }
-        let at = v["timestamp"]
-            .as_str()
-            .and_then(|t| chrono::DateTime::parse_from_rfc3339(t).ok())
-            .map(|t| t.with_timezone(&chrono::Utc));
-        let day = at.map(local_day).unwrap_or_else(|| "unknown".into());
-        let (input, write, read) = usage_tokens(u);
-        let d = days.entry(day).or_default();
-        d.write_1h += u["cache_creation"]["ephemeral_1h_input_tokens"].as_u64().unwrap_or(0);
-        if let (Some(a), Some(b)) = (last_at, at) {
-            let gap = (b - a).num_seconds();
-            if gap > IDLE_SECS && gap <= HOUR_SECS && read * 2 >= input + write + read && read > 0 {
-                d.warm_hits += 1;
-                d.warm_tokens += read;
+        if let Ok(bytes) = serde_json::to_vec(&cache) {
+            let tmp = p.with_extension(format!("tmp.{}", std::process::id()));
+            if std::fs::write(&tmp, bytes).is_ok() {
+                let _ = std::fs::rename(&tmp, p);
             }
         }
-        if at.is_some() {
-            last_at = at;
-        }
     }
-    days
+    if let Ok(mut guard) = MEM_CACHE.lock() {
+        *guard = Some(cache);
+    }
 }
 
 /// [`cache_saving`] over the transcripts of the sessions in `ids` (file name
@@ -355,22 +564,121 @@ pub fn cache_saving(jsonl: &str) -> BTreeMap<String, CacheSaving> {
 pub fn cache_savings(projects: &Path, ids: &HashSet<String>) -> (BTreeMap<String, CacheSaving>, CacheSaving) {
     let mut files = Vec::new();
     transcripts(projects, &mut files);
+    let targets: Vec<PathBuf> = files
+        .into_iter()
+        .filter(|f| {
+            // Subagents' own transcripts sit in `<id>/subagents/`: they rarely
+            // pause, and their cache lifetime is their own.
+            let stem = f.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+            ids.contains(&stem)
+        })
+        .collect();
+    let tz = current_tz_offset();
+    let mut cache = load_cache(None, tz);
+    let mut to_parse: Vec<(PathBuf, String, u64, i64, u32)> = Vec::new();
     let mut by_day: BTreeMap<String, CacheSaving> = BTreeMap::new();
     let mut total = CacheSaving::default();
-    for f in files {
-        // Subagents' own transcripts sit in `<id>/subagents/`: they rarely
-        // pause, and their cache lifetime is their own.
-        let stem = f.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
-        if !ids.contains(&stem) {
-            continue;
-        }
-        let Ok(text) = std::fs::read_to_string(&f) else { continue };
-        for (day, c) in cache_saving(&text) {
-            by_day.entry(day).or_default().add(&c);
-            total.add(&c);
+    for f in targets {
+        let key = f.to_string_lossy().into_owned();
+        let Some((len, ms, mn)) = file_sig(&f) else { continue };
+        if let Some(hit) = cache.entries.get(&key)
+            && !hit.subagent
+            && hit.len == len
+            && hit.mtime_secs == ms
+            && hit.mtime_nanos == mn
+        {
+            for (day, c) in &hit.cache_days {
+                by_day.entry(day.clone()).or_default().add(c);
+                total.add(c);
+            }
+        } else {
+            to_parse.push((f, key, len, ms, mn));
         }
     }
+    if !to_parse.is_empty() {
+        let parsed = parse_batch(&to_parse, false);
+        for (key, entry) in parsed {
+            for (day, c) in &entry.cache_days {
+                by_day.entry(day.clone()).or_default().add(c);
+                total.add(c);
+            }
+            cache.entries.insert(key, entry);
+        }
+        save_cache(None, cache);
+    }
     (by_day, total)
+}
+
+fn parse_batch(items: &[(PathBuf, String, u64, i64, u32)], subagent_flag: bool) -> Vec<(String, CachedTranscript)> {
+    parse_batch_with_flags(
+        &items
+            .iter()
+            .map(|(p, k, l, ms, mn)| (p.clone(), k.clone(), *l, *ms, *mn, subagent_flag))
+            .collect::<Vec<_>>(),
+    )
+}
+
+fn parse_batch_with_flags(
+    items: &[(PathBuf, String, u64, i64, u32, bool)],
+) -> Vec<(String, CachedTranscript)> {
+    let threads = std::thread::available_parallelism()
+        .map(|n| n.get())
+        .unwrap_or(4)
+        .min(8)
+        .min(items.len().max(1));
+    if threads <= 1 || items.len() <= 2 {
+        return items
+            .iter()
+            .filter_map(|(path, key, len, ms, mn, subagent)| {
+                let (days, cache_days) = tally_file_both(path, *subagent)?;
+                Some((
+                    key.clone(),
+                    CachedTranscript {
+                        len: *len,
+                        mtime_secs: *ms,
+                        mtime_nanos: *mn,
+                        subagent: *subagent,
+                        days,
+                        cache_days,
+                    },
+                ))
+            })
+            .collect();
+    }
+    let chunk_size = items.len().div_ceil(threads);
+    let mut out = Vec::with_capacity(items.len());
+    std::thread::scope(|s| {
+        let handles: Vec<_> = items
+            .chunks(chunk_size)
+            .map(|chunk| {
+                s.spawn(move || {
+                    chunk
+                        .iter()
+                        .filter_map(|(path, key, len, ms, mn, subagent)| {
+                            let (days, cache_days) = tally_file_both(path, *subagent)?;
+                            Some((
+                                key.clone(),
+                                CachedTranscript {
+                                    len: *len,
+                                    mtime_secs: *ms,
+                                    mtime_nanos: *mn,
+                                    subagent: *subagent,
+                                    days,
+                                    cache_days,
+                                },
+                            ))
+                        })
+                        .collect::<Vec<_>>()
+                })
+            })
+            .collect();
+        for h in handles {
+            if let Ok(part) = h.join() {
+                out.extend(part);
+            }
+        }
+    });
+    out
 }
 
 /// Every transcript under `projects`, plus the summaries logged in `usage`.
@@ -380,6 +688,20 @@ pub fn report(projects: &Path, usage: &Path) -> Report {
 
 /// [`report`] for the project folders `keep` accepts, with summaries from each of `usage`.
 pub fn report_where(projects: &Path, usage: &[&Path], keep: impl Fn(&str) -> bool) -> Report {
+    let (r, _, _) = report_cached(projects, usage, None, None, keep);
+    r
+}
+
+/// Single-pass report + optional [`CacheSaving`] tally, reusing an incremental
+/// per-file cache (in memory and optionally on disk at `cache_path`) keyed by
+/// each transcript's `(size, mtime)`. Unchanged transcripts are never re-read.
+pub fn report_cached(
+    projects: &Path,
+    usage: &[&Path],
+    cache_path: Option<&Path>,
+    cache_ids: Option<&HashSet<String>>,
+    keep: impl Fn(&str) -> bool,
+) -> (Report, BTreeMap<String, CacheSaving>, CacheSaving) {
     let mut files = Vec::new();
     transcripts(projects, &mut files);
     files.retain(|f| {
@@ -389,30 +711,88 @@ pub fn report_where(projects: &Path, usage: &[&Path], keep: impl Fn(&str) -> boo
             .is_some_and(|c| keep(&c.as_os_str().to_string_lossy()))
     });
     files.sort();
-    let mut r = Report::default();
-    let mut tabs: BTreeMap<String, (String, String, Tally)> = BTreeMap::new();
+
+    let tz = current_tz_offset();
+    let mut cache = load_cache(cache_path, tz);
+    let mut to_parse: Vec<(PathBuf, String, u64, i64, u32, bool)> = Vec::new();
+    let mut file_meta: Vec<(PathBuf, String, String, String, bool)> = Vec::with_capacity(files.len());
+    let mut live_keys: HashSet<String> = HashSet::with_capacity(files.len());
+
     for f in files {
-        let Ok(text) = std::fs::read_to_string(&f) else { continue };
         let rel = f.strip_prefix(projects).unwrap_or(&f);
         let mut parts = rel.components().map(|c| c.as_os_str().to_string_lossy().to_string());
         let project = parts.next().unwrap_or_default();
         let subagent = rel.components().any(|c| c.as_os_str() == "subagents");
-        // A subagent's transcript counts toward the tab that started it.
         let tab = if subagent {
             parts.next().unwrap_or_default()
         } else {
             f.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_default()
         };
-        let days = tally_transcript(&text, subagent);
-        let entry = tabs.entry(tab).or_insert_with(|| (project.clone(), String::new(), Tally::default()));
-        for (day, t) in days {
-            if entry.1.is_empty() || day < entry.1 {
-                entry.1 = day.clone();
-            }
-            entry.2.add(&t);
-            r.by_day.entry(day).or_default().add(&t);
+        let key = f.to_string_lossy().into_owned();
+        let Some((len, ms, mn)) = file_sig(&f) else { continue };
+        live_keys.insert(key.clone());
+        let hit = cache.entries.get(&key).is_some_and(|e| {
+            e.subagent == subagent && e.len == len && e.mtime_secs == ms && e.mtime_nanos == mn
+        });
+        if !hit {
+            to_parse.push((f.clone(), key.clone(), len, ms, mn, subagent));
+        }
+        file_meta.push((f, key, project, tab, subagent));
+    }
+
+    let mut dirty = false;
+    if !to_parse.is_empty() {
+        for (key, entry) in parse_batch_with_flags(&to_parse) {
+            cache.entries.insert(key, entry);
+        }
+        dirty = true;
+    }
+    // Prune deleted transcripts only when scanning the full projects dir.
+    if cache_path.is_some() {
+        let before = cache.entries.len();
+        cache.entries.retain(|k, _| live_keys.contains(k));
+        if cache.entries.len() != before {
+            dirty = true;
         }
     }
+
+    let mut r = Report::default();
+    let mut tabs: BTreeMap<String, (String, String, Tally)> = BTreeMap::new();
+    let mut cs_by_day: BTreeMap<String, CacheSaving> = BTreeMap::new();
+    let mut cs_total = CacheSaving::default();
+
+    for (f, key, project, tab, subagent) in &file_meta {
+        let Some(cached) = cache.entries.get(key) else { continue };
+        let entry = tabs
+            .entry(tab.clone())
+            .or_insert_with(|| (project.clone(), String::new(), Tally::default()));
+        for (day, t) in &cached.days {
+            if entry.1.is_empty() || *day < entry.1 {
+                entry.1 = day.clone();
+            }
+            entry.2.add(t);
+            r.by_day.entry(day.clone()).or_default().add(t);
+        }
+        if !*subagent
+            && let Some(ids) = cache_ids
+            && let Some(stem) = f.file_stem().map(|s| s.to_string_lossy())
+            && ids.contains(stem.as_ref())
+        {
+            for (day, c) in &cached.cache_days {
+                cs_by_day.entry(day.clone()).or_default().add(c);
+                cs_total.add(c);
+            }
+        }
+    }
+
+    if dirty || (cache_path.is_some() && !cache_path.unwrap().exists()) {
+        save_cache(cache_path, cache);
+    } else if let Ok(mut guard) = MEM_CACHE.lock()
+        && guard.is_none()
+    {
+        *guard = Some(cache);
+    }
+
     for u in usage {
         for (day, t) in tally_summaries(u) {
             r.by_day.entry(day).or_default().add(&t);
@@ -424,7 +804,7 @@ pub fn report_where(projects: &Path, usage: &[&Path], keep: impl Fn(&str) -> boo
     let mut by_tab: Vec<_> = tabs.into_iter().map(|(id, (p, d, t))| (id, p, d, t)).collect();
     by_tab.sort_by_key(|a| std::cmp::Reverse(a.3.context));
     r.by_tab = by_tab;
-    r
+    (r, cs_by_day, cs_total)
 }
 
 fn tally_json(t: &Tally) -> Value {
@@ -614,5 +994,41 @@ mod tests {
         // Subagents run alongside the main thread: not counted twice.
         let sub = tally_transcript(&t, true);
         assert!(sub.values().all(|d| d.active_secs == 0));
+    }
+
+    #[test]
+    fn report_cached_reuses_unchanged_files_and_invalidates_on_append() {
+        let dir = tempfile::tempdir().unwrap();
+        let proj = dir.path().join("projects").join("demo");
+        std::fs::create_dir_all(&proj).unwrap();
+        let tr = proj.join("tab1.jsonl");
+        let l1 = json!({"type": "assistant", "requestId": "r1", "timestamp": "2026-11-17T10:00:00Z", "message": {"usage": {
+            "input_tokens": 2, "cache_creation_input_tokens": 1000, "cache_read_input_tokens": 0,
+            "cache_creation": {"ephemeral_1h_input_tokens": 1000}}}}).to_string();
+        std::fs::write(&tr, format!("{l1}\n")).unwrap();
+        let cache = dir.path().join("cache/tallies.json");
+        let ids: HashSet<String> = ["tab1".into()].into_iter().collect();
+
+        let (r1, _, c1) = report_cached(&dir.path().join("projects"), &[], Some(&cache), Some(&ids), |_| true);
+        assert_eq!(r1.total.requests, 1);
+        assert_eq!(r1.total.context, 1002);
+        assert_eq!(c1.write_1h, 1000);
+        assert!(cache.exists());
+
+        // Warm hit: same totals.
+        let (r2, _, c2) = report_cached(&dir.path().join("projects"), &[], Some(&cache), Some(&ids), |_| true);
+        assert_eq!(r2.total, r1.total);
+        assert_eq!(c2, c1);
+
+        // Append a warm-hit request 20 minutes later: file size changes, cache invalidates.
+        let l2 = json!({"type": "assistant", "requestId": "r2", "timestamp": "2026-11-17T10:20:00Z", "message": {"usage": {
+            "input_tokens": 2, "cache_creation_input_tokens": 50, "cache_read_input_tokens": 1000,
+            "cache_creation": {"ephemeral_1h_input_tokens": 50}}}}).to_string();
+        std::fs::write(&tr, format!("{l1}\n{l2}\n")).unwrap();
+        let (r3, _, c3) = report_cached(&dir.path().join("projects"), &[], Some(&cache), Some(&ids), |_| true);
+        assert_eq!(r3.total.requests, 2);
+        assert_eq!(r3.total.context, 2054);
+        assert_eq!(c3.warm_hits, 1);
+        assert_eq!(c3.warm_tokens, 1000);
     }
 }

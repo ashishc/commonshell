@@ -10,6 +10,7 @@ import { Logo } from "./Logo";
 import { SessionRow } from "./SessionsPanel";
 import { HistoryResults, useHistorySearch } from "./HistorySearch";
 import { SavingsChip } from "./SavingsChip";
+import { clearKnowledgeCaches } from "../knowledge";
 import { track } from "../pwa/track";
 
 // The phone app: chat with the sessions running on the paired Mac. Session
@@ -159,11 +160,15 @@ const PhoneTerminal = lazy(() => import("./PhoneTerminal").then((m) => ({ defaul
 const AppsHome = lazy(() => import("./PhoneApps").then((m) => ({ default: m.AppsHome })));
 const AppScreen = lazy(() => import("./PhoneApps").then((m) => ({ default: m.AppScreen })));
 
-/** Once the phone is idle after starting: fetch the Projects tab's code, so opening it doesn't wait for two downloads. */
+/** Once the phone is idle after starting: fetch the Projects and Memory chunks, so opening them doesn't wait for downloads. */
 function warmUp(): void {
   const later = (f: () => void) =>
     typeof window.requestIdleCallback === "function" ? window.requestIdleCallback(f, { timeout: 3000 }) : setTimeout(f, 1500);
-  later(() => void import("./PhoneApps").then(() => import("./ProjectsPanel")).catch(() => {}));
+  later(() => {
+    void import("./PhoneApps")
+      .then(() => Promise.allSettled([import("./ProjectsPanel"), import("./PhoneMemory")]))
+      .catch(() => {});
+  });
 }
 
 /** Bottom tabs: sessions, projects, the Mac's test browser, and every other app (see `APPS`). */
@@ -229,6 +234,7 @@ export function PhoneApp(): React.JSX.Element {
           mac={status.mac}
           macs={status.macs ?? []}
           onSwitchMac={(id) => {
+            clearKnowledgeCaches();
             phoneCall("select_mac", { id }).then(refresh, (e) => setError(String(e)));
           }}
           onPairAnother={() => {

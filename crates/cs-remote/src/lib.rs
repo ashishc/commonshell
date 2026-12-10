@@ -24,6 +24,8 @@ use serde_json::Value;
 #[cfg(feature = "server")]
 mod agent;
 #[cfg(feature = "server")]
+pub mod agent_access;
+#[cfg(feature = "server")]
 mod browsers;
 mod client;
 #[cfg(feature = "server")]
@@ -109,9 +111,14 @@ pub const PHONE_COMMANDS: &[&str] = &[
     // Learning memory: what the agents learned, token use, and the memory
     // settings (answered by the desktop, see `SessionServer::with_memory`).
     "knowledge",
+    "knowledge_graph",
+    "knowledge_node",
     "usage",
     "memory_settings",
     "memory_set",
+    // The phone web app's diagnostics for the screens above (`client_log`),
+    // appended to a file on the Mac; answered by the same `memory` handler.
+    "client_log",
     // Web push for the phone web app, per device (`Push`).
     "push_key",
     "push_subscribe",

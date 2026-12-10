@@ -39,8 +39,8 @@ pub enum Grade {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Mode {
-    /// Grade and log, change nothing: the person is asked as before. The
-    /// default until the grader has earned trust (see [`Stats`]).
+    /// Grade and log, change nothing: the person is asked as before. (New
+    /// settings start on `Balanced`; see `Settings::default`.)
     #[default]
     Shadow,
     /// Only reads are approved without asking.

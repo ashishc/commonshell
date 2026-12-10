@@ -133,6 +133,26 @@ export interface AgentTasks {
   daily_cap: number;
   /** Tasks of one agent that may be unfinished at once. */
   concurrent: number;
+  /** Work-distribution policy between Claude and Antigravity (optional from older Macs). */
+  routing?: AgentRouting;
+}
+
+export type RoutingStrategy = "fallback_only" | "balanced" | "antigravity_first";
+
+export interface AgentRouting {
+  strategy: RoutingStrategy;
+  /** Proactive switch threshold for Claude's 5-hour session window (1-100, default 75). */
+  claude_session_threshold: number;
+  /** Proactive switch threshold for Claude's 7-day weekly window (1-100, default 80). */
+  claude_weekly_threshold: number;
+  /** Max concurrent active auto tasks on Claude before parallel tasks overflow to Antigravity. */
+  max_claude_concurrent: number;
+  /** Split parallel auto bursts across Claude and Antigravity. */
+  split_parallel: boolean;
+  /** Cache TTL (seconds) for `claude -p "/usage"` quota checks. */
+  quota_cache_secs: number;
+  antigravity_patterns: string[];
+  claude_patterns: string[];
 }
 
 /** Asked before an agent starts in the home folder (crates/cs-session/src/trust.rs). */

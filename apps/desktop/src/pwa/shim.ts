@@ -46,6 +46,8 @@ async function invoke(cmd: string, args: Record<string, unknown> = {}): Promise<
       }
     // Learning memory, answered by the Mac (the same screens as the desktop's).
     case "knowledge":
+    case "knowledge_graph":
+    case "knowledge_node":
     case "usage":
     case "memory_settings":
     case "memory_set":

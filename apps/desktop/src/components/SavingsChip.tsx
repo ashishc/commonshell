@@ -1,23 +1,24 @@
 import { Clock, Coins } from "lucide-react";
-import { clock, useDashboard } from "./DashboardStrip";
+import { memo } from "react";
+import { ActiveClock, useDashboardSummary } from "./DashboardStrip";
 import { savedDetail, tokens } from "./UsagePanel";
 
 // The two counters from the dashboard, small enough for a session list: the
 // active time today (it ticks while a session is working) and the tokens saved.
 
-export function SavingsChip(): React.JSX.Element | null {
-  const { data, active } = useDashboard();
+export const SavingsChip = memo(function SavingsChip(): React.JSX.Element | null {
+  const { data } = useDashboardSummary();
   if (!data) return null;
   const saved = data.today.saved_est_tokens;
   return (
     <span
       data-testid="session-counter"
-      title={`Active today ${clock(active)} · about ${tokens(saved)} tokens saved today (an estimate)`}
+      title={`About ${tokens(saved)} tokens saved today (an estimate)`}
       className="inline-flex shrink-0 items-center gap-2.5 rounded-full border border-line bg-surface px-2.5 py-1 text-[length:calc(11.5px*var(--cs-text,1))] font-medium text-dim tabular-nums"
     >
       <span data-testid="session-counter-active" className="inline-flex items-center gap-1">
         <Clock size={12} strokeWidth={2} aria-hidden="true" />
-        {clock(active)}
+        <ActiveClock />
       </span>
       <span data-testid="session-counter-saved" className="inline-flex items-center gap-1">
         <Coins size={12} strokeWidth={2} aria-hidden="true" />
@@ -25,14 +26,14 @@ export function SavingsChip(): React.JSX.Element | null {
       </span>
     </span>
   );
-}
+});
 
 /**
  * The tokens Commonshell saved, all time, for the title bar: what it's for, in
  * plain sight. Hidden until there's something to show.
  */
-export function TokensSavedButton(props: { onClick: () => void }): React.JSX.Element | null {
-  const { data } = useDashboard();
+export const TokensSavedButton = memo(function TokensSavedButton(props: { onClick: () => void }): React.JSX.Element | null {
+  const { data } = useDashboardSummary();
   const total = data?.total.saved_est_tokens ?? 0;
   if (!data || total <= 0) return null;
   const today = data.today.saved_est_tokens;
@@ -48,4 +49,4 @@ export function TokensSavedButton(props: { onClick: () => void }): React.JSX.Ele
       {tokens(total)} saved all time
     </button>
   );
-}
+});

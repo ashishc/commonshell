@@ -98,7 +98,16 @@ export function AppScreen(props: { id: AppId; macName: string; active: SessionIn
           </div>
         )}
         <ErrorBoundary label={info.label} resetKey={props.id}>
-          <Suspense fallback={null}>{s.render({ macName: props.macName, active: props.active, open: props.onOpen })}</Suspense>
+          <Suspense
+            fallback={
+              <div className="mx-auto flex w-full max-w-xl flex-col gap-4 px-4 pt-2" aria-hidden="true">
+                <div className="h-[84px] animate-pulse rounded-xl border border-line bg-surface" />
+                <div className="h-32 animate-pulse rounded-xl border border-line bg-surface" />
+              </div>
+            }
+          >
+            {s.render({ macName: props.macName, active: props.active, open: props.onOpen })}
+          </Suspense>
         </ErrorBoundary>
       </div>
     </div>

@@ -448,11 +448,8 @@ fn graded_permissions_shadow_then_balanced() {
     let mut settings = m.settings();
     settings.mode = Mode::Chat;
     settings.engines = vec![fake_engine()];
-    assert_eq!(
-        settings.permissions,
-        grade::Mode::Shadow,
-        "shadow until the grader earns trust"
-    );
+    assert_eq!(settings.permissions, grade::Mode::Balanced, "new settings start on Balanced");
+    settings.permissions = grade::Mode::Shadow;
     m.set_settings(settings.clone()).unwrap();
     let id = m
         .create_engine(Some(work.path().display().to_string()), "fake")

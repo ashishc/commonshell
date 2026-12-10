@@ -32,6 +32,7 @@ cs-core = { path = "../cs-core" }
 cs-remote = { path = "../cs-remote", features = ["server"] }
 cs-session = { path = "../cs-session" }
 cs-sync = { path = "../cs-sync" }
+sha2 = "0.11.1"
 tempfile = "3"
 iroh = { version = "1.4", default-features = false, features = ["tls-ring", "test-utils"] }
 iroh-relay = { version = "1.4", default-features = false, features = ["server", "test-utils"] }

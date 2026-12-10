@@ -501,3 +501,71 @@ async fn phone_starts_sessions_reads_terminals_and_changes_safe_settings() {
     // Settings → Permissions reads from the phone too.
     client.call("permissions", json!({"cwd": null})).await.unwrap();
 }
+
+/// Slow learning-memory calls must not head-of-line block faster calls on the
+/// same phone link, and the split mobile graph/node RPCs route through `memory`.
+#[tokio::test(flavor = "multi_thread")]
+async fn phone_memory_calls_run_concurrently_without_head_of_line_blocking() {
+    let dir = tempfile::tempdir().unwrap();
+    let (tx, _) = broadcast::channel::<SessionEvent>(16);
+    let sink: Sink = Arc::new(|_| {});
+    let manager = Manager::open(dir.path().join("sessions"), sink).unwrap();
+    let m = manager.clone();
+    let memory = Arc::new(|name: &str, args: &Value| -> anyhow::Result<Value> {
+        match name {
+            "knowledge" => {
+                std::thread::sleep(Duration::from_millis(350));
+                Ok(json!({"view": args["view"], "graph_deferred": args["view"] == "summary"}))
+            }
+            "memory_settings" => Ok(json!({"fast": true})),
+            "knowledge_graph" => Ok(json!({"slim": args["slim"], "nodes": [], "edges": []})),
+            "knowledge_node" => Ok(json!({"id": args["id"], "text": "full detail"})),
+            other => anyhow::bail!("unexpected {other}"),
+        }
+    });
+    let node = Node::start_with(
+        store(),
+        &dir.path().join("desk"),
+        &cfg("desk"),
+        move |router, trust| {
+            router.accept(ALPN_SESSION, SessionServer::new(m, tx, trust).with_memory(memory))
+        },
+    )
+    .await
+    .unwrap();
+    let phone = Node::start(store(), &dir.path().join("phone"), &cfg("phone"))
+        .await
+        .unwrap();
+    phone.join(&node.invite().await.unwrap()).await.unwrap();
+    let client = Arc::new(
+        RemoteClient::connect(&phone, &node.id().to_string(), |_| {})
+            .await
+            .unwrap(),
+    );
+
+    let c1 = client.clone();
+    let slow = tokio::spawn(async move {
+        let t0 = Instant::now();
+        let v = c1.call("knowledge", json!({"view": "summary"})).await.unwrap();
+        (v, t0.elapsed())
+    });
+    // Let the slow RPC reach the Mac before sending the fast one.
+    tokio::time::sleep(Duration::from_millis(40)).await;
+    let t_fast = Instant::now();
+    let fast = client.call("memory_settings", json!({})).await.unwrap();
+    let fast_elapsed = t_fast.elapsed();
+    assert_eq!(fast["fast"], true);
+    assert!(
+        fast_elapsed < Duration::from_millis(250),
+        "fast call was head-of-line blocked behind slow knowledge RPC ({fast_elapsed:?})"
+    );
+
+    let (summary, _) = slow.await.unwrap();
+    assert_eq!(summary["graph_deferred"], true);
+
+    let g = client.call("knowledge_graph", json!({"slim": true})).await.unwrap();
+    assert_eq!(g["slim"], true);
+    let nd = client.call("knowledge_node", json!({"id": "learning:1"})).await.unwrap();
+    assert_eq!(nd["text"], "full detail");
+    manager.shutdown();
+}
