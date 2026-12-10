@@ -1,0 +1,131 @@
+# Commonshell CI — every job is a separate required status check on `main`.
+# Rules: no `continue-on-error`, no `|| true`, no `exit 0` on any test step.
+# A skipped suite must not report green (fail closed). Every required job must
+# run on forks with no secrets.
+#
+# There is no root package.json: the JavaScript lives in apps/desktop (the app's
+# UI, the only part with a build), memory/worker (the team memory Worker) and
+# apps/browser-mcp + apps/browser-extension (plain Node, no dependencies). The
+# Rust is one Cargo workspace at the root. UI tests are .side files and bridge
+# suites, run by scripts/test-all.sh (see tests/README.md).
+name: CI
+on:
+  pull_request:
+  push:
+    branches: [main]
+env:
+  CARGO_TERM_COLOR: always
+  # Tauri's Linux build (apps/desktop/src-tauri is in the workspace).
+  TAURI_LINUX_DEPS: >-
+    libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev
+    librsvg2-dev libsoup-3.0-dev libjavascriptcoregtk-4.1-dev libxdo-dev
+    libssl-dev libdbus-1-dev pkg-config
+jobs:
+  lint:
+    # Clippy over the whole workspace. Not `cargo fmt --check`: the repo isn't
+    # rustfmt-formatted. There is no JS linter configured.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y $TAURI_LINUX_DEPS
+      - uses: dtolnay/rust-toolchain@stable
+        with: { components: clippy }
+      - uses: Swatinem/rust-cache@v2
+      # tauri::generate_context! needs the built UI (frontendDist ../dist).
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: npm, cache-dependency-path: apps/desktop/package-lock.json }
+      - run: npm ci && npx vite build
+        working-directory: apps/desktop
+      - run: cargo clippy --workspace --all-targets --locked
+  typecheck:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: npm, cache-dependency-path: apps/desktop/package-lock.json }
+      - run: npm ci
+        working-directory: apps/desktop
+      - run: npm run typecheck
+        working-directory: apps/desktop
+  unit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y $TAURI_LINUX_DEPS
+      # Node 24: memory/worker's tests are .ts, run by node --test with type stripping.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: |
+            apps/desktop/package-lock.json
+            memory/worker/package-lock.json
+      - name: memory/worker
+        run: npm ci && npm test
+        working-directory: memory/worker
+      - name: apps/browser-mcp
+        run: npm test
+        working-directory: apps/browser-mcp
+      - name: apps/browser-extension
+        run: node --test apps/browser-extension/tests/policy.test.mjs apps/browser-extension/tests/tools.test.mjs apps/browser-extension/tests/recorder.test.mjs
+      - name: side-file gate self-test
+        run: bash scripts/check-sidefile-tests.test.sh
+      - name: test runner self-tests
+        run: sh scripts/test-all.test.sh && sh scripts/test-site-ui.test.sh
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: build the UI (tauri::generate_context! needs apps/desktop/dist)
+        run: npm ci && npx vite build
+        working-directory: apps/desktop
+      - run: cargo test --workspace --locked --no-fail-fast
+  build:
+    # The desktop UI: tsc + vite build. (The phone web app, `npm run pwa:build`,
+    # needs the wasm toolchain; the e2e job builds it.)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: npm, cache-dependency-path: apps/desktop/package-lock.json }
+      - run: npm ci
+        working-directory: apps/desktop
+      - run: npm run build
+        working-directory: apps/desktop
+  e2e:
+    # The bridge suites and harness .side files, headless (scripts/test-all.sh,
+    # tests/README.md). On macOS: the suites check the Mac app ("This Mac", the
+    # Mac install links, Chrome in /Applications, Mac font metrics). Chrome and
+    # chromedriver come with the runner image.
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      # scripts/build-cs-web.sh needs a clang that targets wasm32 (Apple's doesn't).
+      - run: brew install llvm
+      - run: |
+          echo "CLANG=$(brew --prefix llvm)/bin/clang" >> "$GITHUB_ENV"
+          if [ -n "${CHROMEWEBDRIVER:-}" ]; then echo "$CHROMEWEBDRIVER" >> "$GITHUB_PATH"; fi
+      - uses: dtolnay/rust-toolchain@stable
+        with: { targets: wasm32-unknown-unknown }
+      - uses: Swatinem/rust-cache@v2
+      - uses: taiki-e/install-action@v2
+        with: { tool: wasm-bindgen-cli@0.2.130 } # the wasm-bindgen in Cargo.lock
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: npm, cache-dependency-path: apps/desktop/package-lock.json }
+      - run: npm ci
+        working-directory: apps/desktop
+      - run: sh scripts/test-all.sh -j 4
+        env:
+          CS_LOGS: ${{ runner.temp }}/cs-logs
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: e2e-logs
+          path: ${{ runner.temp }}/cs-logs/
+          retention-days: 30
+  sidefile-tests:
+    # The side-file gate: every changed source file must have a test file
+    # beside it. See scripts/check-sidefile-tests.sh.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - run: bash scripts/check-sidefile-tests.sh ${{ github.event.pull_request.base.sha || 'HEAD~1' }} HEAD

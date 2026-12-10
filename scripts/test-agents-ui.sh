@@ -7,9 +7,10 @@
 set -eu
 . "$(dirname "$0")/lib.sh"
 cs_build_ui
-agent="$(cargo test -p cs-session --lib --no-run 2>&1 | sed -n 's/.*Executable unittests src\/lib.rs (\(.*\))/\1/p' | tail -1)"
-[ -x "$root/$agent" ] && agent="$root/$agent"
-[ -x "$agent" ] || { echo "no cs-session test binary" >&2; exit 1; }
+# No colour (CI sets CARGO_TERM_COLOR=always), or the line isn't matched.
+agent="$(CARGO_TERM_COLOR=never cargo test -p cs-session --lib --no-run 2>&1 | sed -n 's/.*Executable unittests src\/lib.rs (\(.*\))/\1/p' | tail -1)"
+[ -n "$agent" ] && [ -f "$root/$agent" ] && agent="$root/$agent"
+[ -f "$agent" ] && [ -x "$agent" ] || { echo "no cs-session test binary" >&2; exit 1; }
 port="$(cs_port PORT)"
 state="$(cs_tmp state)" work="$(cs_tmp work)" home="$(cs_tmp home)"
 work="$(cd "$work" && pwd -P)"
@@ -17,17 +18,26 @@ mkdir "$work/.git" # a git project: edits there can be undone (grade G1)
 mkdir "$work-untrusted" # a folder never trusted (the refusal test)
 bridge=""
 trap 'kill $bridge 2>/dev/null || true; rm -rf "$state" "$work" "$work-untrusted" "$home"; cs_cleanup' EXIT
+# Shadow (ask for each edit): the first case approves an edit, the second
+# switches to Balanced. New settings start on Balanced.
 cat > "$state/sessions.json" <<JSON
-{"settings": {"mode": "chat", "default_cwd": "$work", "engines": [{"id": "fake", "label": "Fake agent",
+{"settings": {"mode": "chat", "permissions": "shadow", "default_cwd": "$work", "engines": [{"id": "fake", "label": "Fake agent",
   "acp": ["/usr/bin/env", "CS_FAKE_ACP_AGENT=1", "$agent", "--exact", "acp_tests::fake_acp_agent", "--nocapture", "--quiet"]}]}}
 JSON
+# In CI (CS_LOGS set), keep the bridge's state and the screenshots of a failure.
+keep_for_ci() {
+  [ -n "${CS_LOGS:-}" ] || return 0
+  mkdir -p "$CS_LOGS/agents-failure"
+  cp -R "$state" "$CS_LOGS/agents-failure/state" 2>/dev/null || :
+  cp -R "$COMMONSHELL_HOME/screenshots" "$CS_LOGS/agents-failure/screenshots" 2>/dev/null || :
+}
 cs_bridge "$home" "$state" "$port"
 url="http://127.0.0.1:$port"
 if [ -n "${SERVE:-}" ]; then echo "serving on $url"; wait $bridge || cat "$state/bridge.log"; exit 0; fi
 for t in "agents: pick another agent, trust the folder, chat, approve its edit" "agents: balanced grading lets a project edit through" \
   "agents: refusing to trust a folder doesn't start the agent" \
   "agents: a closed agent session stays in Sessions history"; do
-  cs_side apps/desktop/tests/agents.side "$url" --test "$t" || { tail -40 "$state/bridge.log"; exit 1; }
+  cs_side apps/desktop/tests/agents.side "$url" --test "$t" || { tail -40 "$state/bridge.log"; keep_for_ci; exit 1; }
 done
 test "$(cat "$work/hello.txt")" = "hi there"
 

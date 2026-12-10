@@ -4344,13 +4344,14 @@ esac
         assert_eq!(m.list()[0].title, "Review the cart totals code");
         wait_for(|| m.list()[0].title == "Cart review");
         assert_eq!(m.list()[0].title_source, TitleSource::Generated);
-        assert!(
+        // The event is sent after the title is stored (outside the lock): wait for it too.
+        wait_for(|| {
             events
                 .lock()
                 .unwrap()
                 .iter()
                 .any(|e| matches!(e, SessionEvent::Title { title, .. } if title == "Cart review"))
-        );
+        });
         // Saved, and a manual name is never replaced.
         m.rename(&s.id, "Mine").unwrap();
         let s2 = m.create(Some(dir.path().to_string_lossy().into())).unwrap();

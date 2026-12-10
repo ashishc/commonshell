@@ -1,0 +1,33 @@
+name: Feature request
+description: Propose a feature. Start from the problem, not the solution. Features need a Discussion/RFC first.
+title: "[Feature] "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What problem does this solve, and for whom?
+      description: The problem first — a maintainer judges the request on this.
+    validations:
+      required: true
+  - type: textarea
+    id: workaround
+    attributes:
+      label: Current workaround
+      description: How do people cope without this today?
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed solution
+      description: What it would do, and what it must NOT do.
+  - type: textarea
+    id: outofscope
+    attributes:
+      label: Out of scope / alternatives considered
+  - type: input
+    id: discussion
+    attributes:
+      label: Discussion / RFC link
+      description: Feature PRs need prior discussion. Link it here.
+    validations:
+      required: true

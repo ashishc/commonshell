@@ -20,7 +20,7 @@
                 },
                 {
                     "command": "executeScript",
-                    "target": "['cs.microbrowser.pip','cs.microbrowser.minimized','cs.microbrowser.commands','cs.microbrowser.size'].forEach((k)=>localStorage.removeItem(k));return 1;",
+                    "target": "['cs.microbrowser.minimized','cs.microbrowser.commands','cs.microbrowser.size'].forEach((k)=>localStorage.removeItem(k));localStorage.setItem('cs.microbrowser.pip',JSON.stringify({right:16,bottom:16,width:440,height:560}));return 1;",
                     "value": "",
                     "comment": ""
                 },
@@ -108,7 +108,7 @@
                 },
                 {
                     "command": "assertTitle",
-                    "target": "S:500px,670px",
+                    "target": "S:500px,590px",
                     "value": "",
                     "comment": ""
                 },

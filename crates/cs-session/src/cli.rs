@@ -340,7 +340,14 @@ pub fn proc_cwd(_pid: i32) -> Option<PathBuf> {
 }
 
 /// A process's working folder (the person may have `cd`'d before starting the agent).
-#[cfg(not(windows))]
+/// Linux has it in /proc (and no /usr/sbin/lsof).
+#[cfg(target_os = "linux")]
+pub fn proc_cwd(pid: i32) -> Option<PathBuf> {
+    std::fs::read_link(format!("/proc/{pid}/cwd")).ok()
+}
+
+/// A process's working folder (the person may have `cd`'d before starting the agent).
+#[cfg(all(not(windows), not(target_os = "linux")))]
 pub fn proc_cwd(pid: i32) -> Option<PathBuf> {
     let out = std::process::Command::new("/usr/sbin/lsof")
         .args(["-a", "-p", &pid.to_string(), "-d", "cwd", "-Fn"])
@@ -565,6 +572,10 @@ fn antigravity_lock(lsof: &str) -> Option<String> {
         dir.ends_with("/antigravity-cli/presence").then(|| id.to_string())
     })
 }
+
+#[cfg(test)]
+#[path = "cli.test.rs"]
+mod proc_cwd_tests;
 
 #[cfg(test)]
 mod tests {

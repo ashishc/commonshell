@@ -1,0 +1,10 @@
+# Maintainer owns everything at launch. Narrower lines document which areas
+# are sensitive; they also auto-request review. CODEOWNERS is auto-request,
+# not required-approval, at launch (a PR author cannot approve their own PR).
+* @ashishc
+# Sensitive areas — extra scrutiny, maintainer tests on a real device:
+/src/**/memory* @ashishc
+/src/**/settings* @ashishc
+/src/**/pairing* @ashishc
+/src/**/plugin* @ashishc
+/.github/workflows/ @ashishc

@@ -5,7 +5,7 @@ The heads are written by `scripts/site-seo.py`, which also checks title and desc
 Automated version: `site-seo.side` (SEO-1 desktop, SEO-2 phone, run SEO-2 with `--mobile`).
 
 Specs:
-- **S1:** Each subpage (`/muse/`, `/research/`, `/research/test-tokens/`, `/research/memory-for-agents/`, `/docs/mcp/`) has a title of at most 65 characters, a description of 50 to 160, a canonical URL equal to its own commonshell.com address, and `robots` index, follow.
+- **S1:** Each subpage (`/muse/`, `/research/`, `/research/test-tokens/`, `/research/memory-for-agents/`, `/docs/mcp/`) has a title of at most 65 characters, a description of 50 to 160, a canonical URL equal to its own commonshell.com address, and `robots` index, follow, except `/muse/`, which is `noindex, nofollow` and left out of the sitemap since the open-source release.
 - **S2:** Each has Open Graph (`og:title`, `og:description`, `og:url` = canonical, `og:image`) and a `summary_large_image` Twitter card.
 - **S3:** Each has JSON-LD that parses: a page item (`SoftwareApplication`, `CollectionPage`, `ScholarlyArticle`, `Article` or `TechArticle`) and a `BreadcrumbList` starting at Commonshell.
 - **S4:** `/muse/` links to Research and the MCP API in its header and footer, and its header fits a phone screen.
@@ -14,7 +14,7 @@ Specs:
 
 | # | Spec | Steps | Expected |
 |---|---|---|---|
-| 1 | S1, S2, S3 | Open `/muse/`. | Title "cs-muse: connect any AI agent or MCP client to Commonshell"; canonical and `og:url` are `https://commonshell.com/muse/`; Twitter card `summary_large_image`; JSON-LD types `SoftwareApplication` and `BreadcrumbList`. |
+| 1 | S1, S2, S3 | Open `/muse/`. | Title "cs-muse: connect any AI agent or MCP client to Commonshell"; canonical and `og:url` are `https://commonshell.com/muse/`; `robots` starts with `noindex`; Twitter card `summary_large_image`; JSON-LD types `SoftwareApplication` and `BreadcrumbList`. |
 | 2 | S4 | Look at the header and footer of `/muse/`. | Header nav and footer both link `/research/` and `/docs/mcp/`. |
 | 3 | S1, S2, S3 | Open `/research/`. | Canonical is `https://commonshell.com/research/`; JSON-LD types `CollectionPage` and `BreadcrumbList`. |
 | 4 | S1, S2, S3 | Open `/research/test-tokens/`. | Title "Token cost of agent-driven UI testing: Commonshell research"; `og:type` article; JSON-LD `ScholarlyArticle` with `datePublished` 2026-11-24. |

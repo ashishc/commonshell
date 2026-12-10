@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Questions & ideas (Discussions)
+    url: https://github.com/ashishc/commonshell/discussions
+    about: Questions, ideas, and feature discussion belong in Discussions — not Issues.
+  - name: Report a vulnerability privately
+    url: https://github.com/ashishc/commonshell/security/advisories/new
+    about: Never report vulnerabilities via a public issue. See SECURITY.md.

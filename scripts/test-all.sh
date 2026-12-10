@@ -82,6 +82,7 @@ add worktree "sh scripts/test-worktree-ui.sh"
 add home-folder "sh scripts/test-home-folder-ui.sh"
 add history "sh scripts/test-history-ui.sh"
 add team-panel "sh scripts/test-team-panel-ui.sh"
+add site "sh scripts/test-site-ui.sh"
 for f in tests/commonshell/*.side apps/desktop/tests/phone-dark-mode.side apps/desktop/tests/phone-pairing.side \
   apps/desktop/tests/projects-fast.side apps/desktop/tests/tools-pin.side apps/desktop/tests/toolbar-tidy.side \
   apps/desktop/tests/light-contrast.side apps/desktop/tests/new-default.side apps/desktop/tests/new-menu-agents.side apps/desktop/tests/custom-commands.side \
@@ -89,7 +90,7 @@ for f in tests/commonshell/*.side apps/desktop/tests/phone-dark-mode.side apps/d
   apps/desktop/tests/no-agent-cli.side; do
   case "$f" in
     # Run by a script above, or need what this suite doesn't start (see tests/README.md).
-    */pwa-update.side|*/pwa.side|*/iframe-field-check.side|*/team-panel.side|*/site-download.side|*/long-chat.side) continue ;;
+    */pwa-update.side|*/pwa.side|*/iframe-field-check.side|*/team-panel.side|*/site-*.side|*/long-chat.side|*/pwa-memory-diag.side) continue ;;
   esac
   case " $known_failing " in *" $f "*) continue ;; esac
   add "$(basename "$f" .side)" "side $f"
