@@ -18,8 +18,10 @@ mkdir "$work/.git" # a git project: edits there can be undone (grade G1)
 mkdir "$work-untrusted" # a folder never trusted (the refusal test)
 bridge=""
 trap 'kill $bridge 2>/dev/null || true; rm -rf "$state" "$work" "$work-untrusted" "$home"; cs_cleanup' EXIT
+# Shadow (ask for each edit): the first case approves an edit, the second
+# switches to Balanced. New settings start on Balanced.
 cat > "$state/sessions.json" <<JSON
-{"settings": {"mode": "chat", "default_cwd": "$work", "engines": [{"id": "fake", "label": "Fake agent",
+{"settings": {"mode": "chat", "permissions": "shadow", "default_cwd": "$work", "engines": [{"id": "fake", "label": "Fake agent",
   "acp": ["/usr/bin/env", "CS_FAKE_ACP_AGENT=1", "$agent", "--exact", "acp_tests::fake_acp_agent", "--nocapture", "--quiet"]}]}}
 JSON
 # In CI (CS_LOGS set), keep the bridge's state and the screenshots of a failure.

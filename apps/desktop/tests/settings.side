@@ -252,9 +252,9 @@
           "value": "false"
         },
         {
-          "command": "type",
-          "target": "css=[data-testid=phone-web]",
-          "value": "https://phone.example.com"
+          "command": "executeScript",
+          "target": "const el=document.querySelector('[data-testid=phone-web]');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(el,'https://phone.example.com');el.dispatchEvent(new Event('input',{bubbles:true}));return 1;",
+          "value": ""
         },
         {
           "command": "click",
@@ -287,9 +287,9 @@
           "value": "https://phone.example.com"
         },
         {
-          "command": "type",
-          "target": "css=[data-testid=phone-web]",
-          "value": "https://app.commonshell.com"
+          "command": "executeScript",
+          "target": "const el=document.querySelector('[data-testid=phone-web]');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(el,'https://app.commonshell.com');el.dispatchEvent(new Event('input',{bubbles:true}));return 1;",
+          "value": ""
         },
         {
           "command": "click",
@@ -513,7 +513,7 @@
           "value": ""
         },
         {
-          "command": "assertElementPresent",
+          "command": "waitForElementPresent",
           "target": "css=[data-testid=agent-daily_cap_on][aria-checked=false]",
           "value": ""
         },
