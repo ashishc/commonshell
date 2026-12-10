@@ -1,0 +1,52 @@
+name: Bug report
+description: Something is broken. A repro is required — reports without one will be asked for it.
+title: "[Bug] "
+labels: ["bug"]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What you saw, vs what you expected.
+      placeholder: Expected … / Actually …
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Steps to reproduce
+      description: Numbered steps, starting from a known state.
+      placeholder: "1. …
+2. …
+3. …"
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Commonshell version / commit
+      placeholder: e.g. v0.3.1 or commit SHA
+    validations:
+      required: true
+  - type: input
+    id: env
+    attributes:
+      label: Environment
+      description: macOS version, Claude Code CLI version (`claude --version`), Mac app or PWA.
+      placeholder: macOS 15.x, claude 2.x, Mac app
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs / screenshot
+      description: Paste relevant logs; attach a screenshot if it is visual.
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before submitting
+      options:
+        - label: I searched existing issues
+          required: true
+        - label: I removed secrets / personal data from logs and screenshots
+          required: true
