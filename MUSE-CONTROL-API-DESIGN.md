@@ -1,6 +1,6 @@
 # Muse control API: design proposal
 
-Status: **proposal, nothing implemented**. Written 2026-12-10 against `origin/main` @ `5c4c53b`.
+Status: **proposal, nothing implemented**. Written 2026-12-10 against `origin/main` @ `5c4c53b`. Decided 2026-12-10: the prompt-approval ceiling is **G4** (§8).
 Scope: everything Commonshell on the Mac should expose so that Muse, the paired remote AI agent (agent id `2c14d67c…`), can fully operate Commonshell, plus the security model that keeps it safe.
 
 All line references are to `origin/main` of `ashishc/commonshell`.
@@ -36,14 +36,14 @@ Design principles:
 ### 1.1 Background: what actually prompts in a Muse task
 A Muse task tab runs in `grade::Mode::Task` (`crates/cs-session/src/lib.rs:2529`, `tasks.rs:417-427`). G0–G3 are allowed without asking. **Only G4 (writes outside the project, push/publish/send) and G5 (destructive, credentials, production, spending) ask**, unless the Mac is in Yolo (`grade.rs:41-60`, `decide` at `grade.rs:693`/`761`). Hard rules (protected paths, dangerous patterns) are denied before grading (`grade.rs:107`, `:585`).
 
-So "Muse approves its prompts" means Muse approving **G4 actions**. That is the real scope decision, and this design keeps it narrow.
+So "Muse approves its prompts" means Muse approving **G4 actions**. **Decided (Ashish, 2026-12-10): the ceiling is G4.** Muse may approve prompts up to G4 on its own tasks (pushing, publishing, writing outside the project). G5 and the hard blocks in §1.5 stay impossible.
 
 ### 1.2 New grant fields (`agents/access.json`, struct `Grant` in `crates/cs-remote/src/agent_access.rs:66`)
-**Start from PR #5** (`origin/feat/muse-files-exec`, commit `100f748`). It already has `approve_prompts: bool`, `approve_up_to: Grade` (default G3, clamped to G4, never G5), an `answer_prompt {task, request_id?, decision}` command, `request_id`/`input` in `waiting_for`, and a cs-web test (`muse_answers_its_own_prompts_only_as_granted`). Keep its names: an existing cs-web test asserts that the phone's `respond` command stays unavailable to agents. This design adds to PR #5: required `input_sha256`, no learned trust (PR #5 calls `Manager::respond`, which raises it), `answered_by`, a rate limit, a tools allowlist, and expiry. Proposed final shape:
+**Start from PR #5** (`origin/feat/muse-files-exec`, commit `100f748`). It already has `approve_prompts: bool`, `approve_up_to: Grade` (PR #5 defaults to G3, clamped to G4, never G5; per the §8 decision, Muse's grant sets it to G4), an `answer_prompt {task, request_id?, decision}` command, `request_id`/`input` in `waiting_for`, and a cs-web test (`muse_answers_its_own_prompts_only_as_granted`). Keep its names: an existing cs-web test asserts that the phone's `respond` command stays unavailable to agents. This design adds to PR #5: required `input_sha256`, no learned trust (PR #5 calls `Manager::respond`, which raises it), `answered_by`, a rate limit, a tools allowlist, and expiry. Proposed final shape:
 
 ```json
 "approve_prompts": true,
-"approve_up_to": "G4",            // highest grade Muse may allow; G5 is impossible (clamped)
+"approve_up_to": "G4",            // decided ceiling (§8); highest grade Muse may allow; G5 is impossible (clamped)
 "prompt_rules": {
   "tools": ["Bash", "Edit", "Write"], // optional allowlist of tool names
   "deny_signatures": ["cmd:git push --force*"], // optional extra refusals
@@ -277,7 +277,9 @@ A Settings → Agents panel: paired agents (`Trust::agents`), unpair, pause, the
 Each step needs Rust unit tests next to the existing ones in `agent.rs` / `agent_access.rs` (ownership, grade ceilings, hard blocks, narrowing vs widening). The end-to-end check is the `crates/cs-remote/examples/agent_mac.rs` harness.
 
 ## 8. Decisions for Ashish
-1. **Ceiling for prompt approval on Muse's own tasks:** G4 (push/publish/writes outside project), or G3 only? (In Task mode, a G3 ceiling means Muse can approve almost nothing new.)
+Item 1 is decided; items 2–5 are still open.
+
+1. **✅ DECIDED (Ashish, 2026-12-10): the prompt-approval ceiling is G4.** Muse may approve prompts up to G4 on its own tasks (pushing, publishing, writing outside the project). Still never allowed, whatever the grant says: G5 and above (destructive, credentials, production, spending), protected files, blocklisted commands, allow-for-session / always (and learned trust), and anyone else's tabs. Muse's grant uses `approve_up_to: "G4"`; the Mac clamps it so G5 is impossible.
 2. **Session tiers:** turn on `sessions.read` for Muse from the start? Keep `answer`/`send` off?
 3. **Pause toggle:** may the phone flip it, or only the Mac?
 4. **Settings allowlist** (§5.1): move anything between the columns?
