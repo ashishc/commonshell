@@ -1,0 +1,21 @@
+[package]
+name = "cs-muse"
+version = "0.1.3"
+edition.workspace = true
+license.workspace = true
+description = "Connect an AI agent (Muse) to a Commonshell Mac as a peer: submit tasks and read results over the encrypted P2P link."
+
+# One small binary for the agent's machine: the phone's own link code
+# (cs-web, native build), so the same encryption, relays and hole punching.
+
+[[bin]]
+name = "cs-muse"
+path = "src/main.rs"
+
+[dependencies]
+anyhow = "1.0.104"
+clap = { version = "4.6.7", features = ["derive"] }
+cs-web = { path = "../cs-web" }
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.154"
+tokio = { version = "1.54.1", features = ["io-std", "io-util", "macros", "rt-multi-thread", "time"] }

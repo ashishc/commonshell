@@ -1,5 +1,5 @@
 [workspace]
-members = ["crates/cs-core", "crates/cs-cli", "apps/desktop/src-tauri", "crates/cs-sync", "crates/cs-session", "crates/cs-remote", "crates/cs-memory", "crates/cs-library", "crates/cs-team", "crates/cs-web"]
+members = ["crates/cs-core", "crates/cs-cli", "apps/desktop/src-tauri", "crates/cs-sync", "crates/cs-session", "crates/cs-remote", "crates/cs-memory", "crates/cs-library", "crates/cs-team", "crates/cs-web", "crates/cs-muse"]
 resolver = "3"
 
 [workspace.package]

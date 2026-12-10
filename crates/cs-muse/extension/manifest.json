@@ -1,0 +1,86 @@
+{
+  "$schema": "https://raw.githubusercontent.com/anthropics/mcpb/main/schemas/mcpb-manifest-v0.3.schema.json",
+  "manifest_version": "0.3",
+  "name": "commonshell-muse",
+  "display_name": "Commonshell (Muse connector)",
+  "version": "@VERSION@",
+  "description": "Hand tasks to your Commonshell Mac and read the results, over its end-to-end encrypted peer-to-peer link.",
+  "long_description": "Lets Claude hand tasks to a Commonshell Mac (Claude Code, or Antigravity when chosen or when Claude hits its usage limit) and read their results. It connects as a peer on the same encrypted P2P link the Commonshell phone app uses (iroh: QUIC with each side's key, relay fallback), with no server and no hosted API in between.\n\nThe Mac only lets this extension submit tasks and read **its own** results: it cannot sync, open other sessions or use any other Mac function. Each task opens on the Mac as a tab named after the agent, and the person at the Mac approves tool use there or on their phone as usual.\n\n**Setup:** in Commonshell on the Mac, open Settings → Phone → Copy pairing code, and paste it into this extension's settings. The code works once, for 10 minutes. The first tool call pairs, and the extension stays paired after that.",
+  "author": {
+    "name": "Commonshell",
+    "url": "https://commonshell.com"
+  },
+  "homepage": "https://commonshell.com/muse/",
+  "documentation": "https://commonshell.com/muse/",
+  "icon": "icon.png",
+  "server": {
+    "type": "binary",
+    "entry_point": "server/cs-muse",
+    "mcp_config": {
+      "command": "${__dirname}/server/cs-muse",
+      "args": [
+        "mcp"
+      ],
+      "env": {
+        "COMMONSHELL_PAIR_CODE": "${user_config.pairing_code}",
+        "CS_MUSE_NAME": "${user_config.agent_name}"
+      }
+    }
+  },
+  "tools": [
+    {
+      "name": "commonshell_run_task",
+      "description": "Run a task on the Mac with Commonshell (Claude Code or Antigravity) and wait for the result; continue_task follows up an earlier task in the same session."
+    },
+    {
+      "name": "commonshell_submit_task",
+      "description": "Start a task on the Mac without waiting; returns its task id."
+    },
+    {
+      "name": "commonshell_task_status",
+      "description": "A task's status, and its result once done."
+    },
+    {
+      "name": "commonshell_close_task",
+      "description": "Close one of your tasks (and its continue chain) once you have decided its work is done; the Mac never closes tasks on its own."
+    },
+    {
+      "name": "commonshell_answer_prompt",
+      "description": "Answer, once, a permission prompt one of your tasks waits on, if the user granted it on the Mac."
+    },
+    {
+      "name": "commonshell_list_tasks",
+      "description": "The tasks this agent submitted, with their status."
+    }
+  ],
+  "user_config": {
+    "pairing_code": {
+      "type": "string",
+      "title": "Pairing code",
+      "description": "From Commonshell on the Mac: Settings → Phone → Copy pairing code (one use, 10 minutes). Only needed for the first pairing; after that it is ignored.",
+      "sensitive": true,
+      "required": false,
+      "default": ""
+    },
+    "agent_name": {
+      "type": "string",
+      "title": "Agent name",
+      "description": "The name the Mac shows for this agent and on its task tabs.",
+      "required": false,
+      "default": "Muse"
+    }
+  },
+  "keywords": [
+    "commonshell",
+    "muse",
+    "mac",
+    "tasks",
+    "p2p",
+    "claude code"
+  ],
+  "compatibility": {
+    "platforms": [
+      "darwin"
+    ]
+  }
+}

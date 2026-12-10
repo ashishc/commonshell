@@ -1533,6 +1533,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "cs-muse"
+version = "0.1.3"
+dependencies = [
+ "anyhow",
+ "clap",
+ "cs-web",
+ "serde",
+ "serde_json",
+ "tokio",
+]
+
+[[package]]
 name = "cs-remote"
 version = "0.1.0"
 dependencies = [
