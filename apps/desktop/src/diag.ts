@@ -3,6 +3,7 @@
 // the exact error. Lines go to the browser console ("[cs-diag]") and to a small
 // ring kept in localStorage, and the phone web app sends them to the paired Mac
 // over the same P2P link (pwa/link.ts `flushDiag`), never to anyone else.
+// (Gate probe: this comment-only change has no test beside it, on purpose.)
 // Read them in the console with `csDiag()`; on the Mac they land in
 // ~/.commonshell/logs/pwa-diag.jsonl (Macs with `client_log`) or in the
 // "PWA diagnostics" project's task (older Macs).
