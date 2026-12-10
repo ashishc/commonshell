@@ -16,7 +16,7 @@ section: 12 feature tiles. Team memory, testing and extensions have their own se
 2. Look at `ul.features.tray`.
    Expected: it is a grid with 4 columns on a raised (tray) background with rounded corners, holding 12 tiles in 3 rows of 4, each with a white (surface) background, a 1px border and rounded corners.
 3. Look at the tile titles in order.
-   Expected: Agents in tabs, Learning memory, Research reuse, Fewer tokens, Phone access, Projects and task plans, Scheduled sessions, Files beside the chat, Worktrees, Permissions you control, MCP API (links `/docs/mcp/`), Hand tasks to your Mac (links `/muse/`).
+   Expected: Agents in tabs, Learning memory, Research reuse, Fewer tokens, Phone access, Projects and task plans, Scheduled sessions, Files beside the chat, Worktrees, Permissions you control, MCP API (links `/docs/mcp/`), Hand tasks to your Mac (no link: `/muse/` is unlisted since the open-source release).
 4. Look at a feature tile.
    Expected: one inline SVG icon (`aria-hidden="true"`) in a rounded 44px tile, above the title, which sits above the text.
 5. Look for an extensions tile.

@@ -38,7 +38,7 @@
         },
         {
           "command": "executeScript",
-          "target": "const want=['Agents in tabs','Learning memory','Research reuse','Fewer tokens','Phone access','Projects and task plans','Scheduled sessions','Files beside the chat','Worktrees','Permissions you control','MCP API','Hand tasks to your Mac'];const got=[...document.querySelectorAll('ul.features.tray > li strong')].map(s=>s.textContent.trim());if(JSON.stringify(got)!==JSON.stringify(want))throw new Error('titles '+got.join(', '));const u=document.querySelector('ul.features.tray');if(!u.querySelector('a[href=\"/docs/mcp/\"]')||!u.querySelector('a[href=\"/muse/\"]'))throw new Error('tile links');return 1;",
+          "target": "const want=['Agents in tabs','Learning memory','Research reuse','Fewer tokens','Phone access','Projects and task plans','Scheduled sessions','Files beside the chat','Worktrees','Permissions you control','MCP API','Hand tasks to your Mac'];const got=[...document.querySelectorAll('ul.features.tray > li strong')].map(s=>s.textContent.trim());if(JSON.stringify(got)!==JSON.stringify(want))throw new Error('titles '+got.join(', '));const u=document.querySelector('ul.features.tray');if(!u.querySelector('a[href=\"/docs/mcp/\"]'))throw new Error('tile links');return 1;",
           "value": "",
           "id": "SF1-5"
         },

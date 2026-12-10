@@ -90,11 +90,17 @@ jobs:
         working-directory: apps/desktop
   e2e:
     # The bridge suites and harness .side files, headless (scripts/test-all.sh,
-    # tests/README.md). Chrome and chromedriver come with the runner image.
-    runs-on: ubuntu-latest
+    # tests/README.md). On macOS: the suites check the Mac app ("This Mac", the
+    # Mac install links, Chrome in /Applications, Mac font metrics). Chrome and
+    # chromedriver come with the runner image.
+    runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
-      - run: sudo apt-get update && sudo apt-get install -y $TAURI_LINUX_DEPS clang lld llvm
+      # scripts/build-cs-web.sh needs a clang that targets wasm32 (Apple's doesn't).
+      - run: brew install llvm
+      - run: |
+          echo "CLANG=$(brew --prefix llvm)/bin/clang" >> "$GITHUB_ENV"
+          if [ -n "${CHROMEWEBDRIVER:-}" ]; then echo "$CHROMEWEBDRIVER" >> "$GITHUB_PATH"; fi
       - uses: dtolnay/rust-toolchain@stable
         with: { targets: wasm32-unknown-unknown }
       - uses: Swatinem/rust-cache@v2
@@ -104,8 +110,6 @@ jobs:
         with: { node-version: 24, cache: npm, cache-dependency-path: apps/desktop/package-lock.json }
       - run: npm ci
         working-directory: apps/desktop
-      # scripts/build-cs-web.sh needs a clang that targets wasm32, with llvm-ar beside it.
-      - run: echo "CLANG=$(dirname "$(readlink -f "$(command -v llvm-ar)")")/clang" >> "$GITHUB_ENV"
       - run: sh scripts/test-all.sh -j 4
         env:
           CS_LOGS: ${{ runner.temp }}/cs-logs

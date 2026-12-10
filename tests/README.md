@@ -85,7 +85,9 @@ Don't write a whole `.side` file in one go.
   `pwa-pairing` (the stand-in Mac needs the internet for its relay). The Team panel's
   loopback parts (start screens, create, library, backup, leave, and the phone's Team
   screen) run by default in `team-panel` (`scripts/test-team-panel-ui.sh`).
-- Not in the suite: `site-download.side` (the website isn't in this repo), `long-chat.side`
+- The website's `site-*.side` files run in `site` (`scripts/test-site-ui.sh`, `site/` served
+  as static files), except `site-download.side` (the download page isn't in `site/`).
+- Not in the suite: `pwa-memory-diag.side` (needs a stand-in Mac that isn't in this repo), `long-chat.side`
   (needs a long transcript seeded), `apps/desktop/tests/sessions.side` (real Claude Code; no
   runner yet), `ui.side` (run by `cargo test -p cs-cli --test ui_e2e`).
 - The overflow checks `font-size-overflow` and `phone-chat-overflow` keep a fixed pause
