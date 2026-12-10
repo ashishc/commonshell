@@ -19,6 +19,9 @@ ORG = {"@type": "Organization", "name": "Commonshell", "url": BASE + "/", "logo"
 PAGES = [
     {
         "path": "/muse/",
+        # Unlisted since the open-source release: the cs-muse plugin is private.
+        # Written as noindex, kept out of sitemap.xml, linked from no page.
+        "unlisted": True,
         "title": "cs-muse: connect any AI agent or MCP client to Commonshell",
         "desc": "Let an AI agent hand tasks to Commonshell on your Mac and get the results back, peer to peer and end-to-end encrypted. Works as a CLI or an MCP server.",
         "type": "website",
@@ -121,7 +124,7 @@ def head(p, desc):
     lines = [
         f'<title>{a(p["title"])}</title>',
         f'<meta name="description" content="{a(desc)}">',
-        '<meta name="robots" content="index, follow, max-image-preview:large">',
+        '<meta name="robots" content="noindex, nofollow">' if p.get("unlisted") else '<meta name="robots" content="index, follow, max-image-preview:large">',
         '<meta name="author" content="Commonshell">',
         '<meta name="theme-color" content="#fafaf7">',
         f'<link rel="canonical" href="{url}">',
@@ -199,7 +202,14 @@ def check():
         if 'name="robots" content="noindex' in t:
             bad.append(f"{path}: noindex")
     for p in PAGES:
-        if BASE + p["path"] not in locs:
+        listed = BASE + p["path"] in locs
+        if p.get("unlisted"):
+            if listed:
+                bad.append(f"{p['path']}: unlisted but in sitemap.xml")
+            f = os.path.join(SITE, p["path"].strip("/"), "index.html")
+            if 'name="robots" content="noindex' not in open(f).read():
+                bad.append(f"{p['path']}: unlisted but not noindex")
+        elif not listed:
             bad.append(f"{p['path']}: missing from sitemap.xml")
     for b in bad:
         print("SEO:", b)

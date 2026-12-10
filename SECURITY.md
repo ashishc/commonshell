@@ -4,6 +4,7 @@
 
 **Please don't open a public issue.** On this repository's page, go to
 **Security → Report a vulnerability**. Only you and the maintainer see it.
+Or email [ashish@commonshell.com](mailto:ashish@commonshell.com).
 
 Useful to include: the version (Settings → About), your system, what an attacker
 needs to start with, what they get, and the steps. Leave out real pairing codes,

@@ -1,0 +1,178 @@
+{
+  "version": "2.0",
+  "name": "Commonshell site contact and wording",
+  "url": "http://127.0.0.1:4317",
+  "tests": [
+    {
+      "name": "SC-1 /muse/ is unlisted: no home link, not in the sitemap, noindex",
+      "commands": [
+        {
+          "command": "open",
+          "target": "/",
+          "value": ""
+        },
+        {
+          "command": "setWindowSize",
+          "target": "1280x900",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "if(document.querySelector('a[href*=\"muse\"]'))throw new Error('muse link');if(/muse/i.test(document.body.textContent))throw new Error('muse text');return 1;",
+          "value": "",
+          "comment": "1: no /muse/ link or cs-muse text on /"
+        }
+      ]
+    },
+    {
+      "name": "SC-1b sitemap has no /muse/",
+      "commands": [
+        {
+          "command": "open",
+          "target": "/sitemap.xml",
+          "value": ""
+        },
+        {
+          "command": "setWindowSize",
+          "target": "1280x900",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "if(/\\/muse\\//.test(document.documentElement.textContent))throw new Error('muse in sitemap');if(!/research/.test(document.documentElement.textContent))throw new Error('sitemap not loaded');return 1;",
+          "value": "",
+          "comment": "2: sitemap lists no /muse/"
+        }
+      ]
+    },
+    {
+      "name": "SC-1c /muse/ is noindex",
+      "commands": [
+        {
+          "command": "open",
+          "target": "/muse/",
+          "value": ""
+        },
+        {
+          "command": "setWindowSize",
+          "target": "1280x900",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "const r=document.querySelector('meta[name=robots]').content;if(!/^noindex/.test(r))throw new Error(r);return 1;",
+          "value": "",
+          "comment": "3: robots noindex"
+        }
+      ]
+    },
+    {
+      "name": "SC-2 GitHub links in the header, footer and tray",
+      "commands": [
+        {
+          "command": "open",
+          "target": "/",
+          "value": ""
+        },
+        {
+          "command": "setWindowSize",
+          "target": "1280x900",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "const a=document.querySelector('header nav a[href=\"https://github.com/ashishc/commonshell\"]');if(!a||a.textContent!=='GitHub'||!a.offsetParent)throw new Error('nav');return 1;",
+          "value": "",
+          "comment": "1: header nav GitHub link"
+        },
+        {
+          "command": "executeScript",
+          "target": "const a=document.querySelector('footer a[href=\"https://github.com/ashishc/commonshell\"]');if(!a||a.textContent!=='GitHub')throw new Error('footer');return 1;",
+          "value": "",
+          "comment": "2: footer GitHub link"
+        },
+        {
+          "command": "executeScript",
+          "target": "const e=document.querySelector('ul.features.tray').lastElementChild;if(!e.querySelector('strong').textContent.includes('Open source')||!e.querySelector('a[href=\"https://github.com/ashishc/commonshell\"]'))throw new Error(e.textContent.slice(0,60));return 1;",
+          "value": "",
+          "comment": "3: last tray tile is Open source"
+        }
+      ]
+    },
+    {
+      "name": "SC-3 contact email in the footer",
+      "commands": [
+        {
+          "command": "open",
+          "target": "/",
+          "value": ""
+        },
+        {
+          "command": "setWindowSize",
+          "target": "1280x900",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "const a=document.querySelector('footer a[href=\"mailto:ashish@commonshell.com\"]');if(!a||a.textContent!=='ashish@commonshell.com')throw new Error('no mailto');if(!/contact and security reports/i.test(document.querySelector('footer').textContent))throw new Error('no label');return 1;",
+          "value": "",
+          "comment": "1: mailto for contact and security reports"
+        }
+      ]
+    },
+    {
+      "name": "SC-4 relay and Claude login wording",
+      "commands": [
+        {
+          "command": "open",
+          "target": "/",
+          "value": ""
+        },
+        {
+          "command": "setWindowSize",
+          "target": "1280x900",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "const t=document.body.textContent;for(const r of [/no server/i,/straight to/i,/directly to your mac/i,/link to your mac/i])if(r.test(t))throw new Error(String(r));return 1;",
+          "value": "",
+          "comment": "1: no 'no server' / 'straight to the Mac' wording"
+        },
+        {
+          "command": "executeScript",
+          "target": "const t=[...document.querySelectorAll('ul.features.tray li')].find(l=>l.textContent.includes('Phone access'));const b=[...document.querySelectorAll('.benefit-text')].find(d=>d.textContent.includes('Step away'));for(const e of [t,b])if(!e||!/end-to-end encrypted relay/.test(e.textContent))throw new Error('relay wording missing');return 1;",
+          "value": "",
+          "comment": "2: phone text says end-to-end encrypted relay"
+        },
+        {
+          "command": "executeScript",
+          "target": "const li=[...document.querySelectorAll('.privacy li')].find(l=>/your own Claude login/.test(l.textContent));if(!li||!/don.t need a separate Anthropic API key/.test(li.textContent))throw new Error('no Claude login item');return 1;",
+          "value": "",
+          "comment": "3: privacy says own Claude login, no separate API key"
+        }
+      ]
+    },
+    {
+      "name": "SC-5 phone header fits with the GitHub link (run with --mobile)",
+      "commands": [
+        {
+          "command": "open",
+          "target": "/",
+          "value": ""
+        },
+        {
+          "command": "setWindowSize",
+          "target": "390x844",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "const n=document.querySelector('header nav');const v=[...n.querySelectorAll('a')].filter(a=>a.offsetParent).map(a=>a.textContent).join(',');if(v!=='Features,Research,GitHub')throw new Error(v);if(n.getBoundingClientRect().right>window.innerWidth)throw new Error('overflow');if(document.documentElement.scrollWidth>window.innerWidth)throw new Error('scroll');return 1;",
+          "value": "",
+          "comment": "1: Features, Research, GitHub fit; no sideways scroll"
+        }
+      ]
+    }
+  ]
+}
