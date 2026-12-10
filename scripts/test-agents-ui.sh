@@ -21,13 +21,20 @@ cat > "$state/sessions.json" <<JSON
 {"settings": {"mode": "chat", "default_cwd": "$work", "engines": [{"id": "fake", "label": "Fake agent",
   "acp": ["/usr/bin/env", "CS_FAKE_ACP_AGENT=1", "$agent", "--exact", "acp_tests::fake_acp_agent", "--nocapture", "--quiet"]}]}}
 JSON
+# In CI (CS_LOGS set), keep the bridge's state and the screenshots of a failure.
+keep_for_ci() {
+  [ -n "${CS_LOGS:-}" ] || return 0
+  mkdir -p "$CS_LOGS/agents-failure"
+  cp -R "$state" "$CS_LOGS/agents-failure/state" 2>/dev/null || :
+  cp -R "$COMMONSHELL_HOME/screenshots" "$CS_LOGS/agents-failure/screenshots" 2>/dev/null || :
+}
 cs_bridge "$home" "$state" "$port"
 url="http://127.0.0.1:$port"
 if [ -n "${SERVE:-}" ]; then echo "serving on $url"; wait $bridge || cat "$state/bridge.log"; exit 0; fi
 for t in "agents: pick another agent, trust the folder, chat, approve its edit" "agents: balanced grading lets a project edit through" \
   "agents: refusing to trust a folder doesn't start the agent" \
   "agents: a closed agent session stays in Sessions history"; do
-  cs_side apps/desktop/tests/agents.side "$url" --test "$t" || { tail -40 "$state/bridge.log"; exit 1; }
+  cs_side apps/desktop/tests/agents.side "$url" --test "$t" || { tail -40 "$state/bridge.log"; keep_for_ci; exit 1; }
 done
 test "$(cat "$work/hello.txt")" = "hi there"
 

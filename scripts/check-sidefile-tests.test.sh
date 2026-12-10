@@ -3,6 +3,7 @@
 # 1) a changed source file with no test beside it -> gate exits 1
 # 2) the same change with a test file beside it   -> gate exits 0
 # 3) a docs-only change                           -> gate exits 0
+# 4) a test-only change (a .side in a nested tests/ folder, a scripts/test-*.sh runner) -> exits 0
 # Usage: bash scripts/check-sidefile-tests.test.sh
 set -u
 gate="$(cd "$(dirname "$0")" && pwd)/check-sidefile-tests.sh"
@@ -28,5 +29,8 @@ expect 0 "changed source with a side-file test"
 
 echo more >> README.md && git add . && git commit -qm docs
 expect 0 "docs-only change"
+
+mkdir -p apps/x/tests scripts && echo '{}' > apps/x/tests/a.side && echo 'echo run' > scripts/test-a-ui.sh && git add . && git commit -qm tests
+expect 0 "test-only change in a nested tests/ folder and a test runner"
 
 exit $fails

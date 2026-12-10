@@ -3,7 +3,8 @@
 # Every source file changed in a PR must have a test file beside it (same
 # directory, same base name, e.g. foo.ts -> foo.test.ts / foo.spec.ts, or a
 # tests/ file naming the module). Fails (exit 1) if any changed source file
-# lacks one. Docs, configs, and the test files themselves are exempt.
+# lacks one. Docs, configs, and the test files themselves are exempt (including
+# .side files, any tests/ folder, and the test runners scripts/test-*.sh).
 # Usage: bash scripts/check-sidefile-tests.sh [BASE] [HEAD]
 set -euo pipefail
 BASE="${1:-HEAD~1}"
@@ -13,7 +14,7 @@ FAIL=0
 for f in $CHANGED; do
   case "$f" in
     *.md|*.yml|*.yaml|*.json|*.toml|*.lock|*.txt|LICENSE*|CHANGELOG*|.github/*|docs/*|skills/*) continue ;;
-    *.test.*|*.spec.*|tests/*|__tests__/*|test_*.py|*_test.go) continue ;;
+    *.test.*|*.spec.*|tests/*|*/tests/*|__tests__/*|*/__tests__/*|test_*.py|*_test.go|*.side|scripts/test-*.sh) continue ;;
   esac
   dir=$(dirname "$f"); base=$(basename "$f"); stem="${base%.*}"
   found=0
