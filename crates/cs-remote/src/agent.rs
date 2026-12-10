@@ -438,6 +438,12 @@ impl AgentServer {
     }
 
     fn submit(&self, peer: &str, args: &Value) -> Result<Value> {
+        self.submit_task(peer, args, false)
+    }
+
+    /// [`Self::submit`]; a `careful` task's tab asks the person for every
+    /// request but reads, Yolo included (marked before the tab starts).
+    fn submit_task(&self, peer: &str, args: &Value, careful: bool) -> Result<Value> {
         let title = text(args, "title")?.trim();
         if title.is_empty() {
             bail!("`title` and `prompt` must not be empty");
@@ -476,6 +482,10 @@ impl AgentServer {
         let id = random_id();
         let folder = self.dir.join("work").join(&id);
         let name = self.tab_name(peer, &title);
+        if careful {
+            std::fs::create_dir_all(&folder)?;
+            cs_session::tasks::mark_careful(&folder)?;
+        }
 
         let (session, effective_agent) = if decision.agent == FALLBACK {
             std::fs::create_dir_all(&folder)?;
@@ -1290,8 +1300,9 @@ impl AgentServer {
     /// it ended within `wait` seconds, at most 60; else `exec_status` it).
     /// `exec {command}`: anything else. Refused if dangerous; otherwise a
     /// Claude task in the agent's own folder that runs that exact command only
-    /// once the person approves the Bash prompt on the Mac or phone (like every
-    /// agent task, it always asks). `cs-muse result <task>` reads its output.
+    /// once the person approves the Bash prompt on the Mac or phone: the task is
+    /// careful, so it asks for every command, in Yolo too. `cs-muse result
+    /// <task>` reads its output.
     fn exec(&self, peer: &str, args: &Value) -> Result<Value> {
         let grant = self.grant(peer, "exec")?;
         let name = self.agent_name(peer);
@@ -1425,7 +1436,13 @@ impl AgentServer {
              keys, tokens or .env files. If the prompt is denied, reply `DENIED` and stop. Otherwise reply with the \
              exit code and the full output.\n\n```sh\n{command}\n```"
         );
-        let task = self.submit(peer, &json!({ "title": format!("Approve command: {short}"), "prompt": prompt, "agent": CLAUDE }));
+        // Careful: every Bash call in its tab asks the person, Yolo included, so the
+        // command runs only once they approve it (MUSE-CONTROL-API-DESIGN.md §3.4).
+        let task = self.submit_task(
+            peer,
+            &json!({ "title": format!("Approve command: {short}"), "prompt": prompt, "agent": CLAUDE }),
+            true,
+        );
         let task = match task {
             Ok(t) => t,
             Err(e) => return refuse(format!("{e:#}")),

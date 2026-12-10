@@ -410,6 +410,52 @@ pub fn work_dir(state_dir: &Path) -> PathBuf {
     state_dir.join("agents").join("work")
 }
 
+/// Where the marks for careful tasks are kept: `agents/careful/<task folder>`.
+/// It sits in the data folder, outside every task's folder, so the task's own
+/// agent can't remove its mark (writes to the data folder are hard-denied).
+fn careful_dir(work: &Path) -> Option<PathBuf> {
+    Some(work.parent()?.join("careful"))
+}
+
+/// The task folder (`agents/work/<name>`) that `cwd` is in, if any.
+fn task_folder_name(work: &Path, cwd: &Path) -> Option<String> {
+    let rest = cwd.strip_prefix(work).ok()?;
+    match rest.components().next()? {
+        std::path::Component::Normal(n) => Some(n.to_string_lossy().into_owned()),
+        _ => None,
+    }
+}
+
+/// Marks the task in `folder` (`agents/work/<name>`) as careful *before* its
+/// tab starts: every request in it, ordinary work included, asks the person,
+/// even in Yolo. For an agent's `exec {command}`, which runs only once the
+/// person approves it (MUSE-CONTROL-API-DESIGN.md §3.4).
+pub fn mark_careful(folder: &Path) -> Result<()> {
+    let work = folder.parent().ok_or_else(|| anyhow::anyhow!("not a task folder"))?;
+    let name = task_folder_name(work, folder).ok_or_else(|| anyhow::anyhow!("not a task folder"))?;
+    let dir = careful_dir(work).ok_or_else(|| anyhow::anyhow!("not a task folder"))?;
+    std::fs::create_dir_all(&dir)?;
+    std::fs::write(dir.join(name), b"")?;
+    Ok(())
+}
+
+/// Whether `cwd` is in a task marked with [`mark_careful`]. `state_dir` is the
+/// app's data folder.
+pub fn is_careful(state_dir: &Path, cwd: &Path) -> bool {
+    let work = work_dir(state_dir);
+    let (Some(name), Some(dir)) = (task_folder_name(&work, cwd), careful_dir(&work)) else {
+        return false;
+    };
+    dir.join(name).is_file()
+}
+
+/// `settings` for a careful task's tab: every request asks, and Yolo's
+/// `--dangerously-skip-permissions` is never passed.
+pub(crate) fn careful_permissions(settings: &mut Settings) {
+    settings.permission_mode = Some("default".into());
+    settings.permissions = grade::Mode::Careful;
+}
+
 /// `settings` as a task's tab uses them.
 ///
 /// In Yolo (`Allow everything`), nothing asks: Claude and Antigravity launch
@@ -505,6 +551,33 @@ mod tests {
             assert_eq!(s.permissions, grade::Mode::Task, "{mode:?}");
             assert_eq!(s.permission_mode.as_deref(), Some("default"), "{mode:?}");
         }
+    }
+
+    #[test]
+    fn careful_marks_cover_the_task_folder_only() {
+        let state = tempfile::tempdir().unwrap();
+        let work = work_dir(state.path());
+        let a = work.join("aaa");
+        let b = work.join("bbb");
+        std::fs::create_dir_all(&a).unwrap();
+        std::fs::create_dir_all(&b).unwrap();
+        assert!(!is_careful(state.path(), &a));
+        mark_careful(&a).unwrap();
+        assert!(is_careful(state.path(), &a));
+        // Claude may cd deeper; still the same task.
+        assert!(is_careful(state.path(), &a.join("sub/dir")));
+        // Other tasks, the work folder itself and folders elsewhere are not.
+        assert!(!is_careful(state.path(), &b));
+        assert!(!is_careful(state.path(), &work));
+        assert!(!is_careful(state.path(), state.path()));
+        assert!(!is_careful(state.path(), Path::new("/tmp")));
+        // The mark is outside the task's folder, where its agent can't reach.
+        assert!(!std::fs::read_dir(&a).unwrap().any(|_| true));
+        // A careful task never launches in Yolo, and grades in Careful.
+        let mut s = Settings { permissions: grade::Mode::Yolo, ..Settings::default() };
+        careful_permissions(&mut s);
+        assert_eq!(s.permissions, grade::Mode::Careful);
+        assert_eq!(s.permission_mode.as_deref(), Some("default"));
     }
 
     #[test]

@@ -71,6 +71,11 @@ while IFS= read -r line; do
         IFS= read -r answer
         echo "$answer" >> "$(dirname "$0")/answers"
       done ;;
+    # An agent's `exec {command}` task: Claude asks to run `uname -a`.
+    *"asks to run one shell command"*)
+      echo '{"type":"control_request","request_id":"r-exec","request":{"subtype":"can_use_tool","tool_name":"Bash","input":{"command":"uname -a"},"description":"x","permission_suggestions":[],"tool_use_id":"t1"}}'
+      IFS= read -r answer
+      echo "exec $answer" >> "$(dirname "$0")/answers" ;;
     *destructive-work*)
       echo '{"type":"control_request","request_id":"r1","request":{"subtype":"can_use_tool","tool_name":"Bash","input":{"command":"git push --force origin main"},"description":"x","permission_suggestions":[],"tool_use_id":"t1"}}'
       IFS= read -r answer ;;
@@ -437,6 +442,52 @@ async fn wait_or_end(link: &Session, task: &str) -> Value {
         }
         assert!(start.elapsed() < Duration::from_secs(20), "still running: {status}");
         tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+}
+
+/// MUSE-CONTROL-API-DESIGN.md §3.4: an agent's `exec {command}` runs only
+/// once the person approves it. Its task is careful: the command waits for
+/// the person in every mode (it is G3, which an ordinary task runs unasked),
+/// and in Yolo the tab still launches without skipping permissions.
+#[tokio::test]
+async fn an_agents_exec_command_waits_for_the_person_even_in_yolo() {
+    let dir = tempfile::tempdir().unwrap();
+    let (node, manager) = mac(dir.path()).await;
+    patch(&manager, |s| s.agent_tasks.concurrent = 5);
+    let (muse, link) = agent_on(&node).await;
+    std::fs::write(
+        manager.agent_tasks_dir().join("access.json"),
+        serde_json::to_vec(&json!({ "agents": { muse.id().to_string(): {} } })).unwrap(),
+    )
+    .unwrap();
+    let answers = dir.path().join("answers");
+    for yolo in [false, true] {
+        patch(&manager, |s| {
+            s.permissions = if yolo { cs_session::grade::Mode::Yolo } else { cs_session::grade::Mode::Balanced }
+        });
+        let asked = link.call("exec", json!({ "command": "uname -a" }), None).await.unwrap();
+        assert_eq!(asked["status"], "needs_approval", "{asked}");
+        let task = asked["task"].as_str().unwrap().to_string();
+        let status = wait_or_end(&link, &task).await;
+        assert_eq!(status["status"], "waiting", "yolo={yolo}: the command must wait for the person: {status}");
+        assert_eq!(status["waiting_for"]["tool"], "Bash", "{status}");
+        // Nothing answered the request on the person's behalf.
+        let answered = std::fs::read_to_string(&answers).unwrap_or_default();
+        assert!(!answered.lines().any(|l| l.starts_with("exec ")), "yolo={yolo}: answered unasked: {answered}");
+        // Launched without Yolo's flags, and with Claude's credential scrub on.
+        let args = std::fs::read_to_string(dir.path().join("args")).unwrap();
+        assert!(!args.contains("--dangerously-skip-permissions"), "yolo={yolo}: {args}");
+        let env = std::fs::read_to_string(dir.path().join("env")).unwrap();
+        assert!(env.trim_end().ends_with(" 1"), "yolo={yolo}: {env}");
+        close(&link, &task, true).await.unwrap();
+    }
+    // An ordinary task in Yolo still launches as before.
+    let plain = submitted(&link, "Plain", "Say hello").await;
+    assert_eq!(wait_for(&link, &plain).await["status"], "done");
+    let args = std::fs::read_to_string(dir.path().join("args")).unwrap();
+    assert!(args.contains("--dangerously-skip-permissions"), "{args}");
+    for s in manager.list() {
+        manager.close(&s.id).unwrap();
     }
 }
 
