@@ -1,6 +1,6 @@
 # Muse control API: design proposal
 
-Status: **proposal, nothing implemented**. Written 2026-12-10 against `origin/main` @ `5c4c53b`. Decided 2026-12-10: the prompt-approval ceiling is **G4** (§8).
+Status: **proposal, nothing implemented**. Written 2026-12-10 against `origin/main` @ `5c4c53b`. All five §8 decisions made by Ashish on 2026-12-10: G4 prompt-approval ceiling, `sessions.read` on for Muse from the start, phone may flip Pause, settings allowlist kept as designed, `cs-muse` moves into `commonshell` (§8).
 Scope: everything Commonshell on the Mac should expose so that Muse, the paired remote AI agent (agent id `2c14d67c…`), can fully operate Commonshell, plus the security model that keeps it safe.
 
 All line references are to `origin/main` of `ashishc/commonshell`.
@@ -16,7 +16,7 @@ Muse already talks to the Mac over the **agent protocol** (`commonshell/agent/1`
 | Task lifecycle | `submit` (agent `auto\|claude\|antigravity`), `continue`, `status`, `tasks`, `close {force}` (= kill), `reopen`, `reassign` | `stop` (interrupt without closing), `retry`, `transcript`, `outputs`, long-poll `wait` |
 | Files and exec | `files`, `download` (chunked, SHA-256, secret filtering), `exec {script}`, `exec {command}` (approval), `exec_status`, `agents/audit.jsonl` | `upload` / write, `runs` list, `exec_cancel`; **approval-exec bug, §3.4** |
 | Permission prompts | `status` shows `waiting_for {tool, description}` | **No way to answer on `main`.** A server `answer_prompt` was built and merged in PR #5, but **into `feat/muse-files-exec`, which never reached `main`** (commit `d9e3715` is not an ancestor of `main`). The client half is on `pathfinder` branch `feat/cs-muse-answer-prompt` (cad99d6) |
-| Sessions | None. "Nothing about other sessions reaches an agent" | `sessions`, `session_log`, `session_prompts`, `session_answer`, `session_send` (opt-in tiers) |
+| Sessions | None. "Nothing about other sessions reaches an agent" | `sessions`, `session_log`, `session_prompts`, `session_answer`, `session_send` (tiers; read on for Muse from the start, send/answer off) |
 | Settings and access | None. `access.json` is hand-edited only and doesn't exist on this Mac | `settings_get`/`settings_set` (allowlist), `access_get`/`access_set` (own entry, widening needs approval) |
 | Person-side approvals | The chat permission card only | A general **agent request queue** (Mac card + phone push + session-protocol commands) |
 | Audit | Files and exec only | Every agent command, with an attribution marker on answered prompts |
@@ -91,7 +91,7 @@ Ashish: can answer any prompt first (the first answer wins), and can turn Muse's
 - Protected paths: Commonshell data folder, `access.json`, `agents.json`, `trust.json`, `~/.claude` settings, agent memory, keys (`grade.rs:585`, `agent_access.rs:121-183`).
 - Anything `agent_access::blocked()` refuses: sudo/su, network transfer (curl, ssh, rsync …), credential and env access, launchctl/crontab/defaults …
 - "Allow for session" or "always", or anything that adds learned trust or edits Settings → Permissions.
-- Prompts in any tab that is not one of Muse's own tasks. For opt-in exceptions see §4.
+- Prompts in any tab that is not one of Muse's own tasks. For the session-tier exceptions see §4.
 
 ---
 
@@ -153,13 +153,13 @@ Today `exec {command}` creates a task that asks Claude to run the command, with 
 
 ## 4. Live sessions and agents (tabs Muse did not create)
 
-Today agents see nothing outside their own tasks, and that should stay the default. Access is added as **opt-in tiers** in the grant:
+Today agents see nothing outside their own tasks, and that stays the default for a paired agent. Access is added as **tiers** in the grant. **Decided (Ashish, 2026-12-10): `read` is on in Muse's grant from the start** (list + inspect live sessions); `send` and `answer` stay off, and `answer_max_grade` stays G2:
 
 ```json
 "sessions": {
-  "read": true,            // list + inspect
-  "send": false,           // type messages into a live session
-  "answer": false,         // answer prompts in Ashish's sessions
+  "read": true,            // list + inspect; ON for Muse from the start (§8)
+  "send": false,           // type messages into a live session; stays OFF
+  "answer": false,         // answer prompts in Ashish's sessions; stays OFF
   "answer_max_grade": "G2" // ceiling for `answer`; G4+ is impossible here
 }
 ```
@@ -192,7 +192,7 @@ Implementation: these are **agent-protocol commands**, not entries in `PHONE_COM
 |---|---|---|
 | `theme`, `auto_titles`, `model`, `agent`, `app_url`, `agent_tasks.routing.*` (strategy, thresholds, patterns) | `mode` (chat/terminal), `default_cwd`, `keep_awake`, `open_at_login`, `agent_tasks.concurrent`, `agent_tasks.daily_cap*` | `permissions` (incl. Yolo), `allow_home`, `agent_tasks.own_agents`, `agent_tasks.billing`, `claude_path`, `engines`, `custom_commands`, `app_start`, `phone_web_url` |
 
-The "never" column lists everything that changes what runs, who is trusted, what gets billed, or how prompts are graded. Implementation: diff the patch against `manager.settings()`, refuse never-keys, enqueue approval-keys, apply the rest with `Manager::set_settings`, and audit with before/after values.
+**Decided (Ashish, 2026-12-10): no moves; the three columns stay exactly as above.** The "never" column lists everything that changes what runs, who is trusted, what gets billed, or how prompts are graded; it protects billing, trust and how prompts are graded. Implementation: diff the patch against `manager.settings()`, refuse never-keys, enqueue approval-keys, apply the rest with `Manager::set_settings`, and audit with before/after values.
 
 ### 5.2 Access config (`agents/access.json`)
 
@@ -231,7 +231,8 @@ Implementation in `agent_access.rs`:
 | upload / write_file | ❌ (own task folder ✅) | `write_roots` | — |
 | exec script | ❌ | `scripts` | — |
 | exec command | ❌ | `approval: true` | always a request to Ashish |
-| sessions read / send / answer | ❌ | `sessions.*` | — |
+| sessions read | ❌ (✅ in Muse's grant from the start, §8) | `sessions.read` | — |
+| sessions send / answer | ❌ (off for Muse) | `sessions.send` / `sessions.answer` | — |
 | settings read / write | ❌ | `settings` | approval-keys → request |
 | access read / narrow | ✅ own entry | none | — |
 | access widen | ❌ | — | always a request to Ashish |
@@ -246,10 +247,10 @@ Implementation in `agent_access.rs`:
 - Rotate at 10 MB to `audit.1.jsonl` (keep 5). File mode `0600`.
 - `audit {since?, limit?}` agent command: Muse can read **its own** lines (useful for self-checks). It cannot write or delete them.
 - Prompt cards record `answered_by`. Grade logs record `answer_by: agent:<name>` (§1.3).
-- Kill switch: a Settings → Agents → Muse **Pause** toggle (new `paused_agents` in `AgentTasks`, Mac-only and in `PHONE_KEEPS_SETTINGS`… or phone-settable, which is Ashish's choice). While paused, every command except `status`/`tasks` is refused.
+- Kill switch: a Settings → Agents → Muse **Pause** toggle (new `paused_agents` in `AgentTasks`). **Decided (Ashish, 2026-12-10): the phone may flip it, not only the Mac**, so `paused_agents` is phone-settable (not in `PHONE_KEEPS_SETTINGS`): Ashish, or Muse via the phone, can pause and resume agent work from the phone, and the Mac can too. It is never settable through the agent protocol's `settings_set`. While paused, every command except `status`/`tasks` is refused.
 
 ### 6.5 Person-side UI (desktop, `apps/desktop`)
-A Settings → Agents panel: paired agents (`Trust::agents`), unpair, pause, the grant editor (writes `access.json`), pending requests, and an audit viewer. I found no agent-management UI on `main`; `phone.rs` handles devices only. That needs confirming.
+A Settings → Agents panel: paired agents (`Trust::agents`), unpair, pause (also on the phone, §6.4), the grant editor (writes `access.json`), pending requests, and an audit viewer. I found no agent-management UI on `main`; `phone.rs` handles devices only. That needs confirming.
 
 ### 6.6 What Muse must never be able to do
 1. Answer, allow, or see prompts on **other paired agents' tasks**, or reach their tabs at all.
@@ -267,23 +268,23 @@ A Settings → Agents panel: paired agents (`Trust::agents`), unpair, pause, the
 ## 7. Implementation plan (suggested order)
 
 1. **Fix §3.4** (approval-exec runs ≤ G3 commands unapproved): small and urgent.
-2. Port PR #5's `answer_prompt` from `feat/muse-files-exec` onto `main` (cherry-pick `100f748` and fix up against `main`'s newer `agent.rs`), then add `prompts` + `respond_as_agent` with no learned trust + `answered_by` + full-command audit. This unblocks the existing `cs-muse` client (pathfinder `feat/cs-muse-answer-prompt`).
+2. Port PR #5's `answer_prompt` from `feat/muse-files-exec` onto `main` (cherry-pick `100f748` and fix up against `main`'s newer `agent.rs`), then add `prompts` + `respond_as_agent` with no learned trust + `answered_by` + full-command audit. This unblocks the existing `cs-muse` client (pathfinder `feat/cs-muse-answer-prompt`), which moves into `commonshell` `main` as part of the build (§8 item 5).
 3. Lifecycle extras: `stop`, `wait`, `transcript`, `outputs`, `retry`, `capabilities`.
 4. Agent request queue (Mac card + phone push + device commands), then native `exec {command}`.
 5. `upload`/`write_file`/`runs`/`exec_cancel`.
 6. `settings_get/set`, `access_get/set`, and the Settings → Agents panel.
-7. Session tiers (§4), read first.
+7. Session tiers (§4): `read` first (on for Muse from the start); `send`/`answer` stay off.
 
 Each step needs Rust unit tests next to the existing ones in `agent.rs` / `agent_access.rs` (ownership, grade ceilings, hard blocks, narrowing vs widening). The end-to-end check is the `crates/cs-remote/examples/agent_mac.rs` harness.
 
 ## 8. Decisions for Ashish
-Item 1 is decided; items 2–5 are still open.
+All five are decided (Ashish, 2026-12-10). Nothing is open.
 
 1. **✅ DECIDED (Ashish, 2026-12-10): the prompt-approval ceiling is G4.** Muse may approve prompts up to G4 on its own tasks (pushing, publishing, writing outside the project). Still never allowed, whatever the grant says: G5 and above (destructive, credentials, production, spending), protected files, blocklisted commands, allow-for-session / always (and learned trust), and anyone else's tabs. Muse's grant uses `approve_up_to: "G4"`; the Mac clamps it so G5 is impossible.
-2. **Session tiers:** turn on `sessions.read` for Muse from the start? Keep `answer`/`send` off?
-3. **Pause toggle:** may the phone flip it, or only the Mac?
-4. **Settings allowlist** (§5.1): move anything between the columns?
-5. **Where `cs-muse` lives:** the client is in the `pathfinder` repo, not `commonshell` `main`. Move it here so client and server change together?
+2. **✅ DECIDED (Ashish, 2026-12-10): session tiers.** `sessions.read` is **on** for Muse from the start (list + inspect live sessions, §4). `send` and `answer` stay **off**. `answer_max_grade` stays **G2** as designed in §4.
+3. **✅ DECIDED (Ashish, 2026-12-10): Pause toggle.** The phone may flip it, not only the Mac. Muse via the phone can pause and resume agent work; the Mac can too (§6.4).
+4. **✅ DECIDED (Ashish, 2026-12-10): settings allowlist (§5.1).** No moves; the three columns stay exactly as designed. Muse may set `theme`, `auto_titles`, `model`, `agent`, `app_url`, `agent_tasks.routing.*` directly. `mode`, `default_cwd`, `keep_awake`, `open_at_login`, `agent_tasks.concurrent`, `agent_tasks.daily_cap*` need Ashish's approval. `permissions` (incl. Yolo), `allow_home`, `own_agents`, `billing`, `claude_path`, `engines`, `custom_commands`, `app_start`, `phone_web_url` are never settable. Reason: the never column protects billing, trust and how prompts are graded.
+5. **✅ DECIDED (Ashish, 2026-12-10): where `cs-muse` lives.** Move the `cs-muse` client from the `pathfinder` repo into `commonshell` `main`, so client and server change together. The move itself is implementation work for the build and is not part of this design PR.
 
 ---
 
