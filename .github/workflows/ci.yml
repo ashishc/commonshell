@@ -70,6 +70,8 @@ jobs:
         run: node --test apps/browser-extension/tests/policy.test.mjs apps/browser-extension/tests/tools.test.mjs apps/browser-extension/tests/recorder.test.mjs
       - name: side-file gate self-test
         run: bash scripts/check-sidefile-tests.test.sh
+      - name: test runner self-tests
+        run: sh scripts/test-all.test.sh && sh scripts/test-site-ui.test.sh
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
       - name: build the UI (tauri::generate_context! needs apps/desktop/dist)
