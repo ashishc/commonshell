@@ -4,7 +4,8 @@
 # directory, same base name, e.g. foo.ts -> foo.test.ts / foo.spec.ts, or a
 # tests/ file naming the module). Fails (exit 1) if any changed source file
 # lacks one. Docs, configs, and the test files themselves are exempt (including
-# .side files, any tests/ folder, and the test runners scripts/test-*.sh).
+# .side files, any tests/ folder, and the test runners scripts/test-*.sh). A Rust
+# file with its own #[cfg(test)] module has its tests beside it.
 # Usage: bash scripts/check-sidefile-tests.sh [BASE] [HEAD]
 set -euo pipefail
 BASE="${1:-HEAD~1}"
@@ -21,6 +22,8 @@ for f in $CHANGED; do
   for cand in "$dir/$stem.test."* "$dir/$stem.spec."* "$dir/__tests__/$stem."* "tests/$stem.test."* "tests/$stem.spec."*; do
     [ -e "$cand" ] && found=1 && break
   done
+  # Rust keeps unit tests in the file itself: a #[cfg(test)] module counts.
+  case "$f" in *.rs) [ -f "$f" ] && grep -q '#\[cfg(test)\]' "$f" && found=1 ;; esac
   if [ "$found" -eq 0 ]; then
     echo "SIDE-FILE GATE: no test file beside changed source: $f" >&2
     FAIL=1
