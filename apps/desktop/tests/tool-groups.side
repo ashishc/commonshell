@@ -112,6 +112,14 @@
           "value": "15000"
         },
         {
+          "id": "TG7-3b",
+          "comment": "TG-6 left the page on &live=1: wait until this open has replaced it",
+          "command": "waitForElementNotPresent",
+          "target": "css=[data-testid=tool-group-live]",
+          "targets": [],
+          "value": "15000"
+        },
+        {
           "command": "assertText",
           "target": "css=[data-testid=tool-group-steps]",
           "value": "4 steps"

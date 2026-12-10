@@ -7,9 +7,10 @@
 set -eu
 . "$(dirname "$0")/lib.sh"
 cs_build_ui
-agent="$(cargo test -p cs-session --lib --no-run 2>&1 | sed -n 's/.*Executable unittests src\/lib.rs (\(.*\))/\1/p' | tail -1)"
-[ -x "$root/$agent" ] && agent="$root/$agent"
-[ -x "$agent" ] || { echo "no cs-session test binary" >&2; exit 1; }
+# No colour (CI sets CARGO_TERM_COLOR=always), or the line isn't matched.
+agent="$(CARGO_TERM_COLOR=never cargo test -p cs-session --lib --no-run 2>&1 | sed -n 's/.*Executable unittests src\/lib.rs (\(.*\))/\1/p' | tail -1)"
+[ -n "$agent" ] && [ -f "$root/$agent" ] && agent="$root/$agent"
+[ -f "$agent" ] && [ -x "$agent" ] || { echo "no cs-session test binary" >&2; exit 1; }
 port="$(cs_port PORT)"
 state="$(cs_tmp state)" work="$(cs_tmp work)" home="$(cs_tmp home)"
 work="$(cd "$work" && pwd -P)"
