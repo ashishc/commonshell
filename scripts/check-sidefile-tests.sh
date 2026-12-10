@@ -5,7 +5,9 @@
 # tests/ file naming the module). Fails (exit 1) if any changed source file
 # lacks one. Docs, configs, and the test files themselves are exempt (including
 # .side files, any tests/ folder, and the test runners scripts/test-*.sh). A Rust
-# file with its own #[cfg(test)] module has its tests beside it.
+# file with its own #[cfg(test)] module has its tests beside it; a Rust test
+# module file (tests.rs, *_tests.rs, included with `#[cfg(test)] mod tests;`)
+# is itself a test file.
 # Usage: bash scripts/check-sidefile-tests.sh [BASE] [HEAD]
 set -euo pipefail
 BASE="${1:-HEAD~1}"
@@ -16,6 +18,7 @@ for f in $CHANGED; do
   case "$f" in
     *.md|*.yml|*.yaml|*.json|*.toml|*.lock|*.txt|LICENSE*|CHANGELOG*|.github/*|docs/*|skills/*) continue ;;
     *.test.*|*.spec.*|tests/*|*/tests/*|__tests__/*|*/__tests__/*|test_*.py|*_test.go|*.side|scripts/test-*.sh) continue ;;
+    */tests.rs|tests.rs|*_tests.rs) continue ;;
   esac
   dir=$(dirname "$f"); base=$(basename "$f"); stem="${base%.*}"
   found=0

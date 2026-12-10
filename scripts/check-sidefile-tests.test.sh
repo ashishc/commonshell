@@ -4,6 +4,7 @@
 # 2) the same change with a test file beside it   -> gate exits 0
 # 3) a docs-only change                           -> gate exits 0
 # 5) Rust: a .rs with its own #[cfg(test)] module -> 0; without one -> 1
+# 6) Rust: a test module file (src/tests.rs, src/x_tests.rs) alone -> 0
 # 4) a test-only change (a .side in a nested tests/ folder, a scripts/test-*.sh runner) -> exits 0
 # Usage: bash scripts/check-sidefile-tests.test.sh
 set -u
@@ -38,5 +39,8 @@ mkdir -p crates/x/src && printf 'pub fn a() {}\n' > crates/x/src/a.rs && git add
 expect 1 "Rust source without a #[cfg(test)] module"
 printf 'pub fn a() {}\n#[cfg(test)]\nmod tests {}\n' > crates/x/src/a.rs && git add . && git commit -qm "rust with tests"
 expect 0 "Rust source with its own #[cfg(test)] module"
+
+printf '#[test]\nfn t() {}\n' > crates/x/src/tests.rs && printf '#[test]\nfn u() {}\n' > crates/x/src/acp_tests.rs && git add . && git commit -qm "rust test modules"
+expect 0 "Rust test module files (tests.rs, *_tests.rs)"
 
 exit $fails
