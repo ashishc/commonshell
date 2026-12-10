@@ -26,11 +26,12 @@ const notes = opt("notes") ?? "";
 const arm = opt("arm");
 const intel = opt("intel");
 const windows = opt("windows"); // the NSIS setup .exe; Tauri's Windows updater runs it
+const linux = opt("linux"); // the AppImage; Tauri's Linux updater replaces it
 const outDir = opt("out") ?? "dist-release";
 const merge = opt("merge");
 
-if (!version || !baseUrl || (!arm && !intel && !windows)) {
-  console.error("usage: --version X --base-url URL (--arm FILE | --intel FILE | --windows FILE, any mix) [--notes TEXT] [--out DIR]");
+if (!version || !baseUrl || (!arm && !intel && !windows && !linux)) {
+  console.error("usage: --version X --base-url URL (--arm FILE | --intel FILE | --windows FILE | --linux FILE, any mix) [--notes TEXT] [--out DIR]");
   process.exit(1);
 }
 
@@ -49,6 +50,7 @@ for (const [key, file] of [
   ["darwin-aarch64", arm],
   ["darwin-x86_64", intel],
   ["windows-x86_64", windows],
+  ["linux-x86_64", linux],
 ]) {
   if (!file) continue;
   // Tauri writes the signature next to each archive; the app refuses any archive it does not verify.
