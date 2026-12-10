@@ -36,8 +36,9 @@ and flag the disagreement in your PR.
 - One change per PR. Small PRs only.
 - Never commit secrets, tokens, or personal data. Never push directly to
   `main` — all changes go through a PR, and CI must be green.
-- Skills for repeatable work live in `skills/` (adding-a-feature, ui-change,
-  memory-schema-change). Follow them; do not improvise the workflow.
+- Skills for repeatable work live in `.claude/skills/` (adding-a-feature, ui-change,
+  memory-schema-change). Follow them; do not improvise the workflow. (`skills/` is
+  the skills the app ships to users; everything there is embedded by cs-core.)
 
 ## Existing repo rules (kept from the previous AGENTS.md / CLAUDE.md)
 

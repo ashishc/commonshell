@@ -77,7 +77,7 @@ jobs:
       - name: build the UI (tauri::generate_context! needs apps/desktop/dist)
         run: npm ci && npx vite build
         working-directory: apps/desktop
-      - run: cargo test --workspace --locked
+      - run: cargo test --workspace --locked --no-fail-fast
   build:
     # The desktop UI: tsc + vite build. (The phone web app, `npm run pwa:build`,
     # needs the wasm toolchain; the e2e job builds it.)
