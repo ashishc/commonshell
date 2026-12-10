@@ -1,0 +1,29 @@
+# commonshell.com: GitHub, contact and the public-release wording
+
+Serve the site locally: `python3 -I -m http.server <port> --bind 127.0.0.1 --directory site`.
+Automated version: `site-contact.side` (SC-1 desktop, SC-2 phone, run SC-2 with `--mobile`).
+Static checks of the same page: `site/index.test.sh`.
+
+Specs (since the repository went public on 2026-12-09):
+- **S1:** The home page has no link to, or mention of, `/muse/` or cs-muse (the page is unlisted: `noindex`, not in the sitemap).
+- **S2:** The header nav and the footer link the GitHub repository `https://github.com/ashishc/commonshell`.
+- **S3:** The footer gives `ashish@commonshell.com` (a `mailto:` link) for contact and security reports.
+- **S4:** Phone access is described as an end-to-end encrypted relay that can't read the traffic. The page never says "no server" and never says the traffic goes straight or directly to the Mac.
+- **S5:** The page says agent tasks sign in with the user's own Claude login, with no separate Anthropic API key.
+
+## SC-1. Desktop at 1280x900
+
+| # | Spec | Steps | Expected | Checked |
+|---|---|---|---|---|
+| 1 | S1 | Open `/`, set 1280x900, look for `a[href*="muse"]` and the text "muse". | None. | pass |
+| 2 | S2 | Look at `header nav` and `footer`. | Each has an `a` to `https://github.com/ashishc/commonshell` reading "GitHub". | pass |
+| 3 | S3 | Look at the footer. | It reads "Contact and security reports:" followed by a `mailto:ashish@commonshell.com` link. | pass |
+| 4 | S4 | Read the Phone access tile and the "Step away" benefit. | Both say "end-to-end encrypted relay"; the body text has no "no server", "straight to/between" or "directly". | pass |
+| 5 | S5 | Read the privacy list and the "Is Claude Code included?" answer. | Both say "own Claude login" and "separate Anthropic API key". | pass |
+
+## SC-2. Phone at 390x844 (run with `--mobile`)
+
+| # | Spec | Steps | Expected | Checked |
+|---|---|---|---|---|
+| 1 | S2 | Open `/` at phone width and look at the header. | The GitHub link is shown and the nav doesn't overflow the window; no sideways scroll. | pass |
+| 2 | S3 | Look at the footer. | The email link is visible and inside the window. | pass |

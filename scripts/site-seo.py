@@ -19,6 +19,9 @@ ORG = {"@type": "Organization", "name": "Commonshell", "url": BASE + "/", "logo"
 PAGES = [
     {
         "path": "/muse/",
+        # Unlisted since the repository went public (2026-12-09): cs-muse isn't public.
+        # Kept noindex, nofollow and out of sitemap.xml; no page on the site links to it.
+        "unlisted": True,
         "title": "cs-muse: connect any AI agent or MCP client to Commonshell",
         "desc": "Let an AI agent hand tasks to Commonshell on your Mac and get the results back, peer to peer and end-to-end encrypted. Works as a CLI or an MCP server.",
         "type": "website",
@@ -121,7 +124,7 @@ def head(p, desc):
     lines = [
         f'<title>{a(p["title"])}</title>',
         f'<meta name="description" content="{a(desc)}">',
-        '<meta name="robots" content="index, follow, max-image-preview:large">',
+        '<meta name="robots" content="noindex, nofollow">' if p.get("unlisted") else '<meta name="robots" content="index, follow, max-image-preview:large">',
         '<meta name="author" content="Commonshell">',
         '<meta name="theme-color" content="#fafaf7">',
         f'<link rel="canonical" href="{url}">',
@@ -199,7 +202,18 @@ def check():
         if 'name="robots" content="noindex' in t:
             bad.append(f"{path}: noindex")
     for p in PAGES:
-        if BASE + p["path"] not in locs:
+        if p.get("unlisted"):
+            if BASE + p["path"] in locs:
+                bad.append(f"{p['path']}: unlisted but in sitemap.xml")
+            f = os.path.join(SITE, p["path"].strip("/"), "index.html")
+            if 'name="robots" content="noindex' not in open(f).read():
+                bad.append(f"{p['path']}: unlisted but not noindex")
+            for root, _, files in os.walk(SITE):
+                for n in files:
+                    g = os.path.join(root, n)
+                    if n.endswith(".html") and os.path.abspath(g) != os.path.abspath(f) and f'href="{p["path"]}' in open(g).read():
+                        bad.append(f"{p['path']}: unlisted but linked from {os.path.relpath(g, SITE)}")
+        elif BASE + p["path"] not in locs:
             bad.append(f"{p['path']}: missing from sitemap.xml")
     for b in bad:
         print("SEO:", b)

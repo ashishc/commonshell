@@ -1,0 +1,102 @@
+{
+  "version": "2.0",
+  "name": "Commonshell site contact and wording",
+  "url": "http://127.0.0.1:4317",
+  "tests": [
+    {
+      "name": "SC-1 desktop GitHub, contact and wording at 1280x900",
+      "commands": [
+        {
+          "command": "open",
+          "target": "/",
+          "value": "",
+          "id": "SC1-0"
+        },
+        {
+          "command": "setWindowSize",
+          "target": "1280x900",
+          "value": "",
+          "id": "SC1-1"
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=footer",
+          "value": "10000",
+          "id": "SC1-2"
+        },
+        {
+          "command": "executeScript",
+          "target": "if(document.querySelector('a[href*=\"muse\"]'))throw new Error('muse link');if(/muse/i.test(document.body.textContent))throw new Error('muse text');return 1;",
+          "value": "",
+          "id": "SC1-3",
+          "comment": "1 S1: no /muse/ link or mention"
+        },
+        {
+          "command": "executeScript",
+          "target": "for(const s of ['header nav','footer']){const a=document.querySelector(s+' a[href=\"https://github.com/ashishc/commonshell\"]');if(!a||a.textContent.trim()!=='GitHub')throw new Error('no GitHub in '+s);}return 1;",
+          "value": "",
+          "id": "SC1-4",
+          "comment": "2 S2: GitHub in the header nav and the footer"
+        },
+        {
+          "command": "executeScript",
+          "target": "const a=document.querySelector('footer a[href=\"mailto:ashish@commonshell.com\"]');if(!a||a.textContent.trim()!=='ashish@commonshell.com')throw new Error('no mail link');if(!/Contact and security reports:/.test(a.parentElement.textContent))throw new Error('label '+a.parentElement.textContent);return 1;",
+          "value": "",
+          "id": "SC1-5",
+          "comment": "3 S3: contact and security email in the footer"
+        },
+        {
+          "command": "executeScript",
+          "target": "const t=document.body.innerText;const tile=[...document.querySelectorAll('ul.features.tray li')].find(l=>l.querySelector('strong').textContent==='Phone access');if(!/end-to-end encrypted relay/.test(tile.textContent))throw new Error('tile '+tile.textContent);const b=[...document.querySelectorAll('.benefit h3')].find(h=>/Step away/.test(h.textContent)).parentElement;if(!/end-to-end encrypted relay/.test(b.textContent)||!/can't read/.test(b.textContent))throw new Error('benefit '+b.textContent);const m=t.match(/no server|straight (to|between)|directly/i);if(m)throw new Error('false claim: '+m[0]);return 1;",
+          "value": "",
+          "id": "SC1-6",
+          "comment": "4 S4: encrypted relay, no 'no server' or 'directly'"
+        },
+        {
+          "command": "executeScript",
+          "target": "const p=document.querySelector('.privacy').textContent;if(!/own Claude login/.test(p)||!/separate Anthropic API key/.test(p))throw new Error('privacy');const d=[...document.querySelectorAll('.faq details')].find(x=>/Is Claude Code included/.test(x.textContent));if(!/own Claude login/.test(d.textContent)||!/separate Anthropic API key/.test(d.textContent))throw new Error('faq');return 1;",
+          "value": "",
+          "id": "SC1-7",
+          "comment": "5 S5: own Claude login, no separate API key"
+        }
+      ]
+    },
+    {
+      "name": "SC-2 phone header and footer at 390x844 (run with --mobile)",
+      "commands": [
+        {
+          "command": "open",
+          "target": "/",
+          "value": "",
+          "id": "SC2-0"
+        },
+        {
+          "command": "setWindowSize",
+          "target": "390x844",
+          "value": "",
+          "id": "SC2-1"
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=footer",
+          "value": "10000",
+          "id": "SC2-2"
+        },
+        {
+          "command": "executeScript",
+          "target": "if(innerWidth>500)throw new Error('width '+innerWidth);const a=document.querySelector('header nav a[href=\"https://github.com/ashishc/commonshell\"]');const r=a.getBoundingClientRect();if(r.width===0||getComputedStyle(a).display==='none')throw new Error('GitHub hidden');const n=document.querySelector('header nav').getBoundingClientRect();if(n.right>innerWidth)throw new Error('nav overflows '+n.right);if(document.documentElement.scrollWidth>innerWidth)throw new Error('sideways '+document.documentElement.scrollWidth);return 1;",
+          "value": "",
+          "id": "SC2-3",
+          "comment": "1 S2: GitHub link shown, header fits"
+        },
+        {
+          "command": "executeScript",
+          "target": "const a=document.querySelector('footer a[href=\"mailto:ashish@commonshell.com\"]');a.scrollIntoView();const r=a.getBoundingClientRect();if(r.width===0||r.right>innerWidth||r.left<0)throw new Error('mail link '+r.left+'-'+r.right);return 1;",
+          "value": "",
+          "id": "SC2-4",
+          "comment": "2 S3: email link inside the window"
+        }
+      ]
+    }
+  ]
+}
