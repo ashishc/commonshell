@@ -1037,7 +1037,10 @@ mod tests {
     fn earlier_research_is_found_offered_and_measured() {
         let (_d, l) = ledger();
         let mut items = extract(&transcript(), "s1", Some("app"));
-        items[0].created_at = chrono::Utc::now().to_rfc3339();
+        let now = chrono::Utc::now();
+        let now_rfc = now.to_rfc3339();
+        items[0].created_at = now_rfc.clone();
+        items[0].fetched_at = Some(now_rfc);
         assert_eq!(store(&l, &items).unwrap(), 1);
         assert_eq!(store(&l, &items).unwrap(), 0, "stored once");
 
@@ -1110,7 +1113,9 @@ mod tests {
         // Stale research isn't relied on: found, marked, and never stops a lookup.
         let (_d2, l2) = ledger();
         let mut old = extract(&transcript(), "s1", Some("app"));
-        old[0].fetched_at = Some("2026-01-01T00:00:00Z".into());
+        let stale = (now - chrono::Duration::days(60)).to_rfc3339_opts(chrono::SecondsFormat::Secs, true);
+        old[0].created_at = stale.clone();
+        old[0].fetched_at = Some(stale);
         store(&l2, &old).unwrap();
         assert!(find(&l2, "tauri notarize macos app", None, SAME_QUESTION, 3).unwrap().is_empty());
         let hits = search(&l2, "tauri notarize macos app", None, SAME_QUESTION, 3).unwrap();
@@ -1126,7 +1131,9 @@ mod tests {
         assert_eq!(ReuseMode::parse(Some("offer")), ReuseMode::Offer);
         let (_d, l) = ledger();
         let mut items = extract(&transcript(), "s1", Some("app"));
-        items[0].created_at = chrono::Utc::now().to_rfc3339();
+        let now_rfc = chrono::Utc::now().to_rfc3339();
+        items[0].created_at = now_rfc.clone();
+        items[0].fetched_at = Some(now_rfc);
         store(&l, &items).unwrap();
         let task = Some("How do I notarize our tauri app for macOS?");
 
@@ -1190,11 +1197,13 @@ mod tests {
         let (_d2, peer) = ledger();
         let mut r = items[0].clone();
         r.learning = String::new();
-        let at = chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, true);
+        let now = chrono::Utc::now();
+        let at = now.to_rfc3339_opts(chrono::SecondsFormat::Secs, true);
         let learned = learnlog::Event::new(&at, "peer-device", Scope::Project, Body::Learned { learning: Learning::Research(r) });
         let mut evs = vec![learned.clone()];
         for i in 1..=3 {
-            evs.push(learnlog::Event::new(&format!("2026-11-0{i}T00:00:00Z"), "peer-device", Scope::Project,
+            let graded_at = (now - chrono::Duration::days(4 - i)).to_rfc3339_opts(chrono::SecondsFormat::Secs, true);
+            evs.push(learnlog::Event::new(&graded_at, "peer-device", Scope::Project,
                 Body::Graded { learning: learned.id.clone(), grade: Grade::Correct, signal: "t".into(), session: None }));
         }
         learnlog::merge(&peer, &evs).unwrap();

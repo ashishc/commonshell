@@ -91,17 +91,17 @@ ticker_after() {
 
 # 2. The ticker starts once the floating window is open and placed.
 ticker_after ticker "ticker: a short run to watch"
-cs_side "$side" "$url" --test "microbrowser: floats picture in picture with the test's commands"
+cs_side "$side" "$url" --test "microbrowser: floats picture in picture with the test's commands" || { tail -40 "$state/bridge.log"; exit 1; }
 wait $ticker
 ticker=""
 
 # 3.
-cs_side "$side" "$url" --test "microbrowser: tabs, links that open tabs, and typing in the page"
+cs_side "$side" "$url" --test "microbrowser: tabs, links that open tabs, and typing in the page" || { tail -40 "$state/bridge.log"; exit 1; }
 
 # 4. Hide and resize the commands; page sizes; resize the window from its edges;
 #    a test that fails leaves hidden commands hidden (it starts once they're hidden).
 ticker_after failer "ticker: a run that fails"
-cs_side "$side" "$url" --test "microbrowser: hide and resize the commands, page sizes, resize from edges"
+cs_side "$side" "$url" --test "microbrowser: hide and resize the commands, page sizes, resize from edges" || { tail -40 "$state/bridge.log"; exit 1; }
 wait $ticker || true
 ticker=""
 echo "microbrowser UI: all passed"
