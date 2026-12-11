@@ -537,8 +537,8 @@
           "value": ""
         },
         {
-          "command": "pause",
-          "target": "300",
+          "command": "executeAsyncScript",
+          "target": "const done = arguments[arguments.length - 1]; const deadline = Date.now() + 5000; (function poll() { if (window.fake.opened.length >= 2 || Date.now() >= deadline) return done(true); setTimeout(poll, 20); })();",
           "value": ""
         },
         {
