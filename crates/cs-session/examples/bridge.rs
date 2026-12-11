@@ -26,11 +26,20 @@ const SHIM: &str = r#"(() => {
   const mark = (key) => { const d = document.documentElement.dataset; d[key] = String(Number(d[key] || 0) + 1); };
   const checkAfter = new URLSearchParams(location.search).get("checkAfter");
   if (checkAfter) window.__csUpdateCheckAfterMs = Number(checkAfter);
+  const events = new EventSource("/events");
+  const eventsOpen = new Promise((r) => {
+    events.addEventListener("open", () => r(), { once: true });
+    events.addEventListener("error", () => r(), { once: true });
+  });
   window.__TAURI_INTERNALS__ = {
     transformCallback(cb) { const id = next++; callbacks.set(id, cb); return id; },
     unregisterCallback(id) { callbacks.delete(id); },
     async invoke(cmd, args) {
-      if (cmd === "plugin:event|listen") { listeners.push({ event: args.event, id: args.handler }); return args.handler; }
+      if (cmd === "plugin:event|listen") {
+        listeners.push({ event: args.event, id: args.handler });
+        await eventsOpen;
+        return args.handler;
+      }
       if (cmd === "plugin:event|unlisten") return null;
       if (cmd === "session" || cmd === "api") {
         const res = await fetch(cmd === "api" ? "/api" : "/session", { method: "POST", body: JSON.stringify(args) });
@@ -78,7 +87,6 @@ const SHIM: &str = r#"(() => {
     },
   };
   window.__TAURI_EVENT_PLUGIN_INTERNALS__ = { unregisterListener() {} };
-  const events = new EventSource("/events");
   events.onmessage = (m) => {
     const data = JSON.parse(m.data);
     const [event, payload] = data.__channel ? [data.__channel, data.event] : ["session", data];
@@ -114,9 +122,6 @@ fn main() -> anyhow::Result<()> {
     });
     let manager = Manager::open(state, sink)?;
 
-    // Like the desktop app: close a shared browser left by one that was killed.
-    tokio::runtime::Runtime::new()?.block_on(cs_core::webtest::browse::reap_stale());
-
     // Like the desktop app: `cs test` streams live progress to this socket.
     let live_path = cs_core::webtest::live_socket_path()?;
     let _ = std::fs::remove_file(&live_path);
@@ -146,6 +151,16 @@ fn main() -> anyhow::Result<()> {
                 }
             });
         }
+    });
+
+    // Like the desktop app (src-tauri/src/microbrowser.rs): close a shared browser
+    // left by one that was killed in the background so startup never blocks on
+    // orphan cleanup (which can be slow on Windows), while `browse("open")` waits
+    // on `reap_gate()` before launching a fresh browser.
+    let reap_guard = reap_gate().clone().blocking_lock_owned();
+    runtime().spawn(async move {
+        let _guard = reap_guard;
+        cs_core::webtest::browse::reap_stale().await;
     });
 
     let listener = TcpListener::bind(("127.0.0.1", port))?;
@@ -261,12 +276,13 @@ fn handle(
             )
         }
         ("GET", "/events") => {
+            let (tx, rx): (Sender<String>, Receiver<String>) = channel();
+            clients.lock().unwrap().push(tx);
             write!(
                 stream,
                 "HTTP/1.1 200 OK\r\ncontent-type: text/event-stream\r\ncache-control: no-cache\r\n\r\n"
             )?;
-            let (tx, rx): (Sender<String>, Receiver<String>) = channel();
-            clients.lock().unwrap().push(tx);
+            stream.flush()?;
             for line in rx {
                 write!(stream, "data: {line}\n\n")?;
                 stream.flush()?;
@@ -322,17 +338,26 @@ fn respond_status(stream: &mut TcpStream, status: &str) -> anyhow::Result<()> {
     Ok(())
 }
 
+fn runtime() -> &'static tokio::runtime::Runtime {
+    static RT: std::sync::OnceLock<tokio::runtime::Runtime> = std::sync::OnceLock::new();
+    RT.get_or_init(|| tokio::runtime::Runtime::new().expect("tokio runtime"))
+}
+
+fn reap_gate() -> &'static Arc<tokio::sync::Mutex<()>> {
+    static GATE: std::sync::OnceLock<Arc<tokio::sync::Mutex<()>>> = std::sync::OnceLock::new();
+    GATE.get_or_init(|| Arc::new(tokio::sync::Mutex::new(())))
+}
+
 /// The hands-on browser, as the desktop app runs it (src-tauri/src/microbrowser.rs).
 fn browse(args: &Value) -> anyhow::Result<Value> {
-    static RT: std::sync::OnceLock<tokio::runtime::Runtime> = std::sync::OnceLock::new();
     static SLOT: std::sync::OnceLock<cs_core::webtest::browse::Slot> = std::sync::OnceLock::new();
-    let rt = RT.get_or_init(|| tokio::runtime::Runtime::new().expect("tokio runtime"));
     let cfg = cs_core::config::Config::load()?.test;
-    rt.block_on(cs_core::webtest::browse::dispatch(
-        SLOT.get_or_init(Default::default),
-        &cfg,
-        args,
-    ))
+    runtime().block_on(async {
+        if args["action"].as_str() == Some("open") {
+            let _reaped = reap_gate().lock().await;
+        }
+        cs_core::webtest::browse::dispatch(SLOT.get_or_init(Default::default), &cfg, args).await
+    })
 }
 
 /// The desktop app's `api` command (test history, screenshots, tasks).
@@ -344,4 +369,20 @@ fn core_api(name: &str, args: &Value) -> anyhow::Result<Value> {
         .enable_all()
         .build()?;
     rt.block_on(cs_core::api::dispatch(&mut store, &router, name, args))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn shim_awaits_events_open_before_resolving_listen() {
+        assert!(SHIM.contains("eventsOpen"));
+        assert!(SHIM.contains("await eventsOpen;"));
+    }
+
+    #[test]
+    fn reap_gate_is_shared_singleton() {
+        assert!(Arc::ptr_eq(reap_gate(), reap_gate()));
+    }
 }
