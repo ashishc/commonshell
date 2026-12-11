@@ -5,7 +5,7 @@
 // Chrome opens the real build as http://app.commonshell.com, served from this machine
 // with the headers in _headers. Every other name fails to resolve, so nothing leaves
 // the machine, but each request the page tries is still seen.
-import { spawn } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import { mkdtempSync, readFileSync, readdirSync, rmSync, existsSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
@@ -144,10 +144,16 @@ try {
   check(sent.length > 0 && sent.every((r) => r.url === COLLECTOR && r.type !== "Script"), "usage counts on: only the collector is contacted, and not for a script", JSON.stringify(sent));
   console.log("pwa network: all passed");
 } finally {
-  chrome.kill();
+  if (process.platform === "win32" && chrome.pid) {
+    try {
+      execFileSync("taskkill", ["/F", "/T", "/PID", String(chrome.pid)], { stdio: "ignore" });
+    } catch {}
+  } else {
+    chrome.kill();
+  }
   server.close();
   await sleep(500);
-  rmSync(profile, { recursive: true, force: true, maxRetries: 5 });
+  rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
 }
 }
 

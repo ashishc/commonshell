@@ -140,10 +140,21 @@ jobs:
       - uses: taiki-e/install-action@v2
         with: { tool: wasm-bindgen-cli@0.2.130 } # the wasm-bindgen in Cargo.lock
       - uses: actions/setup-node@v4
-        with: { node-version: 24, cache: npm, cache-dependency-path: apps/desktop/package-lock.json }
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: |
+            apps/desktop/package-lock.json
+            memory/worker/package-lock.json
       - run: npm ci
         working-directory: apps/desktop
-      - run: sh scripts/test-all.sh -j 4 --fail-on-skip
+      - run: npm ci
+        working-directory: memory/worker
+      - name: Run e2e suites
+        run: |
+          jobs=4
+          if [ "$RUNNER_OS" = "Windows" ]; then jobs=2; fi
+          sh scripts/test-all.sh -j "$jobs" --fail-on-skip
         env:
           CS_LOGS: ${{ runner.temp }}/cs-logs
       - uses: actions/upload-artifact@v4

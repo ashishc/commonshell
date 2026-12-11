@@ -54,8 +54,8 @@
           "value": ""
         },
         {
-          "command": "executeScript",
-          "target": "window.scrollTo(0,document.body.scrollHeight);return 1;",
+          "command": "executeAsyncScript",
+          "target": "const done=arguments[arguments.length-1];const imgs=[...document.querySelectorAll('#benefits img')];(async()=>{for(const g of imgs){g.scrollIntoView({block:'center'});const end=Date.now()+10000;while(!g.complete&&Date.now()<end)await new Promise(r=>setTimeout(r,50));}window.scrollTo(0,document.body.scrollHeight);done(1);})();",
           "value": ""
         },
         {

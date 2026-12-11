@@ -108,7 +108,7 @@
         },
         {
           "command": "executeScript",
-          "target": "if (document.body.dataset.opened !== 'https://www.google.com/chrome/ https://docs.docker.com/desktop/setup/install/mac-install/') throw new Error('opened: ' + document.body.dataset.opened)",
+          "target": "const docker=/Mac|iPhone|iPad/.test(navigator.platform)?'mac-install':'windows-install'; const want='https://www.google.com/chrome/ https://docs.docker.com/desktop/setup/install/'+docker+'/'; if (document.body.dataset.opened !== want) throw new Error('opened: ' + document.body.dataset.opened + ' (expected ' + want + ')')",
           "value": ""
         },
         {

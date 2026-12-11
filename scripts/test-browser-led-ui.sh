@@ -13,12 +13,23 @@ state="$(cs_tmp state)" home="$(cs_tmp led)"
 echo '{"settings": {"mode": "chat"}}' > "$state/sessions.json"
 api() { curl -s -m 90 "http://127.0.0.1:$port/session" -d "$1" >/dev/null; }
 bridge=""
-stop() { [ -n "$bridge" ] && api '{"name":"browse","args":{"action":"close"}}' || true; kill $bridge 2>/dev/null || true; rm -rf "$state" "$home"; cs_cleanup; }
+stop() { [ -n "$bridge" ] && api '{"name":"browse","args":{"action":"close"}}' || true; kill $bridge 2>/dev/null || true; wait $bridge 2>/dev/null || true; rm -rf "$state" "$home" 2>/dev/null || true; cs_cleanup; }
 trap stop EXIT
 cs_bridge "$home" "$state" "$port"
 live() {
-  python3 -I -c 'import socket,sys; s=socket.socket(socket.AF_UNIX); s.connect(sys.argv[1]); s.sendall((sys.argv[2]+"\n").encode())' \
-    "$home/live.sock" "$1"
+  if cs_is_windows; then
+    CS_LIVE_SOCK="$(cs_win_path "$home/live.sock")" CS_LIVE_MSG="$1" \
+      pwsh -NoProfile -NonInteractive -Command '
+        $ep = [System.Net.Sockets.UnixDomainSocketEndPoint]::new($env:CS_LIVE_SOCK)
+        $s = [System.Net.Sockets.Socket]::new([System.Net.Sockets.AddressFamily]::Unix, [System.Net.Sockets.SocketType]::Stream, [System.Net.Sockets.ProtocolType]::Unspecified)
+        $s.Connect($ep)
+        [void]$s.Send([System.Text.Encoding]::UTF8.GetBytes($env:CS_LIVE_MSG + "`n"))
+        $s.Close()
+      '
+  else
+    python3 -I -c 'import socket,sys; s=socket.socket(socket.AF_UNIX); s.connect(sys.argv[1]); s.sendall((sys.argv[2]+"\n").encode())' \
+      "$home/live.sock" "$1"
+  fi
 }
 run() { cs_side apps/desktop/tests/browser-led.side "http://127.0.0.1:$port" --test "$1"; }
 run "no light while nothing uses the microbrowser"
