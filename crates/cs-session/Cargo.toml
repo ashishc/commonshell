@@ -38,4 +38,4 @@ cs-core = { path = "../cs-core" }
 cs-remote = { path = "../cs-remote", features = ["server"] }
 # ...and the Knowledge screen's summary.
 cs-memory = { path = "../cs-memory" }
-tokio = { version = "1.54.1", features = ["rt", "rt-multi-thread"] }
+tokio = { version = "1.54.1", features = ["rt", "rt-multi-thread", "sync"] }

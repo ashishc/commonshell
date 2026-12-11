@@ -2,7 +2,7 @@ import { AppWindow, Check, ChevronDown, FileCode2, Globe, Laptop, LayoutGrid, Li
 import { Suspense, lazy, useCallback, useEffect, useRef, useState } from "react";
 import { APPS, type AppId } from "../apps";
 import type { NewKind } from "./PhoneNewSession";
-import { NEW_TAB_EVENT, onSessionEvent, sessions, type HistoryEntry, type SessionInfo } from "../sessions";
+import { NEW_TAB_EVENT, createSessionReconciler, onSessionEvent, sessions, type HistoryEntry, type SessionInfo } from "../sessions";
 import { applyTextScale, applyTheme, phoneTextScale, phoneTheme } from "../theme";
 import { ChatView } from "./ChatView";
 import { type BrowseState, Microbrowser, type LiveEvent, type RunSource, useLiveRun } from "./Microbrowser";
@@ -393,7 +393,13 @@ function PhoneSessions(props: {
   const [epoch, setEpoch] = useState(0);
   const [notice, setNotice] = useState<string | null>(null);
   const listKey = props.mac ? `${LIST_KEY}.${props.mac.id}` : LIST_KEY;
-  const [list, setList] = useState<SessionInfo[] | null>(() => readJson<SessionInfo[]>(listKey));
+  // Strip cached `rev` from localStorage so a restarted Mac's lower revisions are never ignored.
+  const [list, setList] = useState<SessionInfo[] | null>(
+    () => readJson<SessionInfo[]>(listKey)?.map(({ rev: _rev, ...rest }) => rest) ?? null,
+  );
+  const reconcilerRef = useRef<ReturnType<typeof createSessionReconciler> | null>(null);
+  if (!reconcilerRef.current) reconcilerRef.current = createSessionReconciler();
+  const reconciler = reconcilerRef.current;
   const activeKey = props.mac ? `${ACTIVE_KEY}.${props.mac.id}` : ACTIVE_KEY;
   const [activeId, setActiveId] = useState<string | null>(() => {
     try {
@@ -510,8 +516,11 @@ function PhoneSessions(props: {
       if (!mounted.current) return;
       // Reaching the Mac is proof of the link, whatever event we missed.
       setLink((l) => ({ ...l, state: "connected", error: null }));
-      writeJson(listKey, r.sessions);
-      setList(r.sessions);
+      setList((prev) => {
+        const merged = reconciler.reconcileList(prev ?? [], r.sessions);
+        writeJson(listKey, merged);
+        return merged;
+      });
       setActiveId((id) => {
         if (id && !r.sessions.some((s) => s.id === id)) {
           setNotice("That session was closed on your Mac.");
@@ -527,7 +536,7 @@ function PhoneSessions(props: {
       loading.current = { busy: false, again: false };
       if (again && mounted.current) void load();
     }
-  }, [listKey]);
+  }, [listKey, reconciler]);
 
   /** What is shown may be stale (back from the background, link back, events
    * dropped): reload the list and, in place, the chat and test runs. Several
@@ -564,6 +573,7 @@ function PhoneSessions(props: {
     let offResync: (() => void) | undefined;
     void import("@tauri-apps/api/event").then(({ listen }) =>
       listen("phone-resync", () => {
+        reconciler.reset();
         lastCatchUp.current = 0;
         catchUp();
       }).then((u) => (alive ? (offResync = u) : u())),
@@ -588,9 +598,9 @@ function PhoneSessions(props: {
         void load();
         return;
       }
-      if (e.type === "status") setList((p) => p?.map((s) => (s.id === e.id ? { ...s, status: e.status, mode: e.mode } : s)) ?? p);
-      else if (e.type === "title") setList((p) => p?.map((s) => (s.id === e.id ? { ...s, title: e.title, title_source: e.title_source } : s)) ?? p);
-      else if (e.type === "prompt") setList((p) => p?.map((s) => (s.id === e.id ? { ...s, prompt: e.prompt ?? undefined } : s)) ?? p);
+      if (e.type === "status" || e.type === "title" || e.type === "prompt") {
+        setList((p) => (p ? reconciler.applyEvent(p, e) : (reconciler.applyEvent([], e), p)));
+      }
     });
     return () => {
       alive = false;
@@ -600,7 +610,7 @@ function PhoneSessions(props: {
       window.removeEventListener("online", onBack);
       offSession();
     };
-  }, [load, catchUp]);
+  }, [load, catchUp, reconciler]);
 
   // Ask once whether Commonshell may notify (Android 13+ needs it): only
   // when a session waits for you or you asked Claude to tell you.
@@ -644,7 +654,7 @@ function PhoneSessions(props: {
     if (isOpen) return;
     try {
       const s = await sessions.reopen(id);
-      setList((p) => (p && !p.some((x) => x.id === s.id) ? [...p, s] : p));
+      setList((p) => reconciler.upsert(p ?? [], s));
     } catch (e) {
       setError(String(e));
     }
@@ -660,7 +670,7 @@ function PhoneSessions(props: {
         : how.kind === "worktree"
           ? sessions.createWorktree(cwd)
           : sessions.createAgent(cwd));
-      setList((p) => [...(p ?? []), s]);
+      setList((p) => reconciler.upsert(p ?? [], s));
       setActiveId(s.id);
       setView(s.shell ? "terminal" : "chat");
     } catch (e) {
@@ -698,6 +708,7 @@ function PhoneSessions(props: {
     setActing(null);
     // Move off it first, so closing here doesn't read as "closed on your Mac".
     const rest = (list ?? []).filter((s) => s.id !== id);
+    reconciler.forget(id);
     if (activeId === id) setActiveId(rest[0]?.id ?? null);
     setList(rest);
     try {

@@ -1,5 +1,5 @@
 import { ChevronLeft } from "lucide-react";
-import { Suspense, lazy, useEffect, useState } from "react";
+import { Suspense, lazy, useEffect, useRef, useState } from "react";
 import { APPS, app, type AppId } from "../apps";
 import { sessions, type SessionInfo, type Settings } from "../sessions";
 import { DashboardStrip } from "./DashboardStrip";
@@ -118,15 +118,45 @@ export function AppScreen(props: { id: AppId; macName: string; active: SessionIn
 function PhoneSettingsApp(props: { macName: string }): React.JSX.Element {
   const [settings, setSettings] = useState<Settings | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const settingsRef = useRef<Settings | null>(null);
+  const saveQueueRef = useRef<Promise<void>>(Promise.resolve());
+  const saveSeqRef = useRef(0);
+  const applySettings = (next: Settings) => {
+    settingsRef.current = next;
+    setSettings(next);
+  };
   useEffect(() => {
     sessions
       .list()
-      .then((r) => setSettings(r.settings))
+      .then((r) => {
+        if (saveSeqRef.current === 0) applySettings(r.settings);
+      })
       .catch((e) => setError(String(e)));
   }, []);
-  const save = async (next: Settings) => {
-    const r = await sessions.setSettings(next);
-    setSettings(r.settings);
+  const save = (next: Settings): Promise<void> => {
+    const seq = ++saveSeqRef.current;
+    applySettings(next);
+    let failure: unknown = null;
+    const run = saveQueueRef.current.then(async () => {
+      try {
+        const r = await sessions.setSettings(next);
+        if (saveSeqRef.current === seq) applySettings(r.settings);
+      } catch (e) {
+        failure = e;
+        if (saveSeqRef.current === seq) {
+          void sessions
+            .list()
+            .then((r) => {
+              if (saveSeqRef.current === seq) applySettings(r.settings);
+            })
+            .catch(() => {});
+        }
+      }
+    });
+    saveQueueRef.current = run;
+    return run.then(() => {
+      if (failure !== null) throw failure;
+    });
   };
   if (!settings) return <p className="px-5 py-10 text-center text-[length:calc(14px*var(--cs-text,1))] text-dim">{error ?? "Loading settings…"}</p>;
   return (
@@ -134,7 +164,11 @@ function PhoneSettingsApp(props: { macName: string }): React.JSX.Element {
       settings={settings}
       phone={{ macName: props.macName }}
       onSave={save}
-      onPatch={(patch) => void save({ ...settings, ...patch }).catch((e) => setError(String(e)))}
+      onPatch={(patch) => {
+        const cur = settingsRef.current;
+        if (!cur) return;
+        return save({ ...cur, ...patch }).catch((e) => setError(String(e)));
+      }}
       onClose={() => {}}
     />
   );

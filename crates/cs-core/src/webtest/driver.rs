@@ -91,36 +91,118 @@ fn orphans() -> Vec<(u32, String)> {
 /// Processes whose parent has gone, as (pid, command line). Windows hands
 /// orphans to no one and reuses ids, so a parent counts as gone when no
 /// process has its id or the one that has it started later than the child.
+///
+/// Uses Win32 `CreateToolhelp32Snapshot` + `GetProcessTimes` first so the
+/// common case (no orphaned Chrome/chromedriver) finishes in <1 ms without
+/// spawning PowerShell/WMI, and only queries command lines for candidate PIDs.
 #[cfg(windows)]
 fn orphans() -> Vec<(u32, String)> {
-    let script = "Get-CimInstance Win32_Process | ForEach-Object { \"{0}`t{1}`t{2}`t{3}\" -f $_.ProcessId, \
-                  $_.ParentProcessId, $_.CreationDate.ToFileTimeUtc(), $_.CommandLine }";
+    use windows_sys::Win32::Foundation::{CloseHandle, FILETIME, INVALID_HANDLE_VALUE};
+    use windows_sys::Win32::System::Diagnostics::ToolHelp::{
+        CreateToolhelp32Snapshot, PROCESSENTRY32W, Process32FirstW, Process32NextW,
+        TH32CS_SNAPPROCESS,
+    };
+    use windows_sys::Win32::System::Threading::{
+        GetProcessTimes, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION,
+    };
+
+    let mut procs = Vec::new();
+    // SAFETY: snapshot handle closed before returning; entry dwSize set as required.
+    unsafe {
+        let snap = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+        if snap == INVALID_HANDLE_VALUE {
+            return Vec::new();
+        }
+        let mut e: PROCESSENTRY32W = std::mem::zeroed();
+        e.dwSize = std::mem::size_of::<PROCESSENTRY32W>() as u32;
+        let mut ok = Process32FirstW(snap, &mut e) != 0;
+        while ok {
+            let len = e.szExeFile.iter().position(|&c| c == 0).unwrap_or(e.szExeFile.len());
+            procs.push((
+                e.th32ProcessID,
+                e.th32ParentProcessID,
+                String::from_utf16_lossy(&e.szExeFile[..len]),
+            ));
+            ok = Process32NextW(snap, &mut e) != 0;
+        }
+        CloseHandle(snap);
+    }
+
+    let created = |pid: u32| -> Option<u64> {
+        // SAFETY: handle is checked for null and closed before returning.
+        unsafe {
+            let h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
+            if h.is_null() {
+                return None;
+            }
+            let zero = FILETIME { dwLowDateTime: 0, dwHighDateTime: 0 };
+            let (mut c, mut ex, mut k, mut u) = (zero, zero, zero, zero);
+            let ok = GetProcessTimes(h, &mut c, &mut ex, &mut k, &mut u) != 0;
+            CloseHandle(h);
+            ok.then(|| ((c.dwHighDateTime as u64) << 32) | c.dwLowDateTime as u64)
+        }
+    };
+
+    let borrowed: Vec<(u32, u32, &str)> =
+        procs.iter().map(|(pid, ppid, exe)| (*pid, *ppid, exe.as_str())).collect();
+    let orphan_pids = windows_orphan_pids(&borrowed, created);
+    if orphan_pids.is_empty() {
+        return Vec::new();
+    }
+
+    let filter = orphan_pids
+        .iter()
+        .map(|p| format!("ProcessId={p}"))
+        .collect::<Vec<_>>()
+        .join(" OR ");
+    let script = format!(
+        "Get-CimInstance Win32_Process -Filter \"{filter}\" | ForEach-Object {{ \"{{0}}`t{{1}}\" -f $_.ProcessId, $_.CommandLine }}"
+    );
     let Ok(out) = crate::platform::no_window(&mut Command::new("powershell"))
-        .args(["-NoProfile", "-NonInteractive", "-Command", script])
+        .args(["-NoProfile", "-NonInteractive", "-Command", &script])
+        .stdin(Stdio::null())
+        .stderr(Stdio::null())
         .output()
     else {
         return Vec::new();
     };
-    parse_windows_processes(&String::from_utf8_lossy(&out.stdout))
+    parse_windows_command_lines(&String::from_utf8_lossy(&out.stdout))
 }
 
-/// The orphans in PowerShell's `pid<TAB>ppid<TAB>started<TAB>command` lines.
+/// Candidate browser/driver processes whose parent is gone or younger (PID reused).
 #[cfg_attr(not(windows), allow(dead_code))]
-fn parse_windows_processes(text: &str) -> Vec<(u32, String)> {
-    let procs: Vec<(u32, u32, u64, &str)> = text
-        .lines()
-        .filter_map(|l| {
-            let mut f = l.splitn(4, '\t');
-            Some((f.next()?.parse().ok()?, f.next()?.parse().ok()?, f.next()?.parse().ok()?, f.next().unwrap_or("")))
-        })
-        .collect();
-    let started: std::collections::HashMap<u32, u64> = procs.iter().map(|p| (p.0, p.2)).collect();
+fn windows_orphan_pids(procs: &[(u32, u32, &str)], created: impl Fn(u32) -> Option<u64>) -> Vec<u32> {
+    let live: std::collections::HashSet<u32> = procs.iter().map(|p| p.0).collect();
     procs
         .iter()
-        .filter(|(_, ppid, at, command)| {
-            !command.is_empty() && started.get(ppid).is_none_or(|parent_at| parent_at > at)
+        .filter(|(_, _, exe)| {
+            exe.eq_ignore_ascii_case("chromedriver.exe") || exe.eq_ignore_ascii_case("chrome.exe")
         })
-        .map(|(pid, _, _, command)| (*pid, command.to_string()))
+        .filter(|(pid, ppid, _)| {
+            if !live.contains(ppid) {
+                return true;
+            }
+            match (created(*pid), created(*ppid)) {
+                (Some(at), Some(parent_at)) => parent_at > at,
+                _ => false,
+            }
+        })
+        .map(|(pid, _, _)| *pid)
+        .collect()
+}
+
+/// Parses PowerShell `pid<TAB>command` lines returned for candidate orphan PIDs.
+#[cfg_attr(not(windows), allow(dead_code))]
+fn parse_windows_command_lines(text: &str) -> Vec<(u32, String)> {
+    text.lines()
+        .filter_map(|l| {
+            let (pid, cmd) = l.split_once('\t')?;
+            let cmd = cmd.trim_end_matches('\r');
+            if cmd.is_empty() {
+                return None;
+            }
+            Some((pid.parse().ok()?, cmd.to_string()))
+        })
         .collect()
 }
 
@@ -315,17 +397,32 @@ async fn ensure_chromedriver() -> Result<PathBuf> {
 mod tests {
     #[test]
     fn a_windows_process_is_an_orphan_when_its_parent_is_gone_or_newer() {
-        let text = "10\t4\t100\tC:\\app.exe\r\n\
-                    20\t10\t200\t\"C:\\drivers\\chromedriver.exe\" --port=1\r\n\
-                    30\t99\t300\tchrome.exe --test-type=webdriver\r\n\
-                    40\t50\t400\tlost.exe\r\n\
-                    50\t1\t500\treused.exe\r\n\
-                    60\t1\t600\t\r\n";
-        let pids: Vec<u32> = super::parse_windows_processes(text).iter().map(|p| p.0).collect();
-        // 20's parent 10 is alive and older. The rest have no living, older
-        // parent (4, 99 and 1 aren't listed; 50 started after 40); 60 has no
-        // command line to judge, so it's left alone.
-        assert_eq!(pids, vec![10, 30, 40, 50]);
+        let procs = [
+            (10, 4, "app.exe"),
+            (20, 10, "chromedriver.exe"),
+            (30, 99, "chrome.exe"),
+            (40, 50, "CHROMEDRIVER.EXE"),
+            (50, 1, "reused.exe"),
+            (60, 1, "other.exe"),
+        ];
+        let times = std::collections::HashMap::from([(10, 100), (20, 200), (30, 300), (40, 400), (50, 500)]);
+        let pids = super::windows_orphan_pids(&procs, |p| times.get(&p).copied());
+        // 20's parent 10 is alive and older; 10/50/60 aren't Chrome or chromedriver;
+        // 30's parent 99 is gone; 40's parent 50 started after 40 (PID reused).
+        assert_eq!(pids, vec![30, 40]);
+
+        let parsed = super::parse_windows_command_lines(
+            "30\tchrome.exe --test-type=webdriver\r\n\
+             40\t\"C:\\drivers\\chromedriver.exe\" --port=1\r\n\
+             60\t\r\n",
+        );
+        assert_eq!(
+            parsed,
+            vec![
+                (30, "chrome.exe --test-type=webdriver".to_string()),
+                (40, "\"C:\\drivers\\chromedriver.exe\" --port=1".to_string()),
+            ]
+        );
     }
 
     #[test]
