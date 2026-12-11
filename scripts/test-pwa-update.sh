@@ -22,7 +22,7 @@ class H(http.server.SimpleHTTPRequestHandler):
     def log_message(self, *a): pass
 http.server.ThreadingHTTPServer(("127.0.0.1", int(sys.argv[2])), functools.partial(H, directory=sys.argv[1])).serve_forever()' "$tmp/site" "$port" &
 web=$!
-trap 'kill $web 2>/dev/null || true; wait 2>/dev/null; rm -rf "$tmp"; cs_cleanup' EXIT
+trap 'kill $web 2>/dev/null || true; wait $web 2>/dev/null || true; rm -rf "$tmp" 2>/dev/null || true; cs_cleanup' EXIT
 cs_wait_url "http://127.0.0.1:$port/version.json" 10
 cs_side tests/commonshell/pwa-update.side "http://127.0.0.1:$port"
 echo "phone app update: all passed"

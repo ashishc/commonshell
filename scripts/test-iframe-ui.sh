@@ -16,7 +16,7 @@ python3 -I -m http.server "$outer" --bind 127.0.0.1 --directory "$tmp" > /dev/nu
 a=$!
 python3 -I -m http.server "$inner" --bind 127.0.0.1 --directory "$tmp" > /dev/null 2>&1 &
 b=$!
-trap 'kill $a $b 2>/dev/null || true; wait 2>/dev/null; rm -rf "$tmp"; cs_cleanup' EXIT
+trap 'kill $a $b 2>/dev/null || true; wait $a $b 2>/dev/null || true; rm -rf "$tmp" 2>/dev/null || true; cs_cleanup' EXIT
 cs_wait_url "http://127.0.0.1:$outer/outer.html" 10
 cs_wait_url "http://127.0.0.1:$inner/inner.html" 10
 cs_side "$tmp/iframe-field-check.side"

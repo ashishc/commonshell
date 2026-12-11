@@ -18,7 +18,7 @@ printf '[sync]\ndevice_name = "alice-mac"\nrelay = false\n' > "$profile/config.t
 printf '/// Retries a failed webhook delivery three times with exponential backoff.\nfn retry_webhook() {}\n' > "$src/retry.rs"
 printf '# Payments service\n' > "$src/README.md"
 bridge=""
-trap 'kill $bridge $vite 2>/dev/null || true; rm -rf "$tmp"; cs_cleanup' EXIT
+trap 'kill $bridge $vite 2>/dev/null || true; wait $bridge $vite 2>/dev/null || true; rm -rf "$tmp" 2>/dev/null || true; cs_cleanup' EXIT
 cs_vite
 
 port="$(cs_port TEAM_BRIDGE_PORT)"

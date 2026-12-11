@@ -43,7 +43,7 @@ start_all="$(now)"
 logs="$(cs_path "${CS_LOGS:-$(mktemp -d "$CS_TMP/cs-all.XXXXXX")}")"
 mkdir -p "$logs"
 vite=""
-trap 'kill $vite 2>/dev/null || true; cs_cleanup' EXIT
+trap 'kill $vite 2>/dev/null || true; wait $vite 2>/dev/null || true; cs_cleanup' EXIT
 
 # Harness pages that fail for reasons outside this suite (see tests/README.md): none now.
 known_failing=""

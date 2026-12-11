@@ -10,7 +10,7 @@ port="$(cs_port PORT)"
 python3 -I -m http.server "$port" --bind 127.0.0.1 --directory "$root/site" > /dev/null 2>&1 &
 web=$!
 list="$(cs_tmp site-tests)"
-trap 'kill $web 2>/dev/null || true; rm -rf "$list"; cs_cleanup' EXIT
+trap 'kill $web 2>/dev/null || true; wait $web 2>/dev/null || true; rm -rf "$list" 2>/dev/null || true; cs_cleanup' EXIT
 url="http://127.0.0.1:$port"
 cs_wait_url "$url/" 10
 for f in tests/commonshell/site-*.side; do

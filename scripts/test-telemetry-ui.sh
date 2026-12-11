@@ -16,7 +16,7 @@ echo '{"settings": {"mode": "chat"}}' > "$state/sessions.json"
 # What the old on-by-default Settings switch saved: not an opt-in.
 echo '{"enabled":true}' > "$home/telemetry.json"
 bridge=""
-stop() { [ -n "$bridge" ] && kill "$bridge" 2>/dev/null || true; rm -rf "$state" "$home"; cs_cleanup; }
+stop() { [ -n "$bridge" ] && { kill "$bridge" 2>/dev/null || true; wait "$bridge" 2>/dev/null || true; }; rm -rf "$state" "$home" 2>/dev/null || true; cs_cleanup; }
 trap stop EXIT
 # The bridge counts in its own home; `cs test` keeps another.
 url="http://127.0.0.1:$port"
