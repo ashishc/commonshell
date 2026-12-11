@@ -29,6 +29,12 @@ toml = "1.2.1"
 [target.'cfg(windows)'.dependencies]
 # Unix domain sockets on Windows 10+ (the app's live.sock; see platform.rs).
 uds_windows = "1"
+# Fast process snapshot for orphan WebDriver/Chrome checks without spawning PowerShell.
+windows-sys = { version = "0.61", features = [
+  "Win32_Foundation",
+  "Win32_System_Diagnostics_ToolHelp",
+  "Win32_System_Threading",
+] }
 
 [features]
 # Read the embedding and reranking models from a `models` folder beside the

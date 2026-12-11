@@ -31,6 +31,8 @@ export interface SessionInfo {
   cli_agent?: { engine: "claude" | "kiro" | "antigravity" };
   /** The custom command id this tab runs (`settings.custom_commands`). */
   custom_command?: string;
+  /** Monotonic per-session revision bumped on status/prompt/title changes. */
+  rev?: number;
 }
 
 export interface CustomCommand {
@@ -217,10 +219,10 @@ export type SessionEvent =
   | { type: "chat"; id: string; seq: number; item: ChatItem }
   | { type: "chat_update"; id: string; seq: number; item: ChatItem }
   | { type: "chat_reset"; id: string }
-  | { type: "title"; id: string; title: string; title_source: TitleSource }
+  | { type: "title"; id: string; title: string; title_source: TitleSource; rev?: number }
   | { type: "sessions_changed" }
-  | { type: "status"; id: string; status: SessionStatus; mode: Mode }
-  | { type: "prompt"; id: string; prompt: TerminalPrompt | null }
+  | { type: "status"; id: string; status: SessionStatus; mode: Mode; rev?: number }
+  | { type: "prompt"; id: string; prompt: TerminalPrompt | null; rev?: number }
   /** Shown as a system notification by the app (src-tauri/src/notify.rs, phone.rs). */
   | { type: "notify"; id: string; title: string; body: string; reason: "waiting" | "asked"; at_mac: boolean }
   /** Someone changed files in the session folder (here or on a phone). */
@@ -476,6 +478,135 @@ export function onSessionEvent(fn: Listener): () => void {
 /** Resolves once the shared listener is attached (so no event is missed after it). */
 export function sessionEventsReady(): Promise<void> {
   return subscribed ?? Promise.resolve();
+}
+
+type SessionPatch = {
+  status?: { status: SessionStatus; mode: Mode; rev: number };
+  prompt?: { prompt: TerminalPrompt | null; rev: number };
+  title?: { title: string; title_source: TitleSource; rev: number };
+  snapshotRev?: number;
+};
+
+/**
+ * Reconciles live session events (`status`, `prompt`, `title`) against RPC
+ * snapshots (`list`, `create`, `reopen`) using the backend's monotonic `rev`.
+ *
+ * Prevents two cross-channel races:
+ *  1. An event (e.g. `status: "ready"`) arrives before `create()` resolves and
+ *     adds the session to `list`: buffered here and merged as soon as `create()`
+ *     returns.
+ *  2. An in-flight `sessions.list()` (triggered by `sessions_changed`) resolves
+ *     with an older snapshot after a newer live event was already received:
+ *     newer per-field events win over older snapshots.
+ */
+export function createSessionReconciler() {
+  const seen = new Map<string, SessionPatch>();
+  const slot = (id: string): SessionPatch => {
+    let entry = seen.get(id);
+    if (!entry) {
+      entry = {};
+      seen.set(id, entry);
+    }
+    return entry;
+  };
+
+  const applyEvent = (list: SessionInfo[], e: SessionEvent): SessionInfo[] => {
+    if (e.type === "status") {
+      if (e.rev !== undefined) {
+        const entry = slot(e.id);
+        const floor = Math.max(entry.status?.rev ?? -1, entry.snapshotRev ?? -1);
+        if (e.rev < floor) return list;
+        entry.status = { status: e.status, mode: e.mode, rev: e.rev };
+      }
+      return list.map((s) =>
+        s.id === e.id
+          ? { ...s, status: e.status, mode: e.mode, ...(e.rev !== undefined ? { rev: Math.max(s.rev ?? 0, e.rev) } : {}) }
+          : s,
+      );
+    }
+    if (e.type === "prompt") {
+      if (e.rev !== undefined) {
+        const entry = slot(e.id);
+        const floor = Math.max(entry.prompt?.rev ?? -1, entry.snapshotRev ?? -1);
+        if (e.rev < floor) return list;
+        entry.prompt = { prompt: e.prompt, rev: e.rev };
+      }
+      return list.map((s) =>
+        s.id === e.id
+          ? { ...s, prompt: e.prompt ?? undefined, ...(e.rev !== undefined ? { rev: Math.max(s.rev ?? 0, e.rev) } : {}) }
+          : s,
+      );
+    }
+    if (e.type === "title") {
+      if (e.rev !== undefined) {
+        const entry = slot(e.id);
+        const floor = Math.max(entry.title?.rev ?? -1, entry.snapshotRev ?? -1);
+        if (e.rev < floor) return list;
+        entry.title = { title: e.title, title_source: e.title_source, rev: e.rev };
+      }
+      return list.map((s) =>
+        s.id === e.id
+          ? { ...s, title: e.title, title_source: e.title_source, ...(e.rev !== undefined ? { rev: Math.max(s.rev ?? 0, e.rev) } : {}) }
+          : s,
+      );
+    }
+    return list;
+  };
+
+  const reconcileOne = (s: SessionInfo): SessionInfo => {
+    if (s.rev === undefined) return s;
+    const entry = slot(s.id);
+    if (entry.snapshotRev === undefined || s.rev >= entry.snapshotRev) {
+      entry.snapshotRev = s.rev;
+    }
+    let out = s;
+    let rev = s.rev;
+    if (entry.status && entry.status.rev > s.rev) {
+      out = { ...out, status: entry.status.status, mode: entry.status.mode };
+      rev = Math.max(rev, entry.status.rev);
+    }
+    if (entry.prompt && entry.prompt.rev > s.rev) {
+      out = { ...out, prompt: entry.prompt.prompt ?? undefined };
+      rev = Math.max(rev, entry.prompt.rev);
+    }
+    if (entry.title && entry.title.rev > s.rev) {
+      out = { ...out, title: entry.title.title, title_source: entry.title.title_source };
+      rev = Math.max(rev, entry.title.rev);
+    }
+    return rev === out.rev ? out : { ...out, rev };
+  };
+
+  const reconcileList = (prev: SessionInfo[], next: SessionInfo[]): SessionInfo[] => {
+    const byId = new Map(prev.map((s) => [s.id, s]));
+    return next.map((s) => {
+      const merged = reconcileOne(s);
+      const existing = byId.get(s.id);
+      if (existing && existing.rev !== undefined && merged.rev !== undefined && existing.rev > merged.rev) {
+        return existing;
+      }
+      return merged;
+    });
+  };
+
+  const upsert = (prev: SessionInfo[], s: SessionInfo): SessionInfo[] => {
+    const merged = reconcileOne(s);
+    const existing = prev.find((p) => p.id === s.id);
+    if (!existing) return [...prev, merged];
+    if (existing.rev !== undefined && merged.rev !== undefined && existing.rev > merged.rev) {
+      return prev;
+    }
+    return prev.map((p) => (p.id === s.id ? merged : p));
+  };
+
+  const forget = (id: string): void => {
+    seen.delete(id);
+  };
+
+  const reset = (): void => {
+    seen.clear();
+  };
+
+  return { applyEvent, reconcileOne, reconcileList, upsert, forget, reset };
 }
 
 export function decodeBase64(data: string): Uint8Array {

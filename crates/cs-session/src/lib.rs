@@ -217,6 +217,9 @@ pub struct SessionInfo {
     /// The custom command id this tab runs (`settings.custom_commands`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub custom_command: Option<String>,
+    /// Monotonic per-session revision bumped on every status, prompt or title change,
+    /// so UI snapshots (`list`/`create`/`reopen`) never overwrite newer live events.
+    pub rev: u64,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -253,17 +256,20 @@ pub enum SessionEvent {
         id: String,
         title: String,
         title_source: TitleSource,
+        rev: u64,
     },
     Status {
         id: String,
         status: Status,
         mode: Mode,
+        rev: u64,
     },
     /// A menu appeared (or went away): Claude Code's on screen in terminal
     /// mode, or Commonshell's "trust this folder?" before a chat starts.
     Prompt {
         id: String,
         prompt: Option<TerminalPrompt>,
+        rev: u64,
     },
     /// Tell the person: the session is blocked waiting for them, or they
     /// asked to be told. Sent by the app (never by the session itself) to
@@ -450,6 +456,13 @@ struct Session {
     limit_resets_at: Option<i64>,
 }
 
+impl Session {
+    fn bump(&mut self) -> u64 {
+        self.info.rev += 1;
+        self.info.rev
+    }
+}
+
 /// Claude Code, Kiro or Antigravity, started by hand in a shell tab.
 #[derive(Debug, Clone)]
 struct CliRun {
@@ -537,6 +550,7 @@ impl Manager {
                     cli_agent: None,
                     claude_agent: s.claude_agent,
                     custom_command: s.custom_command,
+                    rev: 0,
                 })
             })
             .collect();
@@ -756,6 +770,7 @@ impl Manager {
                 cli_agent: None,
                 claude_agent,
                 custom_command,
+                rev: 0,
             };
             inner.sessions.push(new_session(info.clone()));
             self.save(&inner);
@@ -1042,6 +1057,7 @@ impl Manager {
                 cli_agent: None,
                 claude_agent: r.claude_agent,
                 custom_command: None,
+                rev: 0,
             };
             inner.sessions.push(new_session(info.clone()));
             self.save(&inner);
@@ -1079,12 +1095,14 @@ impl Manager {
         let s = inner.get(id)?;
         s.info.title = title.to_string();
         s.info.title_source = TitleSource::Manual;
+        let rev = s.bump();
         self.save(&inner);
         drop(inner);
         (self.sink)(SessionEvent::Title {
             id: id.into(),
             title: title.into(),
             title_source: TitleSource::Manual,
+            rev,
         });
         Ok(())
     }
@@ -1106,12 +1124,14 @@ impl Manager {
         }
         s.info.title = title.clone();
         s.info.title_source = source;
+        let rev = s.bump();
         self.save(&inner);
         drop(inner);
         (self.sink)(SessionEvent::Title {
             id: id.into(),
             title,
             title_source: source,
+            rev,
         });
     }
 
@@ -1262,17 +1282,21 @@ impl Manager {
                         let id = s.info.id.clone();
                         if prompt != s.info.prompt {
                             s.info.prompt = prompt.clone();
+                            let rev = s.bump();
                             events.push(SessionEvent::Prompt {
                                 id: id.clone(),
                                 prompt,
+                                rev,
                             });
                         }
                         if status != s.info.status {
                             s.info.status = status;
+                            let rev = s.bump();
                             events.push(SessionEvent::Status {
                                 id,
                                 status,
                                 mode: s.info.mode,
+                                rev,
                             });
                         }
                     }
@@ -1550,6 +1574,7 @@ impl Manager {
         s.limit = None;
         s.limit_resets_at = None;
         s.info.status = Status::Busy;
+        let rev = s.bump();
         let (seq, mode) = (s.log.len() - 1, s.info.mode);
         (self.sink)(SessionEvent::Chat {
             id: id.into(),
@@ -1560,6 +1585,7 @@ impl Manager {
             id: id.into(),
             status: Status::Busy,
             mode,
+            rev,
         });
         drop(inner);
         self.name_from_prompt(id, text);
@@ -1621,8 +1647,9 @@ impl Manager {
             .any(|i| matches!(i, ChatItem::Permission { decision: None, .. }));
         if !still_waiting {
             s.info.status = Status::Busy;
+            s.bump();
         }
-        let (status, mode) = (s.info.status, s.info.mode);
+        let (status, mode, rev) = (s.info.status, s.info.mode, s.info.rev);
         (self.sink)(SessionEvent::ChatUpdate {
             id: id.into(),
             seq,
@@ -1632,6 +1659,7 @@ impl Manager {
             id: id.into(),
             status,
             mode,
+            rev,
         });
         Ok(())
     }
@@ -1763,9 +1791,11 @@ impl Manager {
                 && s.info.prompt.as_ref().is_some_and(|p| p.question == trust::QUESTION);
             if pending {
                 s.info.prompt = None;
-                (self.sink)(SessionEvent::Prompt { id: id.into(), prompt: None });
+                let rev = s.bump();
+                (self.sink)(SessionEvent::Prompt { id: id.into(), prompt: None, rev });
                 if key != trust::YES {
                     s.info.status = Status::Exited;
+                    s.bump();
                     push_item(
                         &self.sink,
                         s,
@@ -2013,10 +2043,12 @@ impl Manager {
                 settings.mode
             };
             s.info.status = Status::Starting;
+            s.bump();
             // A menu left by the old process (or a trust question) no longer applies.
             if s.info.prompt.is_some() {
                 s.info.prompt = None;
-                (self.sink)(SessionEvent::Prompt { id: id.into(), prompt: None });
+                let rev = s.bump();
+                (self.sink)(SessionEvent::Prompt { id: id.into(), prompt: None, rev });
             }
             (
                 settings,
@@ -2054,6 +2086,7 @@ impl Manager {
                 let mut inner = self.lock();
                 if let Ok(s) = inner.get(id) {
                     s.info.status = Status::Exited;
+                    s.bump();
                     let msg = format!("\x1b[31mCould not start custom command: {e:#}\x1b[0m\r\n");
                     push_pty(&self.sink, s, msg.as_bytes());
                 }
@@ -2076,6 +2109,7 @@ impl Manager {
                 let mut inner = self.lock();
                 if let Ok(s) = inner.get(id) {
                     s.info.status = Status::Exited;
+                    s.bump();
                     let msg = format!(
                         "\x1b[31mCould not start {}: {e:#}\x1b[0m\r\n",
                         bin.display()
@@ -2099,8 +2133,9 @@ impl Manager {
             let s = inner.get(id)?;
             s.info.prompt = Some(prompt.clone());
             s.info.status = Status::Waiting;
+            let rev = s.bump();
             drop(inner);
-            (self.sink)(SessionEvent::Prompt { id: id.into(), prompt: Some(prompt) });
+            (self.sink)(SessionEvent::Prompt { id: id.into(), prompt: Some(prompt), rev });
             self.emit_status(id);
             return Ok(());
         }
@@ -2114,8 +2149,9 @@ impl Manager {
             let s = inner.get(id)?;
             s.info.prompt = Some(prompt.clone());
             s.info.status = Status::Waiting;
+            let rev = s.bump();
             drop(inner);
-            (self.sink)(SessionEvent::Prompt { id: id.into(), prompt: Some(prompt) });
+            (self.sink)(SessionEvent::Prompt { id: id.into(), prompt: Some(prompt), rev });
             self.emit_status(id);
             return Ok(());
         }
@@ -2160,6 +2196,7 @@ impl Manager {
             let mut inner = self.lock();
             if let Ok(s) = inner.get(id) {
                 s.info.status = Status::Exited;
+                s.bump();
                 let msg = format!("Could not start claude: {e:#}");
                 match settings.mode {
                     Mode::Chat => push_item(&self.sink, s, ChatItem::Notice { text: msg }),
@@ -2227,6 +2264,7 @@ impl Manager {
             s.screen = Screen::new(s.size.rows, s.size.cols);
             s.info.prompt = None;
             s.info.status = Status::Ready;
+            s.bump();
             s.proc = Some(Proc::Pty {
                 master: pair.master,
                 writer,
@@ -2298,6 +2336,7 @@ impl Manager {
             {
                 s.proc = None;
                 s.info.status = Status::Exited;
+                s.bump();
                 let what = cmd_label
                     .as_deref()
                     .unwrap_or(if s.info.shell { "shell" } else { "claude" });
@@ -2358,6 +2397,7 @@ impl Manager {
             // `system/init` only arrives with the first message, so the
             // process counts as ready as soon as it is reading stdin.
             s.info.status = Status::Ready;
+            s.bump();
             s.proc = Some(Proc::Chat {
                 stdin,
                 child: child.clone(),
@@ -2454,6 +2494,7 @@ impl Manager {
                 };
                 if let Some(status) = next {
                     s.info.status = status;
+                    s.bump();
                     drop(inner);
                     me.emit_status(&sid);
                 }
@@ -2472,6 +2513,7 @@ impl Manager {
             {
                 s.proc = None;
                 s.info.status = Status::Exited;
+                s.bump();
                 let mut text = match code {
                     Some(c) => format!("Claude exited with code {c}."),
                     None => "Claude exited.".to_string(),
@@ -2652,6 +2694,7 @@ impl Manager {
             let mut inner = self.lock();
             if let Ok(s) = inner.get(id) {
                 s.info.status = Status::Exited;
+                s.bump();
                 let msg = format!("Could not start the agent: {e:#}");
                 match settings.mode {
                     Mode::Chat => push_item(&self.sink, s, ChatItem::Notice { text: msg }),
@@ -2866,11 +2909,15 @@ impl Manager {
                 return;
             }
             match started {
-                Ok(()) => s.info.status = Status::Ready,
+                Ok(()) => {
+                    s.info.status = Status::Ready;
+                    s.bump();
+                }
                 Err(e) => {
                     conn.kill();
                     s.proc = None;
                     s.info.status = Status::Exited;
+                    s.bump();
                     push_item(
                         &me.sink,
                         s,
@@ -3060,6 +3107,7 @@ impl Manager {
                     }
                     push_item(&self.sink, s, item);
                     s.info.status = Status::Waiting;
+                    s.bump();
                     drop(inner);
                     self.emit_status(id);
                 }
@@ -3119,6 +3167,7 @@ impl Manager {
                 }
                 s.proc = None;
                 s.info.status = Status::Exited;
+                s.bump();
                 let mut text = match code {
                     Some(c) => format!("{label} exited with code {c}."),
                     None => format!("{label} exited."),
@@ -3174,6 +3223,7 @@ impl Manager {
         );
         if matches!(s.info.status, Status::Busy | Status::Waiting) {
             s.info.status = Status::Ready;
+            s.bump();
         }
         drop(inner);
         self.emit_status(id);
@@ -3185,6 +3235,7 @@ impl Manager {
                 id: info.id,
                 status: info.status,
                 mode: info.mode,
+                rev: info.rev,
             });
         }
     }
@@ -3613,6 +3664,7 @@ mod tests {
             cli_agent: None,
             claude_agent: None,
             custom_command: None,
+            rev: 0,
         };
         use cli::Convo;
         assert_eq!(convo_of(&info(false, None, None)), Some(Convo::Claude("tab1".into())));

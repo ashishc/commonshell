@@ -349,7 +349,7 @@ export function SettingsPanel(props: {
   initialTab?: Tab;
   onSave: (next: Settings) => Promise<void>;
   /** Applies and saves at once, without the Save button (theme, keep awake). */
-  onPatch: (patch: Partial<Settings>) => void;
+  onPatch: (patch: Partial<Settings>) => void | Promise<void>;
   onClose: () => void;
   /** On a paired phone: the phone's own appearance under General, no Phone
    * tab (that pairs a phone), and the fields that name what runs on the Mac
@@ -590,7 +590,7 @@ export function SettingsPanel(props: {
             webUrl={form.phone_web_url ?? DEFAULT_PHONE_WEB}
             onWebUrl={(url) => {
               set("phone_web_url", url);
-              props.onPatch({ phone_web_url: url });
+              return props.onPatch({ phone_web_url: url });
             }}
             keepAwake={form.keep_awake}
             onKeepAwake={(on) => {
@@ -681,30 +681,32 @@ export function SettingsPanel(props: {
         {tab === "about" && <AboutPanel phone={!!phone} />}
       </div>
 
-      {(dirty || error) && (
+      {(dirty || saving || error) && (
         <div className="flex min-h-9 items-center justify-end gap-3">
           {error && (
             <p data-testid="settings-error" className="mr-auto text-[length:calc(12.5px*var(--cs-text,1))] text-danger">
               {error}
             </p>
           )}
-          {dirty && (
+          {(dirty || saving) && (
             <>
-              <button
-                type="button"
-                onClick={() =>
-                  setForm({
-                    ...props.settings,
-                    theme: form.theme,
-                    keep_awake: form.keep_awake,
-                    open_at_login: form.open_at_login,
-                    mode: form.mode,
-                  })
-                }
-                className="rounded-lg px-3 py-1.5 text-[length:calc(13px*var(--cs-text,1))] font-medium text-dim hover:bg-raised hover:text-fg"
-              >
-                Discard
-              </button>
+              {!saving && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    setForm({
+                      ...props.settings,
+                      theme: form.theme,
+                      keep_awake: form.keep_awake,
+                      open_at_login: form.open_at_login,
+                      mode: form.mode,
+                    })
+                  }
+                  className="rounded-lg px-3 py-1.5 text-[length:calc(13px*var(--cs-text,1))] font-medium text-dim hover:bg-raised hover:text-fg"
+                >
+                  Discard
+                </button>
+              )}
               <button
                 type="button"
                 data-testid="settings-save"

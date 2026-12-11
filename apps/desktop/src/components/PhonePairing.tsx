@@ -16,7 +16,7 @@ export const DEFAULT_PHONE_WEB = "https://app.commonshell.com";
 export function PhonePairing(props: {
   /** Where the phone web app is (Settings → Phone). */
   webUrl: string;
-  onWebUrl: (url: string | null) => void;
+  onWebUrl: (url: string | null) => void | Promise<void>;
   keepAwake: boolean;
   onKeepAwake: (on: boolean) => void;
   openAtLogin: boolean;
@@ -26,6 +26,7 @@ export function PhonePairing(props: {
   const [invite, setInvite] = useState<{ svg: string; code: string; link?: string; expires: number } | null>(null);
   const [copied, setCopied] = useState(false);
   const [web, setWeb] = useState(props.webUrl);
+  const [savingWeb, setSavingWeb] = useState(false);
   const [justPaired, setJustPaired] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -120,10 +121,15 @@ export function PhonePairing(props: {
         </div>
 
         <form
-          onSubmit={(e) => {
+          onSubmit={async (e) => {
             e.preventDefault();
             const url = web.trim();
-            props.onWebUrl(url === "" || url === DEFAULT_PHONE_WEB ? null : url);
+            setSavingWeb(true);
+            try {
+              await props.onWebUrl(url === "" || url === DEFAULT_PHONE_WEB ? null : url);
+            } finally {
+              setSavingWeb(false);
+            }
           }}
           className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 px-4 py-3"
         >
@@ -141,13 +147,14 @@ export function PhonePairing(props: {
               onChange={(e) => setWeb(e.target.value)}
               className="w-64 max-w-full rounded-lg border border-line bg-canvas px-2.5 py-1.5 font-mono text-[length:calc(12.5px*var(--cs-text,1))] text-fg outline-none focus:border-accent"
             />
-            {web.trim() !== props.webUrl && (
+            {(savingWeb || web.trim() !== props.webUrl) && (
               <button
                 type="submit"
                 data-testid="phone-web-save"
-                className="rounded-lg bg-ink px-3 py-1.5 text-[length:calc(12.5px*var(--cs-text,1))] font-medium text-ink-fg hover:opacity-90"
+                disabled={savingWeb}
+                className="rounded-lg bg-ink px-3 py-1.5 text-[length:calc(12.5px*var(--cs-text,1))] font-medium text-ink-fg hover:opacity-90 disabled:opacity-40"
               >
-                Save
+                {savingWeb ? "Saving…" : "Save"}
               </button>
             )}
           </div>

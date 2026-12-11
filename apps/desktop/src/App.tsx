@@ -10,7 +10,7 @@ import { SessionsSidebar, useSidebar } from "./components/SessionsSidebar";
 import { DashboardStrip } from "./components/DashboardStrip";
 import { openKnowledgeOn } from "./components/KnowledgePanel";
 import { ErrorBoundary } from "./components/ErrorBoundary";
-import { NEW_TAB_EVENT, SETTINGS_CHANGED_EVENT, onSessionEvent, sessions, sessionsAvailable, type SessionInfo, type Settings } from "./sessions";
+import { NEW_TAB_EVENT, SETTINGS_CHANGED_EVENT, createSessionReconciler, onSessionEvent, sessionEventsReady, sessions, sessionsAvailable, type SessionInfo, type Settings } from "./sessions";
 import { applyTextScale, applyTheme, desktopTextScale } from "./theme";
 import { startUpdateChecks } from "./update";
 import { newKind } from "./newDefault";
@@ -141,21 +141,21 @@ function SessionsShell(): React.JSX.Element {
   // Menu handlers need the latest state without re-subscribing.
   const state = useRef({ list, activeId, view });
   state.current = { list, activeId, view };
+  const reconcilerRef = useRef<ReturnType<typeof createSessionReconciler> | null>(null);
+  if (!reconcilerRef.current) reconcilerRef.current = createSessionReconciler();
+  const reconciler = reconcilerRef.current;
+  const listSeqRef = useRef(0);
+  const settingsRef = useRef(settings);
+  const saveQueueRef = useRef<Promise<void>>(Promise.resolve());
+  const saveSeqRef = useRef(0);
+  const applySettings = useCallback((next: Settings) => {
+    settingsRef.current = next;
+    setSettings(next);
+  }, []);
 
   useEffect(() => {
-    sessions
-      .list()
-      .then((r) => {
-        setList(r.sessions);
-        setSettings(r.settings);
-        // The tab that was in front last time (saved with the sessions).
-        setActiveId((id) => {
-          const saved = r.active ?? id;
-          return r.sessions.some((s) => s.id === saved) ? saved : (r.sessions[0]?.id ?? null);
-        });
-      })
-      .catch((e) => setError(String(e)));
-    return onSessionEvent((e) => {
+    let alive = true;
+    const off = onSessionEvent((e) => {
       if (e.type === "status") {
         const { list: current, activeId: active, view: shownView } = state.current;
         const was = current.find((s) => s.id === e.id)?.status;
@@ -168,24 +168,42 @@ function SessionsShell(): React.JSX.Element {
           next.delete(e.id);
           return next;
         });
-        setList((prev) => prev.map((s) => (s.id === e.id ? { ...s, status: e.status, mode: e.mode } : s)));
-      } else if (e.type === "prompt") {
-        // A menu waiting on an answer appeared or went away (e.g. "trust this folder?").
-        setList((prev) => prev.map((s) => (s.id === e.id ? { ...s, prompt: e.prompt ?? undefined } : s)));
-      } else if (e.type === "title") {
-        setList((prev) => prev.map((s) => (s.id === e.id ? { ...s, title: e.title, title_source: e.title_source } : s)));
+        setList((prev) => reconciler.applyEvent(prev, e));
+      } else if (e.type === "prompt" || e.type === "title") {
+        setList((prev) => reconciler.applyEvent(prev, e));
       } else if (e.type === "sessions_changed") {
         // Opened, closed or reopened here or from a paired phone.
+        const seq = ++listSeqRef.current;
         sessions
           .list()
           .then((r) => {
-            setList(r.sessions);
+            if (!alive || listSeqRef.current !== seq) return;
+            setList((prev) => reconciler.reconcileList(prev, r.sessions));
             setActiveId((id) => (r.sessions.some((s) => s.id === id) ? id : (r.sessions[0]?.id ?? null)));
           })
           .catch(() => {});
       }
     });
-  }, []);
+    const seq = ++listSeqRef.current;
+    void sessionEventsReady()
+      .then(() => sessions.list())
+      .then((r) => {
+        if (!alive) return;
+        if (saveSeqRef.current === 0) applySettings(r.settings);
+        if (listSeqRef.current !== seq) return;
+        setList((prev) => reconciler.reconcileList(prev, r.sessions));
+        // The tab that was in front last time (saved with the sessions).
+        setActiveId((id) => {
+          const saved = r.active ?? id;
+          return r.sessions.some((s) => s.id === saved) ? saved : (r.sessions[0]?.id ?? null);
+        });
+      })
+      .catch((e) => alive && setError(String(e)));
+    return () => {
+      alive = false;
+      off();
+    };
+  }, [applySettings, reconciler]);
 
   useEffect(() => {
     if (activeId) sessions.setActive(activeId).catch(() => {});
@@ -221,6 +239,8 @@ function SessionsShell(): React.JSX.Element {
       // No kind given (New, ⌘T, the welcome page, a folder): what the person picked in the New menu.
       if (!kind) ({ kind, engine, command } = newKind());
       try {
+        await saveQueueRef.current;
+        ++listSeqRef.current;
         const s = await (kind === "command" && command
           ? sessions.createCommand(command, cwd)
           : kind === "engine" && engine
@@ -232,40 +252,53 @@ function SessionsShell(): React.JSX.Element {
                 : kind === "worktree"
                   ? sessions.createWorktree(cwd)
                   : sessions.create(cwd));
-        setList((prev) => [...prev, s]);
+        setList((prev) => reconciler.upsert(prev, s));
         setActiveId(s.id);
         setView("session");
       } catch (e) {
         setError(String(e));
       }
     },
-    [],
+    [reconciler],
   );
 
   // "Open a project folder instead" on a tab that would start in home.
   useEffect(() => {
     const open = (e: Event) => void create((e as CustomEvent<string>).detail);
-    const reload = () => void sessions.list().then((r) => setSettings(r.settings)).catch(() => {});
+    const reload = () => {
+      const seq = saveSeqRef.current;
+      void sessions
+        .list()
+        .then((r) => {
+          if (saveSeqRef.current === seq) applySettings(r.settings);
+        })
+        .catch(() => {});
+    };
     window.addEventListener(NEW_TAB_EVENT, open);
     window.addEventListener(SETTINGS_CHANGED_EVENT, reload);
     return () => {
       window.removeEventListener(NEW_TAB_EVENT, open);
       window.removeEventListener(SETTINGS_CHANGED_EVENT, reload);
     };
-  }, [create]);
+  }, [applySettings, create]);
 
-  const close = useCallback(async (id: string) => {
-    const { list: current } = state.current;
-    const i = current.findIndex((s) => s.id === id);
-    const rest = current.filter((s) => s.id !== id);
-    setList(rest);
-    setActiveId((active) => (active === id ? (rest[Math.min(i, rest.length - 1)]?.id ?? null) : active));
-    try {
-      await sessions.close(id);
-    } catch (e) {
-      setError(String(e));
-    }
-  }, []);
+  const close = useCallback(
+    async (id: string) => {
+      const { list: current } = state.current;
+      const i = current.findIndex((s) => s.id === id);
+      const rest = current.filter((s) => s.id !== id);
+      ++listSeqRef.current;
+      reconciler.forget(id);
+      setList(rest);
+      setActiveId((active) => (active === id ? (rest[Math.min(i, rest.length - 1)]?.id ?? null) : active));
+      try {
+        await sessions.close(id);
+      } catch (e) {
+        setError(String(e));
+      }
+    },
+    [reconciler],
+  );
 
   const select = useCallback((id: string) => {
     setActiveId(id);
@@ -273,35 +306,61 @@ function SessionsShell(): React.JSX.Element {
     setSessionsOpen(false);
   }, []);
 
-  const reopen = useCallback(async (id: string) => {
-    setSessionsOpen(false);
-    setError(null);
-    try {
-      const s = await sessions.reopen(id);
-      setList((prev) => (prev.some((p) => p.id === s.id) ? prev : [...prev, s]));
-      setActiveId(s.id);
-      setView("session");
-    } catch (e) {
-      setError(String(e));
-    }
-  }, []);
+  const reopen = useCallback(
+    async (id: string) => {
+      setSessionsOpen(false);
+      setError(null);
+      try {
+        ++listSeqRef.current;
+        const s = await sessions.reopen(id);
+        setList((prev) => reconciler.upsert(prev, s));
+        setActiveId(s.id);
+        setView("session");
+      } catch (e) {
+        setError(String(e));
+      }
+    },
+    [reconciler],
+  );
 
   const rename = useCallback((id: string, title: string) => {
     setList((prev) => prev.map((s) => (s.id === id ? { ...s, title } : s)));
     sessions.rename(id, title).catch((e) => setError(String(e)));
   }, []);
 
-  const saveSettings = useCallback(async (next: Settings) => {
-    setSwitching(true);
-    try {
-      const r = await sessions.setSettings(next);
-      setSettings(r.settings);
-      setList(r.sessions);
-      setView("session");
-    } finally {
-      setSwitching(false);
-    }
-  }, []);
+  const saveSettings = useCallback(
+    async (next: Settings) => {
+      const seq = ++saveSeqRef.current;
+      applySettings(next);
+      setSwitching(true);
+      let failure: unknown = null;
+      const run = saveQueueRef.current.then(async () => {
+        try {
+          ++listSeqRef.current;
+          const r = await sessions.setSettings(next);
+          if (saveSeqRef.current === seq) applySettings(r.settings);
+          setList((prev) => reconciler.reconcileList(prev, r.sessions));
+          setView("session");
+        } catch (e) {
+          failure = e;
+          if (saveSeqRef.current === seq) {
+            void sessions
+              .list()
+              .then((r) => {
+                if (saveSeqRef.current === seq) applySettings(r.settings);
+              })
+              .catch(() => {});
+          }
+        } finally {
+          setSwitching(false);
+        }
+      });
+      saveQueueRef.current = run;
+      await run;
+      if (failure !== null) throw failure;
+    },
+    [applySettings, reconciler],
+  );
 
   // Native menu: ⌘T, ⌘W, ⌘O, ⌘1–9, ⌘⇧[ ], ⌘, (on Windows and Linux, the same
   // from the keyboard: see shortcuts.ts).
@@ -355,26 +414,45 @@ function SessionsShell(): React.JSX.Element {
   // The desktop's own text size (saved on this Mac, not in the Mac's settings file).
   useEffect(() => applyTextScale(desktopTextScale()), []);
 
-  const settingsRef = useRef(settings);
-  settingsRef.current = settings;
   // Settings that apply at once (theme, keep awake), outside the Save button.
-  const savePatch = useCallback(async (patch: Partial<Settings>) => {
-    if (patch.theme) applyTheme(patch.theme); // show it now; saving only persists it
-    const current = settingsRef.current;
-    if (!current) return;
-    // A new mode restarts the open tabs: show it, and take the restarted list.
-    const switchingMode = patch.mode !== undefined && patch.mode !== current.mode;
-    if (switchingMode) setSwitching(true);
-    try {
-      const saved = await sessions.setSettings({ ...current, ...patch });
-      setSettings(saved.settings);
-      if (switchingMode) setList(saved.sessions);
-    } catch (e) {
-      setError(String(e));
-    } finally {
-      if (switchingMode) setSwitching(false);
-    }
-  }, []);
+  // Optimistically applied and serialized through `saveQueueRef` so rapid toggles
+  // or immediate close/reopen never read stale settings or reorder backend writes.
+  const savePatch = useCallback(
+    (patch: Partial<Settings>): Promise<void> => {
+      if (patch.theme) applyTheme(patch.theme); // show it now; saving only persists it
+      const current = settingsRef.current;
+      if (!current) return Promise.resolve();
+      const next: Settings = { ...current, ...patch };
+      // A new mode restarts the open tabs: show it, and take the restarted list.
+      const switchingMode = patch.mode !== undefined && patch.mode !== current.mode;
+      const seq = ++saveSeqRef.current;
+      applySettings(next);
+      if (switchingMode) setSwitching(true);
+      const run = saveQueueRef.current.then(async () => {
+        try {
+          if (switchingMode) ++listSeqRef.current;
+          const saved = await sessions.setSettings(next);
+          if (saveSeqRef.current === seq) applySettings(saved.settings);
+          if (switchingMode) setList((prev) => reconciler.reconcileList(prev, saved.sessions));
+        } catch (e) {
+          setError(String(e));
+          if (saveSeqRef.current === seq) {
+            void sessions
+              .list()
+              .then((r) => {
+                if (saveSeqRef.current === seq) applySettings(r.settings);
+              })
+              .catch(() => {});
+          }
+        } finally {
+          if (switchingMode) setSwitching(false);
+        }
+      });
+      saveQueueRef.current = run;
+      return run;
+    },
+    [applySettings, reconciler],
+  );
 
   // A shell tab has no conversation: its Files panel lists only what was made or uploaded there.
   const filesSession = list.find((s) => s.id === activeId) ?? null;
@@ -496,7 +574,7 @@ function SessionsShell(): React.JSX.Element {
                 initialTab={settingsOpen.tab}
                 settings={settings}
                 onSave={saveSettings}
-                onPatch={(p) => void savePatch(p)}
+                onPatch={savePatch}
                 onClose={() => setView("session")}
               />
             </Suspense>
