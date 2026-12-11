@@ -5,7 +5,7 @@ The heads are written by `scripts/site-seo.py`, which also checks title and desc
 Automated version: `site-seo.side` (SEO-1 desktop, SEO-2 phone, run SEO-2 with `--mobile`).
 
 Specs:
-- **S1:** Each subpage (`/muse/`, `/research/`, `/research/test-tokens/`, `/research/memory-for-agents/`, `/docs/mcp/`) has a title of at most 65 characters, a description of 50 to 160, a canonical URL equal to its own commonshell.com address, and `robots` index, follow, except `/muse/`, which is `noindex, nofollow` and left out of the sitemap since the open-source release.
+- **S1:** Each subpage (`/muse/`, `/research/`, `/research/test-tokens/`, `/research/memory-for-agents/`, `/docs/mcp/`) has a title of at most 65 characters, a description of 50 to 160, a canonical URL equal to its own commonshell.com address, and `robots` index, follow, except `/muse/`, which is `noindex, nofollow` and left out of the sitemap since the open-source release. `scripts/site-seo.py` marks it `unlisted`: rewriting the heads keeps it `noindex, nofollow`, and `--check` fails if it is put in the sitemap or linked from another page (`scripts/site-seo.test.py`).
 - **S2:** Each has Open Graph (`og:title`, `og:description`, `og:url` = canonical, `og:image`) and a `summary_large_image` Twitter card.
 - **S3:** Each has JSON-LD that parses: a page item (`SoftwareApplication`, `CollectionPage`, `ScholarlyArticle`, `Article` or `TechArticle`) and a `BreadcrumbList` starting at Commonshell.
 - **S4:** `/muse/` links to Research and the MCP API in its header and footer, and its header fits a phone screen.
