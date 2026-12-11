@@ -127,7 +127,9 @@ jobs:
               [ -x "$clang" ] || { echo "wasm32 clang not found at $clang" >&2; exit 1; }
               echo "CLANG=$clang" >> "$GITHUB_ENV"
               py_dir="$(dirname "$(command -v python)")"
-              cp "$py_dir/python.exe" "$py_dir/python3.exe"
+              if [ ! -e "$py_dir/python3.exe" ]; then
+                cp "$py_dir/python.exe" "$py_dir/python3.exe"
+              fi
               python3 --version
               ;;
           esac
