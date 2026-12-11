@@ -9,14 +9,21 @@ set -eu
 cs_build_ui
 port="$(cs_port PORT)"
 tmp="$(cs_tmp hf)"
-tmp="$(cd "$tmp" && pwd -P)"
+tmp="$(cs_path "$(cd "$tmp" && pwd -P)")"
 bridge=""
-trap 'kill $bridge 2>/dev/null || true; rm -rf "$tmp"; cs_cleanup' EXIT
+trap 'kill $bridge 2>/dev/null || true; wait $bridge 2>/dev/null || true; rm -rf "$tmp" 2>/dev/null || true; cs_cleanup' EXIT
 (cd "$tmp" && mkdir -p home/.commonshell home/shop state)
-printf '#!/bin/sh\nread -r line\n' > "$tmp/claude"
-chmod +x "$tmp/claude"
+if cs_is_windows; then
+  printf 'import sys\nsys.stdin.readline()\n' > "$tmp/fake-claude.py"
+  printf '@python3 -I -u "%%~dp0fake-claude.py" %%*\r\n' > "$tmp/claude.cmd"
+  claude_bin="$tmp/claude.cmd"
+else
+  printf '#!/bin/sh\nread -r line\n' > "$tmp/claude"
+  chmod +x "$tmp/claude"
+  claude_bin="$tmp/claude"
+fi
 cat > "$tmp/state/sessions.json" <<JSON
-{"settings": {"mode": "terminal", "claude_path": "$tmp/claude", "auto_titles": false}}
+{"settings": {"mode": "terminal", "claude_path": "$claude_bin", "auto_titles": false}}
 JSON
 cs_bridge "$tmp/home/.commonshell" "$tmp/state" "$port" HOME="$tmp/home"
 cs_side apps/desktop/tests/home-folder.side "http://127.0.0.1:$port" || { tail -40 "$tmp/state/bridge.log"; exit 1; }

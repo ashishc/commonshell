@@ -44,20 +44,10 @@ impl Drop for Driver {
 pub async fn stop_orphans() {
     let Ok(data) = config::data_dir() else { return };
     let drivers = data.join("drivers").to_string_lossy().into_owned();
-    let profile = format!("--user-data-dir={}", data.join("browser-profile").display());
+    let profile = data.join("browser-profile").to_string_lossy().into_owned();
     let http = reqwest::Client::new();
     for (pid, line) in orphans() {
-        // The command line may quote the program and hold spaces: match it whole.
-        let exe = line.trim_start_matches('"');
-        let driver = if cfg!(windows) {
-            exe.to_lowercase().starts_with(&drivers.to_lowercase())
-        } else {
-            exe.starts_with(&drivers)
-        };
-        let browser = line.contains(&profile)
-            || (line.contains("--test-type=webdriver")
-                && (line.contains("org.chromium.Chromium.scoped_dir")
-                    || (cfg!(windows) && line.contains("scoped_dir"))));
+        let (driver, browser) = classify_orphan(&line, &drivers, &profile, cfg!(windows));
         if !driver && !browser {
             continue;
         }
@@ -67,6 +57,29 @@ pub async fn stop_orphans() {
         }
         crate::platform::kill_pid(pid);
     }
+}
+
+fn classify_orphan(line: &str, drivers: &str, profile: &str, windows: bool) -> (bool, bool) {
+    // The command line may quote the program and hold spaces: match it whole.
+    let exe = line.trim_start_matches('"');
+    let norm = |s: &str| s.replace('\\', "/").to_ascii_lowercase();
+    let driver = if windows {
+        norm(exe).starts_with(&norm(drivers))
+    } else {
+        exe.starts_with(drivers)
+    };
+    let profile_match = if windows {
+        let l = norm(line);
+        let p = norm(profile);
+        l.contains(&format!("--user-data-dir={p}")) || l.contains(&format!("--user-data-dir=\"{p}\""))
+    } else {
+        line.contains(&format!("--user-data-dir={profile}"))
+    };
+    let browser = profile_match
+        || (line.contains("--test-type=webdriver")
+            && (line.contains("org.chromium.Chromium.scoped_dir")
+                || (windows && line.contains("scoped_dir"))));
+    (driver, browser)
 }
 
 /// Processes whose parent has gone, as (pid, command line).
@@ -320,5 +333,29 @@ mod tests {
         // parent (4, 99 and 1 aren't listed; 50 started after 40); 60 has no
         // command line to judge, so it's left alone.
         assert_eq!(pids, vec![10, 30, 40, 50]);
+    }
+
+    #[test]
+    fn windows_orphan_matching_normalizes_slashes_and_quotes() {
+        let drivers = r"C:/Users/me/home\drivers";
+        let profile = r"C:/Users/me/home\browser-profile";
+        assert_eq!(
+            super::classify_orphan(
+                r#""C:\Users\me\home\drivers\stale\chromedriver.exe" --port=9999"#,
+                drivers,
+                profile,
+                true,
+            ),
+            (true, false)
+        );
+        assert_eq!(
+            super::classify_orphan(
+                r#""C:\Program Files\Google\Chrome\Application\chrome.exe" --headless=new --user-data-dir="C:\Users\me\home\browser-profile""#,
+                drivers,
+                profile,
+                true,
+            ),
+            (false, true)
+        );
     }
 }

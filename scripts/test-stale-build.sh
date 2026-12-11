@@ -12,7 +12,7 @@ tmp="$(cs_tmp stale)"
 cp -R apps/desktop/dist-pwa "$tmp/site"
 mkdir "$tmp/held"
 # From the temp folder, so wrangler's own files (.wrangler/) land there too.
-(cd "$tmp" && WRANGLER_SEND_METRICS=false exec npx wrangler pages dev site --port "$port" --ip 127.0.0.1 \
+(cd "$tmp" && WRANGLER_SEND_METRICS=false exec npx --yes wrangler pages dev site --port "$port" --ip 127.0.0.1 \
   --inspector-port "$inspector") >"$tmp/serve.log" 2>&1 &
 serve=$!
 trap 'kill $serve 2>/dev/null || true; wait $serve 2>/dev/null || true; rm -rf "$tmp"; cs_cleanup' EXIT

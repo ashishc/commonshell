@@ -8,21 +8,29 @@ set -eu
 . "$(dirname "$0")/lib.sh"
 cs_build_ui
 # No colour (CI sets CARGO_TERM_COLOR=always), or the line isn't matched.
-agent="$(CARGO_TERM_COLOR=never cargo test -p cs-session --lib --no-run 2>&1 | sed -n 's/.*Executable unittests src\/lib.rs (\(.*\))/\1/p' | tail -1)"
+agent="$(CARGO_TERM_COLOR=never cargo test -p cs-session --lib --no-run 2>&1 | sed -n 's/.*Executable unittests src[/\\]lib\.rs (\(.*\))/\1/p' | tr -d '\r' | tail -1)"
+[ -n "$agent" ] && agent="$(cs_path "$agent")"
 [ -n "$agent" ] && [ -f "$root/$agent" ] && agent="$root/$agent"
 [ -f "$agent" ] && [ -x "$agent" ] || { echo "no cs-session test binary" >&2; exit 1; }
 port="$(cs_port PORT)"
 state="$(cs_tmp state)" work="$(cs_tmp work)" home="$(cs_tmp home)"
-work="$(cd "$work" && pwd -P)"
+work="$(cs_path "$(cd "$work" && pwd -P)")"
 mkdir "$work/.git" # a git project: edits there can be undone (grade G1)
 mkdir "$work-untrusted" # a folder never trusted (the refusal test)
+if cs_is_windows; then
+  fake_acp="$COMMONSHELL_HOME/fake-acp.cmd"
+  printf '@echo off\r\nset CS_FAKE_ACP_AGENT=1\r\n"%s" %%*\r\n' "$(cs_win_path "$agent")" > "$fake_acp"
+  acp_cmd="\"$fake_acp\""
+else
+  acp_cmd="\"/usr/bin/env\", \"CS_FAKE_ACP_AGENT=1\", \"$agent\""
+fi
 bridge=""
-trap 'kill $bridge 2>/dev/null || true; rm -rf "$state" "$work" "$work-untrusted" "$home"; cs_cleanup' EXIT
+trap 'kill $bridge 2>/dev/null || true; wait $bridge 2>/dev/null || true; rm -rf "$state" "$work" "$work-untrusted" "$home" 2>/dev/null || true; cs_cleanup' EXIT
 # Shadow (ask for each edit): the first case approves an edit, the second
 # switches to Balanced. New settings start on Balanced.
 cat > "$state/sessions.json" <<JSON
 {"settings": {"mode": "chat", "permissions": "shadow", "default_cwd": "$work", "engines": [{"id": "fake", "label": "Fake agent",
-  "acp": ["/usr/bin/env", "CS_FAKE_ACP_AGENT=1", "$agent", "--exact", "acp_tests::fake_acp_agent", "--nocapture", "--quiet"]}]}}
+  "acp": [$acp_cmd, "--exact", "acp_tests::fake_acp_agent", "--nocapture", "--quiet"]}]}}
 JSON
 # In CI (CS_LOGS set), keep the bridge's state and the screenshots of a failure.
 keep_for_ci() {
@@ -39,7 +47,7 @@ for t in "agents: pick another agent, trust the folder, chat, approve its edit" 
   "agents: a closed agent session stays in Sessions history"; do
   cs_side apps/desktop/tests/agents.side "$url" --test "$t" || { tail -40 "$state/bridge.log"; keep_for_ci; exit 1; }
 done
-test "$(cat "$work/hello.txt")" = "hi there"
+test "$(tr -d '\r' < "$work/hello.txt")" = "hi there"
 
 # Update button E: a session waiting for you asks for a second click. A fresh bridge
 # (a folder not trusted yet, no tabs), on its own port.
@@ -48,7 +56,7 @@ rm -rf "$state" "$home" "$work"
 mkdir -p "$state" "$work/.git"
 cat > "$state/sessions.json" <<JSON
 {"settings": {"mode": "chat", "default_cwd": "$work", "engines": [{"id": "fake", "label": "Fake agent",
-  "acp": ["/usr/bin/env", "CS_FAKE_ACP_AGENT=1", "$agent", "--exact", "acp_tests::fake_acp_agent", "--nocapture", "--quiet"]}]}}
+  "acp": [$acp_cmd, "--exact", "acp_tests::fake_acp_agent", "--nocapture", "--quiet"]}]}}
 JSON
 port="$(cs_port PORT_E)"
 cs_bridge "$home" "$state" "$port"

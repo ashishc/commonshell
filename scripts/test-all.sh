@@ -20,7 +20,7 @@
 set -eu
 cd "$(dirname "$0")/.."
 root="$(pwd)"
-jobs_max=6 agents="" network="" android="" ios="" only=""
+jobs_max=6 agents="" network="" android="" ios="" only="" fail_on_skip=""
 while [ $# -gt 0 ]; do
   case "$1" in
     -j) jobs_max="$2"; shift ;;
@@ -30,17 +30,18 @@ while [ $# -gt 0 ]; do
     --android) android=1 ;;
     --ios) ios=1 ;;
     --only) only="$2"; shift ;;
+    --fail-on-skip) fail_on_skip=1 ;;
     -h|--help) sed -n '2,20p' "$0"; exit 0 ;;
     *) echo "unknown option $1" >&2; exit 2 ;;
   esac
   shift
 done
 
-now() { python3 -I -c 'import time; print(f"{time.time():.2f}")'; }
+now() { python3 -I -c 'import time; print(f"{time.time():.2f}")' | tr -d '\r'; }
 start_all="$(now)"
-logs="${CS_LOGS:-$(mktemp -d /tmp/cs-all.XXXXXX)}"
-mkdir -p "$logs"
 . scripts/lib.sh # our own data folder, chromedriver on PATH, cs_port, cs_vite
+logs="$(cs_path "${CS_LOGS:-$(mktemp -d "$CS_TMP/cs-all.XXXXXX")}")"
+mkdir -p "$logs"
 vite=""
 trap 'kill $vite 2>/dev/null || true; cs_cleanup' EXIT
 
@@ -55,7 +56,7 @@ b0="$(now)"
 cargo build -q -p cs-cli -p cs-session --bin cs --example bridge > "$logs/build-cargo.log" 2>&1 || { tail -30 "$logs/build-cargo.log"; exit 1; }
 [ -n "$android" ] && { cargo test -q -p cs-core --test appium --no-run >> "$logs/build-cargo.log" 2>&1 || exit 1; }
 cs_vite
-echo "built in $(python3 -I -c "print(f'{$(now) - $b0:.0f}')") s; harness pages on $VITE_URL"
+echo "built in $(python3 -I -c "print(f'{$(now) - $b0:.0f}')" | tr -d '\r') s; harness pages on $VITE_URL"
 export CS_PREBUILT=1 CS_ROOT="$root" VITE_URL
 
 # ---- The suites: "name|command" (a script, or a .side file on the Vite server).
@@ -105,16 +106,16 @@ run_one() {
     set +e
     case "$cmd" in
       side\ *)
-        home="$(mktemp -d "$CS_TMP/cs-h.XXXXXX")"
+        home="$(cs_tmp h)"
         COMMONSHELL_HOME="$home" CS_MEMORY_HOME="$home/memory" \
           "$CS" test "$VITE_URL" --side "${cmd#side }" --target "$CS_TARGET" --no-visual --no-reflect
         rc=$?
-        rm -rf "$home"
+        rm -rf "$home" 2>/dev/null || true
         ;;
       *) $cmd; rc=$? ;;
     esac
     case $rc in 0) st=pass ;; 77) st=skip ;; *) st=FAIL ;; esac
-    echo "$st $(python3 -I -c "print(f'{$(now) - $t0:.1f}')")" > "$logs/$name.status"
+    echo "$st $(python3 -I -c "print(f'{$(now) - $t0:.1f}')" | tr -d '\r')" > "$logs/$name.status"
   ) > "$logs/$name.log" 2>&1 < /dev/null &
   pids="$pids $!"
 }
@@ -133,23 +134,28 @@ for p in $pids; do wait "$p" || true; done
 
 # ---- Summary.
 failed=0
+skipped=0
 printf '\n%-28s %-6s %8s\n' suite result seconds
 printf '%-28s %-6s %8s\n' ---------------------------- ------ --------
 while IFS='|' read -r name cmd; do
   if [ -f "$logs/$name.status" ]; then read -r st secs < "$logs/$name.status"; else st=FAIL secs=-; fi
   [ "$st" = FAIL ] && failed=$((failed + 1))
+  [ "$st" = skip ] && skipped=$((skipped + 1))
   printf '%-28s %-6s %8s\n' "$name" "$st" "$secs"
 done < "$list"
 for f in $known_failing; do
   case "$(basename "$f" .side)" in *"$only"*) printf '%-28s %-6s %8s\n' "$(basename "$f" .side)" known -;; esac
 done
-printf '\n%s suites, %s failed; wall time %s s. Logs: %s\n' "$total" "$failed" \
-  "$(python3 -I -c "print(f'{$(now) - $start_all:.0f}')")" "$logs"
-if [ "$failed" -gt 0 ]; then
+printf '\n%s suites, %s failed, %s skipped; wall time %s s. Logs: %s\n' "$total" "$failed" "$skipped" \
+  "$(python3 -I -c "print(f'{$(now) - $start_all:.0f}')" | tr -d '\r')" "$logs"
+if [ "$failed" -gt 0 ] || { [ -n "$fail_on_skip" ] && [ "$skipped" -gt 0 ]; }; then
   while IFS='|' read -r name cmd; do
-    if ! grep -q '^pass\|^skip' "$logs/$name.status" 2>/dev/null; then
-      echo; echo "== $name (tail of $logs/$name.log)"; tail -15 "$logs/$name.log"
+    if ! grep -q '^pass' "$logs/$name.status" 2>/dev/null; then
+      if [ -n "$fail_on_skip" ] || ! grep -q '^skip' "$logs/$name.status" 2>/dev/null; then
+        echo; echo "== $name (tail of $logs/$name.log)"; tail -15 "$logs/$name.log"
+      fi
     fi
   done < "$list"
+  [ -n "$fail_on_skip" ] && [ "$skipped" -gt 0 ] && echo "FAIL: $skipped suite(s) skipped (--fail-on-skip)" >&2
   exit 1
 fi

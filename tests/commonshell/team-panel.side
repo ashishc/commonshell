@@ -252,9 +252,9 @@
           "value": "30000"
         },
         {
-          "command": "assertText",
-          "target": "css=[data-testid=team-backup-status]",
-          "value": "Off. Back up to a folder your cloud drive syncs; it's encrypted on this Mac first."
+          "command": "executeScript",
+          "target": "const got=document.querySelector('[data-testid=team-backup-status]').textContent.trim(); const computer=/Mac|iPhone|iPad/.test(navigator.platform)?'Mac':'PC'; const want=\"Off. Back up to a folder your cloud drive syncs; it's encrypted on this \"+computer+\" first.\"; if(got!==want) throw new Error('backup status: '+got+' (expected '+want+')'); return got;",
+          "value": "backup_off"
         },
         {
           "command": "type",

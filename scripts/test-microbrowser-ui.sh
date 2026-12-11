@@ -22,13 +22,42 @@ state="$(cs_tmp state)"
 # paths are limited), so it never takes the running app's.
 home="$(cs_tmp mb)"
 echo '{"settings": {"mode": "chat"}}' > "$state/sessions.json"
-bridge="" ticker="" site="" orphan="" handoff=""
+bridge="" ticker="" site="" orphan="" lone="" handoff=""
 url="http://127.0.0.1:$port"
+pid_alive() {
+  if cs_is_windows; then
+    python3 -I - "$1" <<'PY'
+import ctypes, sys
+pid = int(sys.argv[1])
+h = ctypes.windll.kernel32.OpenProcess(0x1000, False, pid)
+if not h:
+    sys.exit(1)
+code = ctypes.c_ulong()
+ok = ctypes.windll.kernel32.GetExitCodeProcess(h, ctypes.byref(code))
+ctypes.windll.kernel32.CloseHandle(h)
+sys.exit(0 if ok and code.value == 259 else 1)
+PY
+  else
+    kill -0 "$1" 2>/dev/null
+  fi
+}
+kill_orphan() {
+  for p in "$@"; do
+    [ -n "$p" ] || continue
+    if cs_is_windows; then
+      taskkill //F //T //PID "$p" >/dev/null 2>&1 || true
+    else
+      kill "$p" 2>/dev/null || true
+    fi
+  done
+}
 # Close the bridge's browser before stopping it, or its chromedriver outlives it.
 stop() {
-  [ -n "$bridge" ] && curl -s -m 10 "$url/session" -d '{"name":"browse","args":{"action":"close"}}' >/dev/null
-  kill $bridge $ticker $site $orphan $handoff 2>/dev/null || true
-  rm -rf "$state" "$home"
+  [ -n "$bridge" ] && curl -s -m 10 "$url/session" -d '{"name":"browse","args":{"action":"close"}}' >/dev/null || true
+  kill $bridge $ticker $site $handoff 2>/dev/null || true
+  kill_orphan "$orphan" "$lone"
+  wait $bridge $ticker $site $handoff 2>/dev/null || true
+  rm -rf "$state" "$home" 2>/dev/null || true
   cs_cleanup
 }
 trap stop EXIT
@@ -36,42 +65,72 @@ trap stop EXIT
 # 1. A chromedriver from this home whose parent is gone, with a browser that
 #    browser.json still points to: what a killed app leaves behind.
 driver="$(command -v chromedriver || true)"
-[ -n "$driver" ] || driver="$(find "$HOME/.commonshell/drivers" "$HOME/.pathfinder/drivers" -type f -name chromedriver -perm -u+x 2>/dev/null | sort | tail -1)"
+if [ -z "$driver" ]; then
+  if cs_is_windows; then
+    driver="$(find "$HOME/.commonshell/drivers" "$HOME/.pathfinder/drivers" -type f -name chromedriver.exe 2>/dev/null | sort | tail -1)"
+  else
+    driver="$(find "$HOME/.commonshell/drivers" "$HOME/.pathfinder/drivers" -type f -name chromedriver -perm -u+x 2>/dev/null | sort | tail -1)"
+  fi
+fi
 [ -n "$driver" ] || { echo "no chromedriver (run a web test once)" >&2; exit 1; }
 mkdir -p "$home/drivers/stale"
-cp "$driver" "$home/drivers/stale/chromedriver"
+stale_driver="$home/drivers/stale/chromedriver$cs_exe"
+cp "$driver" "$stale_driver"
 dport="$(cs_port STALE_DRIVER_PORT)"
-sh -c "\"$home/drivers/stale/chromedriver\" --port=$dport >/dev/null 2>&1 &"
-cs_wait_url "http://127.0.0.1:$dport/status" 10
-session="$(curl -sf "http://127.0.0.1:$dport/session" -H 'Content-Type: application/json' \
-  -d '{"capabilities":{"alwaysMatch":{"goog:chromeOptions":{"args":["--headless=new"]}}}}' |
-  python3 -I -c 'import json,sys; print(json.load(sys.stdin)["value"]["sessionId"])')"
-printf '{"webdriver": "http://127.0.0.1:%s", "session": "%s"}\n' "$dport" "$session" > "$home/browser.json"
-orphan="$(pgrep -f "$home/drivers/stale/chromedriver")"
-# And a Chrome on the shared browser's profile whose chromedriver was killed outright.
-chrome="$(find /Applications/Google\ Chrome.app/Contents/MacOS -name 'Google Chrome' -type f 2>/dev/null | head -1)"
-lone=""
-if [ -n "$chrome" ]; then
-  sh -c "\"$chrome\" --headless=new --user-data-dir=\"$home/browser-profile\" --remote-debugging-port=0 about:blank >/dev/null 2>&1 &"
-  for _ in $(seq 1 40); do
-    lone="$(pgrep -f -- "--user-data-dir=$home/browser-profile" | while read -r p; do [ "$(ps -o ppid= -p "$p" | tr -d ' ')" = 1 ] && echo "$p"; done | head -1)"
-    [ -n "$lone" ] && break
-    sleep 0.25
-  done
-  [ -n "$lone" ] || { echo "the lone Chrome didn't start" >&2; exit 1; }
+chrome="$(cs_chrome 2>/dev/null || true)"
+if cs_is_windows; then
+  # Spawn from a short-lived Python parent that exits immediately so the child's
+  # parent PID is gone (Windows orphan semantics, matched by driver::stop_orphans).
+  spawn_win_orphan() {
+    python3 -I - "$@" <<'PY' | tr -d '\r'
+import subprocess, sys
+flags = subprocess.CREATE_NEW_PROCESS_GROUP | subprocess.DETACHED_PROCESS | subprocess.CREATE_NO_WINDOW
+p = subprocess.Popen(sys.argv[1:], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, creationflags=flags)
+print(p.pid)
+PY
+  }
+  orphan="$(spawn_win_orphan "$(cs_win_path "$stale_driver")" "--port=$dport")"
+  cs_wait_url "http://127.0.0.1:$dport/status" 10
+  session="$(curl -sf "http://127.0.0.1:$dport/session" -H 'Content-Type: application/json' \
+    -d '{"capabilities":{"alwaysMatch":{"goog:chromeOptions":{"args":["--headless=new"]}}}}' |
+    python3 -I -c 'import json,sys; print(json.load(sys.stdin)["value"]["sessionId"])' | tr -d '\r')"
+  printf '{"webdriver": "http://127.0.0.1:%s", "session": "%s"}\n' "$dport" "$session" > "$home/browser.json"
+  if [ -n "$chrome" ]; then
+    lone="$(spawn_win_orphan "$(cs_win_path "$chrome")" --headless=new "--user-data-dir=$(cs_win_path "$home/browser-profile")" --remote-debugging-port=0 about:blank)"
+    pid_alive "$lone" || { echo "the lone Chrome didn't start" >&2; exit 1; }
+  fi
+  pid_alive "$orphan" || { echo "the stale driver isn't running" >&2; exit 1; }
+else
+  sh -c "\"$stale_driver\" --port=$dport >/dev/null 2>&1 &"
+  cs_wait_url "http://127.0.0.1:$dport/status" 10
+  session="$(curl -sf "http://127.0.0.1:$dport/session" -H 'Content-Type: application/json' \
+    -d '{"capabilities":{"alwaysMatch":{"goog:chromeOptions":{"args":["--headless=new"]}}}}' |
+    python3 -I -c 'import json,sys; print(json.load(sys.stdin)["value"]["sessionId"])')"
+  printf '{"webdriver": "http://127.0.0.1:%s", "session": "%s"}\n' "$dport" "$session" > "$home/browser.json"
+  orphan="$(pgrep -f "$stale_driver")"
+  # And a Chrome on the shared browser's profile whose chromedriver was killed outright.
+  if [ -n "$chrome" ]; then
+    sh -c "\"$chrome\" --headless=new --user-data-dir=\"$home/browser-profile\" --remote-debugging-port=0 about:blank >/dev/null 2>&1 &"
+    for _ in $(seq 1 40); do
+      lone="$(pgrep -f -- "--user-data-dir=$home/browser-profile" | while read -r p; do [ "$(ps -o ppid= -p "$p" | tr -d ' ')" = 1 ] && echo "$p"; done | head -1)"
+      [ -n "$lone" ] && break
+      sleep 0.25
+    done
+    [ -n "$lone" ] || { echo "the lone Chrome didn't start" >&2; exit 1; }
+  fi
+  [ "$(ps -o ppid= -p "$orphan" | tr -d ' ')" = 1 ] || { echo "the stale driver isn't orphaned" >&2; exit 1; }
 fi
-[ "$(ps -o ppid= -p "$orphan" | tr -d ' ')" = 1 ] || { echo "the stale driver isn't orphaned" >&2; exit 1; }
 
 cs_bridge "$home" "$state" "$port"
 # Asked to stop, they take a moment to go.
-gone() { for _ in $(seq 1 40); do kill -0 "$1" 2>/dev/null || return 0; sleep 0.25; done; return 1; }
+gone() { for _ in $(seq 1 40); do pid_alive "$1" || return 0; sleep 0.25; done; return 1; }
 gone "$orphan" || true
 [ -z "$lone" ] || gone "$lone" || true
-if kill -0 "$orphan" 2>/dev/null; then echo "FAIL: the stale chromedriver is still running" >&2; exit 1; fi
+if pid_alive "$orphan"; then echo "FAIL: the stale chromedriver is still running" >&2; exit 1; fi
 if [ -e "$home/browser.json" ]; then echo "FAIL: browser.json still points to the stale browser" >&2; exit 1; fi
 if curl -sf -m 2 "http://127.0.0.1:$dport/status" >/dev/null; then echo "FAIL: the stale browser still answers" >&2; exit 1; fi
-if [ -n "$lone" ] && kill -0 "$lone" 2>/dev/null; then echo "FAIL: the lone Chrome is still running" >&2; exit 1; fi
-orphan=""
+if [ -n "$lone" ] && pid_alive "$lone"; then echo "FAIL: the lone Chrome is still running" >&2; exit 1; fi
+orphan="" lone=""
 echo "stale browser: closed when the bridge started"
 
 (cd apps/desktop/tests/fixtures/mb-site && exec python3 -m http.server "$site_port" --bind 127.0.0.1) > "$state/site.log" 2>&1 &

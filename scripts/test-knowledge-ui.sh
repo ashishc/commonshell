@@ -47,7 +47,7 @@ r api note "The orders endpoint is rate limited to 50 requests a second per key"
 # Agents use them: recall in each project.
 (cd "$state/webshop" && as "$CS" memory recall >/dev/null)
 (cd "$state/api" && as "$CS" memory recall >/dev/null)
-uses="$(sqlite3 "$home/memory/ledger.db" 'SELECT COUNT(*) FROM episode_uses')"
+uses="$(python3 -I -c 'import sqlite3,sys; print(sqlite3.connect(sys.argv[1]).execute("SELECT COUNT(*) FROM episode_uses").fetchone()[0])' "$home/memory/ledger.db" | tr -d '\r')"
 [ "$uses" -gt 0 ] || { echo "FAIL: recall recorded no uses" >&2; exit 1; }
 sed "s/__USES__/$uses/" apps/desktop/tests/knowledge.side > "$state/knowledge.side"
 serve

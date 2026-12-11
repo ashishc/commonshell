@@ -9,11 +9,39 @@ import { spawn } from "node:child_process";
 import { mkdtempSync, readFileSync, readdirSync, rmSync, existsSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
-import { extname, join } from "node:path";
+import { extname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const dist = fileURLToPath(new URL("../dist-pwa/", import.meta.url));
-const CHROME = process.env.CS_CHROME ?? "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
+export function findChrome(env = process.env, platform = process.platform, hasFile = existsSync) {
+  if (env.CS_CHROME) return env.CS_CHROME;
+  const candidates =
+    platform === "win32"
+      ? [
+          env.PROGRAMFILES && join(env.PROGRAMFILES, "Google", "Chrome", "Application", "chrome.exe"),
+          "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
+          env["PROGRAMFILES(X86)"] && join(env["PROGRAMFILES(X86)"], "Google", "Chrome", "Application", "chrome.exe"),
+          "C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe",
+          env.LOCALAPPDATA && join(env.LOCALAPPDATA, "Google", "Chrome", "Application", "chrome.exe"),
+        ]
+      : platform === "darwin"
+        ? ["/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"]
+        : ["/usr/bin/google-chrome", "/usr/bin/google-chrome-stable", "/usr/bin/chromium", "/usr/bin/chromium-browser"];
+  return candidates.find((p) => p && hasFile(p)) ?? candidates.find(Boolean);
+}
+
+export function parseRootHeaders(raw) {
+  const text = raw.replace(/\r\n/g, "\n");
+  const hasNoTransform = /^\/\n  Cache-Control: public, .*no-transform$/m.test(text);
+  const headers = {};
+  let at = "";
+  for (const line of text.split("\n")) {
+    if (/^\S/.test(line)) at = line.trim();
+    else if (line.trim() && at === "/*") headers[line.slice(0, line.indexOf(":")).trim()] = line.slice(line.indexOf(":") + 1).trim();
+  }
+  return { hasNoTransform, headers };
+}
+
 const SITE = "http://app.commonshell.com";
 const COLLECTOR = "https://app.analite.dev/collect/batch";
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -21,6 +49,9 @@ function check(ok, what, detail = "") {
   if (!ok) throw new Error(`${what} ${detail}`);
   console.log(`ok: ${what}`);
 }
+
+async function main() {
+const CHROME = findChrome();
 
 // 1. The files.
 const page = readFileSync(join(dist, "index.html"), "utf8");
@@ -39,14 +70,9 @@ const policy = /content="([^"]*)"\s*\/?>/.exec(page.slice(page.indexOf("Content-
 check(/script-src 'self' 'wasm-unsafe-eval';/.test(policy), "the page's policy allows only its own scripts", policy);
 
 // 2. The page in Chrome.
-const headers = {};
-let at = "";
 // Without no-transform, Cloudflare adds its own analytics script to the page as it passes.
-check(/^\/\n  Cache-Control: public, .*no-transform$/m.test(readFileSync(join(dist, "_headers"), "utf8")), "nobody on the way may add to the page");
-for (const line of readFileSync(join(dist, "_headers"), "utf8").split("\n")) {
-  if (/^\S/.test(line)) at = line.trim();
-  else if (line.trim() && at === "/*") headers[line.slice(0, line.indexOf(":")).trim()] = line.slice(line.indexOf(":") + 1).trim();
-}
+const { hasNoTransform, headers } = parseRootHeaders(readFileSync(join(dist, "_headers"), "utf8"));
+check(hasNoTransform, "nobody on the way may add to the page");
 check(headers["Content-Security-Policy"]?.startsWith(policy), "the same policy is sent as a header");
 const types = { ".js": "text/javascript", ".css": "text/css", ".html": "text/html", ".wasm": "application/wasm", ".json": "application/json", ".png": "image/png" };
 const server = createServer((req, res) => {
@@ -67,7 +93,7 @@ const chrome = spawn(
 try {
   const portFile = join(profile, "DevToolsActivePort");
   for (let i = 0; !existsSync(portFile) && i < 100; i++) await sleep(100);
-  const port = readFileSync(portFile, "utf8").split("\n")[0];
+  const port = readFileSync(portFile, "utf8").split(/\r?\n/)[0].trim();
   const target = (await (await fetch(`http://127.0.0.1:${port}/json`)).json()).find((t) => t.type === "page");
   const ws = new WebSocket(target.webSocketDebuggerUrl);
   await new Promise((r, e) => ((ws.onopen = r), (ws.onerror = e)));
@@ -122,4 +148,9 @@ try {
   server.close();
   await sleep(500);
   rmSync(profile, { recursive: true, force: true, maxRetries: 5 });
+}
+}
+
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  await main();
 }

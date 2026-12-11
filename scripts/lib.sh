@@ -9,14 +9,55 @@
 # - Where tests run: CS_TARGET (default headless). microbrowser runs in the
 #   bridge's own browser, which is also headless, never the app's.
 
-root="${CS_ROOT:-$(cd "$(dirname "$0")/.." && pwd)}"
+cs_is_windows() {
+  case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) return 0 ;; *) return 1 ;; esac
+}
+
+# Native-friendly path: on Git Bash/MSYS2 converts /tmp/... to C:/.../Temp/...
+# (forward slashes work in bash, native Windows binaries, JSON and sed).
+cs_path() {
+  if cs_is_windows; then cygpath -m "$1"; else printf '%s\n' "$1"; fi
+}
+
+# Backslash Windows path where a Windows API or env var (USERPROFILE) expects one.
+cs_win_path() {
+  if cs_is_windows; then cygpath -w "$1"; else printf '%s\n' "$1"; fi
+}
+
+cs_exe=""
+cs_is_windows && cs_exe=".exe"
+
+root="$(cs_path "${CS_ROOT:-$(cd "$(dirname "$0")/.." && pwd)}")"
 cd "$root"
-CS="${CS:-$root/target/debug/cs}"
+CS="${CS:-$root/target/debug/cs$cs_exe}"
 CS_TARGET="${CS_TARGET:-headless}"
-CS_TMP="${CS_TMP:-/tmp}" # socket paths are short on macOS: keep homes short
+CS_TMP="$(cs_path "${CS_TMP:-/tmp}")" # socket paths are short on macOS/Windows: keep homes short
 
 # A new, empty folder: `cs_tmp name`.
-cs_tmp() { mktemp -d "$CS_TMP/cs-${1:-t}.XXXXXX"; }
+cs_tmp() { cs_path "$(mktemp -d "$CS_TMP/cs-${1:-t}.XXXXXX")"; }
+
+# Chrome executable path on this OS, or empty if not found.
+cs_chrome() {
+  if [ -n "${CS_CHROME:-}" ] && [ -f "$CS_CHROME" ]; then
+    cs_path "$CS_CHROME"; return 0
+  fi
+  if cs_is_windows; then
+    for c in \
+      "${PROGRAMFILES:-}/Google/Chrome/Application/chrome.exe" \
+      "C:/Program Files/Google/Chrome/Application/chrome.exe" \
+      "C:/Program Files (x86)/Google/Chrome/Application/chrome.exe" \
+      "${LOCALAPPDATA:-}/Google/Chrome/Application/chrome.exe"; do
+      [ -n "$c" ] && [ -f "$c" ] && { cs_path "$c"; return 0; }
+    done
+  elif [ -f "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" ]; then
+    printf '%s\n' "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"; return 0
+  else
+    for c in google-chrome google-chrome-stable chromium chromium-browser; do
+      command -v "$c" 2>/dev/null && return 0
+    done
+  fi
+  return 1
+}
 
 # The data folder for `cs test` and the CLI.
 if [ -z "${COMMONSHELL_HOME:-}" ]; then
@@ -32,7 +73,7 @@ export GRAPHITI_MCP_URL="${GRAPHITI_MCP_URL:-http://127.0.0.1:9/mcp}"
 cs_port() {
   eval "v=\${$1:-}"
   if [ -n "$v" ]; then echo "$v"; return; fi
-  python3 -I -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])'
+  python3 -I -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])' | tr -d '\r'
 }
 
 # Wait until a file contains a line matching a pattern: `cs_wait_log file pattern [seconds]`.
@@ -69,20 +110,36 @@ cs_wait_file() {
 # one already fetched for this Chrome (by the app or an earlier run).
 cs_chromedriver() {
   command -v chromedriver >/dev/null 2>&1 && return 0
-  chrome="/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
-  want="$("$chrome" --version 2>/dev/null | awk '{print $3}')"
+  if [ -n "${CHROMEWEBDRIVER:-}" ] && [ -f "$CHROMEWEBDRIVER/chromedriver$cs_exe" ]; then
+    PATH="$(cs_path "$CHROMEWEBDRIVER"):$PATH"
+    export PATH
+    return 0
+  fi
+  want=""
+  if ! cs_is_windows; then
+    chrome="$(cs_chrome 2>/dev/null || true)"
+    [ -n "$chrome" ] && want="$("$chrome" --version 2>/dev/null | awk '{print $3}')"
+  fi
   found=""
   for d in "$COMMONSHELL_HOME" "$HOME/.commonshell" "$HOME/.pathfinder"; do
     [ -d "$d/drivers" ] || continue
-    [ -n "$want" ] && found="$(find "$d/drivers" -path "*chromedriver-$want/*" -type f -name chromedriver -perm -u+x 2>/dev/null | head -1)"
-    [ -n "$found" ] || found="$(find "$d/drivers" -type f -name chromedriver -perm -u+x 2>/dev/null | sort | tail -1)"
+    if cs_is_windows; then
+      found="$(find "$d/drivers" -type f -name "chromedriver.exe" 2>/dev/null | sort | tail -1)"
+    else
+      [ -n "$want" ] && found="$(find "$d/drivers" -path "*chromedriver-$want/*" -type f -name chromedriver -perm -u+x 2>/dev/null | head -1)"
+      [ -n "$found" ] || found="$(find "$d/drivers" -type f -name chromedriver -perm -u+x 2>/dev/null | sort | tail -1)"
+    fi
     [ -n "$found" ] && break
   done
   [ -n "$found" ] || return 0 # cs test downloads one into its home
-  bin="$COMMONSHELL_HOME/bin"
-  mkdir -p "$bin"
-  ln -sf "$found" "$bin/chromedriver"
-  PATH="$bin:$PATH"
+  if cs_is_windows; then
+    PATH="$(cs_path "$(dirname "$found")"):$PATH"
+  else
+    bin="$COMMONSHELL_HOME/bin"
+    mkdir -p "$bin"
+    ln -sf "$found" "$bin/chromedriver"
+    PATH="$bin:$PATH"
+  fi
   export PATH
 }
 cs_chromedriver
@@ -99,8 +156,22 @@ cs_build_ui() {
 cs_bridge() {
   b_home="$1" b_state="$2" b_port="$3"; shift 3
   mkdir -p "$b_home"
-  (env COMMONSHELL_HOME="$b_home" CS_MEMORY_HOME="${CS_BRIDGE_MEMORY:-$b_home/memory}" "$@" \
-    "$root/target/debug/examples/bridge" apps/desktop/dist "$b_state" "$b_port") > "$b_state/bridge.log" 2>&1 &
+  b_extra=""
+  if cs_is_windows; then
+    # On Windows, Rust's std::env::home_dir() reads USERPROFILE while some paths read HOME.
+    for b_arg in "$@"; do
+      case "$b_arg" in
+        HOME=*) b_extra="USERPROFILE=$(cs_win_path "${b_arg#HOME=}")" ;;
+      esac
+    done
+  fi
+  if [ -n "$b_extra" ]; then
+    (exec env COMMONSHELL_HOME="$b_home" CS_MEMORY_HOME="${CS_BRIDGE_MEMORY:-$b_home/memory}" "$b_extra" "$@" \
+      "$root/target/debug/examples/bridge$cs_exe" apps/desktop/dist "$b_state" "$b_port") > "$b_state/bridge.log" 2>&1 &
+  else
+    (exec env COMMONSHELL_HOME="$b_home" CS_MEMORY_HOME="${CS_BRIDGE_MEMORY:-$b_home/memory}" "$@" \
+      "$root/target/debug/examples/bridge$cs_exe" apps/desktop/dist "$b_state" "$b_port") > "$b_state/bridge.log" 2>&1 &
+  fi
   bridge=$!
   cs_wait_log "$b_state/bridge.log" "bridge on" 20
 }
@@ -128,7 +199,8 @@ class H(BaseHTTPRequestHandler):
     def save(self):
         name = os.path.basename(self.path.split("?")[0]) or "handed"
         body = self.rfile.read(int(self.headers.get("content-length", 0)))
-        open(os.path.join(out, name), "wb").write(body or b"1")
+        with open(os.path.join(out, name), "wb") as fh:
+            fh.write(body or b"1")
         self.send_response(204); self.send_header("access-control-allow-origin", "*"); self.end_headers()
     do_POST = do_GET = save
     def log_message(self, *a): pass
@@ -145,11 +217,15 @@ vite=""
 cs_vite() {
   if [ -n "${VITE_URL:-}" ]; then return 0; fi
   v_port="$(cs_port VITE_PORT)"
-  (cd apps/desktop && exec node_modules/.bin/vite --port "$v_port" --strictPort --host 127.0.0.1) > "$COMMONSHELL_HOME/vite.log" 2>&1 &
+  if [ -f apps/desktop/node_modules/vite/bin/vite.js ]; then
+    (cd apps/desktop && exec node node_modules/vite/bin/vite.js --port "$v_port" --strictPort --host 127.0.0.1) > "$COMMONSHELL_HOME/vite.log" 2>&1 &
+  else
+    (cd apps/desktop && exec node_modules/.bin/vite --port "$v_port" --strictPort --host 127.0.0.1) > "$COMMONSHELL_HOME/vite.log" 2>&1 &
+  fi
   vite=$!
   VITE_URL="http://127.0.0.1:$v_port"
   cs_wait_url "$VITE_URL/tests/harness/phone.html" 60
 }
 
 # Remove our own data folder at exit (call from the script's trap).
-cs_cleanup() { [ -n "${cs_own_home:-}" ] && rm -rf "$cs_own_home"; return 0; }
+cs_cleanup() { [ -n "${cs_own_home:-}" ] && rm -rf "$cs_own_home" 2>/dev/null || true; return 0; }

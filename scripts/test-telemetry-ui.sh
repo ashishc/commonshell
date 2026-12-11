@@ -21,7 +21,7 @@ trap stop EXIT
 # The bridge counts in its own home; `cs test` keeps another.
 url="http://127.0.0.1:$port"
 panels() {
-  python3 -I - "$home/telemetry/outbox.jsonl" <<'EOF'
+  python3 -I - "$home/telemetry/outbox.jsonl" <<'EOF' | tr -d '\r'
 import json, sys
 # Every waiting event must be one the app defines, with the props it allows.
 allowed = {"panel_viewed": {"panel": {"sessions", "schedule", "memory", "knowledge", "library", "team", "settings"}}}

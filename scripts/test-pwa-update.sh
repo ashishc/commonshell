@@ -16,7 +16,8 @@ import functools, http.server, json, sys
 class H(http.server.SimpleHTTPRequestHandler):
     def do_GET(self):
         if self.path != "/test-new-deploy": return super().do_GET()
-        json.dump({"build": "2099-01-01T00:00:00.000Z"}, open(sys.argv[1] + "/version.json", "w"))
+        with open(sys.argv[1] + "/version.json", "w") as fh:
+            json.dump({"build": "2099-01-01T00:00:00.000Z"}, fh)
         self.send_response(204); self.end_headers()
     def log_message(self, *a): pass
 http.server.ThreadingHTTPServer(("127.0.0.1", int(sys.argv[2])), functools.partial(H, directory=sys.argv[1])).serve_forever()' "$tmp/site" "$port" &

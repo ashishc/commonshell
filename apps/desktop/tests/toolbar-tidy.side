@@ -48,7 +48,7 @@
         },
         {
           "command": "executeScript",
-          "target": "const l=document.querySelector('[data-testid=tools-menu-list]'); const t=[...l.querySelectorAll('p,[role=menuitem]')].map(e=>e.innerText.split('\\n')[0]).join('|'); if(!t.toLowerCase().endsWith('this mac|browser|phone access')) throw new Error(t); return t",
+          "target": "const l=document.querySelector('[data-testid=tools-menu-list]'); const t=[...l.querySelectorAll('p,[role=menuitem]')].map(e=>e.innerText.split('\\n')[0]).join('|'); const want=/Mac|iPhone|iPad/.test(navigator.platform)?'this mac|browser|phone access':'this pc|browser|phone access'; if(!t.toLowerCase().endsWith(want)) throw new Error(t+' (expected '+want+')'); return t",
           "value": "order"
         }
       ]

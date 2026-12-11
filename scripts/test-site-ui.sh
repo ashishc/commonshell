@@ -15,7 +15,7 @@ url="http://127.0.0.1:$port"
 cs_wait_url "$url/" 10
 for f in tests/commonshell/site-*.side; do
   case "$f" in */site-download.side) continue ;; esac
-  python3 -I -c 'import json, sys; [print(t["name"]) for t in json.load(open(sys.argv[1]))["tests"]]' "$f" > "$list/names"
+  python3 -I -c 'import json, sys; [print(t["name"]) for t in json.load(open(sys.argv[1]))["tests"]]' "$f" | tr -d '\r' > "$list/names"
   while IFS= read -r t; do
     case "$t" in
       *"(run with --mobile)"*) cs_side "$f" "$url" --test "$t" --mobile ;;

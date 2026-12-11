@@ -92,16 +92,45 @@ jobs:
         working-directory: apps/desktop
   e2e:
     # The bridge suites and harness .side files, headless (scripts/test-all.sh,
-    # tests/README.md). On macOS: the suites check the Mac app ("This Mac", the
-    # Mac install links, Chrome in /Applications, Mac font metrics). Chrome and
-    # chromedriver come with the runner image.
-    runs-on: macos-latest
+    # tests/README.md). Runs independently on macOS and Windows (fail-fast: false)
+    # so each OS is its own required check and neither hides the other's failures.
+    # Chrome and chromedriver come with the runner images.
+    name: e2e (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
       # scripts/build-cs-web.sh needs a clang that targets wasm32 (Apple's doesn't).
-      - run: brew install llvm
-      - run: |
-          echo "CLANG=$(brew --prefix llvm)/bin/clang" >> "$GITHUB_ENV"
+      # On Windows, LLVM is preinstalled at C:/Program Files/LLVM/bin; setup-python
+      # provides `python.exe` (not `python3.exe`), so we alias python3 next to it so
+      # Git Bash never hits the WindowsApps Store stub.
+      - name: Platform tools (wasm32 clang, python3, chromedriver)
+        run: |
+          case "$RUNNER_OS" in
+            macOS)
+              brew install llvm
+              echo "CLANG=$(brew --prefix llvm)/bin/clang" >> "$GITHUB_ENV"
+              ;;
+            Windows)
+              clang="C:/Program Files/LLVM/bin/clang.exe"
+              if [ ! -x "$clang" ]; then
+                choco install -y llvm
+              fi
+              [ -x "$clang" ] || { echo "wasm32 clang not found at $clang" >&2; exit 1; }
+              echo "CLANG=$clang" >> "$GITHUB_ENV"
+              py_dir="$(dirname "$(command -v python)")"
+              cp "$py_dir/python.exe" "$py_dir/python3.exe"
+              python3 --version
+              ;;
+          esac
           if [ -n "${CHROMEWEBDRIVER:-}" ]; then echo "$CHROMEWEBDRIVER" >> "$GITHUB_PATH"; fi
       - uses: dtolnay/rust-toolchain@stable
         with: { targets: wasm32-unknown-unknown }
@@ -112,13 +141,13 @@ jobs:
         with: { node-version: 24, cache: npm, cache-dependency-path: apps/desktop/package-lock.json }
       - run: npm ci
         working-directory: apps/desktop
-      - run: sh scripts/test-all.sh -j 4
+      - run: sh scripts/test-all.sh -j 4 --fail-on-skip
         env:
           CS_LOGS: ${{ runner.temp }}/cs-logs
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() }}
         with:
-          name: e2e-logs
+          name: e2e-logs-${{ matrix.os }}
           path: ${{ runner.temp }}/cs-logs/
           retention-days: 30
   sidefile-tests:
