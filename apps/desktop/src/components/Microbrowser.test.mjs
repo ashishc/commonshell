@@ -19,3 +19,11 @@ test("BrowserScreen pointer down guards setPointerCapture like touch handlers", 
 test("BrowseView does not overwrite a focused address bar when suggestUrl or state arrives", () => {
   assert.match(source, /if\s*\(!typed\s*&&\s*document\.activeElement\s*!==\s*addressBox\.current\)\s*setAddress/);
 });
+
+test("microbrowser controls bar wraps when narrow so Close browser stays inside PiP on Windows", () => {
+  const start = source.indexOf("{open && (");
+  const end = source.indexOf("Close browser", start);
+  const bar = source.slice(start, end);
+  assert.match(bar, /\bflex-wrap\b/, "controls bar must wrap unconditionally for narrow PiP widths");
+  assert.doesNotMatch(bar, /props\.phone\s*\?\s*"flex-wrap/, "flex-wrap must not be restricted to phone mode");
+});
