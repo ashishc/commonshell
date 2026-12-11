@@ -407,9 +407,9 @@
                     "comment": ""
                 },
                 {
-                    "command": "type",
-                    "target": "css=[data-testid=mb-address]",
-                    "value": "http://127.0.0.1:4872/index.html",
+                    "command": "executeScript",
+                    "target": "const el=document.querySelector('[data-testid=mb-address]');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(el,'http://127.0.0.1:4872/index.html');el.dispatchEvent(new Event('input',{bubbles:true}));return 1;",
+                    "value": "",
                     "comment": ""
                 },
                 {
@@ -485,9 +485,9 @@
                     "comment": ""
                 },
                 {
-                    "command": "type",
-                    "target": "css=[data-testid=mb-address]",
-                    "value": "http://127.0.0.1:4872/two.html",
+                    "command": "executeScript",
+                    "target": "const el=document.querySelector('[data-testid=mb-address]');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(el,'http://127.0.0.1:4872/two.html');el.dispatchEvent(new Event('input',{bubbles:true}));return 1;",
+                    "value": "",
                     "comment": ""
                 },
                 {
@@ -662,9 +662,9 @@
                     "comment": ""
                 },
                 {
-                    "command": "type",
-                    "target": "css=[data-testid=mb-address]",
-                    "value": "http://127.0.0.1:4872/two.html",
+                    "command": "executeScript",
+                    "target": "const el=document.querySelector('[data-testid=mb-address]');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(el,'http://127.0.0.1:4872/two.html');el.dispatchEvent(new Event('input',{bubbles:true}));return 1;",
+                    "value": "",
                     "comment": ""
                 },
                 {

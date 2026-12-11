@@ -42,12 +42,13 @@ done
 test "$(cat "$work/hello.txt")" = "hi there"
 
 # Update button E: a session waiting for you asks for a second click. A fresh bridge
-# (a folder not trusted yet, no tabs), on its own port.
+# (a folder not trusted yet, no tabs), on its own port. Shadow so the stand-in's
+# hello.txt edit pauses on a permission card instead of Balanced letting G1 through.
 kill $bridge 2>/dev/null; wait $bridge 2>/dev/null || true
 rm -rf "$state" "$home" "$work"
 mkdir -p "$state" "$work/.git"
 cat > "$state/sessions.json" <<JSON
-{"settings": {"mode": "chat", "default_cwd": "$work", "engines": [{"id": "fake", "label": "Fake agent",
+{"settings": {"mode": "chat", "permissions": "shadow", "default_cwd": "$work", "engines": [{"id": "fake", "label": "Fake agent",
   "acp": ["/usr/bin/env", "CS_FAKE_ACP_AGENT=1", "$agent", "--exact", "acp_tests::fake_acp_agent", "--nocapture", "--quiet"]}]}}
 JSON
 port="$(cs_port PORT_E)"

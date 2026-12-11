@@ -15,11 +15,19 @@ const controls = { code: { copy: true, download: false }, table: { copy: true, d
 
 const inTauri = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 
+let opener: Promise<typeof import("@tauri-apps/plugin-opener")> | null = null;
+
 /** Open in the default browser; the app window must never navigate away. */
 export function openExternal(url: string): void {
   if (!/^(https?:|mailto:|tel:)/i.test(url)) return;
   if (inTauri) {
-    void import("@tauri-apps/plugin-opener").then(({ openUrl }) => openUrl(url)).catch(() => {});
+    // Reuse one module-load promise so rapid clicks open in FIFO order rather
+    // than racing separate dynamic import() callbacks while the chunk loads.
+    opener ??= import("@tauri-apps/plugin-opener").catch((err) => {
+      opener = null;
+      throw err;
+    });
+    void opener.then(({ openUrl }) => openUrl(url)).catch(() => {});
   } else {
     window.open(url, "_blank", "noopener,noreferrer");
   }

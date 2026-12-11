@@ -290,7 +290,11 @@ function Device(props: {
         </div>
       </div>
       <div className="relative overflow-hidden bg-white" style={{ aspectRatio: String(aspect) }}>
-        {props.children ?? <div className="absolute inset-0 grid place-items-center overflow-hidden bg-canvas p-6 text-center">{props.empty}</div>}
+        {props.children ?? (
+          <div className="absolute inset-0 flex flex-col items-center overflow-y-auto bg-canvas p-3 text-center">
+            <div className="my-auto">{props.empty}</div>
+          </div>
+        )}
       </div>
     </div>
     </div>
@@ -677,7 +681,11 @@ function BrowserScreen(props: {
             if (props.touch || e.pointerType === "touch" || e.button !== 0) return;
             e.preventDefault();
             sink.current?.focus();
-            e.currentTarget.setPointerCapture(e.pointerId);
+            try {
+              e.currentTarget.setPointerCapture(e.pointerId);
+            } catch {
+              // not a live pointer; the click still works without capture
+            }
             pressed.current = true;
             flushText();
             const p = at(e);
@@ -903,7 +911,7 @@ function BrowseView(props: { source: RunSource; suggestUrl: string; phone: boole
   }, [open, act, props.phone]);
 
   useEffect(() => {
-    if (!typed) setAddress(state?.url || props.suggestUrl);
+    if (!typed && document.activeElement !== addressBox.current) setAddress(state?.url || props.suggestUrl);
   }, [state?.url, props.suggestUrl, typed]);
 
   const [recent, setRecent] = useState(readRecent);
