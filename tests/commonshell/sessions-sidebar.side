@@ -513,7 +513,7 @@
         },
         {
           "command": "waitForElementPresent",
-          "target": "css=[data-testid=sessions-tab-history]",
+          "target": "xpath=//*[@data-testid='sessions-tab-history'][contains(., '· 1')]",
           "value": "3000"
         },
         {
@@ -573,7 +573,7 @@
         },
         {
           "command": "waitForElementPresent",
-          "target": "css=[data-testid=sessions-tab-history]",
+          "target": "xpath=//*[@data-testid='sessions-tab-history'][contains(., '· 1')]",
           "value": "3000"
         },
         {
