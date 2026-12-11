@@ -187,6 +187,12 @@ pub fn capabilities(cfg: &TestConfig, browser: &str, headed: bool, mobile: bool)
     let mut args = vec![size.to_string(), "--disable-search-engine-choice-screen".to_string()];
     if !headed {
         args.push("--headless=new".into());
+        // Headless Chrome on display-less macOS VMs treats windows and newly
+        // opened tabs as occluded/backgrounded, throttling compositor frames
+        // and stalling Page.captureScreenshot and new-tab activation.
+        args.push("--disable-background-timer-throttling".into());
+        args.push("--disable-backgrounding-occluded-windows".into());
+        args.push("--disable-renderer-backgrounding".into());
     }
     let mut chrome = serde_json::json!({"args": args});
     if mobile {
@@ -357,5 +363,30 @@ mod tests {
             ),
             (false, true)
         );
+    }
+
+    #[test]
+    fn headless_capabilities_disable_background_throttling() {
+        let cfg = crate::config::TestConfig::default();
+        let headless = super::capabilities(&cfg, "chrome", false, false);
+        let args: Vec<&str> = headless["goog:chromeOptions"]["args"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter_map(|v| v.as_str())
+            .collect();
+        assert!(args.contains(&"--headless=new"));
+        assert!(args.contains(&"--disable-background-timer-throttling"));
+        assert!(args.contains(&"--disable-backgrounding-occluded-windows"));
+        assert!(args.contains(&"--disable-renderer-backgrounding"));
+
+        let headed = super::capabilities(&cfg, "chrome", true, false);
+        let headed_args: Vec<&str> = headed["goog:chromeOptions"]["args"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter_map(|v| v.as_str())
+            .collect();
+        assert!(!headed_args.contains(&"--headless=new"));
     }
 }

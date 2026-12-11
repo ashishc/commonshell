@@ -826,8 +826,11 @@ function useBrowser(source: RunSource): {
       const run = queue.current.then(async () => {
         try {
           const next = await source.browse(args);
-          // A hover answers without a picture; keep the last one.
+          // Hover and mouse-down answer without a picture; keep the last one.
+          // If a full state update had no fresh frame (e.g. screenshot stalled
+          // while a new tab was loading), still apply its tabs/url/title.
           if (next.frame || !next.open) setState(next);
+          else if (next.tabs || next.url !== undefined) setState((prev) => ({ ...next, frame: prev?.frame }));
           if (!quiet) setError(null);
           return next;
         } catch (e) {

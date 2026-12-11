@@ -27,3 +27,13 @@ test("microbrowser controls bar wraps when narrow so Close browser stays inside 
   assert.match(bar, /\bflex-wrap\b/, "controls bar must wrap unconditionally for narrow PiP widths");
   assert.doesNotMatch(bar, /props\.phone\s*\?\s*"flex-wrap/, "flex-wrap must not be restricted to phone mode");
 });
+
+test("useBrowser applies tab/url state updates even if a fresh frame was omitted", () => {
+  const start = source.indexOf("function useBrowser(");
+  const end = source.indexOf("function BrowseView(", start);
+  const block = source.slice(start, end);
+  assert.match(
+    block,
+    /else if\s*\(next\.tabs\s*\|\|\s*next\.url\s*!==\s*undefined\)\s*setState\(\(prev\)\s*=>\s*\(\{\s*\.\.\.next,\s*frame:\s*prev\?\.frame\s*\}\)\)/,
+  );
+});
