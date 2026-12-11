@@ -44,6 +44,9 @@ pub struct Browser {
     window_frame: Option<(f64, f64)>,
     /// The tabs seen so far, to notice one a link opens.
     tabs: Vec<String>,
+    /// Keep watching for a tab opened by a recent click/key until this deadline,
+    /// in case Chrome takes longer than `SETTLE` to register the new target.
+    watch_new_tab: Option<Instant>,
     /// A page narrower than Chrome's narrowest window, emulated.
     emulated: Option<(u32, u32)>,
 }
@@ -78,6 +81,10 @@ pub(crate) fn stamp() -> String {
 pub const DEFAULT_SIZE: (u32, u32) = (1280, 800);
 /// Wait this long after an action before the screenshot, so the page can react.
 const SETTLE: Duration = Duration::from_millis(250);
+/// Keep checking for a tab opened by a user click/key for this long on polls.
+const NEW_TAB_WINDOW: Duration = Duration::from_secs(5);
+/// Bound graceful WebDriver session shutdown; Driver::drop kills it if stuck.
+const CLOSE_TIMEOUT: Duration = Duration::from_secs(4);
 
 /// How `cs test --shared-browser` finds the browser: its WebDriver server and session.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -195,6 +202,7 @@ impl Browser {
             recording: None,
             window_frame: None,
             tabs: Vec::new(),
+            watch_new_tab: None,
             emulated: None,
         };
         b.tabs = b.session.window_handles().await.unwrap_or_default();
@@ -493,20 +501,23 @@ impl Browser {
     }
 
     /// A link or script opened a tab (`target=_blank`, `window.open`): show
-    /// it, as a browser would.
-    async fn follow_new_tab(&mut self) -> Result<()> {
+    /// it, as a browser would. Returns whether it switched to a new tab.
+    async fn follow_new_tab(&mut self) -> Result<bool> {
         let handles = self.session.window_handles().await?;
+        let mut switched = false;
         if let Some(new) = handles.iter().rev().find(|h| !self.tabs.contains(h)) {
             self.session.switch_to_window(new).await?;
             self.editable = false;
             self.emulate().await?;
+            switched = true;
         }
         self.tabs = handles;
-        Ok(())
+        Ok(switched)
     }
 
     /// Open a tab and show it, on `url` if given (else blank, for an address).
     async fn new_tab(&mut self, url: Option<&str>) -> Result<()> {
+        self.watch_new_tab = None;
         let handle = self.session.new_tab().await?;
         self.session.switch_to_window(&handle).await?;
         self.tabs.push(handle);
@@ -519,6 +530,7 @@ impl Browser {
     }
 
     async fn switch_tab(&mut self, id: &str) -> Result<()> {
+        self.watch_new_tab = None;
         if !self.session.window_handles().await?.iter().any(|h| h == id) {
             bail!("that tab is closed");
         }
@@ -529,6 +541,7 @@ impl Browser {
 
     /// Close a tab; the one before it shows next. False when it was the last.
     async fn close_tab(&mut self, id: &str) -> Result<bool> {
+        self.watch_new_tab = None;
         let handles = self.session.window_handles().await?;
         let Some(at) = handles.iter().position(|h| h == id) else { bail!("that tab is closed") };
         if handles.len() == 1 {
@@ -591,7 +604,7 @@ impl Browser {
 
     pub async fn close(mut self) {
         let _ = self.stop_recording().await;
-        let _ = self.session.close().await;
+        let _ = tokio::time::timeout(CLOSE_TIMEOUT, self.session.close()).await;
         if let Ok(p) = shared_path() {
             let _ = std::fs::remove_file(p);
         }
@@ -817,11 +830,24 @@ pub async fn dispatch(slot: &Slot, cfg: &TestConfig, args: &Value) -> Result<Val
         }
     }
     let b = guard.as_mut().context("the browser closed")?;
-    if !matches!(action, "state" | "mouse") {
+    let mouse_down = action == "mouse" && args["kind"].as_str() == Some("down");
+    let interactive = matches!(action, "tap" | "key" | "text" | "type")
+        || (action == "mouse" && args["kind"].as_str() == Some("up"));
+    if interactive {
+        b.watch_new_tab = Some(Instant::now() + NEW_TAB_WINDOW);
+    } else if action == "go" {
+        b.watch_new_tab = None;
+    }
+    if action != "state" && !mouse_down {
         tokio::time::sleep(SETTLE).await;
     }
-    if matches!(action, "mouse" | "tap" | "key" | "text" | "type") {
-        let _ = b.follow_new_tab().await;
+    let watching = b.watch_new_tab.is_some_and(|until| Instant::now() < until);
+    if interactive || (action == "state" && watching) {
+        if matches!(b.follow_new_tab().await, Ok(true)) {
+            b.watch_new_tab = None;
+        }
+    } else if action == "state" {
+        b.watch_new_tab = None;
     }
     b.state().await
 }
