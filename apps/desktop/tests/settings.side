@@ -453,6 +453,16 @@
           "value": ""
         },
         {
+          "command": "executeAsyncScript",
+          "target": "const done=arguments[arguments.length-1];const end=Date.now()+10000;(async function poll(){const r=await window.__TAURI_INTERNALS__.invoke('session',{name:'list',args:{}});if(r.settings?.agent_tasks?.daily_cap===200&&r.settings?.agent_tasks?.daily_cap_on===true)return setTimeout(()=>done(true),250);if(Date.now()>end)return done(false);setTimeout(poll,100);})();",
+          "value": "cap_saved"
+        },
+        {
+          "command": "assert",
+          "target": "cap_saved",
+          "value": "true"
+        },
+        {
           "command": "click",
           "target": "css=[data-testid=settings-close]",
           "value": ""
@@ -501,6 +511,16 @@
           "command": "waitForElementPresent",
           "target": "css=[data-testid=agent-daily_cap_on][aria-checked=false]",
           "value": ""
+        },
+        {
+          "command": "executeAsyncScript",
+          "target": "const done=arguments[arguments.length-1];const end=Date.now()+10000;(async function poll(){const r=await window.__TAURI_INTERNALS__.invoke('session',{name:'list',args:{}});if(r.settings?.agent_tasks?.daily_cap_on===false)return setTimeout(()=>done(true),250);if(Date.now()>end)return done(false);setTimeout(poll,100);})();",
+          "value": "cap_off_saved"
+        },
+        {
+          "command": "assert",
+          "target": "cap_off_saved",
+          "value": "true"
         },
         {
           "command": "click",

@@ -54,6 +54,7 @@ b0="$(now)"
 (cd apps/desktop && npm run pwa:build) > "$logs/build-pwa.log" 2>&1 || { tail -30 "$logs/build-pwa.log"; exit 1; }
 (cd apps/desktop && npx vite build) > "$logs/build-ui.log" 2>&1 || { tail -30 "$logs/build-ui.log"; exit 1; }
 cargo build -q -p cs-cli -p cs-session --bin cs --example bridge > "$logs/build-cargo.log" 2>&1 || { tail -30 "$logs/build-cargo.log"; exit 1; }
+cargo test -q -p cs-session --lib --no-run >> "$logs/build-cargo.log" 2>&1 || { tail -30 "$logs/build-cargo.log"; exit 1; }
 [ -n "$android" ] && { cargo test -q -p cs-core --test appium --no-run >> "$logs/build-cargo.log" 2>&1 || exit 1; }
 cs_vite
 echo "built in $(python3 -I -c "print(f'{$(now) - $b0:.0f}')" | tr -d '\r') s; harness pages on $VITE_URL"
