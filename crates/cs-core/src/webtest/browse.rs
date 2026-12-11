@@ -82,7 +82,10 @@ pub const DEFAULT_SIZE: (u32, u32) = (1280, 800);
 /// Wait this long after an action before the screenshot, so the page can react.
 const SETTLE: Duration = Duration::from_millis(250);
 /// Keep checking for a tab opened by a user click/key for this long on polls.
-const NEW_TAB_WINDOW: Duration = Duration::from_secs(5);
+const NEW_TAB_WINDOW: Duration = Duration::from_secs(15);
+/// Bound `Page.captureScreenshot` in `state()` so a stalled frame on a newly
+/// opened tab still returns updated tabs/url/title instead of hanging 120 s.
+const SCREENSHOT_TIMEOUT: Duration = Duration::from_secs(6);
 /// Bound graceful WebDriver session shutdown; Driver::drop kills it if stuck.
 const CLOSE_TIMEOUT: Duration = Duration::from_secs(4);
 
@@ -110,14 +113,18 @@ pub fn shared() -> Result<Shared> {
 }
 
 /// Find what's at a point of the viewport (given as fractions) and a locator
-/// for it: id, test id, name, link text, unique text, else a CSS path.
+/// for it: id, test id, name, link text, unique text, else a CSS path. Also
+/// returns the clamped pixel point `(x, y)` so mouse down/up need one round trip.
 const LOCATE_AT: &str = r#"
 const [fx, fy] = arguments;
+const w = innerWidth || 1, h = innerHeight || 1;
+const x = Math.min(1, Math.max(0, fx)) * w;
+const y = Math.min(1, Math.max(0, fy)) * h;
 const hit = document.elementFromPoint(fx * innerWidth, fy * innerHeight);
-if (!hit) return null;
+if (!hit) return { x, y, target: null, editable: false };
 const el = hit.closest('a,button,input,textarea,select,label,summary,[role=button],[role=link],[onclick],[data-testid]') || hit;
 // A tap on the page itself, not on anything in it: nothing to record.
-if (el === document.body || el === document.documentElement) return { target: null, editable: false };
+if (el === document.body || el === document.documentElement) return { x, y, target: null, editable: false };
 const FIELD = 'input,textarea,select,[contenteditable],[contenteditable] *';
 // A form inside an embedded page (sign-in widgets often come from another site):
 // look inside when the frame is readable; when it isn't, a tap there is most likely
@@ -128,14 +135,14 @@ if (el.tagName === 'IFRAME' || el.tagName === 'FRAME') {
     const r = el.getBoundingClientRect();
     inner = el.contentDocument && el.contentDocument.elementFromPoint(fx * innerWidth - r.left, fy * innerHeight - r.top);
   } catch (e) {}
-  return { target: window.__csLocate(el), editable: inner ? inner.matches(FIELD) : true };
+  return { x, y, target: window.__csLocate(el), editable: inner ? inner.matches(FIELD) : true };
 }
-return { target: window.__csLocate(el), editable: el.matches(FIELD) };
+return { x, y, target: window.__csLocate(el), editable: el.matches(FIELD) };
 "#;
 
 /// Defines `window.__csLocate` on the page (again after each navigation).
 const LOCATOR: &str = r#"
-if (window.__csLocate) return;
+if (!window.__csLocate) {
 const uniq = (s) => { try { return document.querySelectorAll(s).length === 1; } catch (_) { return false; } };
 const xuniq = (x) => document.evaluate('count(' + x + ')', document, null, XPathResult.NUMBER_TYPE, null).numberValue === 1;
 window.__csLocate = (e) => {
@@ -162,6 +169,7 @@ window.__csLocate = (e) => {
   }
   return 'css=' + parts.join(' > ');
 };
+}
 "#;
 
 const ACTIVE: &str = r#"
@@ -207,6 +215,7 @@ impl Browser {
         };
         b.tabs = b.session.window_handles().await.unwrap_or_default();
         b.set_viewport(DEFAULT_SIZE.0, DEFAULT_SIZE.1).await?;
+        let _ = b.session.cdp("Page.bringToFront", json!({})).await;
         b.goto(url).await?;
         Ok(b)
     }
@@ -304,12 +313,18 @@ impl Browser {
         self.session.cdp("Input.dispatchMouseEvent", params).await.map(|_| ())
     }
 
+    async fn locate_at(&self, fx: f64, fy: f64) -> Result<((f64, f64), Value)> {
+        let script = format!("{LOCATOR}\n{LOCATE_AT}");
+        let hit = self.session.execute(&script, vec![json!(fx), json!(fy)]).await?;
+        let x = hit["x"].as_f64().unwrap_or(0.0);
+        let y = hit["y"].as_f64().unwrap_or(0.0);
+        Ok(((x, y), hit))
+    }
+
     /// Mouse button down at a point (fractions of the viewport). What's there
     /// is remembered, so a click (down and up on the same element) can be recorded.
     async fn mouse_down(&mut self, fx: f64, fy: f64) -> Result<()> {
-        self.locator().await?;
-        let hit = self.session.execute(LOCATE_AT, vec![json!(fx), json!(fy)]).await?;
-        let (x, y) = self.point(fx, fy).await?;
+        let ((x, y), hit) = self.locate_at(fx, fy).await?;
         self.mouse("mousePressed", x, y, json!({})).await?;
         self.editable = hit["editable"].as_bool().unwrap_or(false);
         self.pressed = hit["target"].as_str().map(String::from);
@@ -318,8 +333,7 @@ impl Browser {
 
     /// A click, as browsers count one: down and up on the same element.
     async fn mouse_up(&mut self, fx: f64, fy: f64) -> Result<()> {
-        let (x, y) = self.point(fx, fy).await?;
-        let released_on = self.session.execute(LOCATE_AT, vec![json!(fx), json!(fy)]).await?;
+        let ((x, y), released_on) = self.locate_at(fx, fy).await?;
         self.mouse("mouseReleased", x, y, json!({})).await?;
         if let Some(target) = self.pressed.take()
             && released_on["target"].as_str() == Some(target.as_str())
@@ -478,8 +492,16 @@ impl Browser {
         Ok(Some(r.task.await??))
     }
 
+    /// Switch WebDriver to `handle` and activate its compositor surface so
+    /// headless Chrome renders frames immediately instead of throttling it.
+    async fn activate_tab(&self, handle: &str) -> Result<()> {
+        self.session.switch_to_window(handle).await?;
+        let _ = self.session.cdp("Page.bringToFront", json!({})).await;
+        Ok(())
+    }
+
     /// The tabs, for the tab strip: handle, title, address, and the one showing.
-    async fn tab_list(&self) -> Result<Vec<Value>> {
+    async fn tab_list(&self, active_url: &str, active_title: &str) -> Result<Vec<Value>> {
         let handles = self.session.window_handles().await?;
         let current = self.session.window_handle().await.unwrap_or_default();
         // Tabs in the background answer through DevTools, whose target ids are
@@ -490,11 +512,22 @@ impl Browser {
             .iter()
             .map(|h| {
                 let info = infos.iter().find(|t| t["targetId"].as_str().is_some_and(|id| h.ends_with(id)));
+                let active = *h == current;
+                let mut title = info.and_then(|i| i["title"].as_str()).unwrap_or_default();
+                let mut url = info.and_then(|i| i["url"].as_str()).unwrap_or_default();
+                if active {
+                    if !active_title.is_empty() {
+                        title = active_title;
+                    }
+                    if !active_url.is_empty() {
+                        url = active_url;
+                    }
+                }
                 json!({
                     "id": h,
-                    "title": info.and_then(|i| i["title"].as_str()).unwrap_or_default(),
-                    "url": info.and_then(|i| i["url"].as_str()).unwrap_or_default(),
-                    "active": *h == current,
+                    "title": title,
+                    "url": url,
+                    "active": active,
                 })
             })
             .collect())
@@ -506,7 +539,7 @@ impl Browser {
         let handles = self.session.window_handles().await?;
         let mut switched = false;
         if let Some(new) = handles.iter().rev().find(|h| !self.tabs.contains(h)) {
-            self.session.switch_to_window(new).await?;
+            self.activate_tab(new).await?;
             self.editable = false;
             self.emulate().await?;
             switched = true;
@@ -519,7 +552,7 @@ impl Browser {
     async fn new_tab(&mut self, url: Option<&str>) -> Result<()> {
         self.watch_new_tab = None;
         let handle = self.session.new_tab().await?;
-        self.session.switch_to_window(&handle).await?;
+        self.activate_tab(&handle).await?;
         self.tabs.push(handle);
         self.editable = false;
         self.emulate().await?;
@@ -534,7 +567,7 @@ impl Browser {
         if !self.session.window_handles().await?.iter().any(|h| h == id) {
             bail!("that tab is closed");
         }
-        self.session.switch_to_window(id).await?;
+        self.activate_tab(id).await?;
         self.editable = false;
         self.emulate().await
     }
@@ -552,7 +585,7 @@ impl Browser {
         self.session.close_window().await?;
         let rest: Vec<String> = handles.into_iter().filter(|h| h != id).collect();
         let next = if current != id && rest.contains(&current) { current } else { rest[at.saturating_sub(1)].clone() };
-        self.session.switch_to_window(&next).await?;
+        self.activate_tab(&next).await?;
         self.tabs = rest;
         self.editable = false;
         self.emulate().await?;
@@ -561,19 +594,49 @@ impl Browser {
 
     /// The browser state with a fresh JPEG of the viewport.
     pub async fn state(&self) -> Result<Value> {
-        let shot = self.session.cdp("Page.captureScreenshot", json!({"format": "jpeg", "quality": 72})).await?;
+        // Read metadata before capturing the screenshot so a newly opened tab
+        // has a moment to commit its first frame, and so tab/url/title updates
+        // still reach the UI if a screenshot transiently stalls.
         let (w, h) = self.viewport().await.unwrap_or((0.0, 0.0));
-        Ok(json!({
+        let url = self.session.current_url().await.unwrap_or_default();
+        let title = self.session.title().await.unwrap_or_default();
+        let tabs = self.tab_list(&url, &title).await.unwrap_or_default();
+        let frame = match tokio::time::timeout(
+            SCREENSHOT_TIMEOUT,
+            self.session.cdp(
+                "Page.captureScreenshot",
+                json!({"format": "jpeg", "quality": 72, "optimizeForSpeed": true}),
+            ),
+        )
+        .await
+        {
+            Ok(Ok(shot)) => shot["data"]
+                .as_str()
+                .filter(|d| !d.is_empty())
+                .map(|d| format!("data:image/jpeg;base64,{d}")),
+            Ok(Err(e)) => {
+                eprintln!("browse: Page.captureScreenshot failed: {e:#}");
+                None
+            }
+            Err(_) => {
+                eprintln!("browse: Page.captureScreenshot timed out after {}s", SCREENSHOT_TIMEOUT.as_secs());
+                None
+            }
+        };
+        let mut out = json!({
             "open": true,
-            "url": self.session.current_url().await.unwrap_or_default(),
-            "title": self.session.title().await.unwrap_or_default(),
+            "url": url,
+            "title": title,
             "editable": self.editable,
             "steps": self.steps,
             "viewport": [w, h],
             "recording": self.recording.as_ref().map(|r| r.started.elapsed().as_secs_f64()),
-            "tabs": self.tab_list().await.unwrap_or_default(),
-            "frame": format!("data:image/jpeg;base64,{}", shot["data"].as_str().unwrap_or_default()),
-        }))
+            "tabs": tabs,
+        });
+        if let Some(frame) = frame {
+            out["frame"] = json!(frame);
+        }
+        Ok(out)
     }
 
     /// The recorded steps as a one-test .side project.
@@ -710,7 +773,8 @@ pub type Slot = Mutex<Option<Browser>>;
 /// screenshot; record_start; record_stop (answers with `captured`);
 /// tab_new {url?}; tab_switch {id}; tab_close {id} (the last one closes the
 /// browser). The state lists `tabs`: [{id, title, url, active}].
-/// `move` answers `{"open": true}` without a frame, to stay quick.
+/// `mouse` `down` and `move` answer without a frame, to stay quick (so a click's
+/// `mouse up` is never blocked behind a `mouse down` screenshot).
 /// `status` answers `{"open", "busy"}` at once, without a frame or waiting:
 /// busy while another action holds the browser (for the in-use light).
 pub async fn dispatch(slot: &Slot, cfg: &TestConfig, args: &Value) -> Result<Value> {
@@ -748,7 +812,10 @@ pub async fn dispatch(slot: &Slot, cfg: &TestConfig, args: &Value) -> Result<Val
                 "state" => {}
                 "go" => b.goto(args["url"].as_str().context("missing url")?).await?,
                 "mouse" => match args["kind"].as_str() {
-                    Some("down") => b.mouse_down(x, y).await?,
+                    Some("down") => {
+                        b.mouse_down(x, y).await?;
+                        return Ok(json!({"open": true, "editable": b.editable}));
+                    }
                     Some("up") => b.mouse_up(x, y).await?,
                     _ => {
                         let (px, py) = b.point(x, y).await?;
@@ -830,26 +897,31 @@ pub async fn dispatch(slot: &Slot, cfg: &TestConfig, args: &Value) -> Result<Val
         }
     }
     let b = guard.as_mut().context("the browser closed")?;
-    let mouse_down = action == "mouse" && args["kind"].as_str() == Some("down");
     let interactive = matches!(action, "tap" | "key" | "text" | "type")
         || (action == "mouse" && args["kind"].as_str() == Some("up"));
-    if interactive {
-        b.watch_new_tab = Some(Instant::now() + NEW_TAB_WINDOW);
-    } else if action == "go" {
+    if action == "go" {
         b.watch_new_tab = None;
     }
-    if action != "state" && !mouse_down {
+    if action != "state" {
         tokio::time::sleep(SETTLE).await;
     }
     let watching = b.watch_new_tab.is_some_and(|until| Instant::now() < until);
+    let mut switched = false;
     if interactive || (action == "state" && watching) {
         if matches!(b.follow_new_tab().await, Ok(true)) {
             b.watch_new_tab = None;
+            switched = true;
         }
     } else if action == "state" {
         b.watch_new_tab = None;
     }
-    b.state().await
+    let state = b.state().await;
+    // Start the watch window after `state()` returns so a slow frame capture
+    // cannot consume the window before the next `state` poll checks for a tab.
+    if interactive && !switched {
+        b.watch_new_tab = Some(Instant::now() + NEW_TAB_WINDOW);
+    }
+    state
 }
 
 /// The shared browser of an app that quit without closing it (killed, or
@@ -927,5 +999,173 @@ mod tests {
         assert_eq!(normalize(" http://x.test "), "http://x.test");
         assert_eq!(origin("http://127.0.0.1:8765/menu.html?x=1"), "http://127.0.0.1:8765");
         assert_eq!(slug("Sign in & pay!"), "sign-in-pay");
+    }
+
+    async fn fake_browser(fake: &super::super::fake_webdriver::FakeWebDriver, tabs: Vec<String>) -> Browser {
+        let cfg = TestConfig { webdriver_url: Some(fake.url.clone()), ..Default::default() };
+        let drv = driver::start(&cfg).await.unwrap();
+        let session = Session::attach(&fake.url, "s1").unwrap();
+        Browser {
+            session: Arc::new(session),
+            _driver: drv,
+            steps: Vec::new(),
+            editable: false,
+            pressed: None,
+            recording: None,
+            window_frame: None,
+            tabs,
+            watch_new_tab: None,
+            emulated: None,
+        }
+    }
+
+    #[tokio::test]
+    async fn mouse_down_skips_screenshot_and_returns_editable() {
+        let fake = super::super::fake_webdriver::FakeWebDriver::start(|method, path, _body| match (method, path) {
+            ("POST", "/execute/sync") => Some(json!({"x": 640.0, "y": 400.0, "target": null, "editable": true})),
+            ("POST", "/goog/cdp/execute") => Some(json!({})),
+            _ => None,
+        });
+        let slot: Slot = Mutex::new(Some(fake_browser(&fake, vec!["T0".into()]).await));
+        let cfg = TestConfig::default();
+
+        let res = dispatch(&slot, &cfg, &json!({"action": "mouse", "kind": "down", "x": 0.5, "y": 0.5}))
+            .await
+            .unwrap();
+        assert_eq!(res, json!({"open": true, "editable": true}));
+
+        let cdp_cmds: Vec<String> = fake
+            .bodies("POST", "/goog/cdp/execute")
+            .into_iter()
+            .filter_map(|b| b["cmd"].as_str().map(String::from))
+            .collect();
+        assert_eq!(cdp_cmds, vec!["Input.dispatchMouseEvent"]);
+    }
+
+    #[tokio::test]
+    async fn mouse_up_follows_new_tab_and_brings_it_to_front() {
+        use std::sync::Mutex as StdMutex;
+        let current = Arc::new(StdMutex::new("T0".to_string()));
+        let handles = Arc::new(StdMutex::new(vec!["T0".to_string()]));
+        let (cur, hdl) = (current.clone(), handles.clone());
+        let fake = super::super::fake_webdriver::FakeWebDriver::start(move |method, path, body| match (method, path) {
+            ("POST", "/execute/sync") => {
+                if body["script"].as_str().is_some_and(|s| s.contains("innerWidth, innerHeight")) {
+                    Some(json!([1280.0, 800.0]))
+                } else {
+                    Some(json!({"x": 640.0, "y": 400.0, "target": null, "editable": false}))
+                }
+            }
+            ("POST", "/goog/cdp/execute") => match body["cmd"].as_str() {
+                Some("Input.dispatchMouseEvent") => {
+                    if body["params"]["type"] == "mouseReleased" {
+                        let mut h = hdl.lock().unwrap();
+                        if !h.iter().any(|x| x == "T1") {
+                            h.push("T1".into());
+                        }
+                    }
+                    Some(json!({}))
+                }
+                Some("Target.getTargets") => Some(json!({"targetInfos": [
+                    {"targetId": "T0", "title": "Site one", "url": "http://127.0.0.1/index.html"},
+                    // Deliberately empty title to confirm active tab falls back to session.title().
+                    {"targetId": "T1", "title": "", "url": "http://127.0.0.1/two.html"}
+                ]})),
+                Some("Page.captureScreenshot") => Some(json!({"data": "ZmFrZQ=="})),
+                _ => Some(json!({})),
+            },
+            ("GET", "/window/handles") => Some(json!(hdl.lock().unwrap().clone())),
+            ("GET", "/window") => Some(json!(cur.lock().unwrap().clone())),
+            ("POST", "/window") => {
+                *cur.lock().unwrap() = body["handle"].as_str().unwrap_or_default().to_string();
+                Some(Value::Null)
+            }
+            ("GET", "/url") => {
+                let c = cur.lock().unwrap().clone();
+                Some(json!(if c == "T1" { "http://127.0.0.1/two.html" } else { "http://127.0.0.1/index.html" }))
+            }
+            ("GET", "/title") => {
+                let c = cur.lock().unwrap().clone();
+                Some(json!(if c == "T1" { "Site two" } else { "Site one" }))
+            }
+            _ => None,
+        });
+        let slot: Slot = Mutex::new(Some(fake_browser(&fake, vec!["T0".into()]).await));
+        let cfg = TestConfig::default();
+
+        let res = dispatch(&slot, &cfg, &json!({"action": "mouse", "kind": "up", "x": 0.5, "y": 0.5}))
+            .await
+            .unwrap();
+        assert_eq!(res["title"], "Site two");
+        assert_eq!(res["tabs"][1]["id"], "T1");
+        assert_eq!(res["tabs"][1]["active"], true);
+        assert_eq!(res["tabs"][1]["title"], "Site two");
+
+        let cdp_cmds: Vec<String> = fake
+            .bodies("POST", "/goog/cdp/execute")
+            .into_iter()
+            .filter_map(|b| b["cmd"].as_str().map(String::from))
+            .collect();
+        let bring = cdp_cmds.iter().position(|c| c == "Page.bringToFront").expect("Page.bringToFront sent");
+        let shot = cdp_cmds.iter().position(|c| c == "Page.captureScreenshot").expect("screenshot sent");
+        assert!(bring < shot, "tab must be brought to front before capturing screenshot: {cdp_cmds:?}");
+    }
+
+    #[tokio::test]
+    async fn delayed_new_tab_is_followed_on_state_poll_and_screenshot_errors_keep_tabs() {
+        use std::sync::Mutex as StdMutex;
+        let current = Arc::new(StdMutex::new("T0".to_string()));
+        let handles = Arc::new(StdMutex::new(vec!["T0".to_string()]));
+        let (cur, hdl) = (current.clone(), handles.clone());
+        let fake = super::super::fake_webdriver::FakeWebDriver::start(move |method, path, body| match (method, path) {
+            ("POST", "/execute/sync") => {
+                if body["script"].as_str().is_some_and(|s| s.contains("innerWidth, innerHeight")) {
+                    Some(json!([1280.0, 800.0]))
+                } else {
+                    Some(json!({"x": 640.0, "y": 400.0, "target": null, "editable": false}))
+                }
+            }
+            ("POST", "/goog/cdp/execute") => match body["cmd"].as_str() {
+                Some("Target.getTargets") => Some(json!({"targetInfos": [
+                    {"targetId": "T0", "title": "Site one", "url": "http://127.0.0.1/index.html"},
+                    {"targetId": "T1", "title": "Site two", "url": "http://127.0.0.1/two.html"}
+                ]})),
+                // Simulate a transient screenshot error while the new tab is loading.
+                Some("Page.captureScreenshot") => Some(json!({"error": "unknown error", "message": "frame unavailable"})),
+                _ => Some(json!({})),
+            },
+            ("GET", "/window/handles") => Some(json!(hdl.lock().unwrap().clone())),
+            ("GET", "/window") => Some(json!(cur.lock().unwrap().clone())),
+            ("POST", "/window") => {
+                *cur.lock().unwrap() = body["handle"].as_str().unwrap_or_default().to_string();
+                Some(Value::Null)
+            }
+            ("GET", "/url") => {
+                let c = cur.lock().unwrap().clone();
+                Some(json!(if c == "T1" { "http://127.0.0.1/two.html" } else { "http://127.0.0.1/index.html" }))
+            }
+            ("GET", "/title") => {
+                let c = cur.lock().unwrap().clone();
+                Some(json!(if c == "T1" { "Site two" } else { "Site one" }))
+            }
+            _ => None,
+        });
+        let slot: Slot = Mutex::new(Some(fake_browser(&fake, vec!["T0".into()]).await));
+        let cfg = TestConfig::default();
+
+        // Tab hasn't opened yet when mouse_up settles.
+        let r1 = dispatch(&slot, &cfg, &json!({"action": "mouse", "kind": "up", "x": 0.5, "y": 0.5}))
+            .await
+            .unwrap();
+        assert_eq!(r1["tabs"].as_array().unwrap().len(), 1);
+        assert!(r1.get("frame").is_none());
+
+        // Chrome spawns the new tab later; the next state poll switches to it and returns tabs even without a frame.
+        handles.lock().unwrap().push("T1".into());
+        let r2 = dispatch(&slot, &cfg, &json!({"action": "state"})).await.unwrap();
+        assert_eq!(r2["tabs"][1]["id"], "T1");
+        assert_eq!(r2["tabs"][1]["active"], true);
+        assert_eq!(r2["tabs"][1]["title"], "Site two");
+        assert!(r2.get("frame").is_none());
     }
 }

@@ -19,3 +19,13 @@ test("BrowserScreen pointer down guards setPointerCapture like touch handlers", 
 test("BrowseView does not overwrite a focused address bar when suggestUrl or state arrives", () => {
   assert.match(source, /if\s*\(!typed\s*&&\s*document\.activeElement\s*!==\s*addressBox\.current\)\s*setAddress/);
 });
+
+test("useBrowser applies tab/url state updates even if a fresh frame was omitted", () => {
+  const start = source.indexOf("function useBrowser(");
+  const end = source.indexOf("function BrowseView(", start);
+  const block = source.slice(start, end);
+  assert.match(
+    block,
+    /else if\s*\(next\.tabs\s*\|\|\s*next\.url\s*!==\s*undefined\)\s*setState\(\(prev\)\s*=>\s*\(\{\s*\.\.\.next,\s*frame:\s*prev\?\.frame\s*\}\)\)/,
+  );
+});
