@@ -65,6 +65,13 @@
           "value": "",
           "id": "SC1-8",
           "comment": "6 S6: hero open-source Apache 2.0 badge and lead"
+        },
+        {
+          "command": "executeScript",
+          "target": "const t=document.body.innerText;const m=t.match(/\\b(your|the) Mac\\b/);if(m)throw new Error('mac-only wording: '+m[0]);if(/Linux is not supported/.test(t))throw new Error('says Linux unsupported');if(!document.querySelector('.hero .lead').textContent.includes('Mac, Windows and Linux'))throw new Error('hero lead');const pl=document.querySelector('.hero ul.platforms');if(!pl)throw new Error('no platform list');for(const w of ['macOS','Windows','Linux'])if(!pl.textContent.includes(w))throw new Error('platforms missing '+w);const r=pl.getBoundingClientRect();if(r.bottom>900)throw new Error('platforms below the fold '+r.bottom);const ins=document.querySelector('#install');if(![...ins.querySelectorAll('h3')].some(h=>h.textContent==='Linux'))throw new Error('install Linux');if(!/Ctrl\\+Shift\\+T/.test(document.querySelector('#how').textContent))throw new Error('shortcut');if(!/Which platforms/.test(document.querySelector('.faq').textContent))throw new Error('faq');return 1;",
+          "value": "",
+          "id": "SC1-9",
+          "comment": "7 S7: multi-platform wording (Mac, Windows and Linux), no 'your Mac'"
         }
       ]
     },

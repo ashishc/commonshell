@@ -11,6 +11,7 @@ Specs (since the repository went public on 2026-12-09):
 - **S4:** Phone access is described as an end-to-end encrypted relay that can't read the traffic. The page never says "no server" and never says the traffic goes straight or directly to the Mac.
 - **S5:** The page says agent tasks sign in with the user's own Claude login, with no separate Anthropic API key.
 - **S6:** The hero makes the open-source status unmistakable right at the top: a visible badge/pill above the headline reading "Open source · Apache 2.0" linking to `https://github.com/ashishc/commonshell`, plus an "open-source" mention in the hero lead, fitting cleanly above the fold on desktop and phone with no horizontal overflow.
+- **S7:** The copy is multi-platform: the hero lead says "Mac, Windows and Linux", a platform list under the buttons names macOS, Windows and Linux (Linux: build from source) above the fold, How it works gives Ctrl+Shift+T for Windows and Linux, Install has Windows and Linux sections, the FAQ asks "Which platforms does it run on?", and no text says "your Mac" or "the Mac" or that Linux is unsupported.
 
 ## SC-1. Desktop at 1280x900
 
@@ -22,6 +23,7 @@ Specs (since the repository went public on 2026-12-09):
 | 4 | S4 | Read the Phone access tile and the "Step away" benefit. | Both say "end-to-end encrypted relay"; the body text has no "no server", "straight to/between" or "directly". | pass |
 | 5 | S5 | Read the privacy list and the "Is Claude Code included?" answer. | Both say "own Claude login" and "separate Anthropic API key". | pass |
 | 6 | S6 | Inspect `.hero a.oss-badge` and `.hero .lead` at 1280x900. | `.oss-badge` is visible above the `h1` and inside the fold (`top >= 0`, `bottom <= 900`), links to `https://github.com/ashishc/commonshell`, reads "Open source · Apache 2.0 · GitHub →", and `.hero .lead` mentions "open-source". | pass |
+| 7 | S7 | Read the body text, `.hero .lead`, `.hero ul.platforms`, `#how`, `#install` and the FAQ. | No "your Mac"/"the Mac" and no "Linux is not supported"; the lead says "Mac, Windows and Linux"; the platform list names macOS, Windows and Linux and ends above 900px; `#how` shows Ctrl+Shift+T; `#install` has an h3 "Linux"; the FAQ asks "Which platforms does it run on?". | pass |
 
 ## SC-2. Phone at 390x844 (run with `--mobile`)
 

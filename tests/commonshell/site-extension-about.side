@@ -40,10 +40,17 @@
         },
         {
           "command": "executeScript",
-          "target": "const s=document.querySelector('#about');const t=s.textContent;for(const w of ['Ashish Chaudhari','Austin, Texas','software engineer','use AI effectively','Commonshell','ships fast with AI','tests that must pass','privacy by design','no hosted API','OpenAloud','on-device voices'])if(!t.includes(w))throw new Error('missing '+w);const a=s.querySelector('a[href=\"https://openaloud.com/\"]');if(!a||a.textContent.trim()!=='OpenAloud')throw new Error('openaloud link');if((t.match(/OpenAloud/g)||[]).length!==1)throw new Error('openaloud count');if(/\\b(visa|green card|h-?1b|salary|compensation|wife|husband|kids|children)\\b/i.test(t))throw new Error('sensitive');return 1;",
+          "target": "const s=document.querySelector('#about');const t=s.textContent.replace(/\\s+/g,' ');for(const w of ['Our mission','AI is good at building','solid tests and a strong foundation','raise the quality game','build high-quality products','fewer and fewer tokens','sharing knowledge across the team','reach out to me on LinkedIn','send PRs for any bug fixes','Ashish Chaudhari','Austin, Texas','software engineer','OpenAloud','on-device voices'])if(!t.includes(w))throw new Error('missing '+w);const first=s.querySelector('.about-body > p');if(!first||!first.classList.contains('mission')||!first.textContent.includes('AI is good at building'))throw new Error('mission does not lead');if(t.indexOf('raise the quality game')>t.indexOf('Ashish Chaudhari'))throw new Error('bio before mission');if(!s.querySelector('a[href=\"https://github.com/ashishc/commonshell\"]'))throw new Error('github PR link');if(document.querySelector('a[href*=\"linkedin.com\"]'))throw new Error('guessed linkedin link');const a=s.querySelector('a[href=\"https://openaloud.com/\"]');if(!a||a.textContent.trim()!=='OpenAloud')throw new Error('openaloud link');if((t.match(/OpenAloud/g)||[]).length!==1)throw new Error('openaloud count');if(/\\b(visa|green card|h-?1b|salary|compensation|wife|husband|kids|children)\\b/i.test(t))throw new Error('sensitive');return 1;",
           "value": "",
           "id": "EA1-5",
-          "comment": "3 S3, S4: About section content, OpenAloud link, no sensitive details"
+          "comment": "3 S3, S4: About leads with the mission, invites LinkedIn suggestions (plain text) and GitHub PRs, OpenAloud link, no sensitive details"
+        },
+        {
+          "command": "executeScript",
+          "target": "const s=document.querySelector('#browser-link');const h=s.querySelector('#browser-link-h').textContent;if(!/remotely/.test(h))throw new Error('heading '+h);const sub=s.querySelector('p.sub').textContent.replace(/\\s+/g,' ');if(!sub.includes('run Selenium .side web tests remotely, from anywhere, with live pass/fail'))throw new Error('sub '+sub);const card=[...s.querySelectorAll('ul.ext-cards > li')].find(li=>/Remote/.test(li.querySelector('strong').textContent));if(!card||!/remotely/.test(card.textContent)||!/pass\\/fail/.test(card.textContent))throw new Error('remote card');return 1;",
+          "value": "",
+          "id": "EA1-6",
+          "comment": "4 S6: Browser Link says it runs Selenium .side web tests remotely, from anywhere, with live pass/fail"
         }
       ]
     },

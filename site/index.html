@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Commonshell: the coding agent that remembers what worked</title>
-  <meta name="description" content="Commonshell gives Claude Code and Kiro local-first learning memory on your Mac, saved UI tests, and phone access through an end-to-end encrypted relay.">
+  <meta name="description" content="Commonshell gives Claude Code and Kiro local-first learning memory on your desktop, saved UI tests, and phone access through an end-to-end encrypted relay.">
   <meta name="author" content="Commonshell">
   <meta name="robots" content="index, follow, max-image-preview:large">
   <meta name="theme-color" content="#fafaf7">
@@ -16,7 +16,7 @@
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="Commonshell">
   <meta property="og:title" content="Commonshell: the coding agent that remembers what worked">
-  <meta property="og:description" content="Commonshell gives Claude Code and Kiro local-first learning memory on your Mac, saved UI tests, and phone access through an end-to-end encrypted relay.">
+  <meta property="og:description" content="Commonshell gives Claude Code and Kiro local-first learning memory on your desktop, saved UI tests, and phone access through an end-to-end encrypted relay.">
   <meta property="og:url" content="https://commonshell.com/">
   <meta property="og:image" content="https://commonshell.com/og/commonshell.png">
   <meta property="og:image:type" content="image/png">
@@ -27,7 +27,7 @@
 
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="Commonshell: the coding agent that remembers what worked">
-  <meta name="twitter:description" content="Commonshell gives Claude Code and Kiro local-first learning memory on your Mac, saved UI tests, and phone access through an end-to-end encrypted relay.">
+  <meta name="twitter:description" content="Commonshell gives Claude Code and Kiro local-first learning memory on your desktop, saved UI tests, and phone access through an end-to-end encrypted relay.">
   <meta name="twitter:image" content="https://commonshell.com/og/commonshell.png">
   <meta name="twitter:image:alt" content="Commonshell desktop app showing a coding agent session recalling earlier project learnings">
 
@@ -40,7 +40,7 @@
         "@id": "https://commonshell.com/#website",
         "name": "Commonshell",
         "url": "https://commonshell.com/",
-        "description": "Commonshell gives Claude Code and Kiro local-first learning memory on your Mac, saved UI tests, and phone access through an end-to-end encrypted relay.",
+        "description": "Commonshell gives Claude Code and Kiro local-first learning memory on your desktop, saved UI tests, and phone access through an end-to-end encrypted relay.",
         "inLanguage": "en",
         "publisher": { "@id": "https://commonshell.com/#organization" }
       },
@@ -51,8 +51,8 @@
         "applicationCategory": "DeveloperApplication",
         "applicationSubCategory": "AI coding agent",
         "softwareVersion": "0.1.4",
-        "operatingSystem": "macOS 13 or later, Windows 10 (version 1809 or later) or Windows 11",
-        "description": "A local-first desktop app for macOS and Windows that runs Claude Code or Kiro in session tabs, recalls learnings from earlier sessions, and pairs with your phone through an end-to-end encrypted relay.",
+        "operatingSystem": "macOS 13 or later, Windows 10 (version 1809 or later) or Windows 11, Linux (x86_64 or aarch64, built from source)",
+        "description": "A local-first desktop app for macOS, Windows and Linux that runs Claude Code or Kiro in session tabs, recalls learnings from earlier sessions, and pairs with your phone through an end-to-end encrypted relay.",
         "url": "https://commonshell.com/",
         "downloadUrl": "https://dl.commonshell.com/mac/Commonshell_0.1.4_universal.dmg",
         "image": "https://commonshell.com/og/commonshell.png",
@@ -87,12 +87,12 @@
           {
             "@type": "Question",
             "name": "What is Commonshell?",
-            "acceptedAnswer": { "@type": "Answer", "text": "A local-first AI coding agent for macOS, made by Commonshell. It runs the Claude Code CLI in session tabs and keeps learnings from earlier sessions, so the next session starts further along." }
+            "acceptedAnswer": { "@type": "Answer", "text": "A local-first AI coding agent for macOS, Windows and Linux, made by Commonshell. It runs the Claude Code CLI in session tabs and keeps learnings from earlier sessions, so the next session starts further along." }
           },
           {
             "@type": "Question",
             "name": "Does it send my code to Commonshell?",
-            "acceptedAnswer": { "@type": "Answer", "text": "No. Tasks, learnings and project files stay on your Mac. If you join a team, what is learned on your projects syncs with your teammates, end-to-end encrypted; you can turn that off. Usage counts are off unless you turn them on, and never include prompts, code, or file and project names. Claude Code talks to Anthropic under your own account." }
+            "acceptedAnswer": { "@type": "Answer", "text": "No. Tasks, learnings and project files stay on your computer. If you join a team, what is learned on your projects syncs with your teammates, end-to-end encrypted; you can turn that off. Usage counts are off unless you turn them on, and never include prompts, code, or file and project names. Claude Code talks to Anthropic under your own account." }
           },
           {
             "@type": "Question",
@@ -101,8 +101,8 @@
           },
           {
             "@type": "Question",
-            "name": "Which Macs does it run on?",
-            "acceptedAnswer": { "@type": "Answer", "text": "macOS 13 or later, on Apple silicon or Intel. An early build for 64-bit Windows 10 (version 1809 or later) and Windows 11 is available too. Linux is not supported yet." }
+            "name": "Which platforms does it run on?",
+            "acceptedAnswer": { "@type": "Answer", "text": "macOS 13 or later on Apple silicon or Intel, 64-bit Windows 10 (version 1809 or later) and Windows 11 (early build), and Linux on x86_64 or aarch64 (Ubuntu 22.04 or later, or any distribution with WebKitGTK 4.1), built from source as a .deb or AppImage." }
           },
           {
             "@type": "Question",
@@ -157,6 +157,18 @@
     .btn-ghost { color: var(--ink); border: 1px solid #c9c9c0; background: var(--surface); }
     .btn-ghost:hover { background: var(--raised); }
     .note { font-size: 14px; color: var(--muted); margin: 0; }
+    .note-gap { margin-top: 14px; }
+    .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+    .lead-2 { font-size: 17px; color: var(--muted); max-width: 640px; margin: 14px 0 0; }
+    .platforms { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 14px 0 0; padding: 0; list-style: none; font-size: 14px; color: var(--muted); }
+    .platforms li strong { color: var(--ink); font-weight: 600; }
+    .install-alt { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 14px; margin-top: 28px; }
+    .install-alt > div { border: 1px solid var(--line); border-radius: 12px; padding: 18px 20px; background: var(--surface); }
+    .install-alt h3 { margin: 0 0 6px; font-size: 16.5px; }
+    .install-alt p { margin: 0 0 8px; color: var(--muted); font-size: 15px; }
+    .install-alt p:last-child { margin-bottom: 0; }
+    .hash { font-size: 12.5px; word-break: break-all; }
+    .install-label { margin: 0 0 14px; font-size: 13px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink); }
 
 
     section.block { padding-top: 64px; padding-bottom: 64px; border-top: 1px solid var(--line); }
@@ -236,6 +248,8 @@
     .about-body p { margin: 0 0 16px; color: var(--muted); font-size: 17px; }
     .about-body p:last-child { margin-bottom: 0; }
     .about-body strong { color: var(--ink); }
+    .about-body .mission { font-size: clamp(20px, 2.4vw, 24px); line-height: 1.45; color: var(--ink); font-weight: 500; letter-spacing: -0.01em; padding-left: 18px; border-left: 3px solid var(--accent); margin-bottom: 22px; }
+    .about-body .byline { font-size: 15.5px; padding-top: 16px; border-top: 1px solid var(--line); }
     .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 14px; margin: 0 0 32px; }
     .stats div { border: 1px solid var(--line); border-radius: 12px; padding: 16px 18px; background: var(--surface); }
     .stats b { display: block; font-size: 28px; line-height: 1.15; letter-spacing: -0.01em; }
@@ -266,8 +280,8 @@
     .privacy li { margin-bottom: 10px; color: #dcdcd5; }
     .privacy a { color: #9dc0ff; }
 
-    .req { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 0; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); overflow: hidden; }
-    .req div { padding: 20px 22px; border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+    .req { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 0; margin-top: 24px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); overflow: hidden; }
+    .req div { padding: 20px 22px; border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); margin: 0 -1px -1px 0; }
     .req strong { display: block; margin-bottom: 4px; }
     .req span { font-size: 15px; color: var(--muted); }
 
@@ -331,13 +345,19 @@
         <p class="eyebrow">For people who build software with Claude Code or Kiro</p>
       </div>
       <h1>Stop re-explaining your project to your coding agent.</h1>
-      <p class="lead">Commonshell is an open-source desktop app that remembers what worked, what failed and why on each project, and hands it to the next session, so your agent starts with the fix, not the bug. Memory built into one agent locks your learnings to that agent. With Commonshell they belong to you and your team, and they come with you when you switch from Claude Code to Kiro or whatever comes next. Your learnings stay on your Mac, and you can check on your agent from your phone.</p>
+      <p class="lead">Commonshell is an open-source desktop app for Mac, Windows and Linux that remembers what worked, what failed and why on each project, and hands it to the next session, so your agent starts with the fix, not the bug.</p>
+      <p class="lead-2">Memory built into one agent locks your learnings to that agent. With Commonshell they belong to you and your team, and they come with you when you switch from Claude Code to Kiro or whatever comes next. Your learnings stay on your computer, and you can check on your agent from your phone.</p>
       <div class="actions">
         <a class="btn btn-primary" href="https://dl.commonshell.com/mac/Commonshell_0.1.4_universal.dmg">Download for macOS</a>
         <a class="btn btn-ghost" href="https://dl.commonshell.com/windows/Commonshell_0.1.4_x64-setup.exe">Download for Windows</a>
         <a class="btn btn-ghost" href="#how">See how it works</a>
       </div>
-      <p class="note" style="margin-top:12px">Free preview 0.1.4 · macOS 13 or later · Apple silicon and Intel · 127 MB · Windows 10 and 11 (early build), 92 MB · Uses your own Claude Code or Kiro account · <a href="#install">How to install</a></p>
+      <ul class="platforms" aria-label="Platforms">
+        <li><strong>macOS 13+</strong> Apple silicon and Intel, 127 MB</li>
+        <li><strong>Windows 10 and 11</strong> early build, 92 MB</li>
+        <li><strong>Linux</strong> <a href="https://github.com/ashishc/commonshell/blob/main/docs/reference.md#install-linux">build from source</a> (.deb or AppImage)</li>
+      </ul>
+      <p class="note note-gap">Free preview 0.1.4 · Uses your own Claude Code or Kiro account · <a href="#install">How to install</a></p>
 
       <figure class="hero-shots">
         <div class="mac-wrap">
@@ -345,7 +365,7 @@
           <span class="recall-mark" aria-hidden="true"></span>
           <span class="recall-tag">Remembered from earlier sessions</span>
         </div>
-        <img class="shot-phone" src="/img/app-phone-chat.png" width="780" height="1688" alt="The same Commonshell session open on a paired phone web app, following the Mac">
+        <img class="shot-phone" src="/img/app-phone-chat.png" width="780" height="1688" alt="The same Commonshell session open on a paired phone web app, following the desktop app">
         <figcaption>The real app, on a Mac and on a phone, with a sample project. The agent opens by recalling the project's test command and last week's fix.</figcaption>
       </figure>
     </div>
@@ -355,14 +375,14 @@
       <h2 id="team-h">One fix, and the whole team's agents know it.</h2>
       <div class="benefits">
         <div class="benefit">
-          <div class="benefit-text"><p>When a teammate's agent learns why a test fails, that lesson joins your shared memory graph: each project linked to its topics, and each topic to the lessons learned there. Every teammate's next session starts with it. <a href="https://www.aboutamazon.com/news/aws/aws-context-launches-free-context-graph-creation" rel="noopener">AWS found the same with context graphs</a> (Dec 1, 2026): Amazon's agents found the right dashboard 40% more often, and BBVA's agents went from 54% to 89% accuracy on a loan-risk task.</p><ul><li>The memory graph is kept on your Mac, not in a vendor's cloud</li><li>Only the learnings you choose to share go to your team</li><li>You choose where the encrypted backup goes, such as a folder in iCloud Drive</li></ul></div>
-          <img class="pic-mac pic-card" src="/img/app-graph.png" width="1320" height="1200" loading="lazy" decoding="async" alt="A real memory graph from one Mac: 21 projects, 103 topics and about 500 learnings and research answers, linked">
+          <div class="benefit-text"><p>When a teammate's agent learns why a test fails, that lesson joins your shared memory graph: each project linked to its topics, and each topic to the lessons learned there. Every teammate's next session starts with it. <a href="https://www.aboutamazon.com/news/aws/aws-context-launches-free-context-graph-creation" rel="noopener">AWS found the same with context graphs</a> (Dec 1, 2026): Amazon's agents found the right dashboard 40% more often, and BBVA's agents went from 54% to 89% accuracy on a loan-risk task.</p><ul><li>The memory graph is kept on your computer, not in a vendor's cloud</li><li>Only the learnings you choose to share go to your team</li><li>You choose where the encrypted backup goes, such as a folder in iCloud Drive</li></ul></div>
+          <img class="pic-mac pic-card" src="/img/app-graph.png" width="1320" height="1200" loading="lazy" decoding="async" alt="A real memory graph from one computer: 21 projects, 103 topics and about 500 learnings and research answers, linked">
         </div>
       </div>
       <ul class="crypto" aria-label="How team sync is encrypted">
-        <li><strong>A key for each device</strong><span>Every Mac and phone has its own Ed25519 key pair. A teammate's device is trusted only once the team's own signed member log lists it.</span></li>
+        <li><strong>A key for each device</strong><span>Every computer and phone has its own Ed25519 key pair. A teammate's device is trusted only once the team's own signed member log lists it.</span></li>
         <li><strong>Peer to peer over QUIC and TLS 1.3</strong><span>Devices connect with <a href="https://iroh.computer" rel="noopener">iroh</a>, authenticating with those keys, through a relay that passes on end-to-end encrypted packets it can't read. You can run your own relay.</span></li>
-        <li><strong>Backups sealed before they leave</strong><span>The team backup is encrypted on your Mac with XChaCha20-Poly1305 before it is written to the folder you pick. The recovery key stays with you.</span></li>
+        <li><strong>Backups sealed before they leave</strong><span>The team backup is encrypted on your computer with XChaCha20-Poly1305 before it is written to the folder you pick. The recovery key stays with you.</span></li>
       </ul>
     </section>
 
@@ -412,7 +432,7 @@
         <li><span class="ico"><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/></svg></span><div><strong>Learning memory</strong><span>What worked, failed or was decided is saved with its reason and recalled when the next session opens.</span></div></li>
         <li><span class="ico"><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/><path d="m8 11 2 2 4-4"/></svg></span><div><strong>Research reuse</strong><span>A checked web answer is reused with its date and source instead of being looked up again.</span></div></li>
         <li><span class="ico"><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="6"/><path d="M18.09 10.37A6 6 0 1 1 10.34 18"/><path d="M7 6h1v4"/><path d="m16.71 13.88.7.71-2.82 2.82"/></svg></span><div><strong>Fewer tokens</strong><span>An hour-long prompt cache and earlier compaction cut what you pay. The title bar shows what was saved.</span></div></li>
-        <li><span class="ico"><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="20" x="5" y="2" rx="2"/><path d="M12 18h.01"/></svg></span><div><strong>Phone access</strong><span>Reach your sessions from your phone paired with your Mac through an end-to-end encrypted relay that can't read what it passes on, with alerts when one waits for you.</span></div></li>
+        <li><span class="ico"><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="20" x="5" y="2" rx="2"/><path d="M12 18h.01"/></svg></span><div><strong>Phone access</strong><span>Reach your desktop sessions from your phone through an end-to-end encrypted relay that can't read what it passes on, with alerts when one waits for you.</span></div></li>
         <li><span class="ico"><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m3 17 2 2 4-4"/><path d="m3 7 2 2 4-4"/><path d="M13 6h8"/><path d="M13 12h8"/><path d="M13 18h8"/></svg></span><div><strong>Projects and task plans</strong><span>Goals break into tasks with status and attempts. Plans are checked before they are saved.</span></div></li>
         <li><span class="ico"><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg></span><div><strong>Scheduled sessions</strong><span>Run a session later, or on a repeat.</span></div></li>
         <li><span class="ico"><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 14 1.5-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.54 6a2 2 0 0 1-1.95 1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H18a2 2 0 0 1 2 2v2"/></svg></span><div><strong>Files beside the chat</strong><span>Browse, edit and diff the session's folder. Git changes are marked.</span></div></li>
@@ -425,9 +445,9 @@
 
     <section class="wrap block" aria-labelledby="proof">
       <p class="kicker">Facts, not promises</p>
-      <h2 id="proof" style="position:absolute;left:-9999px">Key facts</h2>
+      <h2 id="proof" class="sr-only">Key facts</h2>
       <div class="proof-bar">
-        <div><strong>macOS 13+</strong><span>Apple silicon and Intel</span></div>
+        <div><strong>Mac, Windows, Linux</strong><span>macOS 13+, Windows 10 and 11, Linux from source</span></div>
         <div><strong>Local-first</strong><span>Learnings and files stay in ~/.commonshell</span></div>
         <div><strong>Selenium IDE tests</strong><span>Run in Chrome you can watch</span></div>
         <div><strong>Zero repeat lookups</strong><span>in our tests, for research already on file</span></div>
@@ -456,8 +476,8 @@
           <img class="pic-mac" src="/img/app-memory.png" width="1440" height="757" loading="lazy" decoding="async" alt="The Memory screen: what agents learned, failures remembered and how far to trust each learning">
         </div>
         <div class="benefit">
-          <div class="benefit-text"><h3>Step away. Your sessions come with you.</h3><p>Follow a session, answer it or start a new one from your phone, paired with your Mac through an end-to-end encrypted relay. The relay passes the traffic on but can't read it. You get an alert when one is waiting for you.</p></div>
-          <img class="pic-phone" src="/img/app-phone-list.png" width="780" height="1688" loading="lazy" decoding="async" alt="The phone listing the sessions running on the Mac">
+          <div class="benefit-text"><h3>Step away. Your sessions come with you.</h3><p>Follow a session, answer it or start a new one from your phone, paired with your desktop through an end-to-end encrypted relay. The relay passes the traffic on but can't read it. You get an alert when one is waiting for you.</p></div>
+          <img class="pic-phone" src="/img/app-phone-list.png" width="780" height="1688" loading="lazy" decoding="async" alt="The phone listing the sessions running on the desktop app">
         </div>
       </div>
     </section>
@@ -469,7 +489,7 @@
       <ol class="steps">
         <li>
           <h3>Open a tab in your project</h3>
-          <p>Press <span class="keys">⌘T</span> and pick a folder. Each tab runs Claude Code there, like a terminal tab. Tabs come back after a restart.</p>
+          <p>Press <span class="keys">⌘T</span> on a Mac or <span class="keys">Ctrl+Shift+T</span> on Windows and Linux, and pick a folder. Each tab runs Claude Code or Kiro there, like a terminal tab. Tabs come back after a restart.</p>
         </li>
         <li>
           <h3>Learnings are saved as you go</h3>
@@ -484,28 +504,28 @@
 
     <section class="wrap block" id="browser-link" aria-labelledby="browser-link-h">
       <p class="kicker">Chrome extension</p>
-      <h2 id="browser-link-h">Commonshell Browser Link: let an AI agent use one tab you approve.</h2>
-      <p class="sub">A free, open-source Chrome extension that lets an AI agent navigate, click, type, take screenshots and record steps in one browser tab you approve, over an end-to-end encrypted link through a relay that can't read the traffic.</p>
+      <h2 id="browser-link-h">Commonshell Browser Link: run web tests remotely, in one tab you approve.</h2>
+      <p class="sub">A free, open-source Chrome extension that lets you run Selenium <code>.side</code> web tests remotely, from anywhere, with live pass/fail for each step. An AI agent can navigate, click, type, take screenshots and record steps in the one browser tab you approve, over an end-to-end encrypted link through a relay that can't read the traffic.</p>
       <ul class="ext-cards" aria-label="What Commonshell Browser Link does">
         <li><strong>One tab, only after you approve</strong><span>Every session asks first, names who is asking, and lets you pick the single tab it may use. It can't see your other tabs, and you can stop a run at any time from the popup.</span></li>
-        <li><strong>Live Selenium <code>.side</code> tests</strong><span>Run Selenium <code>.side</code> web tests in Chrome with live pass/fail status for each step in the popup, or in a background tab while you keep working. Click Record to show a stuck agent the steps yourself.</span></li>
+        <li><strong>Remote <code>.side</code> tests, live pass/fail</strong><span>Run Selenium <code>.side</code> web tests remotely in that Chrome tab, from anywhere, and watch live pass/fail for each step in the popup, or let them run in a background tab while you keep working. Click Record to show a stuck agent the steps yourself.</span></li>
         <li><strong>End-to-end encrypted link</strong><span>Connects with your browser's own Ed25519 key over QUIC and TLS 1.3 through an encrypted relay that can't read what it forwards. Works with Commonshell and any MCP client via <code>commonshell-browser-mcp</code>.</span></li>
       </ul>
-      <div class="actions" style="margin-top:24px">
+      <div class="actions">
         <a class="btn btn-ghost" href="https://github.com/ashishc/commonshell/tree/main/apps/browser-extension">Get it from GitHub</a>
       </div>
-      <p class="note" style="margin-top:12px">Free and open source (Apache 2.0) · Source in <a href="https://github.com/ashishc/commonshell/tree/main/apps/browser-extension">apps/browser-extension on GitHub</a> · Load unpacked in Chrome 116 or later</p>
+      <p class="note note-gap">Free and open source (Apache 2.0) · Source in <a href="https://github.com/ashishc/commonshell/tree/main/apps/browser-extension">apps/browser-extension on GitHub</a> · Load unpacked in Chrome 116 or later</p>
     </section>
 
     <section class="wrap block" aria-labelledby="privacy-h">
       <div class="privacy">
         <p class="kicker">Privacy</p>
-        <h2 id="privacy-h">Your learnings are stored on your Mac.</h2>
+        <h2 id="privacy-h">Your learnings are stored on your computer.</h2>
         <ul>
-          <li>Tasks, learnings and project files are stored under <code>~/.commonshell</code> on your Mac.</li>
+          <li>Tasks, learnings and project files are stored under <code>~/.commonshell</code> on your computer.</li>
           <li>Learnings are private until you join a team. Then what is learned on your projects syncs with your team, end-to-end encrypted, so the relay that carries it can't read it. Personal tasks stay on yours, and you can turn syncing off.</li>
           <li>Usage counts (for example, how often the app opens) are off unless you turn them on, and never include prompts, code, or file and project names. Settings → About lists every event.</li>
-          <li>Agent tasks sign in with your own Claude login, the one Claude Code already uses, so you don't need a separate Anthropic API key. If you add a key anyway, it is read from the environment or the macOS keychain, never written to disk by the app, and never synced.</li>
+          <li>Agent tasks sign in with your own Claude login, the one Claude Code already uses, so you don't need a separate Anthropic API key. If you add a key anyway, it is read from the environment or your system's keychain, never written to disk by the app, and never synced.</li>
         </ul>
       </div>
     </section>
@@ -516,11 +536,12 @@
       <div class="req">
         <div><strong>macOS 13 or later</strong><span>Apple silicon or Intel</span></div>
         <div><strong>Windows 10 or 11 (early build)</strong><span>64-bit, any edition of Windows 11 or Windows 10 version 1809 or later. Needs WebView2: Windows 11 already has it, and the installer adds it on Windows 10 if it is missing.</span></div>
+        <div><strong>Linux (build from source)</strong><span>x86_64 or aarch64, Ubuntu 22.04 or later, or any distribution with WebKitGTK 4.1.</span></div>
         <div><strong>Claude Code</strong><span>Installed with Anthropic's installer, signed in with your own account. Not bundled.</span></div>
         <div><strong>Google Chrome</strong><span>Needed only for browser tests</span></div>
         <div><strong>Docker (optional)</strong><span>For the learning graph. Without it, memory still works from the local ledger.</span></div>
       </div>
-      <p class="note" style="margin-top:14px">Settings → Setup checks all of this on your Mac.</p>
+      <p class="note note-gap">Settings → Setup checks all of this on your computer.</p>
     </section>
 
     <section class="wrap block" aria-labelledby="faq-h">
@@ -529,19 +550,19 @@
       <div class="faq">
         <details open>
           <summary>What is Commonshell?</summary>
-          <p>A local-first AI coding agent for macOS, made by Commonshell. It runs the Claude Code CLI in session tabs and keeps learnings from earlier sessions, so the next session starts further along.</p>
+          <p>A local-first AI coding agent for macOS, Windows and Linux, made by Commonshell. It runs the Claude Code CLI in session tabs and keeps learnings from earlier sessions, so the next session starts further along.</p>
         </details>
         <details>
           <summary>Does it send my code to Commonshell?</summary>
-          <p>No. Tasks, learnings and project files stay on your Mac. If you join a team, what is learned on your projects syncs with your teammates, end-to-end encrypted; you can turn that off. Usage counts are off unless you turn them on, and never include prompts, code, or file and project names. Claude Code talks to Anthropic under your own account.</p>
+          <p>No. Tasks, learnings and project files stay on your computer. If you join a team, what is learned on your projects syncs with your teammates, end-to-end encrypted; you can turn that off. Usage counts are off unless you turn them on, and never include prompts, code, or file and project names. Claude Code talks to Anthropic under your own account.</p>
         </details>
         <details>
           <summary>Is Claude Code included?</summary>
           <p>No. Install Claude Code with Anthropic's installer and sign in with your own Claude login. Agent tasks use that login, so you don't need a separate Anthropic API key. Commonshell's Setup screen checks for it.</p>
         </details>
         <details>
-          <summary>Which Macs does it run on?</summary>
-          <p>macOS 13 or later, on Apple silicon or Intel. An early build for 64-bit Windows 10 (version 1809 or later) and Windows 11 is available too. Linux is not supported yet.</p>
+          <summary>Which platforms does it run on?</summary>
+          <p>macOS 13 or later on Apple silicon or Intel, 64-bit Windows 10 (version 1809 or later) and Windows 11 (early build), and Linux on x86_64 or aarch64 (Ubuntu 22.04 or later, or any distribution with WebKitGTK 4.1), built from source as a .deb or AppImage.</p>
         </details>
         <details>
           <summary>How is it different from Claude Code on its own?</summary>
@@ -553,7 +574,8 @@
     <section class="wrap block" id="install" aria-labelledby="install-h">
       <p class="kicker">Install</p>
       <h2 id="install-h">Three steps to your first session.</h2>
-      <p class="sub">Signed with an Apple Developer ID and notarized by Apple, so it opens like any other Mac app.</p>
+      <p class="sub">On a Mac, the app is signed with an Apple Developer ID and notarized by Apple, so it opens like any other app. Windows and Linux are below.</p>
+      <p class="install-label">On a Mac</p>
       <ol class="steps">
         <li>
           <h3>Drag it to Applications</h3>
@@ -568,24 +590,35 @@
           <p>Install Claude Code with Anthropic's installer and sign in with your own account. Settings, then Setup, in Commonshell checks the rest.</p>
         </li>
       </ol>
-      <p class="note" style="margin-top:20px">SHA-256 of Commonshell_0.1.4_universal.dmg: <code style="word-break:break-all">36217ba4193ff39481fedeb0e2c63eae8e13ddb2b0a2c8eb950baa4abcbded15</code></p>
-      <p class="note" style="margin-top:8px"><strong>Windows (early build):</strong> run <a href="https://dl.commonshell.com/windows/Commonshell_0.1.4_x64-setup.exe">Commonshell_0.1.4_x64-setup.exe</a>. It installs for your user only, with no admin rights needed. The installer isn't code-signed yet, so Windows SmartScreen may warn you: click More info, then Run anyway. SHA-256: <code style="word-break:break-all">16a2e78155b530c737ca5a827a6a59b37f4682c3aae4b004eb29982daac6f6df</code></p>
+      <p class="note note-gap">SHA-256 of Commonshell_0.1.4_universal.dmg: <code class="hash">36217ba4193ff39481fedeb0e2c63eae8e13ddb2b0a2c8eb950baa4abcbded15</code></p>
+      <div class="install-alt">
+        <div>
+          <h3>Windows (early build)</h3>
+          <p>Run <a href="https://dl.commonshell.com/windows/Commonshell_0.1.4_x64-setup.exe">Commonshell_0.1.4_x64-setup.exe</a>. It installs for your user only, with no admin rights needed. The installer isn't code-signed yet, so Windows SmartScreen may warn you: click More info, then Run anyway.</p>
+          <p class="note">SHA-256: <code class="hash">16a2e78155b530c737ca5a827a6a59b37f4682c3aae4b004eb29982daac6f6df</code></p>
+        </div>
+        <div>
+          <h3>Linux</h3>
+          <p>Build the <code>.deb</code> or AppImage from source for x86_64 or aarch64, then install the <code>.deb</code> with apt or run the AppImage. <a href="https://github.com/ashishc/commonshell/blob/main/docs/reference.md#install-linux">Linux install guide on GitHub</a>.</p>
+        </div>
+      </div>
     </section>
 
     <section class="wrap block" id="about" aria-labelledby="about-h">
       <p class="kicker">About</p>
-      <h2 id="about-h">Made by Ashish Chaudhari in Austin, Texas.</h2>
+      <h2 id="about-h">Our mission: raise the quality game.</h2>
       <div class="about-body">
-        <p><strong>Ashish Chaudhari</strong> is a software engineer based in Austin, Texas. He builds tools that help people use AI effectively, with Commonshell — local-first learning memory and an agent on your desktop — as the main one.</p>
-        <p>He ships fast with AI and cares about the details: tests that must pass before code lands, privacy by design, and no hosted API where it is not needed.</p>
-        <p>He also built <a href="https://openaloud.com/" rel="noopener">OpenAloud</a>, an app that reads your books aloud in natural on-device voices.</p>
+        <p class="mission">We believe AI is good at building, but solid tests and a strong foundation are what raise the quality game.</p>
+        <p>Commonshell is a platform that makes it easy for any software engineer to build high-quality products while burning fewer and fewer tokens, and sharing knowledge across the team.</p>
+        <p>If you have suggestions, reach out to me on LinkedIn. And feel free to send PRs for any bug fixes you see, <a href="https://github.com/ashishc/commonshell">on GitHub</a>.</p>
+        <p class="byline">I'm <strong>Ashish Chaudhari</strong>, a software engineer in Austin, Texas, and I make Commonshell. I also built <a href="https://openaloud.com/" rel="noopener">OpenAloud</a>, an app that reads your books aloud in natural on-device voices.</p>
       </div>
     </section>
 
     <section class="wrap final" id="download" aria-labelledby="final-h">
       <h2 id="final-h">Read the research before you decide.</h2>
-      <p class="sub" style="margin-bottom:24px">We measure what coding agents spend and what they save. In our first testing paper, a saved test script cut the tokens of each regression run 3.8 times. We're also measuring whether memory makes agents faster and more reliable. We publish the method and the results, including the ones that show no gain so far.</p>
-      <div class="actions" style="margin-top:0">
+      <p class="sub">We measure what coding agents spend and what they save. In our first testing paper, a saved test script cut the tokens of each regression run 3.8 times. We're also measuring whether memory makes agents faster and more reliable. We publish the method and the results, including the ones that show no gain so far.</p>
+      <div class="actions">
         <a class="btn btn-ghost" href="/research/">Read the research</a>
         <a class="btn btn-primary" href="https://dl.commonshell.com/mac/Commonshell_0.1.4_universal.dmg">Download for macOS</a>
         <a class="btn btn-ghost" href="https://dl.commonshell.com/windows/Commonshell_0.1.4_x64-setup.exe">Download for Windows</a>

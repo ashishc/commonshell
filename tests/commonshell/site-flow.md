@@ -5,7 +5,7 @@ Automated version: `site-flow.side` (FL-1 desktop, FL-2 phone; run FL-2 with `--
 
 Specs:
 - **S1:** After the hero (Mac and phone screenshots), the page goes: `#team-memory`, `#testing`, `#extensions`, `#features` (the tray), then the rest.
-- **S2:** `#team-memory` shows the real memory graph (`/img/app-graph.png`), links the AWS Context study (aboutamazon.com, Dec 1, 2026), says the graph is kept on your Mac and you choose where the encrypted backup goes, and names the encryption: Ed25519 device keys, iroh over QUIC and TLS 1.3, and XChaCha20-Poly1305 backups.
+- **S2:** `#team-memory` shows the real memory graph (`/img/app-graph.png`), links the AWS Context study (aboutamazon.com, Dec 1, 2026), says the graph is kept on your computer and you choose where the encrypted backup goes, and names the encryption: Ed25519 device keys, iroh over QUIC and TLS 1.3, and XChaCha20-Poly1305 backups.
 - **S3:** `#testing` gives the token study's figures (68–82% fewer testing tokens, 172–207M tokens and 16–24 agent-hours a month for a team of 10, 58 s vs 137 s per run), links `/research/test-tokens/`, and shows three screenshots of real runs, labelled Web, iOS and Android.
 - **S4:** `#extensions` says what works today (custom agents in the New menu) and marks the rest "Planned": a Rust open-source seed project built with an agent, signing and registering, and sharing it free or selling it.
 - **S5:** Every image in these sections has alt text, loads, and is lazy-loaded. Nothing scrolls sideways.
@@ -15,7 +15,7 @@ Specs:
 | # | Spec | Steps | Expected |
 |---|---|---|---|
 | 1 | S1 | Open `/` at 1280x900 and list the sections in `main` after `.hero`. | The first five are `team-memory`, `testing`, `extensions`, `features`, then the "Key facts" block (`proof`). |
-| 2 | S2 | Read `#team-memory`. | `#team-h` reads "One fix, and the whole team's agents know it." It has `img[src="/img/app-graph.png"]`, a link to `https://www.aboutamazon.com/news/aws/aws-context-launches-free-context-graph-creation`, the words "kept on your Mac" and "choose where the encrypted backup goes", and `ul.crypto` has 3 items naming Ed25519, QUIC and TLS 1.3 (with an iroh link), and XChaCha20-Poly1305. |
+| 2 | S2 | Read `#team-memory`. | `#team-h` reads "One fix, and the whole team's agents know it." It has `img[src="/img/app-graph.png"]`, a link to `https://www.aboutamazon.com/news/aws/aws-context-launches-free-context-graph-creation`, the words "kept on your computer" and "choose where the encrypted backup goes", and `ul.crypto` has 3 items naming Ed25519, QUIC and TLS 1.3 (with an iroh link), and XChaCha20-Poly1305. |
 | 3 | S2 | Compare the text and the graph. | The text is left of the graph; the graph is no wider than 480px. |
 | 4 | S3 | Read `#testing`. | `.stats` has 4 figures: "68–82%", "172–207M", "16–24 h", "58 s vs 137 s". There is a link to `/research/test-tokens/`. |
 | 5 | S3 | Look at `figure.devices`. | Three images in order, `test-web.png`, `test-ios.png` and `test-android.png`, labelled Web, iOS and Android, sitting in one row: the web picture is wider than each phone. |
