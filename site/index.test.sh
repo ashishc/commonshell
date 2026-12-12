@@ -7,8 +7,9 @@
 # - phone access is described as an end-to-end encrypted relay that can't read the
 #   traffic, never as "no server" or as going straight to the Mac;
 # - agent tasks sign in with the user's own Claude login, no separate API key;
-# - About leads with the mission, invites suggestions (LinkedIn, plain text until
-#   the profile URL is known) and PRs on GitHub;
+# - About leads with the mission ("for building the tools to support what you
+#   care for"), links Ashish's LinkedIn for suggestions and GitHub for PRs;
+# - "bring your own coding agent" appears in the hero and how-it-works;
 # - Browser Link runs Selenium .side web tests remotely with live pass/fail;
 # - the copy is multi-platform (Mac, Windows, Linux), never "your Mac".
 # The rendered page is checked by tests/commonshell/site-contact.side.
@@ -131,17 +132,30 @@ about_html = about_m.group(1) if about_m else ""
 about_ws = re.sub(r"\s+", " ", about_text)
 for kw in ("Ashish Chaudhari", "Austin, Texas", "software engineer", "Commonshell", "OpenAloud",
            "AI is good at building", "solid tests and a strong foundation", "raise the quality game",
-           "build high-quality products", "fewer and fewer tokens", "sharing knowledge across the team",
-           "reach out to me on LinkedIn", "send PRs for any bug fixes"):
+           "build high-quality products", "burning fewer tokens", "sharing knowledge across the team",
+           "Suggestions are welcome on LinkedIn", "pull requests for bug fixes are welcome on GitHub",
+           "Bring your own coding agent"):
     check(kw in about_ws, f"About section mentions {kw!r}")
 mission_m = re.search(r'<p class="mission">(.*?)</p>', about_html, re.S)
 first_p = re.search(r"<div class=\"about-body\">\s*(<p\b[^>]*>.*?</p>)", about_html, re.S)
 check(mission_m is not None and first_p is not None and first_p.group(1) == mission_m.group(0)
       and "AI is good at building" in mission_m.group(1), "About leads with the mission statement")
+check(mission_m is not None and "for building the tools to support what you care for." in mission_m.group(1),
+      "mission line says Commonshell exists for building the tools to support what you care for")
+check("burning fewer tokens" in about_ws and "sharing knowledge across the team" in about_ws,
+      "About says fewer tokens and sharing knowledge across the team")
 check(about_html.find("raise the quality game") < about_html.find("Ashish Chaudhari"), "mission comes before the bio line")
 check(f'href="{GH}"' in about_html, "About links the GitHub repo for PRs")
-# The LinkedIn profile URL is not known yet: no guessed link, the text stays plain.
-check(not re.search(r"linkedin\.com", src, re.I), "no guessed LinkedIn URL")
+LI = "https://www.linkedin.com/in/ashishpc/"
+check(f'href="{LI}"' in about_html, "About links Ashish's LinkedIn profile")
+check(set(re.findall(r'href="([^"]*linkedin\.com[^"]*)"', src, re.I)) == {LI}, "only Ashish's real LinkedIn URL is linked")
+check(re.search(r'<a href="' + re.escape(LI) + r'"[^>]*>on LinkedIn</a>', about_html) is not None,
+      "About invites suggestions on LinkedIn with a link")
+# Bring your own coding agent: hero and how-it-works
+how_m = re.search(r'<section[^>]*id="how"[^>]*>(.*?)</section>', src, re.S)
+check("Bring your own coding agent" in hero_html, "hero says bring your own coding agent")
+check(how_m is not None and "Bring your own coding agent: Commonshell works with the one you already use, Claude Code or Kiro" in how_m.group(1),
+      "how-it-works says bring your own coding agent (Claude Code or Kiro)")
 check(any(h in ("https://openaloud.com/", "https://openaloud.com") for _, h in p.links), "About links to openaloud.com")
 check(len(re.findall(r"OpenAloud", about_text)) == 1, "About mentions OpenAloud once")
 check(not re.search(r"\b(visa|green card|h-?1b|salary|compensation|wife|husband|kids|children)\b", about_text, re.I),
