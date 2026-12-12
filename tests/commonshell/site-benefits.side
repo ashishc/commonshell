@@ -25,7 +25,7 @@
         },
         {
           "command": "executeScript",
-          "target": "const h=document.querySelector('h1').textContent;if(h!=='Stop re-explaining your project to your coding agent.')throw new Error('h1 '+h);const a=[...document.querySelectorAll('.hero .actions a')].map(x=>x.textContent);if(!a.includes('Download for macOS')||!a.includes('Download for Windows'))throw new Error('buttons '+a);const n=document.querySelector('.hero .note');if(!/^Free preview/.test(n.textContent.trim())||!/Bring your own coding agent/.test(n.textContent)||!/with your own account/.test(n.textContent)||!n.querySelector('a[href=\"#install\"]'))throw new Error('note '+n.textContent);return 1;",
+          "target": "const h=document.querySelector('h1').textContent;if(h!=='Stop re-explaining your project to your coding agent.')throw new Error('h1 '+h);const a=[...document.querySelectorAll('.hero .actions a')].map(x=>x.textContent);if(!a.includes('Download for macOS')||!a.includes('Download for Windows'))throw new Error('buttons '+a);const e=document.querySelector('.hero .eyebrow').textContent;if(e!=='Bring your own coding agent · works with Claude Code and Kiro today')throw new Error('eyebrow '+e);const l=document.querySelector('.hero .lead').textContent;if(!/^Commonshell is an open-source desktop app for Mac, Windows and Linux that gives your coding agent a memory you own\\./.test(l)||!/Switch agents and your memory comes with you\\./.test(l))throw new Error('lead '+l);if(document.querySelector('.hero .lead-2'))throw new Error('second hero paragraph');const n=document.querySelector('.hero .note');if(!/^Free preview/.test(n.textContent.trim())||!/macOS 13\\+.*Windows 10 and 11.*Linux.*build from source/.test(n.textContent)||!n.querySelector('a[href=\"#install\"]'))throw new Error('note '+n.textContent);if(document.querySelectorAll('.hero .note').length!==1||document.querySelector('.hero ul.platforms'))throw new Error('platforms and preview are not one line');return 1;",
           "value": ""
         },
         {
@@ -45,7 +45,7 @@
         },
         {
           "command": "executeScript",
-          "target": "if(document.querySelector('#benefits-h').textContent!=='Less repeating yourself. More finished work.')throw new Error('h2');const rows=[...document.querySelectorAll('#benefits .benefit')];const want=['It starts where the last session stopped','See what it learned, and how far to trust it','Step away. Your sessions come with you.'];const got=rows.map(r=>r.querySelector('h3').textContent);if(got.join('|')!==want.join('|'))throw new Error('titles '+got);const im=['app-desktop','app-memory','app-phone-list'];rows.forEach((r,i)=>{const g=r.querySelectorAll('img');if(g.length!==1||!g[0].getAttribute('src').endsWith('/'+im[i]+'.png'))throw new Error('img row '+i)});return 1;",
+          "target": "if(document.querySelector('#benefits-h').textContent!=='Less repeating yourself. More finished work.')throw new Error('h2');const rows=[...document.querySelectorAll('#benefits .benefit')];const want=['See what it learned, and how far to trust it','Step away. Check on it from your phone.'];const got=rows.map(r=>r.querySelector('h3').textContent);if(got.join('|')!==want.join('|'))throw new Error('titles '+got);const im=['app-memory','app-phone-list'];rows.forEach((r,i)=>{const g=r.querySelectorAll('img');if(g.length!==1||!g[0].getAttribute('src').endsWith('/'+im[i]+'.png'))throw new Error('img row '+i)});return 1;",
           "value": ""
         },
         {
@@ -60,7 +60,7 @@
         },
         {
           "command": "executeScript",
-          "target": "const k=[...document.querySelectorAll('main > *')];const i=k.findIndex(e=>e.classList.contains('hero'));const ids=k.slice(i+1,i+8).map(e=>e.id||e.getAttribute('aria-labelledby'));if(ids.join('|')!=='team-memory|testing|extensions|features|proof|before-after|benefits')throw new Error('order '+ids.join('|'));return 1;",
+          "target": "const k=[...document.querySelectorAll('main > *')];const i=k.findIndex(e=>e.classList.contains('hero'));const ids=k.slice(i+1,i+15).map(e=>e.id||e.getAttribute('aria-labelledby'));if(ids.join('|')!=='proof|before-after|how|benefits|team-memory|testing|browser-link|features|privacy-h|req-h|install|faq-h|about|download')throw new Error('order '+ids.join('|'));return 1;",
           "value": ""
         },
         {

@@ -4,7 +4,7 @@ repository went public) keeps noindex, nofollow when the heads are rewritten, an
 the check fails if it is put in the sitemap, loses noindex or is linked from
 another page. Run from anywhere: python3 -I scripts/site-seo.test.py
 """
-import contextlib, importlib.util, io, os, shutil, sys, tempfile
+import contextlib, importlib.util, io, os, re, shutil, sys, tempfile
 
 sys.dont_write_bytecode = True
 
@@ -81,7 +81,7 @@ with tempfile.TemporaryDirectory() as tmp:
     check(not ok and "!= actual 1320x1200" in out, "swapped img width/height attributes fail the check")
     open(home, "w").write(orig)
 
-    open(home, "w").write(orig.replace("<h2 id=\"team-h\">", "<h4 id=\"team-h\">").replace("</h2>", "</h4>", 1))
+    open(home, "w").write(re.sub(r'<h2 id="proof"([^>]*)>(.*?)</h2>', r'<h4 id="proof"\1>\2</h4>', orig, count=1, flags=re.S))
     ok, out = run_check(site)
     check(not ok and "skipped heading level" in out, "skipped heading level fails the check")
     open(home, "w").write(orig)

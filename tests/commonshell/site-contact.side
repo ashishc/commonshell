@@ -47,14 +47,14 @@
         },
         {
           "command": "executeScript",
-          "target": "const t=document.body.innerText;const tile=[...document.querySelectorAll('ul.features.tray li')].find(l=>l.querySelector('strong').textContent==='Phone access');if(!/end-to-end encrypted relay/.test(tile.textContent))throw new Error('tile '+tile.textContent);const b=[...document.querySelectorAll('.benefit h3')].find(h=>/Step away/.test(h.textContent)).parentElement;if(!/end-to-end encrypted relay/.test(b.textContent)||!/can't read/.test(b.textContent))throw new Error('benefit '+b.textContent);const m=t.match(/no server|straight (to|between)|directly/i);if(m)throw new Error('false claim: '+m[0]);return 1;",
+          "target": "const t=document.body.innerText;const tile=[...document.querySelectorAll('ul.features.tray li')].find(l=>l.querySelector('strong').textContent==='Phone access');if(!/end-to-end encrypted; the relay can't read it/.test(tile.textContent))throw new Error('tile '+tile.textContent);const b=[...document.querySelectorAll('.benefit h3')].find(h=>/Step away/.test(h.textContent)).parentElement;if(!/end-to-end encrypted; the relay can't read it/.test(b.textContent))throw new Error('benefit '+b.textContent);const m=t.match(/no server|straight (to|between)|directly/i);if(m)throw new Error('false claim: '+m[0]);return 1;",
           "value": "",
           "id": "SC1-6",
           "comment": "4 S4: encrypted relay, no 'no server' or 'directly'"
         },
         {
           "command": "executeScript",
-          "target": "const p=document.querySelector('.privacy').textContent;if(!/own Claude login/.test(p)||!/separate Anthropic API key/.test(p))throw new Error('privacy');const d=[...document.querySelectorAll('.faq details')].find(x=>/Is Claude Code included/.test(x.textContent));if(!/own Claude login/.test(d.textContent)||!/separate Anthropic API key/.test(d.textContent))throw new Error('faq');return 1;",
+          "target": "const p=document.querySelector('.privacy').textContent;if(!/own Claude login/.test(p)||!/separate Anthropic API key/.test(p))throw new Error('privacy');const d=[...document.querySelectorAll('.faq details')].find(x=>/Is Claude Code or Kiro included/.test(x.textContent));if(!/own Claude login/.test(d.textContent)||!/separate Anthropic API key/.test(d.textContent))throw new Error('faq');return 1;",
           "value": "",
           "id": "SC1-7",
           "comment": "5 S5: own Claude login, no separate API key"
@@ -68,7 +68,7 @@
         },
         {
           "command": "executeScript",
-          "target": "const t=document.body.innerText;const m=t.match(/\\b(your|the) Mac\\b/);if(m)throw new Error('mac-only wording: '+m[0]);if(/Linux is not supported/.test(t))throw new Error('says Linux unsupported');if(!document.querySelector('.hero .lead').textContent.includes('Mac, Windows and Linux'))throw new Error('hero lead');const pl=document.querySelector('.hero ul.platforms');if(!pl)throw new Error('no platform list');for(const w of ['macOS','Windows','Linux'])if(!pl.textContent.includes(w))throw new Error('platforms missing '+w);const r=pl.getBoundingClientRect();if(r.bottom>900)throw new Error('platforms below the fold '+r.bottom);const ins=document.querySelector('#install');if(![...ins.querySelectorAll('h3')].some(h=>h.textContent==='Linux'))throw new Error('install Linux');if(!/Ctrl\\+Shift\\+T/.test(document.querySelector('#how').textContent))throw new Error('shortcut');if(!/Which platforms/.test(document.querySelector('.faq').textContent))throw new Error('faq');return 1;",
+          "target": "const t=document.body.innerText;const m=t.match(/\\b(your|the) Mac\\b/);if(m)throw new Error('mac-only wording: '+m[0]);if(/Linux is not supported/.test(t))throw new Error('says Linux unsupported');if(!document.querySelector('.hero .lead').textContent.includes('Mac, Windows and Linux'))throw new Error('hero lead');const pl=document.querySelector('.hero p.platforms-line');if(!pl)throw new Error('no platform list');for(const w of ['macOS','Windows','Linux'])if(!pl.textContent.includes(w))throw new Error('platforms missing '+w);const r=pl.getBoundingClientRect();if(r.bottom>900)throw new Error('platforms below the fold '+r.bottom);const ins=document.querySelector('#install');if(![...ins.querySelectorAll('h3')].some(h=>h.textContent==='Linux'))throw new Error('install Linux');if(!/Ctrl\\+Shift\\+T/.test(document.querySelector('#how').textContent))throw new Error('shortcut');if(!/Which platforms/.test(document.querySelector('.faq').textContent))throw new Error('faq');return 1;",
           "value": "",
           "id": "SC1-9",
           "comment": "7 S7: multi-platform wording (Mac, Windows and Linux), no 'your Mac'"

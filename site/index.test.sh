@@ -7,8 +7,8 @@
 # - phone access is described as an end-to-end encrypted relay that can't read the
 #   traffic, never as "no server" or as going straight to the Mac;
 # - agent tasks sign in with the user's own Claude login, no separate API key;
-# - About leads with the mission ("for building the tools to support what you
-#   care for"), links Ashish's LinkedIn for suggestions and GitHub for PRs;
+# - About leads with the mission ("Commonshell builds tools that support the work
+#   you care about"), links Ashish's LinkedIn once (on his name), GitHub for PRs;
 # - "bring your own coding agent" appears in the hero and how-it-works;
 # - Browser Link runs Selenium .side web tests remotely with live pass/fail;
 # - the copy is multi-platform (Mac, Windows, Linux), never "your Mac".
@@ -90,7 +90,11 @@ check(re.search(r"Contact and security reports:\s*<a href=\"mailto:ashish@common
       "the email is labelled for contact and security reports")
 false = re.compile(r"no server|there is no server|straight (to|between)|directly to your mac|connects? directly", re.I)
 check(not false.search(text), "no 'no server' or 'straight to the Mac' claim")
-check(len(re.findall(r"end-to-end encrypted relay", text)) >= 2, "phone access described as an end-to-end encrypted relay")
+E2E = "end-to-end encrypted; the relay can't read it"
+check(len(re.findall(re.escape(E2E), text)) >= 4, "one encryption phrase used everywhere: " + E2E)
+check(src.count('href="#security"') == 1 and 'id="security"' in src, "links once to the #security detail")
+sec_m = re.search(r'id="security".*?</ul>', src, re.S)
+check(sec_m is not None and all(w in sec_m.group(0) for w in ("QUIC", "Ed25519", "XChaCha20")), "#security has the QUIC, Ed25519 and XChaCha20 detail")
 check(re.search(r"relay[^.]*can't read", text) is not None, "says the relay can't read the traffic")
 check(re.search(r"own Claude login[^.]*\.[^.]*separate Anthropic API key|own Claude login[^.]*separate Anthropic API key", text) is not None,
       "agent tasks use the user's own Claude login, no separate API key")
@@ -133,15 +137,15 @@ about_ws = re.sub(r"\s+", " ", about_text)
 for kw in ("Ashish Chaudhari", "Austin, Texas", "software engineer", "Commonshell", "OpenAloud",
            "AI is good at building", "solid tests and a strong foundation", "raise the quality game",
            "build high-quality products", "burning fewer tokens", "sharing knowledge across the team",
-           "Suggestions are welcome on LinkedIn", "pull requests for bug fixes are welcome on GitHub",
+           "Suggestions and pull requests for bug fixes are welcome on GitHub",
            "Bring your own coding agent"):
     check(kw in about_ws, f"About section mentions {kw!r}")
 mission_m = re.search(r'<p class="mission">(.*?)</p>', about_html, re.S)
 first_p = re.search(r"<div class=\"about-body\">\s*(<p\b[^>]*>.*?</p>)", about_html, re.S)
 check(mission_m is not None and first_p is not None and first_p.group(1) == mission_m.group(0)
       and "AI is good at building" in mission_m.group(1), "About leads with the mission statement")
-check(mission_m is not None and "for building the tools to support what you care for." in mission_m.group(1),
-      "mission line says Commonshell exists for building the tools to support what you care for")
+check(mission_m is not None and "Commonshell builds tools that support the work you care about." in mission_m.group(1),
+      "mission line says Commonshell builds tools that support the work you care about")
 check("burning fewer tokens" in about_ws and "sharing knowledge across the team" in about_ws,
       "About says fewer tokens and sharing knowledge across the team")
 check(about_html.find("raise the quality game") < about_html.find("Ashish Chaudhari"), "mission comes before the bio line")
@@ -149,8 +153,9 @@ check(f'href="{GH}"' in about_html, "About links the GitHub repo for PRs")
 LI = "https://www.linkedin.com/in/ashishpc/"
 check(f'href="{LI}"' in about_html, "About links Ashish's LinkedIn profile")
 check(set(re.findall(r'href="([^"]*linkedin\.com[^"]*)"', src, re.I)) == {LI}, "only Ashish's real LinkedIn URL is linked")
-check(re.search(r'<a href="' + re.escape(LI) + r'"[^>]*>on LinkedIn</a>', about_html) is not None,
-      "About invites suggestions on LinkedIn with a link")
+check(src.count(f'href="{LI}"') == 1, "LinkedIn is linked exactly once")
+check(re.search(r'<a href="' + re.escape(LI) + r'"[^>]*><strong>Ashish Chaudhari</strong></a>', about_html) is not None,
+      "LinkedIn is linked on Ashish's name")
 # Bring your own coding agent: hero and how-it-works
 how_m = re.search(r'<section[^>]*id="how"[^>]*>(.*?)</section>', src, re.S)
 check("Bring your own coding agent" in hero_html, "hero says bring your own coding agent")
@@ -172,9 +177,10 @@ check(re.search(r"remotely", re.search(r'<h2[^>]*id="browser-link-h"[^>]*>(.*?)<
 check(not re.search(r"\b(your|the) Mac\b", text), "no 'your Mac' / 'the Mac' wording that reads as Mac-only")
 check(not re.search(r"Linux is not supported", src), "does not say Linux is unsupported")
 check("desktop app for Mac, Windows and Linux" in hero_html, "hero lead says Mac, Windows and Linux")
-plat_m = re.search(r'<ul class="platforms"[^>]*>(.*?)</ul>', hero_html, re.S)
+plat_m = re.search(r'<p class="note note-gap platforms-line"[^>]*>(.*?)</p>', hero_html, re.S)
 plat_text = re.sub(r"<[^>]+>", " ", plat_m.group(1)) if plat_m else ""
-check(all(w in plat_text for w in ("macOS", "Windows", "Linux")), "hero platform list names macOS, Windows and Linux")
+check(all(w in plat_text for w in ("Free preview", "macOS", "Windows", "Linux", "build from source")),
+      "one hero line gives Free preview, macOS, Windows and Linux (build from source)")
 LINUX_DOC = "https://github.com/ashishc/commonshell/blob/main/docs/reference.md#install-linux"
 check(sum(1 for _, h in p.links if h == LINUX_DOC) >= 2, "Linux install guide linked from hero and install")
 inst_m = re.search(r'<section[^>]*id="install"[^>]*>(.*?)</section>', src, re.S)
@@ -230,10 +236,57 @@ check(any("Browser Link" in f for f in sw["featureList"]), "JSON-LD SoftwareAppl
 check(not any(false.search(f) for f in sw["featureList"]), "JSON-LD feature list makes no false claim")
 faq = by_type["FAQPage"]
 ans = {q["name"]: q["acceptedAnswer"]["text"] for q in faq["mainEntity"]}
-check("separate Anthropic API key" in ans.get("Is Claude Code included?", ""), "JSON-LD FAQ mentions no separate API key")
+check("separate Anthropic API key" in ans.get("Is Claude Code or Kiro included?", ""), "JSON-LD FAQ mentions no separate API key")
+agents_a = ans.get("Which coding agents does it work with?", "")
+check(all(w in agents_a for w in ("Claude Code and Kiro today", "MCP", "planned")), "FAQ: which coding agents (Claude Code and Kiro today, MCP, more planned)")
+check("made by Commonshell" not in src, "FAQ no longer says 'made by Commonshell'")
+check("Kiro" in ans.get("How is it different from Claude Code or Kiro on its own?", ""), "FAQ 'how is it different' covers Kiro")
 check(list(ans.keys()) == p.faq_qs, "JSON-LD FAQ questions match visible FAQ")
 check("Linux" in sw.get("operatingSystem", ""), "JSON-LD operatingSystem includes Linux")
 check("Which platforms does it run on?" in ans, "JSON-LD FAQ asks which platforms, not which Macs")
+
+# Bring your own coding agent: head, hero, wording
+TITLE = "Commonshell: memory for your coding agent (Claude Code, Kiro)"
+check(title == TITLE and p.meta_prop.get("og:title") == TITLE and p.meta_name.get("twitter:title") == TITLE, "title, og:title and twitter:title say memory for your coding agent")
+check(not re.search(r"the coding agent that|AI coding agent", src), "Commonshell is not called the coding agent")
+check(sw.get("applicationSubCategory") == "Memory for coding agents", "JSON-LD subcategory is memory for coding agents")
+eyebrow_m = re.search(r'<p class="eyebrow">(.*?)</p>', hero_html)
+check(eyebrow_m is not None and eyebrow_m.group(1) == "Bring your own coding agent · works with Claude Code and Kiro today", "hero eyebrow")
+check(lead_text.startswith("Commonshell is an open-source desktop app for Mac, Windows and Linux that gives your coding agent a memory you own.")
+      and "Switch agents and your memory comes with you." in lead_text, "hero lead: memory you own, comes with you when you switch")
+check(len(lead_text.split()) <= 50 and 'class="lead-2"' not in hero_html, "hero copy is one short paragraph")
+check("phone" not in lead_text, "the phone mention is below the hero")
+for sec in ("req-h", "install-h", "privacy-h"):
+    m = re.search(r'aria-labelledby="' + sec + r'".*?</section>', src, re.S)
+    check(m is not None and "Claude Code or Kiro" in m.group(0), f"{sec} says Claude Code or Kiro")
+# Order
+ids = re.findall(r'\n    <section[^>]*?(?:id="([^"]+)"[^>]*aria-labelledby="[^"]+"|aria-labelledby="([^"]+)")', src)
+order = [a or b for a, b in ids]
+want = ["proof", "before-after", "how", "benefits", "team-memory", "testing", "browser-link", "features", "privacy-h", "req-h", "install", "faq-h", "about", "download"]
+check(order == want, "section order " + "|".join(order))
+check('id="extensions"' not in src and "sell it" not in src, "no Extensions section, no 'sell it'")
+check(src[src.index("<main"):].count("/img/app-desktop.png") == 1, "the hero screenshot is not reused in What you get")
+# Final CTA
+fin_m = re.search(r'<section[^>]*id="download"[^>]*>(.*?)</section>', src, re.S)
+fin = fin_m.group(1) if fin_m else ""
+check("Start your next session with what the last one learned." in fin, "final CTA heading")
+check(re.search(r'class="btn btn-primary"[^>]*>Download for macOS</a>', fin) is not None
+      and ">Download for Windows</a>" in fin and ">Read the research</a>" in fin, "final CTA: macOS primary, Windows and research secondary")
+# Claims
+check("Zero repeat lookups" not in src and "(Dec 1, 2026)" not in src and "58 s vs 137 s" not in src, "no unmeasured or dated claims in running text")
+check("Others have found the same" in src, "AWS/BBVA figures framed as others' findings")
+test_m = re.search(r'<section[^>]*id="testing"[^>]*>(.*?)</section>', src, re.S).group(1)
+stats = re.findall(r"<b>(.*?)</b>", test_m)
+check(stats[:3] == ["68–82%", "3.8x", "2.4x"], "token stats lead with 68–82%, 3.8x and 2.4x")
+check(re.search(r"projection from that one machine, a team of 10", test_m) is not None, "team-of-10 figures are a projection in the caption")
+proof_m = re.search(r'aria-labelledby="proof".*?</section>', src, re.S).group(0)
+check("Open source, Apache 2.0" in proof_m and "Works with Claude Code and Kiro" in proof_m and "Selenium" not in proof_m, "facts bar")
+check("in one tray" not in src and "compaction" not in src, "plain language in Features")
+check(any(h == "#download" and "nav" in s_ for s_, h in p.links) and any(h == "#about" and "nav" in s_ for s_, h in p.links), "nav has Download and About")
+check(re.search(r"Docker \(optional\)</strong><span>Adds the memory graph", src) is not None, "Docker tile says what the graph adds")
+check(re.search(r"Run web tests remotely, in one Chrome tab you approve\.", src) is not None, "Browser Link heading")
+check("unpacked extension" in ext_text, "Browser Link says plainly it is an unpacked install")
+check("Local-first: your learnings live on your computer, and you choose what syncs to your team, end-to-end encrypted" in text, "privacy claim")
 sys.exit(1 if fail else 0)
 PY
 echo "site/index.html: all checks passed"
