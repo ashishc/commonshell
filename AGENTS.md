@@ -33,6 +33,10 @@ and flag the disagreement in your PR.
 - Test locally first, on the real app where possible, before calling a fix
   done. For UI changes, add/refresh a visual test + screenshot
   (see `skills/ui-change/`).
+- Before raising a PR, if e2e tests exist covering your change, run them locally
+  and fix any failures. Do not raise a PR with failing e2e tests; CI is
+  confirmation, not first discovery. Never merge on a lucky re-run — fix flakes
+  at the root.
 - One change per PR. Small PRs only.
 - Never commit secrets, tokens, or personal data. Never push directly to
   `main` — all changes go through a PR, and CI must be green.

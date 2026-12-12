@@ -19,6 +19,8 @@ Specs:
 - **H4:** "Always…" starts the tab and turns on Settings → General → "Start agents in the home folder".
   New tabs in home then start without asking. Turning the switch off brings the card back.
 - **H5:** Folders inside home (e.g. `~/shop`) and shell tabs never get the card.
+- **H6:** The folder box keeps the focus once it has it: the terminal's own focus, which waits for the
+  next animation frame, does not take it back even when that frame comes late (a busy machine).
 
 | # | Spec | Steps | Expected |
 |---|---|---|---|
@@ -32,3 +34,4 @@ Specs:
 | 8 | H4 | Open Settings (`view-settings`). | `allow-home` is a switch with `aria-checked="true"`. |
 | 9 | H4 | Click `allow-home`, then `settings-save`. Click `session-new`. | Settings close; `session-tab-4` shows the card again. |
 | 10 | H5 | Open a shell tab (`shell-new` in the New menu). | `session-tab-5` has no card. |
+| 11 | H6 | Make animation frames run 3 s late (patch `requestAnimationFrame`). Click `session-new`, then "Open a project folder instead" on its card. Wait 4 s. | `home-folder-input` in `session-active` is still the focused element. |

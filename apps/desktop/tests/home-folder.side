@@ -9,7 +9,7 @@
   "tests": [
     {
       "id": "home-folder-1",
-      "name": "home folder: ask before an agent starts there (cases 1-10)",
+      "name": "home folder: ask before an agent starts there (cases 1-11)",
       "commands": [
         {
           "id": "c0",
@@ -402,6 +402,78 @@
           "target": "css=[data-testid=session-active] [data-testid=terminal-prompt]",
           "targets": [],
           "value": ""
+        },
+        {
+          "id": "c49",
+          "comment": "",
+          "command": "executeScript",
+          "target": "const raf=window.requestAnimationFrame.bind(window); window.requestAnimationFrame=(cb)=>raf((t)=>setTimeout(()=>cb(t),3000)); return true",
+          "targets": [],
+          "value": ""
+        },
+        {
+          "id": "c50",
+          "comment": "",
+          "command": "click",
+          "target": "css=[data-testid=session-new]",
+          "targets": [],
+          "value": ""
+        },
+        {
+          "id": "c51",
+          "comment": "",
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=session-tab-6][aria-selected=true]",
+          "targets": [],
+          "value": "10000"
+        },
+        {
+          "id": "c52",
+          "comment": "",
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=session-active] [data-testid=terminal-prompt]",
+          "targets": [],
+          "value": "10000"
+        },
+        {
+          "id": "c53",
+          "comment": "",
+          "command": "click",
+          "target": "xpath=//div[@data-testid='session-active']//button[@data-testid='terminal-prompt-option' and .='Open a project folder instead']",
+          "targets": [],
+          "value": ""
+        },
+        {
+          "id": "c54",
+          "comment": "",
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=session-active] [data-testid=home-folder-input]",
+          "targets": [],
+          "value": "5000"
+        },
+        {
+          "id": "c55",
+          "comment": "",
+          "command": "pause",
+          "target": "4000",
+          "targets": [],
+          "value": ""
+        },
+        {
+          "id": "c56",
+          "comment": "",
+          "command": "executeScript",
+          "target": "return String(document.activeElement === document.querySelector('[data-testid=session-active] [data-testid=home-folder-input]'))",
+          "targets": [],
+          "value": "focused"
+        },
+        {
+          "id": "c57",
+          "comment": "",
+          "command": "assert",
+          "target": "focused",
+          "targets": [],
+          "value": "true"
         }
       ]
     }

@@ -112,14 +112,14 @@
           "value": "${KEY_ENTER}"
         },
         {
-          "command": "pause",
-          "target": "300",
-          "value": ""
+          "command": "executeAsyncScript",
+          "target": "const done=arguments[arguments.length-1]; const want='[{\"id\":\"sh1\",\"text\":\"run the tests\"}]'; const t0=Date.now(); (function poll(){ const s=JSON.stringify(fake.sent); if(s===want) return setTimeout(()=>{ const s2=JSON.stringify(fake.sent); done(s2===want ? 'ok' : s2); }, 200); if(Date.now()-t0>5000) return done(s); setTimeout(poll,50); })()",
+          "value": "sent"
         },
         {
-          "command": "executeScript",
-          "target": "const s=JSON.stringify(fake.sent); if(s!=='[{\"id\":\"sh1\",\"text\":\"run the tests\"}]') throw new Error(s); return s",
-          "value": ""
+          "command": "assert",
+          "target": "sent",
+          "value": "ok"
         }
       ]
     },
