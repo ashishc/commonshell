@@ -90,6 +90,21 @@ check(re.search(r"relay[^.]*can't read", text) is not None, "says the relay can'
 check(re.search(r"own Claude login[^.]*\.[^.]*separate Anthropic API key|own Claude login[^.]*separate Anthropic API key", text) is not None,
       "agent tasks use the user's own Claude login, no separate API key")
 
+# Hero open-source prominence checks
+hero_m = re.search(r'<div class="wrap hero">(.*?)<section\b', src, re.S)
+check(hero_m is not None, "has .hero block")
+hero_html = hero_m.group(1) if hero_m else ""
+badge_m = re.search(r'<a[^>]*class="oss-badge"[^>]*href="([^"]+)"[^>]*>(.*?)</a>', hero_html, re.S)
+check(badge_m is not None, "hero has .oss-badge link")
+check(badge_m is not None and badge_m.group(1) == GH, "hero .oss-badge links to GitHub repo")
+badge_text = re.sub(r"<[^>]+>", " ", badge_m.group(2)) if badge_m else ""
+check(re.search(r"Open source", badge_text) is not None and "Apache 2.0" in badge_text,
+      "hero .oss-badge reads Open source and Apache 2.0")
+lead_m = re.search(r'<p class="lead">(.*?)</p>', hero_html, re.S)
+lead_text = re.sub(r"<[^>]+>", " ", lead_m.group(1)) if lead_m else ""
+check(re.search(r"open-source", lead_text, re.I) is not None, "hero lead mentions open-source")
+check("<strong>Open source</strong>" in src, "existing Open source feature tile kept")
+
 # Browser Link Chrome extension section checks
 EXT_GH = "https://github.com/ashishc/commonshell/tree/main/apps/browser-extension"
 ext_m = re.search(r'<section[^>]*id="browser-link"[^>]*>(.*?)</section>', src, re.S)

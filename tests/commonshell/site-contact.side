@@ -58,6 +58,13 @@
           "value": "",
           "id": "SC1-7",
           "comment": "5 S5: own Claude login, no separate API key"
+        },
+        {
+          "command": "executeScript",
+          "target": "const b=document.querySelector('.hero a.oss-badge');if(!b)throw new Error('no oss-badge');if(b.getAttribute('href')!=='https://github.com/ashishc/commonshell')throw new Error('href '+b.getAttribute('href'));const t=b.textContent.trim();if(!t.includes('Open source')||!t.includes('Apache 2.0'))throw new Error('badge text '+t);const br=b.getBoundingClientRect(),hr=document.querySelector('.hero h1').getBoundingClientRect();if(br.width===0||br.top<0||br.bottom>900)throw new Error('badge offscreen '+JSON.stringify(br));if(!(br.bottom<=hr.top))throw new Error('badge not above h1');const lead=document.querySelector('.hero .lead').textContent;if(!/open-source/i.test(lead))throw new Error('lead '+lead);if(document.documentElement.scrollWidth>window.innerWidth)throw new Error('sideways '+document.documentElement.scrollWidth);return 1;",
+          "value": "",
+          "id": "SC1-8",
+          "comment": "6 S6: hero open-source Apache 2.0 badge and lead"
         }
       ]
     },
@@ -95,6 +102,13 @@
           "value": "",
           "id": "SC2-4",
           "comment": "2 S3: email link inside the window"
+        },
+        {
+          "command": "executeScript",
+          "target": "window.scrollTo({top:0,behavior:'instant'});const b=document.querySelector('.hero a.oss-badge');if(!b)throw new Error('no oss-badge');const br=b.getBoundingClientRect(),hr=document.querySelector('.hero h1').getBoundingClientRect();if(br.width===0||br.left<0||br.right>innerWidth||br.bottom>844)throw new Error('badge '+JSON.stringify(br));if(!(br.bottom<=hr.top))throw new Error('badge not above h1');if(br.height>44)throw new Error('badge wrapped '+br.height);if(document.documentElement.scrollWidth>innerWidth)throw new Error('sideways '+document.documentElement.scrollWidth);return 1;",
+          "value": "",
+          "id": "SC2-5",
+          "comment": "3 S6: hero open-source badge visible above h1 on phone"
         }
       ]
     }

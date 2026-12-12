@@ -10,6 +10,7 @@ Specs (since the repository went public on 2026-12-09):
 - **S3:** The footer gives `ashish@commonshell.com` (a `mailto:` link) for contact and security reports.
 - **S4:** Phone access is described as an end-to-end encrypted relay that can't read the traffic. The page never says "no server" and never says the traffic goes straight or directly to the Mac.
 - **S5:** The page says agent tasks sign in with the user's own Claude login, with no separate Anthropic API key.
+- **S6:** The hero makes the open-source status unmistakable right at the top: a visible badge/pill above the headline reading "Open source · Apache 2.0" linking to `https://github.com/ashishc/commonshell`, plus an "open-source" mention in the hero lead, fitting cleanly above the fold on desktop and phone with no horizontal overflow.
 
 ## SC-1. Desktop at 1280x900
 
@@ -20,6 +21,7 @@ Specs (since the repository went public on 2026-12-09):
 | 3 | S3 | Look at the footer. | It reads "Contact and security reports:" followed by a `mailto:ashish@commonshell.com` link. | pass |
 | 4 | S4 | Read the Phone access tile and the "Step away" benefit. | Both say "end-to-end encrypted relay"; the body text has no "no server", "straight to/between" or "directly". | pass |
 | 5 | S5 | Read the privacy list and the "Is Claude Code included?" answer. | Both say "own Claude login" and "separate Anthropic API key". | pass |
+| 6 | S6 | Inspect `.hero a.oss-badge` and `.hero .lead` at 1280x900. | `.oss-badge` is visible above the `h1` and inside the fold (`top >= 0`, `bottom <= 900`), links to `https://github.com/ashishc/commonshell`, reads "Open source · Apache 2.0 · GitHub →", and `.hero .lead` mentions "open-source". | pass |
 
 ## SC-2. Phone at 390x844 (run with `--mobile`)
 
@@ -27,3 +29,4 @@ Specs (since the repository went public on 2026-12-09):
 |---|---|---|---|---|
 | 1 | S2 | Open `/` at phone width and look at the header. | The GitHub link is shown and the nav doesn't overflow the window; no sideways scroll. | pass |
 | 2 | S3 | Look at the footer. | The email link is visible and inside the window. | pass |
+| 3 | S6 | Look at `.hero a.oss-badge` at 390x844. | Visible above `h1` inside the viewport (`left >= 0`, `right <= 390`, `bottom <= 844`), fits without wrapping off-screen or causing sideways scroll. | pass |
