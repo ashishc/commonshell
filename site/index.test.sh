@@ -294,6 +294,19 @@ check(re.search(r"Docker \(optional\)</strong><span>Adds the memory graph", src)
 check(re.search(r"Run web tests remotely, in one Chrome tab you approve\.", src) is not None, "Browser Link heading")
 check("unpacked extension" in ext_text, "Browser Link says plainly it is an unpacked install")
 check("Local-first: your learnings live on your computer, and you choose what syncs to your team, end-to-end encrypted" in text, "privacy claim")
+# Mobile hero button layout checks
+mob_css_m = re.search(r'@media\s*\(max-width:\s*640px\)\s*\{(.*?)\n    \}', src, re.S)
+mob_css = mob_css_m.group(1) if mob_css_m else ""
+check(".actions" in mob_css and "flex-direction: column" in mob_css and "align-items: stretch" in mob_css,
+      "mobile CSS stacks .actions vertically and stretches to full width")
+check(".actions .btn" in mob_css and "width: 100%" in mob_css and "text-align: center" in mob_css,
+      "mobile CSS makes .actions .btn full width and centered")
+hero_btns = re.findall(r'<a class="(btn[^"]*)"[^>]*>([^<]+)</a>', hero_html)
+check(hero_btns == [
+    ("btn btn-primary", "Download for macOS"),
+    ("btn btn-ghost", "Download for Windows"),
+    ("btn btn-ghost", "See how it works"),
+], "hero action buttons: macOS primary, Windows and See how it works ghost")
 sys.exit(1 if fail else 0)
 PY
 echo "site/index.html: all checks passed"
