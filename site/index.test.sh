@@ -135,8 +135,8 @@ about_text = re.sub(r"<[^>]+>", " ", about_m.group(1)) if about_m else ""
 about_html = about_m.group(1) if about_m else ""
 about_ws = re.sub(r"\s+", " ", about_text)
 for kw in ("Ashish Chaudhari", "Austin, Texas", "software engineer", "Commonshell", "OpenAloud",
-           "AI is good at building", "solid tests and a strong foundation", "raise the quality game",
-           "build high-quality products", "burning fewer tokens", "sharing knowledge across the team",
+           "AI is good at building", "solid tests and a strong foundation", "higher-quality software with maximum token efficiency",
+           "build high-quality products", "maximum token efficiency", "sharing knowledge across the team",
            "Suggestions and pull requests for bug fixes are welcome on GitHub",
            "Bring your own coding agent"):
     check(kw in about_ws, f"About section mentions {kw!r}")
@@ -146,9 +146,13 @@ check(mission_m is not None and first_p is not None and first_p.group(1) == miss
       and "AI is good at building" in mission_m.group(1), "About leads with the mission statement")
 check(mission_m is not None and "Commonshell builds tools that support the work you care about." in mission_m.group(1),
       "mission line says Commonshell builds tools that support the work you care about")
-check("burning fewer tokens" in about_ws and "sharing knowledge across the team" in about_ws,
-      "About says fewer tokens and sharing knowledge across the team")
-check(about_html.find("raise the quality game") < about_html.find("Ashish Chaudhari"), "mission comes before the bio line")
+check("with maximum token efficiency" in about_ws and "sharing knowledge across the team" in about_ws,
+      "About says maximum token efficiency and sharing knowledge across the team")
+about_h = re.search(r'<h2 id="about-h">(.*?)</h2>', about_html, re.S)
+check(about_h is not None and about_h.group(1) == "Our mission: higher-quality software with maximum token efficiency.",
+      "About heading states the mission professionally")
+check(not re.search(r"\\bgame\\b", about_ws, re.I), "About uses no casual wording such as \"game\"")
+check(about_html.find("determine the quality of what it builds") < about_html.find("Ashish Chaudhari"), "mission comes before the bio line")
 check(f'href="{GH}"' in about_html, "About links the GitHub repo for PRs")
 LI = "https://www.linkedin.com/in/ashishpc/"
 check(f'href="{LI}"' in about_html, "About links Ashish's LinkedIn profile")
