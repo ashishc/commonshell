@@ -30,10 +30,13 @@ under the Apache License 2.0.
 
 | Agent | Shared memory in Terminal mode | Shared memory in Chat mode |
 |---|---|---|
-| Claude Code, Kiro | Yes | Yes |
-| Codex, OpenCode, Antigravity | **No**: they run as they do on their own | Yes |
+| Claude Code, Kiro, Antigravity | Yes | Yes |
+| Codex, OpenCode | **No**: they run as they do on their own | Yes |
 
-Terminal mode is the default. Choose Chat in Settings → General → Mode.
+Shared memory works in Terminal and Chat mode for Claude Code, Kiro and
+Antigravity. Other built-in ACP agents (such as Codex and OpenCode) get shared
+memory in Chat mode (choose Chat in Settings → General); in Terminal mode (the
+default), they run as they do on their own.
 
 Memory works with nothing else installed. Docker adds an optional knowledge
 graph, and Google Chrome lets agents run web tests.
