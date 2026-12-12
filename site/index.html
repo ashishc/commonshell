@@ -158,8 +158,8 @@
     .lead { font-size: clamp(18px, 2vw, 21px); color: var(--muted); max-width: 640px; margin: 0; }
     .actions { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin-top: 30px; }
     .btn { display: inline-block; padding: 12px 20px; border-radius: 8px; font-weight: 600; text-decoration: none; font-size: 16px; }
-    .btn-primary { background: var(--ink); color: #fff; }
-    .btn-primary[aria-disabled="true"] { background: #6b6e76; cursor: not-allowed; }
+    .btn-primary { background: var(--ink); color: #fff; border: 1px solid var(--ink); }
+    .btn-primary[aria-disabled="true"] { background: #6b6e76; border-color: #6b6e76; cursor: not-allowed; }
     .btn-ghost { color: var(--ink); border: 1px solid #c9c9c0; background: var(--surface); }
     .btn-ghost:hover { background: var(--raised); }
     .note { font-size: 14px; color: var(--muted); margin: 0; }
@@ -309,6 +309,8 @@
 
     @media (max-width: 640px) {
       .hero { padding-top: 48px; padding-bottom: 40px; }
+      .actions { flex-direction: column; align-items: stretch; gap: 10px; }
+      .actions .btn { display: block; width: 100%; text-align: center; }
       .hero-shots { padding-right: 40px; }
       .hero-shots { margin-top: 64px; }
       .hero-shots .shot-phone { width: 100px; bottom: 34px; border-width: 4px; border-radius: 16px; }

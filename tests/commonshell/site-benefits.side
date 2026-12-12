@@ -25,7 +25,7 @@
         },
         {
           "command": "executeScript",
-          "target": "const h=document.querySelector('h1').textContent;if(h!=='Stop re-explaining your project to your coding agent.')throw new Error('h1 '+h);const a=[...document.querySelectorAll('.hero .actions a')].map(x=>x.textContent);if(!a.includes('Download for macOS')||!a.includes('Download for Windows'))throw new Error('buttons '+a);const e=document.querySelector('.hero .eyebrow').textContent;if(e!=='Bring your own coding agent · works with Claude Code, Kiro and Antigravity today')throw new Error('eyebrow '+e);const l=document.querySelector('.hero .lead').textContent;if(!/^Commonshell is an open-source desktop app for Mac, Windows and Linux that gives your coding agent a memory you own\\./.test(l)||!/Switch agents, say to Antigravity, and your memory comes with you\\./.test(l))throw new Error('lead '+l);if(document.querySelector('.hero .lead-2'))throw new Error('second hero paragraph');const n=document.querySelector('.hero .note');if(!/^Free preview/.test(n.textContent.trim())||!/macOS 13\\+.*Windows 10 and 11.*Linux.*build from source/.test(n.textContent)||!n.querySelector('a[href=\"#install\"]'))throw new Error('note '+n.textContent);if(document.querySelectorAll('.hero .note').length!==1||document.querySelector('.hero ul.platforms'))throw new Error('platforms and preview are not one line');return 1;",
+          "target": "const h=document.querySelector('h1').textContent;if(h!=='Stop re-explaining your project to your coding agent.')throw new Error('h1 '+h);const btns=[...document.querySelectorAll('.hero .actions a')];const a=btns.map(x=>x.textContent);if(a.join('|')!=='Download for macOS|Download for Windows|See how it works')throw new Error('buttons '+a);if(!btns[0].classList.contains('btn-primary'))throw new Error('first button not primary');const rs=btns.map(b=>b.getBoundingClientRect());if(Math.abs(rs[0].top-rs[1].top)>2||Math.abs(rs[1].top-rs[2].top)>2)throw new Error('desktop buttons not one row '+JSON.stringify(rs.map(r=>r.top)));if(!(rs[0].right<rs[1].left&&rs[1].right<rs[2].left))throw new Error('desktop buttons overlap/order');const e=document.querySelector('.hero .eyebrow').textContent;if(e!=='Bring your own coding agent · works with Claude Code, Kiro and Antigravity today')throw new Error('eyebrow '+e);const l=document.querySelector('.hero .lead').textContent;if(!/^Commonshell is an open-source desktop app for Mac, Windows and Linux that gives your coding agent a memory you own\\./.test(l)||!/Switch agents, say to Antigravity, and your memory comes with you\\./.test(l))throw new Error('lead '+l);if(document.querySelector('.hero .lead-2'))throw new Error('second hero paragraph');const n=document.querySelector('.hero .note');if(!/^Free preview/.test(n.textContent.trim())||!/macOS 13\\+.*Windows 10 and 11.*Linux.*build from source/.test(n.textContent)||!n.querySelector('a[href=\"#install\"]'))throw new Error('note '+n.textContent);if(document.querySelectorAll('.hero .note').length!==1||document.querySelector('.hero ul.platforms'))throw new Error('platforms and preview are not one line');return 1;",
           "value": ""
         },
         {
@@ -103,6 +103,21 @@
           "command": "executeScript",
           "target": "if(window.innerWidth!==390)throw new Error('width '+window.innerWidth);const m=document.querySelector('img.shot-mac').getBoundingClientRect(),p=document.querySelector('img.shot-phone').getBoundingClientRect();if(m.right>390||p.right>390||p.left<0)throw new Error('hero out '+JSON.stringify([m.right,p.left,p.right]));if(!(p.left<m.right&&p.top<m.bottom+30))throw new Error('phone not at lower right');return 1;",
           "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "const box=document.querySelector('.hero .actions'),br=box.getBoundingClientRect(),btns=[...box.querySelectorAll('a')];if(btns.map(b=>b.textContent).join('|')!=='Download for macOS|Download for Windows|See how it works')throw new Error('labels '+btns.map(b=>b.textContent));if(!btns[0].classList.contains('btn-primary'))throw new Error('primary not first');const rs=btns.map(b=>b.getBoundingClientRect());for(let i=0;i<rs.length;i++){const r=rs[i],cs=getComputedStyle(btns[i]);if(Math.abs(r.width-br.width)>1.5)throw new Error('width mismatch '+i+' '+r.width+' vs '+br.width);if(Math.abs(r.left-br.left)>1.5||r.left<0||r.right>window.innerWidth)throw new Error('bounds '+i);if(cs.textAlign!=='center')throw new Error('align '+cs.textAlign);if(Math.abs(r.height-rs[0].height)>2||r.height>60)throw new Error('height/wrap '+i+' '+r.height);if(i>0&&!(rs[i-1].bottom<r.top))throw new Error('overlap '+i);}return 1;",
+          "value": ""
+        },
+        {
+          "command": "executeAsyncScript",
+          "target": "const done=arguments[arguments.length-1];const f=document.createElement('iframe');f.style.cssText='position:fixed;left:0;top:0;width:320px;height:568px;border:0;visibility:hidden';f.src='/';f.onload=()=>{try{const d=f.contentDocument,w=f.contentWindow;if(w.innerWidth!==320)throw new Error('w '+w.innerWidth);const box=d.querySelector('.hero .actions'),br=box.getBoundingClientRect(),btns=[...box.querySelectorAll('a')];if(btns.length!==3)throw new Error('count '+btns.length);if(!btns[0].classList.contains('btn-primary'))throw new Error('primary not first');const rs=btns.map(b=>b.getBoundingClientRect());for(let i=0;i<rs.length;i++){const r=rs[i];if(Math.abs(r.width-br.width)>1.5)throw new Error('320 width '+i+' '+r.width+' vs '+br.width);if(r.left<0||r.right>w.innerWidth)throw new Error('320 bounds '+i);if(Math.abs(r.height-rs[0].height)>2||r.height>60)throw new Error('320 wrap '+i+' '+r.height);if(i>0&&!(rs[i-1].bottom<r.top))throw new Error('320 overlap '+i);}f.remove();done('ok');}catch(e){f.remove();done(String(e));}};document.body.appendChild(f);",
+          "value": "narrow"
+        },
+        {
+          "command": "assert",
+          "target": "narrow",
+          "value": "ok"
         },
         {
           "command": "executeScript",
