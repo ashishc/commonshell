@@ -90,6 +90,31 @@ check(re.search(r"relay[^.]*can't read", text) is not None, "says the relay can'
 check(re.search(r"own Claude login[^.]*\.[^.]*separate Anthropic API key|own Claude login[^.]*separate Anthropic API key", text) is not None,
       "agent tasks use the user's own Claude login, no separate API key")
 
+# Browser Link Chrome extension section checks
+EXT_GH = "https://github.com/ashishc/commonshell/tree/main/apps/browser-extension"
+ext_m = re.search(r'<section[^>]*id="browser-link"[^>]*>(.*?)</section>', src, re.S)
+check(ext_m is not None, "has #browser-link section")
+ext_text = re.sub(r"<[^>]+>", " ", ext_m.group(1)) if ext_m else ""
+check("Commonshell Browser Link" in ext_text, "extension section names Commonshell Browser Link")
+check(re.search(r"Chrome extension", ext_text, re.I) is not None, "extension section says Chrome extension")
+for kw in ("navigate", "click", "type", "screenshot", "record", "end-to-end encrypted", ".side", "pass/fail", "open source"):
+    check(re.search(re.escape(kw), ext_text, re.I) is not None, f"extension section mentions {kw!r}")
+check(any(h == EXT_GH for _, h in p.links), "extension links to apps/browser-extension on GitHub")
+check("Get it from GitHub" in ext_text, "extension wording says Get it from GitHub")
+check(not re.search(r"chromewebstore\.google\.com|chrome\.google\.com/webstore", src, re.I),
+      "no invented Chrome Web Store link")
+
+# About section checks
+about_m = re.search(r'<section[^>]*id="about"[^>]*>(.*?)</section>', src, re.S)
+check(about_m is not None, "has #about section")
+about_text = re.sub(r"<[^>]+>", " ", about_m.group(1)) if about_m else ""
+for kw in ("Ashish Chaudhari", "Austin, Texas", "software engineer", "AI", "Commonshell", "tests that must pass", "privacy by design", "no hosted API", "OpenAloud"):
+    check(kw in about_text, f"About section mentions {kw!r}")
+check(any(h in ("https://openaloud.com/", "https://openaloud.com") for _, h in p.links), "About links to openaloud.com")
+check(len(re.findall(r"OpenAloud", about_text)) == 1, "About mentions OpenAloud once")
+check(not re.search(r"\b(visa|green card|h-?1b|salary|compensation|wife|husband|kids|children)\b", about_text, re.I),
+      "About contains no sensitive personal details")
+
 # SEO metadata checks
 title = "".join(p._title).strip()
 desc = p.meta_name.get("description", "")
@@ -130,8 +155,10 @@ for t in ("WebSite", "SoftwareApplication", "Organization", "FAQPage"):
 org = by_type["Organization"]
 check(GH in org.get("sameAs", []), "JSON-LD Organization links GitHub in sameAs")
 check(org.get("email") == MAIL, "JSON-LD Organization has contact email")
+check((org.get("founder") or {}).get("name") == "Ashish Chaudhari", "JSON-LD Organization names founder Ashish Chaudhari")
 sw = by_type["SoftwareApplication"]
 check(bool(sw.get("softwareVersion")) and bool(sw.get("license")) and bool(sw.get("image")), "JSON-LD SoftwareApplication has version, license, image")
+check(any("Browser Link" in f for f in sw["featureList"]), "JSON-LD SoftwareApplication featureList includes Browser Link")
 check(not any(false.search(f) for f in sw["featureList"]), "JSON-LD feature list makes no false claim")
 faq = by_type["FAQPage"]
 ans = {q["name"]: q["acceptedAnswer"]["text"] for q in faq["mainEntity"]}

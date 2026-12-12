@@ -66,6 +66,7 @@
           "Research reuse with fetch date and source",
           "Task plans with status and attempts",
           "Browser and mobile tests in Selenium IDE format",
+          "Commonshell Browser Link Chrome extension for approved single-tab agent access and live Selenium .side web tests",
           "Phone web app access through an end-to-end encrypted relay"
         ]
       },
@@ -76,6 +77,7 @@
         "url": "https://commonshell.com/",
         "logo": "https://commonshell.com/icon-192.png",
         "email": "mailto:ashish@commonshell.com",
+        "founder": { "@type": "Person", "name": "Ashish Chaudhari" },
         "sameAs": ["https://github.com/ashishc/commonshell"]
       },
       {
@@ -220,6 +222,15 @@
     .crypto strong { display: block; margin-bottom: 4px; }
     .crypto span { color: var(--muted); font-size: 15px; }
     .crypto code { font-size: 13.5px; }
+    .ext-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; margin: 0; padding: 0; list-style: none; }
+    .ext-cards li { border: 1px solid var(--line); border-radius: 12px; padding: 18px 20px; background: var(--surface); }
+    .ext-cards strong { display: block; margin-bottom: 6px; font-size: 16.5px; }
+    .ext-cards span { color: var(--muted); font-size: 15px; }
+    .ext-cards code { font-size: 13.5px; }
+    .about-body { max-width: 720px; }
+    .about-body p { margin: 0 0 16px; color: var(--muted); font-size: 17px; }
+    .about-body p:last-child { margin-bottom: 0; }
+    .about-body strong { color: var(--ink); }
     .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 14px; margin: 0 0 32px; }
     .stats div { border: 1px solid var(--line); border-radius: 12px; padding: 16px 18px; background: var(--surface); }
     .stats b { display: block; font-size: 28px; line-height: 1.15; letter-spacing: -0.01em; }
@@ -463,6 +474,20 @@
       </ol>
     </section>
 
+    <section class="wrap block" id="browser-link" aria-labelledby="browser-link-h">
+      <p class="kicker">Chrome extension</p>
+      <h2 id="browser-link-h">Commonshell Browser Link: let an AI agent use one tab you approve.</h2>
+      <p class="sub">A free, open-source Chrome extension that lets an AI agent navigate, click, type, take screenshots and record steps in one browser tab you approve, over an end-to-end encrypted link through a relay that can't read the traffic.</p>
+      <ul class="ext-cards" aria-label="What Commonshell Browser Link does">
+        <li><strong>One tab, only after you approve</strong><span>Every session asks first, names who is asking, and lets you pick the single tab it may use. It can't see your other tabs, and you can stop a run at any time from the popup.</span></li>
+        <li><strong>Live Selenium <code>.side</code> tests</strong><span>Run Selenium <code>.side</code> web tests in Chrome with live pass/fail status for each step in the popup, or in a background tab while you keep working. Click Record to show a stuck agent the steps yourself.</span></li>
+        <li><strong>End-to-end encrypted link</strong><span>Connects with your browser's own Ed25519 key over QUIC and TLS 1.3 through an encrypted relay that can't read what it forwards. Works with Commonshell and any MCP client via <code>commonshell-browser-mcp</code>.</span></li>
+      </ul>
+      <div class="actions" style="margin-top:24px">
+        <a class="btn btn-ghost" href="https://github.com/ashishc/commonshell/tree/main/apps/browser-extension">Get it from GitHub</a>
+      </div>
+      <p class="note" style="margin-top:12px">Free and open source (Apache 2.0) · Source in <a href="https://github.com/ashishc/commonshell/tree/main/apps/browser-extension">apps/browser-extension on GitHub</a> · Load unpacked in Chrome 116 or later</p>
+    </section>
 
     <section class="wrap block" aria-labelledby="privacy-h">
       <div class="privacy">
@@ -539,6 +564,16 @@
       <p class="note" style="margin-top:8px"><strong>Windows (early build):</strong> run <a href="https://dl.commonshell.com/windows/Commonshell_0.1.4_x64-setup.exe">Commonshell_0.1.4_x64-setup.exe</a>. It installs for your user only, with no admin rights needed. The installer isn't code-signed yet, so Windows SmartScreen may warn you: click More info, then Run anyway. SHA-256: <code style="word-break:break-all">16a2e78155b530c737ca5a827a6a59b37f4682c3aae4b004eb29982daac6f6df</code></p>
     </section>
 
+    <section class="wrap block" id="about" aria-labelledby="about-h">
+      <p class="kicker">About</p>
+      <h2 id="about-h">Made by Ashish Chaudhari in Austin, Texas.</h2>
+      <div class="about-body">
+        <p><strong>Ashish Chaudhari</strong> is a software engineer based in Austin, Texas. He builds tools that help people use AI effectively, with Commonshell — local-first learning memory and an agent on your desktop — as the main one.</p>
+        <p>He ships fast with AI and cares about the details: tests that must pass before code lands, privacy by design, and no hosted API where it is not needed.</p>
+        <p>He also built <a href="https://openaloud.com/" rel="noopener">OpenAloud</a>, an app that reads your books aloud in natural on-device voices.</p>
+      </div>
+    </section>
+
     <section class="wrap final" id="download" aria-labelledby="final-h">
       <h2 id="final-h">Read the research before you decide.</h2>
       <p class="sub" style="margin-bottom:24px">We measure what coding agents spend and what they save. In our first testing paper, a saved test script cut the tokens of each regression run 3.8 times. We're also measuring whether memory makes agents faster and more reliable. We publish the method and the results, including the ones that show no gain so far.</p>
@@ -553,7 +588,7 @@
   <footer class="site">
     <div class="wrap">
       <span>© 2026 Commonshell</span>
-      <span><a href="/research/">Research</a> · <a href="/docs/mcp/">MCP API</a> · <a href="https://github.com/ashishc/commonshell">GitHub</a></span>
+      <span><a href="/research/">Research</a> · <a href="/docs/mcp/">MCP API</a> · <a href="#browser-link">Browser Link</a> · <a href="#about">About</a> · <a href="https://github.com/ashishc/commonshell">GitHub</a></span>
       <span>Contact and security reports: <a href="mailto:ashish@commonshell.com">ashish@commonshell.com</a></span>
     </div>
   </footer>

@@ -1,0 +1,88 @@
+{
+  "version": "2.0",
+  "name": "Commonshell site Browser Link extension and About",
+  "url": "http://127.0.0.1:4317",
+  "tests": [
+    {
+      "name": "EA-1 desktop Browser Link extension and About at 1280x900",
+      "commands": [
+        {
+          "command": "open",
+          "target": "/",
+          "value": "",
+          "id": "EA1-0"
+        },
+        {
+          "command": "setWindowSize",
+          "target": "1280x900",
+          "value": "",
+          "id": "EA1-1"
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=#browser-link",
+          "value": "10000",
+          "id": "EA1-2"
+        },
+        {
+          "command": "executeScript",
+          "target": "const s=document.querySelector('#browser-link');const t=s.textContent;for(const w of ['Commonshell Browser Link','Chrome extension','navigate','click','type','screenshots','record','end-to-end encrypted','can\\'t read','.side','pass/fail','open source','Get it from GitHub'])if(!t.toLowerCase().includes(w.toLowerCase()))throw new Error('missing '+w);const a=s.querySelector('a.btn[href=\"https://github.com/ashishc/commonshell/tree/main/apps/browser-extension\"]');if(!a||a.textContent.trim()!=='Get it from GitHub')throw new Error('cta link');if(/chromewebstore\\.google\\.com|chrome\\.google\\.com\\/webstore/i.test(document.documentElement.innerHTML))throw new Error('invented store link');return 1;",
+          "value": "",
+          "id": "EA1-3",
+          "comment": "1 S1, S2: Browser Link extension copy and GitHub link, no invented store link"
+        },
+        {
+          "command": "executeScript",
+          "target": "const li=[...document.querySelectorAll('#browser-link ul.ext-cards > li')];if(li.length!==3)throw new Error('cards '+li.length);const r=li.map(x=>x.getBoundingClientRect());if(Math.abs(r[0].top-r[1].top)>2||Math.abs(r[1].top-r[2].top)>2)throw new Error('not one row');if(!(r[0].right<=r[1].left&&r[1].right<=r[2].left))throw new Error('not side by side');if(document.documentElement.scrollWidth>window.innerWidth)throw new Error('sideways '+document.documentElement.scrollWidth);return 1;",
+          "value": "",
+          "id": "EA1-4",
+          "comment": "2 S5: 3 extension cards side by side, no sideways scroll"
+        },
+        {
+          "command": "executeScript",
+          "target": "const s=document.querySelector('#about');const t=s.textContent;for(const w of ['Ashish Chaudhari','Austin, Texas','software engineer','use AI effectively','Commonshell','ships fast with AI','tests that must pass','privacy by design','no hosted API','OpenAloud','on-device voices'])if(!t.includes(w))throw new Error('missing '+w);const a=s.querySelector('a[href=\"https://openaloud.com/\"]');if(!a||a.textContent.trim()!=='OpenAloud')throw new Error('openaloud link');if((t.match(/OpenAloud/g)||[]).length!==1)throw new Error('openaloud count');if(/\\b(visa|green card|h-?1b|salary|compensation|wife|husband|kids|children)\\b/i.test(t))throw new Error('sensitive');return 1;",
+          "value": "",
+          "id": "EA1-5",
+          "comment": "3 S3, S4: About section content, OpenAloud link, no sensitive details"
+        }
+      ]
+    },
+    {
+      "name": "EA-2 phone Browser Link extension and About at 390x844 (run with --mobile)",
+      "commands": [
+        {
+          "command": "open",
+          "target": "/",
+          "value": "",
+          "id": "EA2-0"
+        },
+        {
+          "command": "setWindowSize",
+          "target": "390x844",
+          "value": "",
+          "id": "EA2-1"
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=#about",
+          "value": "10000",
+          "id": "EA2-2"
+        },
+        {
+          "command": "executeScript",
+          "target": "if(window.innerWidth!==390)throw new Error('width '+window.innerWidth);const ul=document.querySelector('#browser-link ul.ext-cards'),ur=ul.getBoundingClientRect();let prev=-1;for(const li of ul.children){const r=li.getBoundingClientRect();if(Math.abs(r.width-ur.width)>1)throw new Error('card not full width');if(r.top<prev)throw new Error('cards not stacked');prev=r.bottom-1;}return 1;",
+          "value": "",
+          "id": "EA2-3",
+          "comment": "1 S5: extension cards stack full width"
+        },
+        {
+          "command": "executeScript",
+          "target": "const a=document.querySelector('#about a[href=\"https://openaloud.com/\"]');a.scrollIntoView();const r=a.getBoundingClientRect();if(r.width===0||r.left<0||r.right>window.innerWidth)throw new Error('openaloud link '+r.left+'-'+r.right);if(document.documentElement.scrollWidth>window.innerWidth)throw new Error('sideways '+document.documentElement.scrollWidth);return 1;",
+          "value": "",
+          "id": "EA2-4",
+          "comment": "2 S5: About and OpenAloud link fit viewport with no sideways scroll"
+        }
+      ]
+    }
+  ]
+}
