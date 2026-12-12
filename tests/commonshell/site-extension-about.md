@@ -7,10 +7,10 @@ Static checks of the same page: `site/index.test.sh`.
 Specs:
 - **S1:** `#browser-link` presents the Commonshell Browser Link Chrome extension: lets an AI agent use one browser tab you approve (navigate, click, type, screenshot, record) over an end-to-end encrypted link through a relay that can't read the traffic, and runs Selenium `.side` web tests with live pass/fail.
 - **S2:** `#browser-link` describes the extension as free and open source, links to `https://github.com/ashishc/commonshell/tree/main/apps/browser-extension` ("Get it from GitHub"), and has no invented Chrome Web Store link.
-- **S3:** `#about` leads with the mission line ("Commonshell builds tools that support the work you care about. AI is good at building, but solid tests and a strong foundation are what raise the quality game."), then Commonshell as a platform for building high-quality products while burning fewer tokens and sharing knowledge across the team, with "Bring your own coding agent" (Claude Code or Kiro); invites suggestions and pull requests for bug fixes on GitHub, then a short line on Ashish Chaudhari, a software engineer in Austin, Texas, whose name links `https://www.linkedin.com/in/ashishpc/` (the only LinkedIn link on the page, used once).
+- **S3:** `#about` leads with the mission line ("Commonshell builds tools that support the work you care about. AI is good at building, but solid tests and a strong foundation are what raise the quality game."), then Commonshell as a platform for building high-quality products while burning fewer tokens and sharing knowledge across the team, with "Bring your own coding agent" (Claude Code, Kiro or Antigravity); invites suggestions and pull requests for bug fixes on GitHub, then a short line on Ashish Chaudhari, a software engineer in Austin, Texas, whose name links `https://www.linkedin.com/in/ashishpc/` (the only LinkedIn link on the page, used once).
 - **S4:** `#about` includes one line mentioning OpenAloud as another app of his ("reads your books aloud in natural on-device voices") with a link to `https://openaloud.com/`, and contains no sensitive personal details.
 - **S6:** `#browser-link` makes clear it runs Selenium `.side` web tests remotely, from anywhere, with live pass/fail (heading, intro and a card).
-- **S7:** The hero and `#how` say "bring your own coding agent": Commonshell works with the agent you already use, Claude Code or Kiro.
+- **S7:** The hero and `#how` say "bring your own coding agent": Commonshell works with the agent you already use, Claude Code, Kiro or Antigravity.
 - **S5:** Both sections lay out cleanly on desktop (3 extension cards in a row at 1280x900) and phone (cards stacked full width at 390x844, no sideways scroll, footer links inside window).
 
 ## EA-1. Desktop at 1280x900
@@ -21,7 +21,7 @@ Specs:
 | 2 | S5 | Inspect `.ext-cards` layout at 1280x900. | 3 cards laid out side by side on one row inside the viewport, with no sideways scroll. | pass |
 | 3 | S3, S4 | Inspect `#about`. | Heading "Our mission: raise the quality game."; the first paragraph is the mission and includes "Commonshell builds tools that support the work you care about."; it then says Commonshell makes it easy to build high-quality products while burning fewer tokens and sharing knowledge across the team, and "Bring your own coding agent"; "Suggestions and pull requests for bug fixes are welcome on GitHub" links the GitHub repo; the name "Ashish Chaudhari" links `https://www.linkedin.com/in/ashishpc/`, the only LinkedIn link on the page; the byline names Ashish Chaudhari, software engineer, Austin, Texas, after the mission; OpenAloud mentioned once with a link to `https://openaloud.com/`; no sensitive personal details. | pass |
 | 4 | S6 | Read `#browser-link` heading, intro and cards. | Heading mentions running web tests remotely; intro says "run Selenium .side web tests remotely, from anywhere, with live pass/fail"; a "Remote .side tests, live pass/fail" card says tests run remotely with live pass/fail. | pass |
-| 5 | S7 | Read the hero and `#how`. | Both say "Bring your own coding agent" and name Claude Code and Kiro. | pass |
+| 5 | S7 | Read the hero and `#how`. | Both say "Bring your own coding agent" and name Claude Code, Kiro and Antigravity. | pass |
 
 ## EA-2. Phone at 390x844 (run with `--mobile`)
 

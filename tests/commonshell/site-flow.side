@@ -76,7 +76,7 @@
           "id": "e603f544-7967-44a0-a21a-d83e060f315d",
           "comment": "6",
           "command": "executeScript",
-          "target": "if(document.querySelector('#extensions'))throw new Error('extensions section still there');if(/sell it/.test(document.body.textContent))throw new Error('sell it');const tile=[...document.querySelectorAll('#features ul.features li')].find(l=>l.querySelector('strong').textContent==='Custom agents');if(!tile)throw new Error('no Custom agents tile');for(const w of ['New menu','Claude Code or Kiro','planned'])if(!tile.textContent.includes(w))throw new Error('tile missing '+w);return 1;",
+          "target": "if(document.querySelector('#extensions'))throw new Error('extensions section still there');if(/sell it/.test(document.body.textContent))throw new Error('sell it');const tile=[...document.querySelectorAll('#features ul.features li')].find(l=>l.querySelector('strong').textContent==='Custom agents');if(!tile)throw new Error('no Custom agents tile');for(const w of ['New menu','Claude Code, Kiro or Antigravity','planned'])if(!tile.textContent.includes(w))throw new Error('tile missing '+w);return 1;",
           "targets": [],
           "value": ""
         },

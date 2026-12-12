@@ -21,7 +21,7 @@ Specs (since the repository went public on 2026-12-09):
 | 2 | S2 | Look at `header nav` and `footer`. | Each has an `a` to `https://github.com/ashishc/commonshell` reading "GitHub". | pass |
 | 3 | S3 | Look at the footer. | It reads "Contact and security reports:" followed by a `mailto:ashish@commonshell.com` link. | pass |
 | 4 | S4 | Read the Phone access tile and the "Step away" benefit. | Both say "end-to-end encrypted; the relay can't read it"; the body text has no "no server", "straight to/between" or "directly". | pass |
-| 5 | S5 | Read the privacy list and the "Is Claude Code or Kiro included?" answer. | Both say "own Claude login" and "separate Anthropic API key". | pass |
+| 5 | S5 | Read the privacy list and the "Is Claude Code, Kiro or Antigravity included?" answer. | Both say "own Claude login" and "separate Anthropic API key"; the FAQ also says "Google account for Antigravity". | pass |
 | 6 | S6 | Inspect `.hero a.oss-badge` and `.hero .lead` at 1280x900. | `.oss-badge` is visible above the `h1` and inside the fold (`top >= 0`, `bottom <= 900`), links to `https://github.com/ashishc/commonshell`, reads "Open source · Apache 2.0 · GitHub →", and `.hero .lead` mentions "open-source". | pass |
 | 7 | S7 | Read the body text, `.hero .lead`, `.hero p.platforms-line`, `#how`, `#install` and the FAQ. | No "your Mac"/"the Mac" and no "Linux is not supported"; the lead says "Mac, Windows and Linux"; the platform list names macOS, Windows and Linux and ends above 900px; `#how` shows Ctrl+Shift+T; `#install` has an h3 "Linux"; the FAQ asks "Which platforms does it run on?". | pass |
 
