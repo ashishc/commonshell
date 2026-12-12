@@ -318,6 +318,27 @@ const CAPTURE_SCRIPT: &str = "if (!window.__cs) { window.__cs = []; \
 const NETWORK_SCRIPT: &str = "return performance.getEntriesByType('resource').concat(performance.getEntriesByType('navigation')) \
     .filter(e => e.responseStatus >= 400).map(e => e.responseStatus + ' ' + e.name);";
 
+/// Clear an editable web `<input>` or `<textarea>` through its prototype `value`
+/// setter and dispatch `input` + `change` so controlled frameworks (React's
+/// `_valueTracker`) see the empty value. W3C WebDriver's `/element/{id}/clear`
+/// assigns `el.value = ""` directly, updating React's tracker before events fire
+/// so `onChange` is skipped and any re-render before `send_keys` restores the
+/// old value. Returns `false` for other elements (contenteditable, file,
+/// non-text, disabled, hidden) so the caller falls back to W3C `clear`.
+const CLEAR_WEB_SCRIPT: &str = "const el = arguments[0]; \
+    const win = el.ownerDocument && el.ownerDocument.defaultView; \
+    const nonText = /^(button|checkbox|color|file|hidden|image|radio|range|reset|submit)$/i; \
+    const proto = win && el instanceof win.HTMLTextAreaElement ? win.HTMLTextAreaElement.prototype \
+        : win && el instanceof win.HTMLInputElement && !nonText.test(el.type) ? win.HTMLInputElement.prototype : null; \
+    if (!proto || el.disabled || el.readOnly || (el.validity && el.validity.badInput)) return false; \
+    if (!el.getClientRects().length || (typeof el.checkVisibility === 'function' && !el.checkVisibility({ visibilityProperty: true }))) return false; \
+    if (el.value === '') return true; \
+    el.focus(); \
+    Object.getOwnPropertyDescriptor(proto, 'value').set.call(el, ''); \
+    el.dispatchEvent(new Event('input', { bubbles: true })); \
+    el.dispatchEvent(new Event('change', { bubbles: true })); \
+    return true;";
+
 impl<'a> Runner<'a> {
     pub fn new(wd: &'a Session, base_url: &str, timeout: Duration, shots: &Path) -> Self {
         Self {
@@ -659,6 +680,11 @@ impl<'a> Runner<'a> {
         Ok(enabled && (native || wd.attribute(el, "readonly").await?.is_none()))
     }
 
+    async fn clear_web(wd: &Session, el: &Element) -> Result<bool> {
+        let cleared = wd.execute(CLEAR_WEB_SCRIPT, vec![Session::element_arg(el)]).await?;
+        Ok(cleared.as_bool().unwrap_or(false))
+    }
+
     /// The screen (native) or viewport (page) size, for swipes.
     async fn viewport(&self) -> Result<(i64, i64)> {
         if self.native() {
@@ -741,7 +767,9 @@ impl<'a> Runner<'a> {
                 self.with_element(cmd, &target, |el| {
                     let text = text.clone();
                     async move {
-                        wd.clear(&el).await?;
+                        if native || !Self::clear_web(wd, &el).await? {
+                            wd.clear(&el).await?;
+                        }
                         wd.send_keys(&el, &text).await
                     }
                 })
@@ -1277,5 +1305,37 @@ mod tests {
         assert_eq!(option, vec![json!({"using": "xpath", "value": ".//option[normalize-space(.)='Large']"})]);
         // A page swipe is sized from the viewport, not the window.
         assert!(fake.bodies("GET", "/window/rect").is_empty());
+    }
+
+    #[tokio::test]
+    async fn web_type_clears_controlled_inputs_via_prototype_setter_with_fallback() {
+        // When CLEAR_WEB_SCRIPT handles an <input>/<textarea> (returns true), skip W3C /clear
+        // so React's _valueTracker isn't bypassed, then send_keys.
+        let fake = FakeWebDriver::start(|method, path, body| match (method, path) {
+            ("POST", "/execute/sync") if body["script"] == CLEAR_WEB_SCRIPT => Some(json!(true)),
+            _ => None,
+        });
+        let out = run_on(&fake, Mode::Web, &[("type", "css=[data-testid=files-search]", "secure")]).await;
+        assert!(out.passed, "{:?}", out.first_failure());
+        let clear_scripts: Vec<_> = fake
+            .bodies("POST", "/execute/sync")
+            .into_iter()
+            .filter(|b| b["script"] == CLEAR_WEB_SCRIPT)
+            .collect();
+        assert_eq!(clear_scripts.len(), 1);
+        assert_eq!(clear_scripts[0]["args"], json!([{ELEMENT: "e1"}]));
+        assert!(fake.bodies("POST", "/element/e1/clear").is_empty());
+        assert_eq!(fake.bodies("POST", "/element/e1/value"), vec![json!({"text": "secure"})]);
+
+        // When CLEAR_WEB_SCRIPT returns false (contenteditable, file, disabled, hidden),
+        // fall back to W3C /clear before send_keys.
+        let fallback = FakeWebDriver::start(|method, path, body| match (method, path) {
+            ("POST", "/execute/sync") if body["script"] == CLEAR_WEB_SCRIPT => Some(json!(false)),
+            _ => None,
+        });
+        let out = run_on(&fallback, Mode::Web, &[("type", "css=.cm-content", "hello")]).await;
+        assert!(out.passed, "{:?}", out.first_failure());
+        assert_eq!(fallback.bodies("POST", "/element/e1/clear").len(), 1);
+        assert_eq!(fallback.bodies("POST", "/element/e1/value"), vec![json!({"text": "hello"})]);
     }
 }
