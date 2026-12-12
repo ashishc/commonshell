@@ -6,6 +6,8 @@ another page. Run from anywhere: python3 -I scripts/site-seo.test.py
 """
 import contextlib, importlib.util, io, os, shutil, sys, tempfile
 
+sys.dont_write_bytecode = True
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 spec = importlib.util.spec_from_file_location("site_seo", os.path.join(HERE, "site-seo.py"))
 seo = importlib.util.module_from_spec(spec)
@@ -65,5 +67,36 @@ with tempfile.TemporaryDirectory() as tmp:
     open(mf, "w").write(t.replace('content="noindex, nofollow"', 'content="index, follow"'))
     ok, out = run_check(site)
     check(not ok and "unlisted but not noindex" in out, "/muse/ without noindex fails the check")
+    open(mf, "w").write(t)
+
+    og = os.path.join(site, "og", "commonshell.png")
+    og_bytes = open(og, "rb").read()
+    os.remove(og)
+    ok, out = run_check(site)
+    check(not ok and "og:image missing on disk" in out, "missing og:image asset fails the check")
+    open(og, "wb").write(og_bytes)
+
+    open(home, "w").write(orig.replace('width="1320" height="1200"', 'width="1200" height="1320"'))
+    ok, out = run_check(site)
+    check(not ok and "!= actual 1320x1200" in out, "swapped img width/height attributes fail the check")
+    open(home, "w").write(orig)
+
+    open(home, "w").write(orig.replace("<h2 id=\"team-h\">", "<h4 id=\"team-h\">").replace("</h2>", "</h4>", 1))
+    ok, out = run_check(site)
+    check(not ok and "skipped heading level" in out, "skipped heading level fails the check")
+    open(home, "w").write(orig)
+
+    rb = os.path.join(site, "robots.txt")
+    rb_orig = open(rb).read()
+    open(rb, "w").write(rb_orig + "\nDisallow: /muse/\n")
+    ok, out = run_check(site)
+    check(not ok and "must not disallow unlisted /muse/" in out, "disallowing unlisted /muse/ in robots.txt fails the check")
+    open(rb, "w").write(rb_orig)
+
+    sm_orig = open(sm).read()
+    open(sm, "w").write(sm_orig.replace("2026-12-11", "not-a-date", 1))
+    ok, out = run_check(site)
+    check(not ok and "missing/invalid <lastmod>" in out, "invalid sitemap <lastmod> fails the check")
+    open(sm, "w").write(sm_orig)
 
 sys.exit(1 if fail else 0)

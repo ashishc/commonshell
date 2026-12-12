@@ -4,8 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Commonshell: the coding agent that remembers what worked</title>
-  <meta name="description" content="A coding agent that remembers what worked on your project. Commonshell runs Claude Code on your Mac and gives each session what the last one learned.">
-  <meta name="keywords" content="Commonshell, AI coding agent, Claude Code, agent memory, learning memory, task agent, macOS, local-first, web testing, Selenium IDE">
+  <meta name="description" content="Commonshell gives Claude Code and Kiro local-first learning memory on your Mac, saved UI tests, and phone access through an end-to-end encrypted relay.">
   <meta name="author" content="Commonshell">
   <meta name="robots" content="index, follow, max-image-preview:large">
   <meta name="theme-color" content="#fafaf7">
@@ -17,39 +16,57 @@
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="Commonshell">
   <meta property="og:title" content="Commonshell: the coding agent that remembers what worked">
-  <meta property="og:description" content="A coding agent that remembers what worked on your project. For software builders who use Claude Code on a Mac.">
+  <meta property="og:description" content="Commonshell gives Claude Code and Kiro local-first learning memory on your Mac, saved UI tests, and phone access through an end-to-end encrypted relay.">
   <meta property="og:url" content="https://commonshell.com/">
   <meta property="og:image" content="https://commonshell.com/og/commonshell.png">
+  <meta property="og:image:type" content="image/png">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Commonshell desktop app showing a coding agent session recalling earlier project learnings">
   <meta property="og:locale" content="en_US">
 
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="Commonshell: the coding agent that remembers what worked">
-  <meta name="twitter:description" content="A coding agent that remembers what worked on your project. For software builders who use Claude Code on a Mac.">
+  <meta name="twitter:description" content="Commonshell gives Claude Code and Kiro local-first learning memory on your Mac, saved UI tests, and phone access through an end-to-end encrypted relay.">
   <meta name="twitter:image" content="https://commonshell.com/og/commonshell.png">
+  <meta name="twitter:image:alt" content="Commonshell desktop app showing a coding agent session recalling earlier project learnings">
 
   <script type="application/ld+json">
   {
     "@context": "https://schema.org",
     "@graph": [
       {
+        "@type": "WebSite",
+        "@id": "https://commonshell.com/#website",
+        "name": "Commonshell",
+        "url": "https://commonshell.com/",
+        "description": "Commonshell gives Claude Code and Kiro local-first learning memory on your Mac, saved UI tests, and phone access through an end-to-end encrypted relay.",
+        "inLanguage": "en",
+        "publisher": { "@id": "https://commonshell.com/#organization" }
+      },
+      {
         "@type": "SoftwareApplication",
         "@id": "https://commonshell.com/#software",
         "name": "Commonshell",
         "applicationCategory": "DeveloperApplication",
         "applicationSubCategory": "AI coding agent",
+        "softwareVersion": "0.1.4",
         "operatingSystem": "macOS 13 or later, Windows 10 (version 1809 or later) or Windows 11",
-        "description": "A local-first AI coding agent for macOS. It runs Claude Code in tabs and recalls learnings from earlier sessions.",
+        "description": "A local-first desktop app for macOS and Windows that runs Claude Code or Kiro in session tabs, recalls learnings from earlier sessions, and pairs with your phone through an end-to-end encrypted relay.",
         "url": "https://commonshell.com/",
+        "downloadUrl": "https://dl.commonshell.com/mac/Commonshell_0.1.4_universal.dmg",
+        "image": "https://commonshell.com/og/commonshell.png",
+        "screenshot": "https://commonshell.com/img/app-desktop.png",
+        "license": "https://www.apache.org/licenses/LICENSE-2.0",
+        "sameAs": "https://github.com/ashishc/commonshell",
         "publisher": { "@id": "https://commonshell.com/#organization" },
         "featureList": [
-          "Claude Code session tabs",
+          "Claude Code and Kiro session tabs",
           "Learning memory recalled at the start of each session",
           "Research reuse with fetch date and source",
           "Task plans with status and attempts",
-          "Browser web tests in Selenium IDE format",
-          "Phone access through an end-to-end encrypted relay"
+          "Browser and mobile tests in Selenium IDE format",
+          "Phone web app access through an end-to-end encrypted relay"
         ]
       },
       {
@@ -57,20 +74,23 @@
         "@id": "https://commonshell.com/#organization",
         "name": "Commonshell",
         "url": "https://commonshell.com/",
-        "logo": "https://commonshell.com/icon-192.png"
+        "logo": "https://commonshell.com/icon-192.png",
+        "email": "mailto:ashish@commonshell.com",
+        "sameAs": ["https://github.com/ashishc/commonshell"]
       },
       {
         "@type": "FAQPage",
+        "@id": "https://commonshell.com/#faq",
         "mainEntity": [
           {
             "@type": "Question",
             "name": "What is Commonshell?",
-            "acceptedAnswer": { "@type": "Answer", "text": "Commonshell is a local-first AI coding agent for macOS by Commonshell. It runs the Claude Code CLI in session tabs and keeps learnings from earlier sessions so the next session starts further along." }
+            "acceptedAnswer": { "@type": "Answer", "text": "A local-first AI coding agent for macOS, made by Commonshell. It runs the Claude Code CLI in session tabs and keeps learnings from earlier sessions, so the next session starts further along." }
           },
           {
             "@type": "Question",
-            "name": "Does Commonshell send my code to Commonshell?",
-            "acceptedAnswer": { "@type": "Answer", "text": "No. Tasks, learnings and project files stay on your Mac under ~/.commonshell. If you join a team, what is learned on your projects syncs with your teammates, end-to-end encrypted; you can turn that off. Usage counts are off unless you turn them on, and never include prompts, code, or file and project names. Claude Code talks to Anthropic under your own account." }
+            "name": "Does it send my code to Commonshell?",
+            "acceptedAnswer": { "@type": "Answer", "text": "No. Tasks, learnings and project files stay on your Mac. If you join a team, what is learned on your projects syncs with your teammates, end-to-end encrypted; you can turn that off. Usage counts are off unless you turn them on, and never include prompts, code, or file and project names. Claude Code talks to Anthropic under your own account." }
           },
           {
             "@type": "Question",
@@ -79,8 +99,13 @@
           },
           {
             "@type": "Question",
-            "name": "Which Macs does Commonshell run on?",
-            "acceptedAnswer": { "@type": "Answer", "text": "macOS 13 or later, on Apple silicon or Intel. An early Windows build is also available for 64-bit Windows 10 (version 1809 or later) and Windows 11." }
+            "name": "Which Macs does it run on?",
+            "acceptedAnswer": { "@type": "Answer", "text": "macOS 13 or later, on Apple silicon or Intel. An early build for 64-bit Windows 10 (version 1809 or later) and Windows 11 is available too. Linux is not supported yet." }
+          },
+          {
+            "@type": "Question",
+            "name": "How is it different from Claude Code on its own?",
+            "acceptedAnswer": { "@type": "Answer", "text": "Claude Code does the work. Commonshell adds the memory around it: what worked, what failed, researched answers with their dates, and tests you can watch. It doesn't replace Claude Code." }
           }
         ]
       }
@@ -297,11 +322,11 @@
 
       <figure class="hero-shots">
         <div class="mac-wrap">
-          <img class="shot-mac" src="/img/app-desktop.png" width="1440" height="757" alt="Commonshell on a Mac: a session recalls the project's test command and last week's fix, then fixes a failing Stripe webhook and saves what it learned">
+          <img class="shot-mac" src="/img/app-desktop.png" width="1440" height="757" fetchpriority="high" alt="Commonshell on a Mac: a session recalls the project's test command and last week's fix, then fixes a failing Stripe webhook and saves what it learned">
           <span class="recall-mark" aria-hidden="true"></span>
           <span class="recall-tag">Remembered from earlier sessions</span>
         </div>
-        <img class="shot-phone" src="/img/app-phone-chat.png" width="780" height="1688" alt="The same session open on a phone, following the Mac">
+        <img class="shot-phone" src="/img/app-phone-chat.png" width="780" height="1688" alt="The same Commonshell session open on a paired phone web app, following the Mac">
         <figcaption>The real app, on a Mac and on a phone, with a sample project. The agent opens by recalling the project's test command and last week's fix.</figcaption>
       </figure>
     </div>
@@ -312,7 +337,7 @@
       <div class="benefits">
         <div class="benefit">
           <div class="benefit-text"><p>When a teammate's agent learns why a test fails, that lesson joins your shared memory graph: each project linked to its topics, and each topic to the lessons learned there. Every teammate's next session starts with it. <a href="https://www.aboutamazon.com/news/aws/aws-context-launches-free-context-graph-creation" rel="noopener">AWS found the same with context graphs</a> (Dec 1, 2026): Amazon's agents found the right dashboard 40% more often, and BBVA's agents went from 54% to 89% accuracy on a loan-risk task.</p><ul><li>The memory graph is kept on your Mac, not in a vendor's cloud</li><li>Only the learnings you choose to share go to your team</li><li>You choose where the encrypted backup goes, such as a folder in iCloud Drive</li></ul></div>
-          <img class="pic-mac pic-card" src="/img/app-graph.png" width="1200" height="1320" loading="lazy" alt="A real memory graph from one Mac: 21 projects, 103 topics and about 500 learnings and research answers, linked">
+          <img class="pic-mac pic-card" src="/img/app-graph.png" width="1320" height="1200" loading="lazy" decoding="async" alt="A real memory graph from one Mac: 21 projects, 103 topics and about 500 learnings and research answers, linked">
         </div>
       </div>
       <ul class="crypto" aria-label="How team sync is encrypted">
@@ -333,9 +358,9 @@
         <div><b>58 s vs 137 s</b><span>per regression run, or 16 s with the runner alone</span></div>
       </div>
       <figure class="devices">
-        <div><img class="dev-web" src="/img/test-web.png" width="1280" height="757" loading="lazy" alt="A web test run in a browser: the app's Write menu, checked by a .side test"><span class="lbl">Web</span></div>
-        <div><img class="dev-phone" src="/img/test-ios.png" width="598" height="1300" loading="lazy" alt="The same app's settings tested on an iOS Simulator through Appium"><span class="lbl">iOS</span></div>
-        <div><img class="dev-phone" src="/img/test-android.png" width="585" height="1300" loading="lazy" alt="The same app's settings tested on an Android emulator through Appium"><span class="lbl">Android</span></div>
+        <div><img class="dev-web" src="/img/test-web.png" width="1280" height="757" loading="lazy" decoding="async" alt="A web test run in a browser: the app's Write menu, checked by a .side test"><span class="lbl">Web</span></div>
+        <div><img class="dev-phone" src="/img/test-ios.png" width="598" height="1300" loading="lazy" decoding="async" alt="The same app's settings tested on an iOS Simulator through Appium"><span class="lbl">iOS</span></div>
+        <div><img class="dev-phone" src="/img/test-android.png" width="585" height="1300" loading="lazy" decoding="async" alt="The same app's settings tested on an Android emulator through Appium"><span class="lbl">Android</span></div>
         <figcaption>Final screens from real passing runs of one app's tests, on the web, an iOS Simulator and an Android emulator. The numbers come from <a href="/research/test-tokens/">our token study</a>, measured on one developer's machine (about 1,500 test cases a month). A team that tests a quarter as much saves about a quarter as much.</figcaption>
       </figure>
     </section>
@@ -354,7 +379,7 @@
               <li>Keep it for yourself or your team, publish it free for everyone, or sell it as a paid extension</li>
             </ul>
           </div>
-          <img class="pic-mac" src="/img/app-new-menu.png" width="1440" height="757" loading="lazy" alt="The New menu with two custom agents, Code reviewer and Test writer">
+          <img class="pic-mac" src="/img/app-new-menu.png" width="1440" height="757" loading="lazy" decoding="async" alt="The New menu with two custom agents, Code reviewer and Test writer">
         </div>
       </div>
     </section>
@@ -405,15 +430,15 @@
       <div class="benefits">
         <div class="benefit">
           <div class="benefit-text"><h3>It starts where the last session stopped</h3><p>Open a tab in a project and the agent already knows its test command, its quirks and last week's fix. No pasting the same notes into every chat.</p><ul><li>Saved as it works, with the date and the reason</li><li>Failures are kept too, so they aren't retried</li></ul></div>
-          <img class="pic-mac" src="/img/app-desktop.png" width="1440" height="757" loading="lazy" alt="A session that begins by recalling the project's learnings">
+          <img class="pic-mac" src="/img/app-desktop.png" width="1440" height="757" loading="lazy" decoding="async" alt="A session that begins by recalling the project's learnings">
         </div>
         <div class="benefit">
           <div class="benefit-text"><h3>See what it learned, and how far to trust it</h3><p>Every learning is listed with how well it has been proven. You decide what's kept, what's shared with your team and what stays private.</p></div>
-          <img class="pic-mac" src="/img/app-memory.png" width="1440" height="757" loading="lazy" alt="The Memory screen: what agents learned, failures remembered and how far to trust each learning">
+          <img class="pic-mac" src="/img/app-memory.png" width="1440" height="757" loading="lazy" decoding="async" alt="The Memory screen: what agents learned, failures remembered and how far to trust each learning">
         </div>
         <div class="benefit">
           <div class="benefit-text"><h3>Step away. Your sessions come with you.</h3><p>Follow a session, answer it or start a new one from your phone, paired with your Mac through an end-to-end encrypted relay. The relay passes the traffic on but can't read it. You get an alert when one is waiting for you.</p></div>
-          <img class="pic-phone" src="/img/app-phone-list.png" width="780" height="1688" loading="lazy" alt="The phone listing the sessions running on the Mac">
+          <img class="pic-phone" src="/img/app-phone-list.png" width="780" height="1688" loading="lazy" decoding="async" alt="The phone listing the sessions running on the Mac">
         </div>
       </div>
     </section>

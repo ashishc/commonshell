@@ -1,4 +1,6 @@
 User-agent: *
 Allow: /
+Disallow: /*.test.
+Disallow: /research/test-tokens/files/form.html
 
 Sitemap: https://commonshell.com/sitemap.xml

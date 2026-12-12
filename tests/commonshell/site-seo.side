@@ -15,6 +15,20 @@
       "commands": [
         {
           "command": "open",
+          "target": "/",
+          "value": "",
+          "id": "c0a",
+          "comment": "case 1 home"
+        },
+        {
+          "command": "executeScript",
+          "target": "var q=function(s){var e=document.querySelector(s);return e?(e.content||e.href):''};var u='https://commonshell.com/';var f=[];if(document.title.length>65)f.push('title len '+document.title.length);var d=q('meta[name=description]');if(d.length<50||d.length>160)f.push('desc len '+d.length);if(q('link[rel=canonical]')!==u)f.push('canonical '+q('link[rel=canonical]'));if(q('meta[property=\"og:url\"]')!==u)f.push('og:url');if(!q('meta[property=\"og:title\"]')||!q('meta[property=\"og:description\"]')||!q('meta[property=\"og:image\"]')||!q('meta[property=\"og:image:alt\"]'))f.push('og');if(q('meta[name=\"twitter:card\"]')!=='summary_large_image'||!q('meta[name=\"twitter:image:alt\"]'))f.push('twitter');if(q('meta[name=robots]').indexOf('index, follow')!==0)f.push('robots');var x=new XMLHttpRequest();x.open('GET','/og/commonshell.png',false);x.send();if(x.status!==200||(x.getResponseHeader('Content-Type')||'').indexOf('image/png')<0)f.push('og img '+x.status+' '+x.getResponseHeader('Content-Type'));var ld=JSON.parse(document.querySelector('script[type=\"application/ld+json\"]').textContent);var ty=(ld['@graph']||[]).map(function(o){return o['@type']});['WebSite','SoftwareApplication','Organization','FAQPage'].forEach(function(k){if(ty.indexOf(k)<0)f.push('no '+k)});if(f.length)throw new Error(f.join('; '));return 1;",
+          "value": "",
+          "id": "c0b",
+          "comment": ""
+        },
+        {
+          "command": "open",
           "target": "/muse/",
           "value": "",
           "id": "c1",
@@ -115,6 +129,20 @@
           "target": "if(innerWidth>500)throw new Error('width '+innerWidth);if(document.documentElement.scrollWidth>innerWidth)throw new Error('sideways '+document.documentElement.scrollWidth);[].forEach.call(document.querySelectorAll('header nav a'),function(a){var r=a.getBoundingClientRect();if(r.right>innerWidth)throw new Error('nav off screen: '+a.textContent+' '+r.right)});return 1;",
           "value": "",
           "id": "c2",
+          "comment": ""
+        },
+        {
+          "command": "open",
+          "target": "/research/memory-for-agents/",
+          "value": "",
+          "id": "c3",
+          "comment": "case 9"
+        },
+        {
+          "command": "executeScript",
+          "target": "if(innerWidth>500)throw new Error('width '+innerWidth);if(document.documentElement.scrollWidth>innerWidth)throw new Error('sideways '+document.documentElement.scrollWidth);[].forEach.call(document.querySelectorAll('header nav a'),function(a){var r=a.getBoundingClientRect();if(r.right>innerWidth)throw new Error('nav off screen: '+a.textContent+' '+r.right)});return 1;",
+          "value": "",
+          "id": "c4",
           "comment": ""
         }
       ]
