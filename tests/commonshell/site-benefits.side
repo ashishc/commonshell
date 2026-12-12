@@ -25,7 +25,7 @@
         },
         {
           "command": "executeScript",
-          "target": "const h=document.querySelector('h1').textContent;if(h!=='Stop re-explaining your project to your coding agent.')throw new Error('h1 '+h);const a=[...document.querySelectorAll('.hero .actions a')].map(x=>x.textContent);if(!a.includes('Download for macOS')||!a.includes('Download for Windows'))throw new Error('buttons '+a);const n=document.querySelector('.hero .note');if(!/^Free preview/.test(n.textContent.trim())||!/your own Claude Code or Kiro account/.test(n.textContent)||!n.querySelector('a[href=\"#install\"]'))throw new Error('note '+n.textContent);return 1;",
+          "target": "const h=document.querySelector('h1').textContent;if(h!=='Stop re-explaining your project to your coding agent.')throw new Error('h1 '+h);const a=[...document.querySelectorAll('.hero .actions a')].map(x=>x.textContent);if(!a.includes('Download for macOS')||!a.includes('Download for Windows'))throw new Error('buttons '+a);const n=document.querySelector('.hero .note');if(!/^Free preview/.test(n.textContent.trim())||!/Bring your own coding agent/.test(n.textContent)||!/with your own account/.test(n.textContent)||!n.querySelector('a[href=\"#install\"]'))throw new Error('note '+n.textContent);return 1;",
           "value": ""
         },
         {
