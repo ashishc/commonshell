@@ -31,6 +31,7 @@ const LIGHT: ITheme = {
  * covered.
  */
 export function TerminalView({ session, active }: { session: SessionInfo; active: boolean }): React.JSX.Element {
+  const rootRef = useRef<HTMLDivElement>(null);
   const hostRef = useRef<HTMLDivElement>(null);
   const termRef = useRef<{ term: Terminal; fit: () => void } | null>(null);
   const id = session.id;
@@ -163,14 +164,19 @@ export function TerminalView({ session, active }: { session: SessionInfo; active
     if (!active) return;
     const t = termRef.current;
     if (!t) return;
-    requestAnimationFrame(() => {
+    const frame = requestAnimationFrame(() => {
       t.fit();
+      // The frame can come late (a busy machine): by then the person may be typing in this
+      // tab's own card (the home-folder box). Leave the focus there.
+      const focused = document.activeElement;
+      if (focused && focused !== document.body && rootRef.current?.contains(focused) && !hostRef.current?.contains(focused)) return;
       t.term.focus();
     });
+    return () => cancelAnimationFrame(frame);
   }, [active, session.mode]);
 
   return (
-    <div className="flex h-full min-h-0 flex-col bg-surface">
+    <div ref={rootRef} className="flex h-full min-h-0 flex-col bg-surface">
       {/* Nothing runs yet, so the card is Commonshell's, not a menu in the terminal. */}
       {session.prompt?.question === HOME_QUESTION && (
         <div className="mx-auto w-full max-w-xl px-4 pt-4">

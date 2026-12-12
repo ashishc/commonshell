@@ -47,8 +47,10 @@ npx playwright test   # UI / E2E critical path
 bash scripts/check-sidefile-tests.sh
 ```
 
-The same checks run on GitHub Actions when your PR opens. Run them locally
-first — it saves you a review round.
+The same checks run on GitHub Actions when your PR opens. Before raising a PR,
+if e2e tests exist covering your change, run them locally and fix any failures.
+Do not raise a PR with failing e2e tests; CI is confirmation, not first
+discovery. Never merge on a lucky re-run — fix flakes at the root.
 
 ## Opening a PR
 
