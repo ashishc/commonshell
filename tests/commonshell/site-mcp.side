@@ -112,7 +112,7 @@
         },
         {
           "command": "executeScript",
-          "target": "const s=document.getElementById('setup').textContent;if(!/Claude Code and Kiro tabs/.test(s))throw new Error('setup');if(!document.getElementById('config').textContent.includes('\"mcp\"'))throw new Error('config');const x=new XMLHttpRequest();x.open('GET','tools.json',false);x.send();if(x.status!==200)throw new Error(x.status);const names=JSON.parse(x.responseText).tools.map(t=>t.name).sort().join();const page=[...document.querySelectorAll('article.tool')].map(a=>a.id).sort().join();if(names!==page)throw new Error('mismatch');return 1;",
+          "target": "const s=document.getElementById('setup').textContent;if(!/Claude Code, Kiro and Antigravity tabs/.test(s))throw new Error('setup');if(!document.getElementById('config').textContent.includes('\"mcp\"'))throw new Error('config');const x=new XMLHttpRequest();x.open('GET','tools.json',false);x.send();if(x.status!==200)throw new Error(x.status);const names=JSON.parse(x.responseText).tools.map(t=>t.name).sort().join();const page=[...document.querySelectorAll('article.tool')].map(a=>a.id).sort().join();if(names!==page)throw new Error('mismatch');return 1;",
           "value": "",
           "id": "c18"
         },

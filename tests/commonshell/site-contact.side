@@ -54,7 +54,7 @@
         },
         {
           "command": "executeScript",
-          "target": "const p=document.querySelector('.privacy').textContent;if(!/own Claude login/.test(p)||!/separate Anthropic API key/.test(p))throw new Error('privacy');const d=[...document.querySelectorAll('.faq details')].find(x=>/Is Claude Code or Kiro included/.test(x.textContent));if(!/own Claude login/.test(d.textContent)||!/separate Anthropic API key/.test(d.textContent))throw new Error('faq');return 1;",
+          "target": "const p=document.querySelector('.privacy').textContent;if(!/own Claude login/.test(p)||!/separate Anthropic API key/.test(p))throw new Error('privacy');const d=[...document.querySelectorAll('.faq details')].find(x=>/Is Claude Code, Kiro or Antigravity included/.test(x.textContent));if(!/own Claude login/.test(d.textContent)||!/Google account for Antigravity/.test(d.textContent)||!/separate Anthropic API key/.test(d.textContent))throw new Error('faq');return 1;",
           "value": "",
           "id": "SC1-7",
           "comment": "5 S5: own Claude login, no separate API key"

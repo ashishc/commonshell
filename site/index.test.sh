@@ -159,8 +159,8 @@ check(re.search(r'<a href="' + re.escape(LI) + r'"[^>]*><strong>Ashish Chaudhari
 # Bring your own coding agent: hero and how-it-works
 how_m = re.search(r'<section[^>]*id="how"[^>]*>(.*?)</section>', src, re.S)
 check("Bring your own coding agent" in hero_html, "hero says bring your own coding agent")
-check(how_m is not None and "Bring your own coding agent: Commonshell works with the one you already use, Claude Code or Kiro" in how_m.group(1),
-      "how-it-works says bring your own coding agent (Claude Code or Kiro)")
+check(how_m is not None and "Bring your own coding agent: Commonshell works with the one you already use, Claude Code, Kiro or Antigravity" in how_m.group(1),
+      "how-it-works says bring your own coding agent (Claude Code, Kiro or Antigravity)")
 check(any(h in ("https://openaloud.com/", "https://openaloud.com") for _, h in p.links), "About links to openaloud.com")
 check(len(re.findall(r"OpenAloud", about_text)) == 1, "About mentions OpenAloud once")
 check(not re.search(r"\b(visa|green card|h-?1b|salary|compensation|wife|husband|kids|children)\b", about_text, re.I),
@@ -236,29 +236,32 @@ check(any("Browser Link" in f for f in sw["featureList"]), "JSON-LD SoftwareAppl
 check(not any(false.search(f) for f in sw["featureList"]), "JSON-LD feature list makes no false claim")
 faq = by_type["FAQPage"]
 ans = {q["name"]: q["acceptedAnswer"]["text"] for q in faq["mainEntity"]}
-check("separate Anthropic API key" in ans.get("Is Claude Code or Kiro included?", ""), "JSON-LD FAQ mentions no separate API key")
+incl_a = ans.get("Is Claude Code, Kiro or Antigravity included?", "")
+check("separate Anthropic API key" in incl_a, "JSON-LD FAQ mentions no separate API key")
+check("Google account for Antigravity" in incl_a and "own Claude login for Claude Code" in incl_a, "JSON-LD FAQ: login per agent (Claude login, Google account for Antigravity)")
 agents_a = ans.get("Which coding agents does it work with?", "")
-check(all(w in agents_a for w in ("Claude Code and Kiro today", "MCP", "planned")), "FAQ: which coding agents (Claude Code and Kiro today, MCP, more planned)")
+check(all(w in agents_a for w in ("Claude Code, Kiro and Antigravity today", "MCP", "planned", "Google account for Antigravity", "Kiro account for Kiro")), "FAQ: which coding agents (Claude Code, Kiro and Antigravity today, MCP, more planned)")
 check("made by Commonshell" not in src, "FAQ no longer says 'made by Commonshell'")
-check("Kiro" in ans.get("How is it different from Claude Code or Kiro on its own?", ""), "FAQ 'how is it different' covers Kiro")
+diff_a = ans.get("How is it different from Claude Code, Kiro or Antigravity on its own?", "")
+check("Kiro" in diff_a and "Antigravity" in diff_a, "FAQ 'how is it different' covers Kiro and Antigravity")
 check(list(ans.keys()) == p.faq_qs, "JSON-LD FAQ questions match visible FAQ")
 check("Linux" in sw.get("operatingSystem", ""), "JSON-LD operatingSystem includes Linux")
 check("Which platforms does it run on?" in ans, "JSON-LD FAQ asks which platforms, not which Macs")
 
 # Bring your own coding agent: head, hero, wording
-TITLE = "Commonshell: memory for your coding agent (Claude Code, Kiro)"
-check(title == TITLE and p.meta_prop.get("og:title") == TITLE and p.meta_name.get("twitter:title") == TITLE, "title, og:title and twitter:title say memory for your coding agent")
+TITLE = "Commonshell: memory for Claude Code, Kiro and Antigravity"
+check(title == TITLE and p.meta_prop.get("og:title") == TITLE and p.meta_name.get("twitter:title") == TITLE, "title, og:title and twitter:title say memory for Claude Code, Kiro and Antigravity")
 check(not re.search(r"the coding agent that|AI coding agent", src), "Commonshell is not called the coding agent")
 check(sw.get("applicationSubCategory") == "Memory for coding agents", "JSON-LD subcategory is memory for coding agents")
 eyebrow_m = re.search(r'<p class="eyebrow">(.*?)</p>', hero_html)
-check(eyebrow_m is not None and eyebrow_m.group(1) == "Bring your own coding agent · works with Claude Code and Kiro today", "hero eyebrow")
+check(eyebrow_m is not None and eyebrow_m.group(1) == "Bring your own coding agent · works with Claude Code, Kiro and Antigravity today", "hero eyebrow")
 check(lead_text.startswith("Commonshell is an open-source desktop app for Mac, Windows and Linux that gives your coding agent a memory you own.")
-      and "Switch agents and your memory comes with you." in lead_text, "hero lead: memory you own, comes with you when you switch")
+      and "Switch agents, say to Antigravity, and your memory comes with you." in lead_text, "hero lead: memory you own, comes with you when you switch")
 check(len(lead_text.split()) <= 50 and 'class="lead-2"' not in hero_html, "hero copy is one short paragraph")
 check("phone" not in lead_text, "the phone mention is below the hero")
 for sec in ("req-h", "install-h", "privacy-h"):
     m = re.search(r'aria-labelledby="' + sec + r'".*?</section>', src, re.S)
-    check(m is not None and "Claude Code or Kiro" in m.group(0), f"{sec} says Claude Code or Kiro")
+    check(m is not None and "Claude Code, Kiro or Antigravity" in m.group(0), f"{sec} says Claude Code, Kiro or Antigravity")
 # Order
 ids = re.findall(r'\n    <section[^>]*?(?:id="([^"]+)"[^>]*aria-labelledby="[^"]+"|aria-labelledby="([^"]+)")', src)
 order = [a or b for a, b in ids]
@@ -280,7 +283,7 @@ stats = re.findall(r"<b>(.*?)</b>", test_m)
 check(stats[:3] == ["68–82%", "3.8x", "2.4x"], "token stats lead with 68–82%, 3.8x and 2.4x")
 check(re.search(r"projection from that one machine, a team of 10", test_m) is not None, "team-of-10 figures are a projection in the caption")
 proof_m = re.search(r'aria-labelledby="proof".*?</section>', src, re.S).group(0)
-check("Open source, Apache 2.0" in proof_m and "Works with Claude Code and Kiro" in proof_m and "Selenium" not in proof_m, "facts bar")
+check("Open source, Apache 2.0" in proof_m and "Works with Claude Code, Kiro and Antigravity" in proof_m and "Selenium" not in proof_m, "facts bar")
 check("in one tray" not in src and "compaction" not in src, "plain language in Features")
 check(any(h == "#download" and "nav" in s_ for s_, h in p.links) and any(h == "#about" and "nav" in s_ for s_, h in p.links), "nav has Download and About")
 check(re.search(r"Docker \(optional\)</strong><span>Adds the memory graph", src) is not None, "Docker tile says what the graph adds")

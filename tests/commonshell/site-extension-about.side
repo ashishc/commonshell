@@ -56,7 +56,7 @@
           "id": "EA1-7",
           "comment": "5 S7: hero and how-it-works say bring your own coding agent (Claude Code or Kiro)",
           "command": "executeScript",
-          "target": "for(const sel of ['.hero','#how']){const t=document.querySelector(sel).textContent.replace(/\\s+/g,' ');if(!/bring your own coding agent/i.test(t))throw new Error('no BYOA in '+sel);if(!t.includes('Claude Code')||!t.includes('Kiro'))throw new Error('agents in '+sel);}return 1;",
+          "target": "for(const sel of ['.hero','#how']){const t=document.querySelector(sel).textContent.replace(/\\s+/g,' ');if(!/bring your own coding agent/i.test(t))throw new Error('no BYOA in '+sel);if(!t.includes('Claude Code')||!t.includes('Kiro')||!t.includes('Antigravity'))throw new Error('agents in '+sel);}return 1;",
           "targets": [],
           "value": ""
         }
