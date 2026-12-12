@@ -26,7 +26,7 @@
         },
         {
           "command": "executeScript",
-          "target": "const h=document.querySelector('#features-h').textContent;if(h!=='Everything else, in one tray.')throw new Error('heading: '+h);const n=document.querySelector('nav a[href=\"#features\"]');if(!n||n.textContent!=='Features')throw new Error('no nav link');if(document.querySelector('#pillars-h'))throw new Error('pillars still there');if(/The rest of the app/.test(document.body.textContent))throw new Error('old heading still there');return 1;",
+          "target": "const h=document.querySelector('#features-h').textContent;if(h!=='Everything else in the app.')throw new Error('heading: '+h);if(/in one tray/.test(document.body.textContent))throw new Error('in one tray');const n=document.querySelector('nav a[href=\"#features\"]');if(!n||n.textContent!=='Features')throw new Error('no nav link');if(document.querySelector('#pillars-h'))throw new Error('pillars still there');if(/The rest of the app/.test(document.body.textContent))throw new Error('old heading still there');return 1;",
           "value": "",
           "id": "SF1-3"
         },
@@ -38,7 +38,7 @@
         },
         {
           "command": "executeScript",
-          "target": "const want=['Agents in tabs','Learning memory','Research reuse','Fewer tokens','Phone access','Projects and task plans','Scheduled sessions','Files beside the chat','Worktrees','Permissions you control','MCP API','Open source'];const got=[...document.querySelectorAll('ul.features.tray > li strong')].map(s=>s.textContent.trim());if(JSON.stringify(got)!==JSON.stringify(want))throw new Error('titles '+got.join(', '));const u=document.querySelector('ul.features.tray');if(!u.querySelector('a[href=\"/docs/mcp/\"]'))throw new Error('tile links');if(!u.querySelector('a[href=\"https://github.com/ashishc/commonshell\"]'))throw new Error('no GitHub tile link');if(/muse/i.test(u.textContent))throw new Error('muse still in tray');return 1;",
+          "target": "const want=['Agents in tabs','Learning memory','Research reuse','Fewer tokens','Phone access','Projects and task plans','Files beside the chat','Worktrees','Permissions you control','Custom agents','MCP API','Open source'];const got=[...document.querySelectorAll('ul.features.tray > li strong')].map(s=>s.textContent.trim());if(JSON.stringify(got)!==JSON.stringify(want))throw new Error('titles '+got.join(', '));const u=document.querySelector('ul.features.tray');if(!u.querySelector('a[href=\"/docs/mcp/\"]'))throw new Error('tile links');if(!u.querySelector('a[href=\"https://github.com/ashishc/commonshell\"]'))throw new Error('no GitHub tile link');if(/muse/i.test(u.textContent))throw new Error('muse still in tray');return 1;",
           "value": "",
           "id": "SF1-5"
         },
@@ -50,7 +50,7 @@
         },
         {
           "command": "executeScript",
-          "target": "const u=document.querySelector('ul.features.tray');if(u.querySelector('li.ext'))throw new Error('ext tile still in tray');if(/Create extensions/.test(u.textContent))throw new Error('Create extensions still in tray');if(!document.querySelector('#extensions'))throw new Error('no #extensions section');return 1;",
+          "target": "const u=document.querySelector('ul.features.tray');if(u.querySelector('li.ext'))throw new Error('ext tile still in tray');if(/Create extensions/.test(u.textContent))throw new Error('Create extensions still in tray');if(document.querySelector('#extensions'))throw new Error('#extensions section still there');if(!/Custom agents/.test(u.textContent))throw new Error('no Custom agents tile');return 1;",
           "value": "",
           "id": "SF1-7",
           "comment": "5: no extensions tile; extensions have their own section"

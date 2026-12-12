@@ -36,7 +36,7 @@
           "id": "3e645f6a-86b1-475f-829b-efb93cb191f1",
           "comment": "1",
           "command": "executeScript",
-          "target": "const k=[...document.querySelectorAll('main > *')];const i=k.findIndex(e=>e.classList.contains('hero'));const ids=k.slice(i+1,i+6).map(e=>e.id||e.getAttribute('aria-labelledby'));if(ids.join('|')!=='team-memory|testing|extensions|features|proof')throw new Error('order '+ids.join('|'));return 1;",
+          "target": "const k=[...document.querySelectorAll('main > *')];const i=k.findIndex(e=>e.classList.contains('hero'));const ids=k.slice(i+1,i+9).map(e=>e.id||e.getAttribute('aria-labelledby'));if(ids.join('|')!=='proof|before-after|how|benefits|team-memory|testing|browser-link|features')throw new Error('order '+ids.join('|'));return 1;",
           "targets": [],
           "value": ""
         },
@@ -44,7 +44,7 @@
           "id": "04aa75aa-b581-4ffb-848b-b51153ba1e01",
           "comment": "2",
           "command": "executeScript",
-          "target": "const s=document.querySelector('#team-memory');if(s.querySelector('#team-h').textContent!==\"One fix, and the whole team's agents know it.\")throw new Error('h2');if(!s.querySelector('img[src=\"/img/app-graph.png\"]'))throw new Error('graph');if(!s.querySelector('a[href=\"https://www.aboutamazon.com/news/aws/aws-context-launches-free-context-graph-creation\"]'))throw new Error('aws');const t=s.textContent;for(const w of ['kept on your computer','choose where the encrypted backup goes'])if(!t.includes(w))throw new Error('missing '+w);const c=[...s.querySelectorAll('ul.crypto > li')];if(c.length!==3)throw new Error('crypto '+c.length);const ct=c.map(x=>x.textContent).join(' ');for(const w of ['Ed25519','QUIC','TLS 1.3','XChaCha20-Poly1305'])if(!ct.includes(w))throw new Error('crypto missing '+w);if(!s.querySelector('ul.crypto a[href=\"https://iroh.computer\"]'))throw new Error('iroh link');return 1;",
+          "target": "const s=document.querySelector('#team-memory');if(s.querySelector('#team-h').textContent!==\"One fix, and the whole team's agents know it.\")throw new Error('h2');if(!s.querySelector('img[src=\"/img/app-graph.png\"]'))throw new Error('graph');if(!s.querySelector('a[href=\"https://www.aboutamazon.com/news/aws/aws-context-launches-free-context-graph-creation\"]'))throw new Error('aws');const t=s.textContent;for(const w of ['kept on your computer','choose where the encrypted backup goes',\"end-to-end encrypted; the relay can't read it\",'Others have found the same'])if(!t.includes(w))throw new Error('missing '+w);if(/Dec 1, 2026/.test(t))throw new Error('date in running text');if(!s.querySelector('#security'))throw new Error('security anchor');const c=[...s.querySelectorAll('ul.crypto > li')];if(c.length!==3)throw new Error('crypto '+c.length);const ct=c.map(x=>x.textContent).join(' ');for(const w of ['Ed25519','QUIC','TLS 1.3','XChaCha20-Poly1305'])if(!ct.includes(w))throw new Error('crypto missing '+w);if(!s.querySelector('ul.crypto a[href=\"https://iroh.computer\"]'))throw new Error('iroh link');return 1;",
           "targets": [],
           "value": ""
         },
@@ -60,7 +60,7 @@
           "id": "4c928247-6be6-4dc5-b868-4e217fb8d64e",
           "comment": "4",
           "command": "executeScript",
-          "target": "const s=document.querySelector('#testing');const b=[...s.querySelectorAll('.stats b')].map(x=>x.textContent);if(b.join('|')!=='68\u201382%|172\u2013207M|16\u201324 h|58 s vs 137 s')throw new Error('stats '+b);if(!s.querySelector('a[href=\"/research/test-tokens/\"]'))throw new Error('study link');return 1;",
+          "target": "const s=document.querySelector('#testing');const b=[...s.querySelectorAll('.stats b')].map(x=>x.textContent);if(b.join('|')!=='68\u201382%|3.8x|2.4x')throw new Error('stats '+b);const cap=s.querySelector('figure.devices figcaption').textContent;if(!/projection from that one machine, a team of 10/.test(cap)||!/172\u2013207M/.test(cap)||!/16\u201324 agent-hours/.test(cap))throw new Error('caption '+cap);if(!s.querySelector('a[href=\"/research/test-tokens/\"]'))throw new Error('study link');return 1;",
           "targets": [],
           "value": ""
         },
@@ -76,7 +76,7 @@
           "id": "e603f544-7967-44a0-a21a-d83e060f315d",
           "comment": "6",
           "command": "executeScript",
-          "target": "const s=document.querySelector('#extensions');if(s.querySelector('#ext-h').textContent!=='Build your own extension, then share it or sell it.')throw new Error('h2');const t=s.textContent;for(const w of ['Today:','custom agent','New menu','seed project in Rust','register','sell it'])if(!t.includes(w))throw new Error('missing '+w);const p=s.querySelector('.planned');if(!p||p.textContent!=='Planned')throw new Error('planned tag');if(!s.querySelector('img[src=\"/img/app-new-menu.png\"]'))throw new Error('img');if(document.querySelectorAll('img[src=\"/img/app-new-menu.png\"]').length!==1)throw new Error('new-menu image used twice');return 1;",
+          "target": "if(document.querySelector('#extensions'))throw new Error('extensions section still there');if(/sell it/.test(document.body.textContent))throw new Error('sell it');const tile=[...document.querySelectorAll('#features ul.features li')].find(l=>l.querySelector('strong').textContent==='Custom agents');if(!tile)throw new Error('no Custom agents tile');for(const w of ['New menu','Claude Code or Kiro','planned'])if(!tile.textContent.includes(w))throw new Error('tile missing '+w);return 1;",
           "targets": [],
           "value": ""
         },
@@ -84,7 +84,15 @@
           "id": "8de9e92f-cd27-4952-b64f-37c7e66b2e96",
           "comment": "7",
           "command": "executeScript",
-          "target": "const bad=[];const im=[...document.querySelectorAll('#team-memory img, #testing img, #extensions img')];for(const g of im){g.scrollIntoView();if(!g.alt.trim())bad.push('alt '+g.src);if(g.getAttribute('loading')!=='lazy')bad.push('lazy '+g.src)}return new Promise(ok=>setTimeout(()=>{for(const g of im)if(!g.naturalWidth)bad.push('load '+g.src);if(bad.length)throw new Error(bad.join(', '));ok(1)},1500));",
+          "target": "const bad=[];const im=[...document.querySelectorAll('#team-memory img, #testing img')];for(const g of im){g.scrollIntoView();if(!g.alt.trim())bad.push('alt '+g.src);if(g.getAttribute('loading')!=='lazy')bad.push('lazy '+g.src)}return new Promise(ok=>setTimeout(()=>{for(const g of im)if(!g.naturalWidth)bad.push('load '+g.src);if(bad.length)throw new Error(bad.join(', '));ok(1)},1500));",
+          "targets": [],
+          "value": ""
+        },
+        {
+          "id": "fl1-cta",
+          "comment": "8a",
+          "command": "executeScript",
+          "target": "const s=document.querySelector('#download');const h=s.querySelector('h2').textContent;if(h!=='Start your next session with what the last one learned.')throw new Error('cta heading '+h);const b=[...s.querySelectorAll('.actions a')].map(a=>a.className+':'+a.textContent);if(b.join('|')!=='btn btn-primary:Download for macOS|btn btn-ghost:Download for Windows|btn btn-ghost:Read the research')throw new Error('cta buttons '+b.join('|'));for(const [h,t] of [['#about','About'],['#download','Download']]){const a=document.querySelector('header nav a[href=\"'+h+'\"]');if(!a||a.textContent!==t||!a.getBoundingClientRect().width)throw new Error('nav '+t)}return 1;",
           "targets": [],
           "value": ""
         },
@@ -139,6 +147,14 @@
           "comment": "10",
           "command": "executeScript",
           "target": "const f=document.querySelector('#testing figure.devices');const r=[...f.querySelectorAll('img')].map(i=>i.getBoundingClientRect());if(!(r[0].bottom<=r[1].top&&r[0].bottom<=r[2].top))throw new Error('web not on own row');if(!(r[1].top<r[2].bottom&&r[2].top<r[1].bottom)||!(r[1].right<=r[2].left))throw new Error('phones not side by side');for(const x of r)if(x.left<0||x.right>window.innerWidth)throw new Error('outside window');return 1;",
+          "targets": [],
+          "value": ""
+        },
+        {
+          "id": "fl2-nav",
+          "comment": "11a",
+          "command": "executeScript",
+          "target": "const vis=[...document.querySelectorAll('header nav a')].filter(a=>a.getBoundingClientRect().width>0).map(a=>a.textContent);if(vis.join('|')!=='About|GitHub|Download')throw new Error('nav '+vis.join('|'));const n=document.querySelector('header nav').getBoundingClientRect();if(n.right>innerWidth)throw new Error('nav overflows '+n.right);for(const a of document.querySelectorAll('#download .actions a')){const r=a.getBoundingClientRect();if(r.left<0||r.right>innerWidth)throw new Error('cta button outside '+a.textContent)}return 1;",
           "targets": [],
           "value": ""
         },

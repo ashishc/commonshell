@@ -136,7 +136,7 @@
         },
         {
           "command": "executeScript",
-          "target": "const r=[...document.querySelectorAll('a')].filter(a=>/research/i.test(a.textContent)||/\\/research/.test(a.getAttribute('href')||''));if(r.length<3)throw new Error('links '+r.length);for(const a of r){const h=a.getAttribute('href');if(h!=='/research/'&&!(h==='/research/test-tokens/'&&a.closest('#testing')))throw new Error('href '+h)}const f=document.querySelector('#download a[href=\"/research/\"]');if(!f||f.textContent!=='Read the research')throw new Error('cta');if(!/3\\.8 times/.test(document.querySelector('#download').textContent))throw new Error('3.8');return 1;",
+          "target": "const r=[...document.querySelectorAll('a')].filter(a=>/research/i.test(a.textContent)||/\\/research/.test(a.getAttribute('href')||''));if(r.length<3)throw new Error('links '+r.length);for(const a of r){const h=a.getAttribute('href');if(h!=='/research/'&&!(h==='/research/test-tokens/'&&a.closest('#testing')))throw new Error('href '+h)}const f=document.querySelector('#download a[href=\"/research/\"]');if(!f||f.textContent!=='Read the research')throw new Error('cta');if(!/3\\.8x/.test(document.querySelector('#testing .stats').textContent))throw new Error('3.8');return 1;",
           "value": "",
           "id": "c22"
         },

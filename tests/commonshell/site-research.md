@@ -20,7 +20,7 @@ Specs:
 | 5 | R2 | Find Table 1 and the Appendix A links. | The page has at least 6 tables; Appendix A links `usage.tsv`, `signup-form.side` and the other files under `files/`. |
 | 6 | R2 | Check the downloads (`files/paper.pdf`, `usage.tsv`, `signup-form.side`, `signup-form.md`). | Each loads (HTTP 200); `usage.tsv` starts with the header `run	arm	phase`. |
 | 7 | R4 | Read the page and `files/prompts.md`. | No `/Users/`, no user name and no `~/formlab`; the prompts use `<lab>/`. |
-| 8 | R3 | Open `/`. Check the Research links in the nav, the footer and the final call to action ("Read the research"). | All point to `/research/`, except the token study link in `#testing`, which points to `/research/test-tokens/`. The final section's text mentions "3.8 times". |
+| 8 | R3 | Open `/`. Check the Research links in the nav, the footer and the final call to action ("Read the research"). | All point to `/research/`, except the token study link in `#testing`, which points to `/research/test-tokens/`. The `#testing` stats show "3.8x". |
 | 9 | R3 | Open `/research/memory-for-agents/` and follow its nav "Research" link. | It goes to `/research/`. |
 
 ## 2. Phone at 390x844 (run with `--mobile`)
