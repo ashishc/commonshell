@@ -165,6 +165,21 @@ how_m = re.search(r'<section[^>]*id="how"[^>]*>(.*?)</section>', src, re.S)
 check("Bring your own coding agent" in hero_html, "hero says bring your own coding agent")
 check(how_m is not None and "Bring your own coding agent: Commonshell works with the one you already use, Claude Code, Kiro or Antigravity" in how_m.group(1),
       "how-it-works says bring your own coding agent (Claude Code, Kiro or Antigravity)")
+# Shared-memory mode caveat (Terminal vs Chat mode): in #how and FAQ, not in hero
+MODE_CAVEAT = (
+    "Shared memory works in Terminal and Chat mode for Claude Code, Kiro and Antigravity. "
+    "Other built-in ACP agents (such as Codex and OpenCode) get shared memory in Chat mode "
+    "(choose Chat in Settings → General); in Terminal mode (the default), they run as they do on their own."
+)
+check("Terminal and Chat mode" not in hero_html, "shared-memory mode caveat is not in the hero")
+check(how_m is not None and MODE_CAVEAT in how_m.group(1), "how-it-works states the Terminal vs Chat mode shared-memory caveat")
+agents_faq_m = re.search(
+    r'<details>\s*<summary>Which coding agents does it work with\?</summary>\s*<p>(.*?)</p>\s*</details>',
+    src,
+    re.S,
+)
+check(agents_faq_m is not None and MODE_CAVEAT in agents_faq_m.group(1),
+      "visible FAQ 'Which coding agents does it work with?' states the Terminal vs Chat mode shared-memory caveat")
 check(any(h in ("https://openaloud.com/", "https://openaloud.com") for _, h in p.links), "About links to openaloud.com")
 check(len(re.findall(r"OpenAloud", about_text)) == 1, "About mentions OpenAloud once")
 check(not re.search(r"\b(visa|green card|h-?1b|salary|compensation|wife|husband|kids|children)\b", about_text, re.I),
@@ -244,7 +259,7 @@ incl_a = ans.get("Is Claude Code, Kiro or Antigravity included?", "")
 check("separate Anthropic API key" in incl_a, "JSON-LD FAQ mentions no separate API key")
 check("Google account for Antigravity" in incl_a and "own Claude login for Claude Code" in incl_a, "JSON-LD FAQ: login per agent (Claude login, Google account for Antigravity)")
 agents_a = ans.get("Which coding agents does it work with?", "")
-check(all(w in agents_a for w in ("Claude Code, Kiro and Antigravity today", "MCP", "planned", "Google account for Antigravity", "Kiro account for Kiro")), "FAQ: which coding agents (Claude Code, Kiro and Antigravity today, MCP, more planned)")
+check(all(w in agents_a for w in ("Claude Code, Kiro and Antigravity today", "MCP", "planned", "Google account for Antigravity", "Kiro account for Kiro", MODE_CAVEAT)), "FAQ: which coding agents (Claude Code, Kiro and Antigravity today, Terminal vs Chat mode caveat, MCP, more planned)")
 check("made by Commonshell" not in src, "FAQ no longer says 'made by Commonshell'")
 diff_a = ans.get("How is it different from Claude Code, Kiro or Antigravity on its own?", "")
 check("Kiro" in diff_a and "Antigravity" in diff_a, "FAQ 'how is it different' covers Kiro and Antigravity")

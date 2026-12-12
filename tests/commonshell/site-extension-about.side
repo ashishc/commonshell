@@ -59,6 +59,14 @@
           "target": "for(const sel of ['.hero','#how']){const t=document.querySelector(sel).textContent.replace(/\\s+/g,' ');if(!/bring your own coding agent/i.test(t))throw new Error('no BYOA in '+sel);if(!t.includes('Claude Code')||!t.includes('Kiro')||!t.includes('Antigravity'))throw new Error('agents in '+sel);}return 1;",
           "targets": [],
           "value": ""
+        },
+        {
+          "id": "EA1-8",
+          "comment": "6 S8: Terminal vs Chat mode shared-memory caveat in #how and FAQ, not in hero",
+          "command": "executeScript",
+          "target": "const want='Shared memory works in Terminal and Chat mode for Claude Code, Kiro and Antigravity. Other built-in ACP agents (such as Codex and OpenCode) get shared memory in Chat mode (choose Chat in Settings → General); in Terminal mode (the default), they run as they do on their own.';const hero=document.querySelector('.hero').textContent;if(/Terminal and Chat mode/.test(hero))throw new Error('mode caveat in hero');const note=document.querySelector('#how p.mode-note');if(!note||note.textContent.replace(/\\s+/g,' ').trim()!==want)throw new Error('how note: '+(note&&note.textContent));const d=[...document.querySelectorAll('.faq details')].find(x=>/Which coding agents does it work with/.test(x.textContent));if(!d)throw new Error('no agents faq');d.open=true;if(!d.textContent.replace(/\\s+/g,' ').includes(want))throw new Error('faq missing caveat');return 1;",
+          "targets": [],
+          "value": ""
         }
       ]
     },
@@ -96,6 +104,13 @@
           "value": "",
           "id": "EA2-4",
           "comment": "2 S5: About and OpenAloud link fit viewport with no sideways scroll"
+        },
+        {
+          "command": "executeScript",
+          "target": "const want='Shared memory works in Terminal and Chat mode for Claude Code, Kiro and Antigravity.';const note=document.querySelector('#how p.mode-note');note.scrollIntoView();const nr=note.getBoundingClientRect();if(nr.width===0||nr.left<0||nr.right>window.innerWidth||!note.textContent.includes(want))throw new Error('mobile how note '+nr.left+'-'+nr.right);const d=[...document.querySelectorAll('.faq details')].find(x=>/Which coding agents does it work with/.test(x.textContent));d.open=true;d.scrollIntoView();const dr=d.getBoundingClientRect();if(dr.width===0||dr.left<0||dr.right>window.innerWidth||!d.textContent.includes(want))throw new Error('mobile faq '+dr.left+'-'+dr.right);if(document.documentElement.scrollWidth>window.innerWidth)throw new Error('sideways '+document.documentElement.scrollWidth);return 1;",
+          "value": "",
+          "id": "EA2-5",
+          "comment": "3 S8: mode caveat in #how and FAQ fits mobile viewport with no sideways scroll"
         }
       ]
     }
