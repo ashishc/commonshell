@@ -55,7 +55,7 @@
         },
         {
           "command": "executeScript",
-          "target": "window.scrollTo(0,document.body.scrollHeight);return 1;",
+          "target": "const imgs=[...document.querySelectorAll('#benefits img')];return (async()=>{for(const g of imgs){g.scrollIntoView({behavior:'instant',block:'center'});if(!g.complete||!g.naturalWidth){await new Promise(ok=>{g.addEventListener('load',ok,{once:true});g.addEventListener('error',ok,{once:true});setTimeout(ok,3000);});}}window.scrollTo({top:document.body.scrollHeight,behavior:'instant'});return 1;})();",
           "value": ""
         },
         {
