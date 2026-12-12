@@ -6,7 +6,11 @@
 # - the footer gives ashish@commonshell.com for contact and security reports;
 # - phone access is described as an end-to-end encrypted relay that can't read the
 #   traffic, never as "no server" or as going straight to the Mac;
-# - agent tasks sign in with the user's own Claude login, no separate API key.
+# - agent tasks sign in with the user's own Claude login, no separate API key;
+# - About leads with the mission, invites suggestions (LinkedIn, plain text until
+#   the profile URL is known) and PRs on GitHub;
+# - Browser Link runs Selenium .side web tests remotely with live pass/fail;
+# - the copy is multi-platform (Mac, Windows, Linux), never "your Mac".
 # The rendered page is checked by tests/commonshell/site-contact.side.
 # Usage: sh site/index.test.sh
 set -eu
@@ -123,12 +127,47 @@ check(not re.search(r"chromewebstore\.google\.com|chrome\.google\.com/webstore",
 about_m = re.search(r'<section[^>]*id="about"[^>]*>(.*?)</section>', src, re.S)
 check(about_m is not None, "has #about section")
 about_text = re.sub(r"<[^>]+>", " ", about_m.group(1)) if about_m else ""
-for kw in ("Ashish Chaudhari", "Austin, Texas", "software engineer", "AI", "Commonshell", "tests that must pass", "privacy by design", "no hosted API", "OpenAloud"):
-    check(kw in about_text, f"About section mentions {kw!r}")
+about_html = about_m.group(1) if about_m else ""
+about_ws = re.sub(r"\s+", " ", about_text)
+for kw in ("Ashish Chaudhari", "Austin, Texas", "software engineer", "Commonshell", "OpenAloud",
+           "AI is good at building", "solid tests and a strong foundation", "raise the quality game",
+           "build high-quality products", "fewer and fewer tokens", "sharing knowledge across the team",
+           "reach out to me on LinkedIn", "send PRs for any bug fixes"):
+    check(kw in about_ws, f"About section mentions {kw!r}")
+mission_m = re.search(r'<p class="mission">(.*?)</p>', about_html, re.S)
+first_p = re.search(r"<div class=\"about-body\">\s*(<p\b[^>]*>.*?</p>)", about_html, re.S)
+check(mission_m is not None and first_p is not None and first_p.group(1) == mission_m.group(0)
+      and "AI is good at building" in mission_m.group(1), "About leads with the mission statement")
+check(about_html.find("raise the quality game") < about_html.find("Ashish Chaudhari"), "mission comes before the bio line")
+check(f'href="{GH}"' in about_html, "About links the GitHub repo for PRs")
+# The LinkedIn profile URL is not known yet: no guessed link, the text stays plain.
+check(not re.search(r"linkedin\.com", src, re.I), "no guessed LinkedIn URL")
 check(any(h in ("https://openaloud.com/", "https://openaloud.com") for _, h in p.links), "About links to openaloud.com")
 check(len(re.findall(r"OpenAloud", about_text)) == 1, "About mentions OpenAloud once")
 check(not re.search(r"\b(visa|green card|h-?1b|salary|compensation|wife|husband|kids|children)\b", about_text, re.I),
       "About contains no sensitive personal details")
+
+# Browser Link: remote test runs
+check(re.search(r"run Selenium <code>\.side</code> web tests remotely", ext_m.group(1) if ext_m else "") is not None,
+      "Browser Link says it runs Selenium .side web tests remotely")
+check(re.search(r"remotely, from anywhere", ext_text) is not None, "Browser Link says tests run from anywhere")
+check(re.search(r"remotely", re.search(r'<h2[^>]*id="browser-link-h"[^>]*>(.*?)</h2>', src, re.S).group(1)) is not None,
+      "Browser Link heading mentions running tests remotely")
+
+# Multi-platform, not Mac-only
+check(not re.search(r"\b(your|the) Mac\b", text), "no 'your Mac' / 'the Mac' wording that reads as Mac-only")
+check(not re.search(r"Linux is not supported", src), "does not say Linux is unsupported")
+check("desktop app for Mac, Windows and Linux" in hero_html, "hero lead says Mac, Windows and Linux")
+plat_m = re.search(r'<ul class="platforms"[^>]*>(.*?)</ul>', hero_html, re.S)
+plat_text = re.sub(r"<[^>]+>", " ", plat_m.group(1)) if plat_m else ""
+check(all(w in plat_text for w in ("macOS", "Windows", "Linux")), "hero platform list names macOS, Windows and Linux")
+LINUX_DOC = "https://github.com/ashishc/commonshell/blob/main/docs/reference.md#install-linux"
+check(sum(1 for _, h in p.links if h == LINUX_DOC) >= 2, "Linux install guide linked from hero and install")
+inst_m = re.search(r'<section[^>]*id="install"[^>]*>(.*?)</section>', src, re.S)
+check(inst_m is not None and "<h3>Linux</h3>" in inst_m.group(1) and "<h3>Windows (early build)</h3>" in inst_m.group(1),
+      "install section covers Windows and Linux")
+check("Ctrl+Shift+T" in text, "how-it-works gives the Windows/Linux new-tab shortcut")
+check("on your desktop" in p.meta_name.get("description", ""), "meta description says desktop, not Mac")
 
 # SEO metadata checks
 title = "".join(p._title).strip()
@@ -179,6 +218,8 @@ faq = by_type["FAQPage"]
 ans = {q["name"]: q["acceptedAnswer"]["text"] for q in faq["mainEntity"]}
 check("separate Anthropic API key" in ans.get("Is Claude Code included?", ""), "JSON-LD FAQ mentions no separate API key")
 check(list(ans.keys()) == p.faq_qs, "JSON-LD FAQ questions match visible FAQ")
+check("Linux" in sw.get("operatingSystem", ""), "JSON-LD operatingSystem includes Linux")
+check("Which platforms does it run on?" in ans, "JSON-LD FAQ asks which platforms, not which Macs")
 sys.exit(1 if fail else 0)
 PY
 echo "site/index.html: all checks passed"
