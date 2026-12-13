@@ -1,14 +1,24 @@
 //! Test run history.
 
+use std::collections::BTreeMap;
 use std::path::PathBuf;
 
 use anyhow::{Context, Result};
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, Local, Utc};
 use rusqlite::{OptionalExtension, Row, params};
 use serde::{Deserialize, Serialize};
 
 use super::{RunOutcome, VisualVerdict};
 use crate::store::Store;
+
+/// Recorded `.side` test run counts from `test_runs`.
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct SideRunStats {
+    /// Total recorded runs that executed a `.side` test (non-empty `side_path`).
+    pub total: u64,
+    /// `.side` test runs by local day (`YYYY-MM-DD`).
+    pub by_day: BTreeMap<String, u64>,
+}
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct TestRun {
@@ -82,5 +92,88 @@ impl Store {
             .query_row(&format!("SELECT {COLS} FROM test_runs WHERE id = ?1"), [id], from_row)
             .optional()?
             .with_context(|| format!("no test run with id {id:?}"))
+    }
+
+    /// Count recorded `.side` test runs (all-time and per local day) from `test_runs`.
+    pub fn side_run_stats(&self) -> Result<SideRunStats> {
+        let mut stmt = self
+            .conn
+            .prepare("SELECT created_at FROM test_runs WHERE side_path IS NOT NULL AND TRIM(side_path) != ''")?;
+        let rows = stmt.query_map([], |r| r.get::<_, DateTime<Utc>>(0))?;
+        let mut stats = SideRunStats::default();
+        for row in rows {
+            let at = row?;
+            stats.total += 1;
+            let day = at.with_timezone(&Local).format("%Y-%m-%d").to_string();
+            *stats.by_day.entry(day).or_default() += 1;
+        }
+        Ok(stats)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::learn::{EpisodeKind, EpisodeOutcome, NewEpisode};
+
+    fn dummy_run(store: &mut Store, id: &str, status: &str, side_path: Option<&str>, at: DateTime<Utc>) -> TestRun {
+        let ep = store
+            .record_episode(&NewEpisode {
+                kind: EpisodeKind::WebTest,
+                goal_id: None,
+                task_id: None,
+                outcome: EpisodeOutcome::Pass,
+                summary: format!("run {id}"),
+                embed_text: String::new(),
+                details: serde_json::json!({}),
+                duration_secs: None,
+                patterns_used: Vec::new(),
+            })
+            .unwrap();
+        TestRun {
+            id: id.into(),
+            url: "https://example.test".into(),
+            verify: "check".into(),
+            name: format!("test-{id}"),
+            status: status.into(),
+            side_path: side_path.map(PathBuf::from),
+            task_id: None,
+            outcome: RunOutcome {
+                passed: status == "pass",
+                steps: Vec::new(),
+                console_errors: Vec::new(),
+                network_failures: Vec::new(),
+                screenshots: Vec::new(),
+                final_url: String::new(),
+                title: String::new(),
+                log: Vec::new(),
+            },
+            visual: None,
+            episode_id: ep,
+            created_at: at,
+        }
+    }
+
+    #[test]
+    fn side_run_stats_counts_only_runs_with_non_empty_side_path() {
+        let mut store = Store::open_in_memory().unwrap();
+        let day1: DateTime<Utc> = "2026-12-10T18:00:00Z".parse().unwrap();
+        let day2: DateTime<Utc> = "2026-12-12T18:00:00Z".parse().unwrap();
+
+        let r1 = dummy_run(&mut store, "r1", "pass", Some("tests/a.side"), day1);
+        let r2 = dummy_run(&mut store, "r2", "fail", Some("tests/b.side"), day2);
+        let r3 = dummy_run(&mut store, "r3", "pass", Some("tests/c.side"), day2);
+        let r4 = dummy_run(&mut store, "r4", "pass", None, day2);
+        let r5 = dummy_run(&mut store, "r5", "pass", Some("   "), day2);
+        for r in [&r1, &r2, &r3, &r4, &r5] {
+            store.record_test_run(r).unwrap();
+        }
+
+        let stats = store.side_run_stats().unwrap();
+        assert_eq!(stats.total, 3);
+        let d1 = day1.with_timezone(&Local).format("%Y-%m-%d").to_string();
+        let d2 = day2.with_timezone(&Local).format("%Y-%m-%d").to_string();
+        assert_eq!(stats.by_day.get(&d1), Some(&1));
+        assert_eq!(stats.by_day.get(&d2), Some(&2));
     }
 }

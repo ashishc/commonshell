@@ -223,17 +223,17 @@ export const DashboardStrip = memo(function DashboardStrip(): React.JSX.Element 
     <div data-testid="dashboard-strip" className="grid grid-cols-2 gap-3">
       <div
         data-testid="dashboard-saved"
-        title="Caches kept warm across a break are measured from Claude's own usage records, in input tokens' worth (a cache read costs a tenth of an input token, a rebuild 1.25). Each web lookup answered from memory counts as one search that didn't run, at about 1,500 tokens."
+        title="Estimate from recorded events: ~3,000 tokens per memory reuse (recall, search, or failure hint), ~2,000 per .side test run, and ~1,500 per web lookup answered from memory, plus any caches kept warm across breaks (measured from Claude's usage records)."
         className="flex flex-col gap-1 rounded-xl border border-line bg-surface px-3.5 py-3"
       >
         <span className="flex items-center gap-1.5 text-[length:calc(12px*var(--cs-text,1))] font-medium text-dim">
-          <Coins size={15} /> Tokens saved today
+          <Coins size={15} /> Estimated tokens saved today
         </span>
         <span data-testid="dashboard-saved-value" className="text-[length:calc(24px*var(--cs-text,1))] leading-tight font-semibold tracking-tight tabular-nums">
-          {tokens(saved)}
+          ≈ {tokens(saved)}
         </span>
         <span className="text-[length:calc(11.5px*var(--cs-text,1))] leading-snug text-subtle">
-          {savedDetail(today)} · {tokens(data.total.saved_est_tokens)} all time
+          {savedDetail(today)} · ≈ {tokens(data.total.saved_est_tokens)} all time
         </span>
       </div>
       <div data-testid="dashboard-active" className="flex flex-col gap-1 rounded-xl border border-line bg-surface px-3.5 py-3">

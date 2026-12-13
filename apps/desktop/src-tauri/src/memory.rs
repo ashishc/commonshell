@@ -190,57 +190,65 @@ fn usage_now(force: bool) -> anyhow::Result<serde_json::Value> {
         |_| true,
     );
     let mut v = cs_memory::tokens::to_json(&report, 15);
-    // Lookups answered from research (no search ran), read from the learning log.
-    // Hook refusals in transcripts are not the whole story: an answer is often given
-    // before any lookup is tried, so nothing is refused.
-    let reuse = cs_memory::Ledger::open(&cfg.ledger_path())
-        .and_then(|l| cs_memory::research::stats(&l))
+    // Lookups answered from research (no search ran) and memory-reuse events
+    // (recalls, searches, failure hints), read from the learning ledger.
+    let (reuse, memory_events) = cs_memory::Ledger::open(&cfg.ledger_path())
+        .map(|l| {
+            let r = cs_memory::research::stats(&l).unwrap_or_default();
+            let m = cs_memory::knowledge::reuse_event_stats(&l).unwrap_or_default();
+            (r, m)
+        })
         .unwrap_or_default();
-    // Today reads the same log, by the person's clock: the transcripts' hook
-    // refusals alone left it at 0 while the all-time figure grew.
-    let answered = reuse.answers + reuse.skips;
-    let answered_today = reuse
-        .saved_by_day
-        .get(&cs_memory::tokens::local_day(chrono::Utc::now()))
-        .copied()
-        .unwrap_or(0);
-    set_answered(&mut v, answered, answered_today);
-    apply_cache_savings(&mut v, short, &cs_by_day, cs_total);
+    // Recorded `.side` test runs from commonshell.db (if present on this Mac).
+    let side_runs = cs_core::config::store_path()
+        .ok()
+        .filter(|p| p.exists())
+        .and_then(|p| cs_core::store::Store::open(&p).ok())
+        .and_then(|s| s.side_run_stats().ok())
+        .unwrap_or_default();
+    let today_day = cs_memory::tokens::local_day(chrono::Utc::now());
+    let today_cache = cs_by_day.get(&today_day).copied().unwrap_or_default();
+    let total_inputs = cs_memory::tokens::SavingsInputs {
+        memory_reuses: memory_events.total,
+        side_runs: side_runs.total,
+        answered_lookups: reuse.answers + reuse.skips,
+        cache_saved_tokens: cs_total.saved(),
+        warm_hits: cs_total.warm_hits,
+    };
+    let today_inputs = cs_memory::tokens::SavingsInputs {
+        memory_reuses: memory_events.by_day.get(&today_day).copied().unwrap_or(0),
+        side_runs: side_runs.by_day.get(&today_day).copied().unwrap_or(0),
+        answered_lookups: reuse.saved_by_day.get(&today_day).copied().unwrap_or(0),
+        cache_saved_tokens: today_cache.saved(),
+        warm_hits: today_cache.warm_hits,
+    };
+    apply_savings(&mut v, short, total_inputs, today_inputs);
     *guard = Some((std::time::Instant::now(), v.clone()));
     Ok(v)
 }
 
-/// Lookups answered from memory, all-time and today, and the tokens they
-/// saved. Runs before [`apply_cache_savings`], which adds the cache's share.
-fn set_answered(v: &mut serde_json::Value, total: u64, today: u64) {
-    for (key, n) in [("total", total), ("today", today)] {
-        v[key]["answered"] = serde_json::json!(n);
-        v[key]["saved_est_tokens"] = serde_json::json!(n * cs_memory::tokens::LOOKUP_TOKENS);
-    }
-}
-
-/// The tokens Commonshell's longer cache saved in its own Claude tabs, added
-/// to the dashboard's "saved" counts (`cache_saved_tokens`, `warm_hits`).
-/// Counted only where Claude Code would otherwise cache for 5 minutes (API
-/// key, Bedrock, Vertex): on a Claude subscription it caches for an hour anyway.
-fn apply_cache_savings(
+/// Apply the estimated tokens-saved breakdown to `total` and `today`:
+/// memory-reuse events (`episode_uses`), `.side` test runs (`test_runs`),
+/// lookups answered from memory (`research::stats`), and measured warm-cache
+/// savings (`CacheSaving`, counted only where Claude Code defaults to 5 min).
+fn apply_savings(
     v: &mut serde_json::Value,
     short: bool,
-    by_day: &std::collections::BTreeMap<String, cs_memory::tokens::CacheSaving>,
-    total: cs_memory::tokens::CacheSaving,
+    total: cs_memory::tokens::SavingsInputs,
+    today: cs_memory::tokens::SavingsInputs,
 ) {
     v["total"]["short_cache_default"] = serde_json::json!(short);
-    let today = by_day
-        .get(&cs_memory::tokens::local_day(chrono::Utc::now()))
-        .copied()
-        .unwrap_or_default();
-    for (key, c) in [("today", today), ("total", total)] {
-        let saved = c.saved();
-        let lookups = v[key]["saved_est_tokens"].as_u64().unwrap_or(0);
-        v[key]["lookup_saved_tokens"] = serde_json::json!(lookups);
-        v[key]["cache_saved_tokens"] = serde_json::json!(saved);
-        v[key]["warm_hits"] = serde_json::json!(c.warm_hits);
-        v[key]["saved_est_tokens"] = serde_json::json!(lookups + saved);
+    for (key, inputs) in [("today", today), ("total", total)] {
+        let s = inputs.estimate();
+        v[key]["memory_reuses"] = serde_json::json!(s.memory_reuses);
+        v[key]["memory_saved_tokens"] = serde_json::json!(s.memory_saved_tokens);
+        v[key]["side_runs"] = serde_json::json!(s.side_runs);
+        v[key]["side_saved_tokens"] = serde_json::json!(s.side_saved_tokens);
+        v[key]["answered"] = serde_json::json!(s.answered_lookups);
+        v[key]["lookup_saved_tokens"] = serde_json::json!(s.lookup_saved_tokens);
+        v[key]["warm_hits"] = serde_json::json!(s.warm_hits);
+        v[key]["cache_saved_tokens"] = serde_json::json!(s.cache_saved_tokens);
+        v[key]["saved_est_tokens"] = serde_json::json!(s.saved_est_tokens);
     }
 }
 
@@ -465,20 +473,39 @@ mod tests {
     use super::*;
 
     #[test]
-    fn todays_answered_lookups_survive_the_cache_savings_step() {
+    fn apply_savings_combines_memory_reuses_side_runs_lookups_and_cache() {
         let mut v = serde_json::json!({ "total": {}, "today": {} });
-        set_answered(&mut v, 5, 2);
-        let today = cs_memory::tokens::local_day(chrono::Utc::now());
         let saving = cs_memory::tokens::CacheSaving { warm_hits: 1, warm_tokens: 1000, write_1h: 0 };
-        let by_day = std::collections::BTreeMap::from([(today, saving)]);
-        apply_cache_savings(&mut v, true, &by_day, saving);
-        let per = cs_memory::tokens::LOOKUP_TOKENS;
+        let total_inputs = cs_memory::tokens::SavingsInputs {
+            memory_reuses: 100,
+            side_runs: 40,
+            answered_lookups: 5,
+            cache_saved_tokens: saving.saved(),
+            warm_hits: saving.warm_hits,
+        };
+        let today_inputs = cs_memory::tokens::SavingsInputs {
+            memory_reuses: 10,
+            side_runs: 4,
+            answered_lookups: 2,
+            cache_saved_tokens: saving.saved(),
+            warm_hits: saving.warm_hits,
+        };
+        apply_savings(&mut v, true, total_inputs, today_inputs);
+        let mem = cs_memory::tokens::MEMORY_REUSE_TOKENS;
+        let side = cs_memory::tokens::SIDE_TEST_TOKENS;
+        let lookup = cs_memory::tokens::LOOKUP_TOKENS;
+        assert_eq!(v["today"]["memory_reuses"], 10);
+        assert_eq!(v["today"]["memory_saved_tokens"], 10 * mem);
+        assert_eq!(v["today"]["side_runs"], 4);
+        assert_eq!(v["today"]["side_saved_tokens"], 4 * side);
         assert_eq!(v["today"]["answered"], 2);
-        assert_eq!(v["total"]["answered"], 5);
-        assert_eq!(v["today"]["lookup_saved_tokens"], 2 * per);
-        assert_eq!(v["total"]["lookup_saved_tokens"], 5 * per);
+        assert_eq!(v["today"]["lookup_saved_tokens"], 2 * lookup);
         assert_eq!(v["today"]["cache_saved_tokens"], saving.saved());
-        assert_eq!(v["today"]["saved_est_tokens"], 2 * per + saving.saved());
+        assert_eq!(v["today"]["saved_est_tokens"], 10 * mem + 4 * side + 2 * lookup + saving.saved());
+        assert_eq!(v["total"]["memory_reuses"], 100);
+        assert_eq!(v["total"]["side_runs"], 40);
+        assert_eq!(v["total"]["answered"], 5);
+        assert_eq!(v["total"]["saved_est_tokens"], 100 * mem + 40 * side + 5 * lookup + saving.saved());
         assert_eq!(v["total"]["short_cache_default"], true);
     }
 }

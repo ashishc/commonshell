@@ -103,9 +103,88 @@ fn usage_tokens(u: &Value) -> (u64, u64, u64) {
 }
 
 /// What a web search result adds to the context, on average: the assumption
-/// behind the "tokens saved" estimate (each lookup answered from memory is a
-/// search that didn't run).
+/// behind the answered-lookup share of the "tokens saved" estimate (each
+/// lookup answered from memory is a search that didn't run).
 pub const LOOKUP_TOKENS: u64 = 1_500;
+
+/// Estimated tokens saved per distinct memory-reuse event (a recall digest at
+/// session/task start, a `memory_search` tool call, or a `failure-hint`
+/// injection, grouped per batch so returning 5–10 learnings in one call counts
+/// as one reuse event).
+///
+/// Basis: a recall digest injects up to [`crate::recall::BUDGET`] (1,800 chars,
+/// ~450 tokens; median ~1,150 chars / 5 learnings) and a `memory_search` call
+/// returns ~10 learnings, avoiding ~1 exploratory file-read / retry tool turn.
+/// Across real Claude transcripts, one agent request averages ~4,760 new tokens
+/// (`input + cache_write`); subtracting ~450 tokens of digest overhead and
+/// staying conservative yields 3,000 tokens per reuse event.
+pub const MEMORY_REUSE_TOKENS: u64 = 3_000;
+
+/// Estimated tokens saved per `.side` test run recorded in `test_runs`.
+///
+/// Basis: recorded `.side` runs average ~12 steps (median 8–10 commands per
+/// test across real runs and repo `.side` suites). Running a `.side` script
+/// directly replaces manual browser tool turns, DOM outline snapshots (up to
+/// 150 elements), and visual/screenshot back-and-forth. Conservatively
+/// estimated at 2,000 tokens per run (~200–250 tokens/step, ~0.4× an average
+/// agent request).
+pub const SIDE_TEST_TOKENS: u64 = 2_000;
+
+/// Recorded counts that feed the estimated tokens-saved breakdown.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct SavingsInputs {
+    /// Distinct memory-reuse events (`recall`, `search`, `failure-hint`).
+    pub memory_reuses: u64,
+    /// Executed `.side` test runs recorded in `test_runs`.
+    pub side_runs: u64,
+    /// Web lookups answered/skipped from research memory without running a search.
+    pub answered_lookups: u64,
+    /// Measured warm-cache tokens saved across breaks (0 on Claude subscriptions).
+    pub cache_saved_tokens: u64,
+    /// Requests that read a warm cache after a 5–60 minute break.
+    pub warm_hits: u64,
+}
+
+/// Estimated tokens-saved breakdown for a period (all time or today).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct SavingsBreakdown {
+    pub memory_reuses: u64,
+    pub memory_saved_tokens: u64,
+    pub side_runs: u64,
+    pub side_saved_tokens: u64,
+    pub answered_lookups: u64,
+    pub lookup_saved_tokens: u64,
+    pub warm_hits: u64,
+    pub cache_saved_tokens: u64,
+    pub saved_est_tokens: u64,
+}
+
+impl SavingsInputs {
+    /// Estimate total tokens saved from real recorded event counts and measured
+    /// warm-cache savings:
+    /// `(memory_reuses × MEMORY_REUSE_TOKENS) + (side_runs × SIDE_TEST_TOKENS)
+    ///  + (answered_lookups × LOOKUP_TOKENS) + cache_saved_tokens`.
+    pub fn estimate(self) -> SavingsBreakdown {
+        let memory_saved_tokens = self.memory_reuses.saturating_mul(MEMORY_REUSE_TOKENS);
+        let side_saved_tokens = self.side_runs.saturating_mul(SIDE_TEST_TOKENS);
+        let lookup_saved_tokens = self.answered_lookups.saturating_mul(LOOKUP_TOKENS);
+        let saved_est_tokens = memory_saved_tokens
+            .saturating_add(side_saved_tokens)
+            .saturating_add(lookup_saved_tokens)
+            .saturating_add(self.cache_saved_tokens);
+        SavingsBreakdown {
+            memory_reuses: self.memory_reuses,
+            memory_saved_tokens,
+            side_runs: self.side_runs,
+            side_saved_tokens,
+            answered_lookups: self.answered_lookups,
+            lookup_saved_tokens,
+            warm_hits: self.warm_hits,
+            cache_saved_tokens: self.cache_saved_tokens,
+            saved_est_tokens,
+        }
+    }
+}
 
 /// The day a moment falls on for the person (their local date, `YYYY-MM-DD`).
 pub fn local_day(t: chrono::DateTime<chrono::Utc>) -> String {
@@ -1030,5 +1109,26 @@ mod tests {
         assert_eq!(r3.total.context, 2054);
         assert_eq!(c3.warm_hits, 1);
         assert_eq!(c3.warm_tokens, 1000);
+    }
+
+    #[test]
+    fn savings_estimate_combines_memory_side_lookup_and_cache() {
+        let b = SavingsInputs {
+            memory_reuses: 10,
+            side_runs: 5,
+            answered_lookups: 2,
+            cache_saved_tokens: 1_234,
+            warm_hits: 3,
+        }
+        .estimate();
+        assert_eq!(b.memory_saved_tokens, 10 * MEMORY_REUSE_TOKENS);
+        assert_eq!(b.side_saved_tokens, 5 * SIDE_TEST_TOKENS);
+        assert_eq!(b.lookup_saved_tokens, 2 * LOOKUP_TOKENS);
+        assert_eq!(b.cache_saved_tokens, 1_234);
+        assert_eq!(b.warm_hits, 3);
+        assert_eq!(
+            b.saved_est_tokens,
+            10 * MEMORY_REUSE_TOKENS + 5 * SIDE_TEST_TOKENS + 2 * LOOKUP_TOKENS + 1_234
+        );
     }
 }
