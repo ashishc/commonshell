@@ -389,7 +389,8 @@ def check():
                     bad.append(f"{path}: JSON-LD {k} missing on disk ({url})")
         for img in pg.imgs:
             src = img.get("src", "")
-            if not (img.get("alt") or "").strip():
+            decorative = img.get("aria-hidden") == "true" and img.get("alt") == ""
+            if not decorative and not (img.get("alt") or "").strip():
                 bad.append(f"{path}: img {src!r} missing alt")
             w, h = img.get("width", ""), img.get("height", "")
             if not (w.isdigit() and h.isdigit()):

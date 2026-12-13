@@ -72,6 +72,13 @@
           "value": "",
           "id": "SC1-9",
           "comment": "7 S7: multi-platform wording (Mac, Windows and Linux), no 'your Mac'"
+        },
+        {
+          "command": "executeScript",
+          "target": "const b=document.querySelector('header a.brand');const im=b&&b.querySelector('img.brand-icon');const sp=b&&b.querySelector('span');const nav=document.querySelector('header nav');if(!b||!im||!sp||!nav)throw new Error('missing header elements');if(!im.getAttribute('src').endsWith('/icon-192.png'))throw new Error('src '+im.getAttribute('src'));if(im.getAttribute('alt')!==''||im.getAttribute('aria-hidden')!=='true')throw new Error('alt/aria');if(!im.complete||im.naturalWidth!==192||im.naturalHeight!==192)throw new Error('not loaded '+im.naturalWidth+'x'+im.naturalHeight);if(sp.textContent.trim()!=='Commonshell')throw new Error('wordmark '+sp.textContent);const ir=im.getBoundingClientRect(),sr=sp.getBoundingClientRect(),br=b.getBoundingClientRect(),nr=nav.getBoundingClientRect();if(ir.width<28||ir.width>32||Math.abs(ir.width-ir.height)>1)throw new Error('icon size '+ir.width+'x'+ir.height);const gap=sr.left-ir.right;if(gap<6||gap>16)throw new Error('gap '+gap);const dy=Math.abs((ir.top+ir.bottom)/2-(sr.top+sr.bottom)/2);if(dy>2)throw new Error('vertical align dy='+dy);if(br.right>nr.left)throw new Error('brand overlaps nav '+br.right+' '+nr.left);if(br.height>44)throw new Error('brand wrapped '+br.height);if(nr.right>window.innerWidth||document.documentElement.scrollWidth>window.innerWidth)throw new Error('overflow');return 1;",
+          "value": "",
+          "id": "SC1-10",
+          "comment": "8 S8: header app icon present, 28-32px, aligned with wordmark, decorative alt"
         }
       ]
     },
@@ -116,6 +123,43 @@
           "value": "",
           "id": "SC2-5",
           "comment": "3 S6: hero open-source badge visible above h1 on phone"
+        },
+        {
+          "command": "executeScript",
+          "target": "window.scrollTo({top:0,behavior:'instant'});if(innerWidth!==390)throw new Error('width '+innerWidth);const b=document.querySelector('header a.brand');const im=b&&b.querySelector('img.brand-icon');const sp=b&&b.querySelector('span');const nav=document.querySelector('header nav');if(!b||!im||!sp||!nav)throw new Error('missing header elements');if(!im.complete||im.naturalWidth!==192)throw new Error('not loaded '+im.naturalWidth);if(im.getAttribute('alt')!==''||im.getAttribute('aria-hidden')!=='true')throw new Error('alt/aria');const ir=im.getBoundingClientRect(),sr=sp.getBoundingClientRect(),br=b.getBoundingClientRect(),nr=nav.getBoundingClientRect(),hr=document.querySelector('header.site').getBoundingClientRect();if(ir.width<28||ir.width>32||Math.abs(ir.width-ir.height)>1)throw new Error('icon size '+ir.width+'x'+ir.height);const gap=sr.left-ir.right;if(gap<4||gap>14)throw new Error('gap '+gap);const dy=Math.abs((ir.top+ir.bottom)/2-(sr.top+sr.bottom)/2);if(dy>2)throw new Error('dy='+dy);if(br.left<0||br.right>=nr.left||nr.right>innerWidth)throw new Error('overlap/overflow br='+JSON.stringify(br)+' nr='+JSON.stringify(nr));if(br.height>40||hr.height>76)throw new Error('wrapped br.h='+br.height+' hr.h='+hr.height);const vis=[...nav.querySelectorAll('a')].filter(a=>a.getBoundingClientRect().width>0).map(a=>a.textContent);if(vis.join('|')!=='About|GitHub|Download')throw new Error('vis '+vis.join('|'));if(document.documentElement.scrollWidth>innerWidth)throw new Error('sideways '+document.documentElement.scrollWidth);return 1;",
+          "value": "",
+          "id": "SC2-6",
+          "comment": "4 S8: header app icon fits cleanly at 390px phone width"
+        }
+      ]
+    },
+    {
+      "name": "SC-3 narrow phone header at 320px (run with --mobile)",
+      "commands": [
+        {
+          "command": "open",
+          "target": "/",
+          "value": "",
+          "id": "SC3-0"
+        },
+        {
+          "command": "setWindowSize",
+          "target": "390x844",
+          "value": "",
+          "id": "SC3-1"
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=header a.brand img.brand-icon",
+          "value": "10000",
+          "id": "SC3-2"
+        },
+        {
+          "command": "executeScript",
+          "target": "return new Promise((resolve,reject)=>{const f=document.createElement('iframe');f.src='/';f.style.cssText='position:fixed;top:0;left:0;width:320px;height:568px;border:0;z-index:99999;background:#fafaf7;';f.onload=()=>{const w=f.contentWindow,d=f.contentDocument;const check=()=>{try{if(w.innerWidth!==320)throw new Error('width '+w.innerWidth);const b=d.querySelector('header a.brand');const im=b&&b.querySelector('img.brand-icon');const sp=b&&b.querySelector('span');const nav=d.querySelector('header nav');if(!b||!im||!sp||!nav)throw new Error('missing');if(!im.complete||im.naturalWidth!==192)return setTimeout(check,50);if(im.getAttribute('alt')!==''||im.getAttribute('aria-hidden')!=='true')throw new Error('alt/aria');const ir=im.getBoundingClientRect(),sr=sp.getBoundingClientRect(),br=b.getBoundingClientRect(),nr=nav.getBoundingClientRect(),hr=d.querySelector('header.site').getBoundingClientRect();if(ir.width<28||ir.width>32||Math.abs(ir.width-ir.height)>1)throw new Error('icon size '+ir.width+'x'+ir.height);const gap=sr.left-ir.right;if(gap<4||gap>14)throw new Error('gap '+gap);const dy=Math.abs((ir.top+ir.bottom)/2-(sr.top+sr.bottom)/2);if(dy>2)throw new Error('dy='+dy);if(br.left<0||br.right>=nr.left||nr.right>320)throw new Error('overlap/overflow br='+JSON.stringify(br)+' nr='+JSON.stringify(nr));if(br.height>40||hr.height>76)throw new Error('wrapped br.h='+br.height+' hr.h='+hr.height);const vis=[...nav.querySelectorAll('a')].filter(a=>a.getBoundingClientRect().width>0).map(a=>a.textContent);if(!vis.includes('GitHub')||!vis.includes('Download'))throw new Error('vis '+vis.join('|'));if(d.documentElement.scrollWidth>320)throw new Error('sideways '+d.documentElement.scrollWidth);f.remove();resolve(1);}catch(e){f.remove();reject(e);}};check();};document.body.appendChild(f);});",
+          "value": "",
+          "id": "SC3-3",
+          "comment": "1 S8: header app icon and nav fit cleanly on one row at 320px narrow phone width"
         }
       ]
     }

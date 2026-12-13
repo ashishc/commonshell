@@ -142,7 +142,8 @@
 
     header.site { border-bottom: 1px solid var(--line); background: var(--paper); }
     header.site .wrap { display: flex; justify-content: space-between; align-items: center; padding-top: 18px; padding-bottom: 18px; }
-    .brand { font-weight: 700; font-size: 19px; text-decoration: none; color: var(--ink); }
+    .brand { display: inline-flex; align-items: center; gap: 10px; font-weight: 700; font-size: 19px; line-height: 1.2; text-decoration: none; color: var(--ink); }
+    .brand-icon { width: 30px; height: 30px; flex-shrink: 0; display: block; }
     nav a { margin-left: 22px; color: var(--muted); text-decoration: none; font-size: 15px; }
     nav a:hover { color: var(--ink); }
     nav a.nav-dl { color: var(--accent-ink); font-weight: 600; }
@@ -326,12 +327,25 @@
       nav a { margin-left: 0; }
       nav a, .brand { white-space: nowrap; }
     }
-    /* Narrower screens: the hero has its own "See how it works" button, so the header drops How it works and Features; on phones Research (in the footer and final CTA) goes too. */
+    /* Narrower screens: the hero has its own "See how it works" button, so the header drops How it works and Features; on phones Research (in the footer and final CTA) goes too, and at 320px About drops so the brand icon and nav stay on one clean line. */
     @media (max-width: 760px) {
       nav a[href="#how"], nav a[href="#features"] { display: none; }
     }
+    @media (max-width: 440px) {
+      header.site .wrap { padding-left: 16px; padding-right: 16px; gap: 10px; }
+      .brand { gap: 7px; font-size: 17px; }
+      .brand-icon { width: 28px; height: 28px; }
+      nav { gap: 12px; }
+      nav a { font-size: 13.5px; }
+    }
     @media (max-width: 420px) {
       nav a[href="/research/"] { display: none; }
+    }
+    @media (max-width: 360px) {
+      header.site .wrap { padding-left: 14px; padding-right: 14px; gap: 8px; }
+      .brand { gap: 6px; font-size: 16px; }
+      nav { gap: 10px; }
+      nav a[href="#about"] { display: none; }
     }
   </style>
 </head>
@@ -340,7 +354,7 @@
 
   <header class="site">
     <div class="wrap">
-      <a class="brand" href="/">Commonshell</a>
+      <a class="brand" href="/"><img class="brand-icon" src="/icon-192.png" alt="" width="192" height="192" aria-hidden="true"><span>Commonshell</span></a>
       <nav aria-label="Main">
         <a href="#how">How it works</a>
         <a href="#features">Features</a>
