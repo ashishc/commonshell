@@ -20,12 +20,18 @@ const days = Array.from({ length: 30 }, (_, i) => {
     cold_misses: i % 7 === 0 ? 2 : 0,
     idle_misses: i % 3,
     skipped: 2 + (i % 5),
+    answered: 2 + (i % 5),
     denied: 0,
     retried: i % 4 === 0 ? 1 : 0,
     summaries: 3 + (i % 3),
     summary_tokens: 4200 * (3 + (i % 3)),
     active_secs: 2400 + (i % 6) * 1100,
-    saved_est_tokens: (2 + (i % 5)) * 1500,
+    memory_reuses: 12 + (i % 7),
+    memory_saved_tokens: (12 + (i % 7)) * 3000,
+    side_runs: 6 + (i % 5),
+    side_saved_tokens: (6 + (i % 5)) * 2000,
+    lookup_saved_tokens: (2 + (i % 5)) * 1500,
+    saved_est_tokens: (12 + (i % 7)) * 3000 + (6 + (i % 5)) * 2000 + (2 + (i % 5)) * 1500,
   };
 });
 
@@ -42,11 +48,17 @@ const total = {
   cold_misses: sum("cold_misses"),
   idle_misses: sum("idle_misses"),
   skipped: sum("skipped"),
+  answered: sum("answered"),
   denied: 0,
   retried: sum("retried"),
   summaries: sum("summaries"),
   summary_tokens: sum("summary_tokens"),
   active_secs: sum("active_secs"),
+  memory_reuses: sum("memory_reuses"),
+  memory_saved_tokens: sum("memory_saved_tokens"),
+  side_runs: sum("side_runs"),
+  side_saved_tokens: sum("side_saved_tokens"),
+  lookup_saved_tokens: sum("lookup_saved_tokens"),
   saved_est_tokens: sum("saved_est_tokens"),
 };
 

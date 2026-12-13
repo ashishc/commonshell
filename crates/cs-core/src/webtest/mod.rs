@@ -27,7 +27,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 pub use runner::{RunOutcome, StepResult};
-pub use store::TestRun;
+pub use store::{SideRunStats, TestRun};
 pub use target::{DEFAULT_APPIUM_URL, Target, TargetChoice, TargetKind};
 
 use crate::config::{self, TestConfig};

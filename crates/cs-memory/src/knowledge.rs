@@ -32,12 +32,45 @@ const WEEKS: i64 = 12;
 const MAX_GRAPH_LEARNINGS: usize = 300;
 
 /// Note that these learnings were given to an agent (`via`: recall or search).
+/// All learnings in one reuse call share the same timestamp (millisecond
+/// precision so separate rapid calls remain distinct events).
 pub fn record_uses(ledger: &Ledger, uuids: &[String], via: &str) -> Result<()> {
-    let at = Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, true);
+    let at = Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Millis, true);
     for uuid in uuids {
         ledger.conn().execute("INSERT INTO episode_uses (uuid, via, at) VALUES (?1, ?2, ?3)", params![uuid, via, at])?;
     }
     Ok(())
+}
+
+/// Distinct memory-reuse events counted from `episode_uses` (recall digests,
+/// `memory_search` calls, and failure hints).
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct ReuseEventStats {
+    /// Total distinct `(via, at)` reuse events recorded.
+    pub total: u64,
+    /// Distinct reuse events by local day (`YYYY-MM-DD`).
+    pub by_day: BTreeMap<String, u64>,
+}
+
+/// Count distinct memory-reuse events from `episode_uses`.
+///
+/// Each call to [`record_uses`] inserts one row per learning UUID with the
+/// same `(via, at)` pair, so grouping by `(via, at)` counts one event per
+/// recall digest, search call, or failure-hint injection rather than inflating
+/// by the number of items returned in a single batch.
+pub fn reuse_event_stats(ledger: &Ledger) -> Result<ReuseEventStats> {
+    let mut stmt = ledger.conn().prepare("SELECT DISTINCT via, at FROM episode_uses")?;
+    let rows = stmt.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))?;
+    let mut stats = ReuseEventStats::default();
+    for row in rows {
+        let (_, at) = row?;
+        stats.total += 1;
+        let day = chrono::DateTime::parse_from_rfc3339(&at)
+            .map(|t| crate::tokens::local_day(t.with_timezone(&Utc)))
+            .unwrap_or_else(|_| "unknown".into());
+        *stats.by_day.entry(day).or_default() += 1;
+    }
+    Ok(stats)
 }
 
 fn short(text: &str, n: usize) -> String {
@@ -672,5 +705,34 @@ mod tests {
         assert_eq!(detail["text"], "npm ci failed behind the proxy");
         assert_eq!(detail["why"], "corporate proxy blocks registry");
         assert_eq!(detail["instead"], "set HTTPS_PROXY first");
+    }
+
+    #[test]
+    fn reuse_event_stats_groups_items_per_reuse_call_and_local_day() {
+        let dir = tempfile::tempdir().unwrap();
+        let l = Ledger::open(&dir.path().join("ledger.db")).unwrap();
+        // Historical second-precision timestamps: 3 learnings in one recall batch = 1 event.
+        l.conn()
+            .execute(
+                "INSERT INTO episode_uses (uuid, via, at) VALUES
+                 ('u1', 'recall', '2026-12-10T18:00:00Z'),
+                 ('u2', 'recall', '2026-12-10T18:00:00Z'),
+                 ('u3', 'recall', '2026-12-10T18:00:00Z'),
+                 ('u4', 'search', '2026-12-10T18:00:00Z'),
+                 ('u5', 'failure-hint', '2026-12-11T18:00:00.123Z')",
+                [],
+            )
+            .unwrap();
+        // New record_uses call with multiple UUIDs counts as 1 additional event today.
+        record_uses(&l, &["u6".into(), "u7".into()], "recall").unwrap();
+
+        let s = reuse_event_stats(&l).unwrap();
+        assert_eq!(s.total, 4);
+        let d1 = crate::tokens::local_day("2026-12-10T18:00:00Z".parse().unwrap());
+        let d2 = crate::tokens::local_day("2026-12-11T18:00:00.123Z".parse().unwrap());
+        let today = crate::tokens::local_day(Utc::now());
+        assert_eq!(s.by_day.get(&d1), Some(&2));
+        assert_eq!(s.by_day.get(&d2), Some(&1));
+        assert_eq!(s.by_day.get(&today), Some(&1));
     }
 }

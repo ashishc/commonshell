@@ -110,8 +110,16 @@ export interface Tally {
   summary_tokens: number;
   /** Seconds the agents were active (see `cs_memory::tokens`). */
   active_secs: number;
-  /** Tokens saved: lookups answered from memory plus caches kept warm across a break. */
+  /** Estimated tokens saved: memory reuses, .side test runs, answered lookups, plus warm caches. */
   saved_est_tokens: number;
+  /** Distinct memory-reuse events (recall digests, memory_search calls, failure hints). */
+  memory_reuses?: number;
+  /** Estimated tokens saved by memory-reuse events. */
+  memory_saved_tokens?: number;
+  /** Recorded `.side` test runs executed. */
+  side_runs?: number;
+  /** Estimated tokens saved by `.side` test runs. */
+  side_saved_tokens?: number;
   /** Lookups answered from memory, times the average search result (an estimate). */
   lookup_saved_tokens?: number;
   /** Input tokens' worth saved by keeping caches warm across breaks (measured). */

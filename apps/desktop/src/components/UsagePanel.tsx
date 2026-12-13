@@ -112,7 +112,7 @@ export function UsagePanel(props: { phone?: boolean } = {}): React.JSX.Element {
       </div>
     );
   }
-  if (data.days.length === 0) {
+  if (data.days.length === 0 && data.total.saved_est_tokens === 0) {
     return (
       <div data-testid="usage-empty" className="flex flex-col items-center gap-2 rounded-2xl border border-line bg-surface px-8 py-10 text-center">
         <h3 className="text-[length:calc(16px*var(--cs-text,1))] font-semibold">No agent sessions to measure yet</h3>
@@ -140,7 +140,8 @@ export function UsagePanel(props: { phone?: boolean } = {}): React.JSX.Element {
           <h3 className="text-[length:calc(17px*var(--cs-text,1))] font-semibold tracking-tight">What the agents cost, and what Commonshell saved</h3>
           <p className="text-[length:calc(13px*var(--cs-text,1))] leading-relaxed text-dim">
             Each request sends the whole conversation again. The prompt cache serves most of it at a fraction of the cost; these
-            numbers show how much was served that way, and how many web lookups were answered from memory instead.
+            numbers show how much was served that way, and estimate the tokens saved from memory reuse, .side test runs, and lookups
+            answered from memory.
           </p>
         </div>
         <button
@@ -174,8 +175,9 @@ export function UsagePanel(props: { phone?: boolean } = {}): React.JSX.Element {
           testid="usage-saved"
           icon={<Zap size={15} />}
           value={`≈ ${tokens(t.saved_est_tokens)}`}
-          label="Tokens saved"
-          detail={savedDetail(t)}
+          label="Estimated tokens saved"
+          detail={`all time · ${savedDetail(t)}`}
+          title="Estimate from recorded events: ~3,000 tokens per memory reuse (recall, search, or failure hint), ~2,000 per .side test run, and ~1,500 per lookup answered from memory, plus any measured warm-cache savings."
         />
         <Stat
           testid="usage-retried"
@@ -217,9 +219,11 @@ export function UsagePanel(props: { phone?: boolean } = {}): React.JSX.Element {
       </section>
 
       <p className="px-1 text-[length:calc(12px*var(--cs-text,1))] leading-relaxed text-subtle">
-        Cache misses after a pause of over five minutes are when a tab sat idle and its cache expired; {t.cold_misses.toLocaleString()} were
-        the first request of a session. Commonshell's own summaries used {tokens(t.summary_tokens)} tokens in {t.summaries.toLocaleString()} calls.
-        Context is input plus cache writes and reads; output tokens aren't counted.
+        Estimated tokens saved counts ~3K per memory reuse (recall, search, or failure hint), ~2K per .side test run, and ~1.5K per
+        lookup answered from memory, plus any measured warm-cache savings. Cache misses after a pause of over five minutes are when a
+        tab sat idle and its cache expired; {t.cold_misses.toLocaleString()} were the first request of a session. Commonshell's own
+        summaries used {tokens(t.summary_tokens)} tokens in {t.summaries.toLocaleString()} calls. Context is input plus cache writes
+        and reads; output tokens aren't counted.
       </p>
     </div>
   );
@@ -231,9 +235,9 @@ function Notice(props: { children: React.ReactNode }): React.JSX.Element {
   );
 }
 
-const Stat = memo(function Stat(props: { testid: string; icon: React.ReactNode; value: string; label: string; detail: string }): React.JSX.Element {
+const Stat = memo(function Stat(props: { testid: string; icon: React.ReactNode; value: string; label: string; detail: string; title?: string }): React.JSX.Element {
   return (
-    <div data-testid={props.testid} className="flex flex-col gap-1 rounded-xl border border-line bg-surface px-3.5 py-3">
+    <div data-testid={props.testid} title={props.title} className="flex flex-col gap-1 rounded-xl border border-line bg-surface px-3.5 py-3">
       <span className="flex items-center gap-1.5 text-[length:calc(12px*var(--cs-text,1))] font-medium text-dim">
         {props.icon}
         {props.label}
@@ -461,11 +465,13 @@ const TabsTable = memo(function TabsTable(props: { rows: Usage["tabs"]; phone?: 
   );
 });
 
-/** What the saved count is made of: caches kept warm (measured) and lookups answered from memory (estimated). */
+/** What the estimated saved count is made of: memory reuses, .side runs, answered lookups (estimated), and warm caches (measured). */
 export function savedDetail(t: Tally): string {
   const parts: string[] = [];
-  if (t.warm_hits) parts.push(`${t.warm_hits.toLocaleString()} ${t.warm_hits === 1 ? "cache" : "caches"} kept warm across a break`);
+  if (t.memory_reuses) parts.push(`${t.memory_reuses.toLocaleString()} ${t.memory_reuses === 1 ? "memory reuse" : "memory reuses"}`);
+  if (t.side_runs) parts.push(`${t.side_runs.toLocaleString()} ${t.side_runs === 1 ? ".side test run" : ".side test runs"}`);
   const answered = t.answered ?? t.skipped;
-  if (answered) parts.push(`${answered.toLocaleString()} ${answered === 1 ? "lookup" : "lookups"} answered from memory`);
-  return parts.length ? parts.join(" · ") : "caches kept warm across breaks, and lookups answered from memory";
+  if (answered) parts.push(`${answered.toLocaleString()} ${answered === 1 ? "lookup" : "lookups"} answered`);
+  if (t.warm_hits) parts.push(`${t.warm_hits.toLocaleString()} ${t.warm_hits === 1 ? "cache" : "caches"} kept warm across a break`);
+  return parts.length ? parts.join(" · ") : "memory reuses, .side test runs, lookups answered, and warm caches";
 }
