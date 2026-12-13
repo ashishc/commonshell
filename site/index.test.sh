@@ -233,10 +233,24 @@ og_png = os.path.join(site_dir, "og", "commonshell.png")
 check(os.path.isfile(og_png) and png_size(og_png) == (1200, 630), "og/commonshell.png exists and is 1200x630")
 for img in p.imgs:
     src_path = img.get("src", "")
-    check(bool((img.get("alt") or "").strip()), f"img {src_path} has alt text")
+    decorative = img.get("aria-hidden") == "true" and img.get("alt") == ""
+    check(decorative or bool((img.get("alt") or "").strip()), f"img {src_path} has alt text (or decorative alt=\"\" aria-hidden=\"true\")")
     fp = os.path.join(site_dir, src_path.lstrip("/"))
     sz = png_size(fp) if os.path.isfile(fp) and fp.endswith(".png") else None
     check(sz == (int(img.get("width", 0)), int(img.get("height", 0))), f"img {src_path} width/height match PNG {sz}")
+brand_icon = next((i for i in p.imgs if "brand-icon" in i.get("class", "").split()), None)
+check(brand_icon is not None and brand_icon.get("src") == "/icon-192.png", "header has .brand-icon using /icon-192.png")
+check(brand_icon is not None and brand_icon.get("alt") == "" and brand_icon.get("aria-hidden") == "true", "header .brand-icon is decorative (alt=\"\", aria-hidden=\"true\")")
+check(re.search(r'<a class="brand" href="/">\s*<img[^>]*class="brand-icon"[^>]*>\s*<span>Commonshell</span>\s*</a>', src) is not None,
+      "header .brand pairs .brand-icon with Commonshell wordmark")
+check(re.search(r'\.brand\s*\{[^}]*display:\s*inline-flex[^}]*align-items:\s*center[^}]*gap:\s*10px', src) is not None,
+      ".brand aligns icon and wordmark horizontally with gap")
+check(re.search(r'\.brand-icon\s*\{[^}]*width:\s*30px[^}]*height:\s*30px', src) is not None,
+      ".brand-icon is 30x30px on desktop")
+mob440_m = re.search(r'@media\s*\(max-width:\s*440px\)\s*\{(.*?)\n    \}', src, re.S)
+mob440 = mob440_m.group(1) if mob440_m else ""
+check(".brand-icon { width: 28px; height: 28px; }" in mob440,
+      ".brand-icon scales to 28x28px on narrow mobile")
 hero_mac = next((i for i in p.imgs if "shot-mac" in i.get("class", "")), {})
 check(hero_mac.get("fetchpriority") == "high", "hero LCP image has fetchpriority=high")
 
