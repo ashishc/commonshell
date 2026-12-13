@@ -281,9 +281,14 @@ impl Store {
             std::fs::create_dir_all(dir).with_context(|| format!("creating {}", dir.display()))?;
         }
         let conn = Connection::open(path).with_context(|| format!("opening {}", path.display()))?;
-        conn.pragma_update(None, "journal_mode", "WAL")?;
         // Other cs processes (the app, `cs serve`, the MCP server) share the file.
+        // Set busy_timeout before any pragma/DDL so concurrent opens during startup
+        // sync wait instead of immediately failing with SQLITE_BUSY.
         conn.busy_timeout(std::time::Duration::from_secs(5))?;
+        let mode: String = conn.pragma_query_value(None, "journal_mode", |r| r.get(0))?;
+        if !mode.eq_ignore_ascii_case("wal") {
+            conn.pragma_update(None, "journal_mode", "WAL")?;
+        }
         Self::init(conn)
     }
 
@@ -313,7 +318,11 @@ impl Store {
         if version < 5 {
             conn.execute_batch(SCHEMA_V5)?;
         }
-        conn.pragma_update(None, "user_version", SCHEMA_VERSION)?;
+        // Only write user_version when migrating so read-only callers (e.g. usage
+        // queries at startup) do not acquire a write lock on an up-to-date DB.
+        if version < SCHEMA_VERSION {
+            conn.pragma_update(None, "user_version", SCHEMA_VERSION)?;
+        }
         Ok(Self { conn })
     }
 
@@ -975,5 +984,24 @@ mod tests {
         }
         assert_eq!(s.llm_success("plan", "local", 2).unwrap(), (1, 2));
         assert_eq!(s.llm_usage().unwrap()[0].input_tokens, 30);
+    }
+
+    #[test]
+    fn open_reads_under_concurrent_write_lock_without_busy_failure() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("commonshell.db");
+        {
+            let mut s = Store::open(&path).unwrap();
+            s.create_goal("persisted", "", &GoalContext::default()).unwrap();
+        }
+        // Hold an active write transaction on one connection (as startup sync does).
+        let writer = Connection::open(&path).unwrap();
+        writer.execute_batch("BEGIN IMMEDIATE;").unwrap();
+        // A second Store::open + read must succeed via WAL snapshot without acquiring a write lock.
+        let reader = Store::open(&path).unwrap();
+        let goals = reader.goals(true).unwrap();
+        assert_eq!(goals.len(), 1);
+        assert_eq!(goals[0].title, "persisted");
+        writer.execute_batch("ROLLBACK;").unwrap();
     }
 }

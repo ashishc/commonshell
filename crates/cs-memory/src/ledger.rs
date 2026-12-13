@@ -141,7 +141,10 @@ impl Ledger {
             Connection::open(path).with_context(|| format!("open ledger {}", path.display()))?;
         // Hooks and the background worker may touch it at the same time.
         conn.busy_timeout(Duration::from_secs(5))?;
-        conn.pragma_update(None, "journal_mode", "WAL")?;
+        let mode: String = conn.pragma_query_value(None, "journal_mode", |r| r.get(0))?;
+        if !mode.eq_ignore_ascii_case("wal") {
+            conn.pragma_update(None, "journal_mode", "WAL")?;
+        }
         conn.execute_batch(SCHEMA)?;
         conn.execute_batch(crate::research::SCHEMA)?;
         conn.execute_batch(crate::learnlog::SCHEMA)?;
@@ -603,5 +606,22 @@ mod tests {
         assert!(l.writeback_done("s1").unwrap());
         assert!(l.first_time("x").unwrap());
         assert!(!l.first_time("x").unwrap());
+    }
+
+    #[test]
+    fn open_and_reuse_events_survive_reopen_and_concurrent_writer() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("ledger.db");
+        {
+            let l = Ledger::open(&path).unwrap();
+            crate::knowledge::record_uses(&l, &["u1".into(), "u2".into()], "recall").unwrap();
+        }
+        // Hold an active write transaction (like background worker/sync at startup).
+        let writer = Connection::open(&path).unwrap();
+        writer.execute_batch("BEGIN IMMEDIATE;").unwrap();
+        let l = Ledger::open(&path).unwrap();
+        let stats = crate::knowledge::reuse_event_stats(&l).unwrap();
+        assert_eq!(stats.total, 1);
+        writer.execute_batch("ROLLBACK;").unwrap();
     }
 }

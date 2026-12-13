@@ -188,30 +188,44 @@ export function UsagePanel(props: { phone?: boolean } = {}): React.JSX.Element {
         />
       </div>
 
-      <Chart
-        testid="usage-context"
-        title="Context per day"
-        headline={(i) => tokens(days[i].context)}
-        hover={(i) => `tokens of context on ${shortDay(days[i].day)} · ${days[i].requests.toLocaleString()} requests`}
-        days={days}
-        value={(d) => d.context}
-        max={(m) => m}
-        format={tokens}
-        kind="bars"
-        phone={props.phone}
-      />
-      <Chart
-        testid="usage-cache-chart"
-        title="Served from cache, per day"
-        headline={(i) => `${days[i].cache_pct.toFixed(1)}%`}
-        hover={(i) => `${shortDay(days[i].day)} · ${days[i].misses.toLocaleString()} requests read the whole context again`}
-        days={days}
-        value={(d) => d.cache_pct}
-        max={() => 100}
-        format={(n) => `${n}%`}
-        kind="line"
-        phone={props.phone}
-      />
+      {days.length > 0 && (
+        <>
+          <Chart
+            testid="usage-context"
+            title="Context & est. tokens saved per day"
+            primaryLabel="Context"
+            headline={(i) => tokens(days[i].context)}
+            hover={(i) => `tokens of context on ${shortDay(days[i].day)} · ${days[i].requests.toLocaleString()} requests`}
+            days={days}
+            value={(d) => d.context}
+            max={(m) => m}
+            format={tokens}
+            kind="bars"
+            secondary={{
+              label: "Est. tokens saved",
+              color: "var(--ok)",
+              value: (d) => d.saved_est_tokens,
+              format: (n) => (n === 0 ? "0" : `≈ ${tokens(n)}`),
+              headline: (i) => (days[i].saved_est_tokens > 0 ? `≈ ${tokens(days[i].saved_est_tokens)}` : "0"),
+              hover: (i) => `est. saved (${savedDayDetail(days[i])})`,
+              title: "Estimated tokens saved per day from real recorded events: ~3,000 per memory reuse, ~2,000 per .side test run, and ~1,500 per lookup answered from memory, plus any measured warm-cache savings.",
+            }}
+            phone={props.phone}
+          />
+          <Chart
+            testid="usage-cache-chart"
+            title="Served from cache, per day"
+            headline={(i) => `${days[i].cache_pct.toFixed(1)}%`}
+            hover={(i) => `${shortDay(days[i].day)} · ${days[i].misses.toLocaleString()} requests read the whole context again`}
+            days={days}
+            value={(d) => d.cache_pct}
+            max={() => 100}
+            format={(n) => `${n}%`}
+            kind="line"
+            phone={props.phone}
+          />
+        </>
+      )}
 
       <section className={`flex flex-col gap-2 ${props.phone ? "[content-visibility:auto] [contain-intrinsic-size:auto_220px]" : ""}`}>
         <h4 className="px-1 text-[length:calc(11px*var(--cs-text,1))] font-semibold tracking-[0.08em] text-subtle uppercase">Largest tabs</h4>
@@ -250,9 +264,20 @@ const Stat = memo(function Stat(props: { testid: string; icon: React.ReactNode; 
   );
 });
 
+type SecondarySeries = {
+  label: string;
+  color: string;
+  value: (d: Tally) => number;
+  format: (n: number) => string;
+  headline: (i: number) => string;
+  hover: (i: number) => string;
+  title?: string;
+};
+
 type ChartProps = {
   testid: string;
   title: string;
+  primaryLabel?: string;
   headline: (i: number) => string;
   hover: (i: number) => string;
   days: (Tally & { day: string })[];
@@ -260,12 +285,17 @@ type ChartProps = {
   max: (m: number) => number;
   format: (n: number) => string;
   kind: "bars" | "line";
+  secondary?: SecondarySeries;
   phone?: boolean;
 };
 
-/** One measure per day, on its own axis (small multiples, never two scales on one chart). */
+/**
+ * Daily measure chart. Supports an optional secondary overlay line on a
+ * colour-coded right axis (used to show estimated tokens saved alongside
+ * context bars, since savings are orders of magnitude smaller than cached context).
+ */
 const Chart = memo(function Chart(props: ChartProps): React.JSX.Element {
-  const { days, value, format } = props;
+  const { days, value, format, secondary } = props;
   const [hover, setHover] = useState<number | null>(null);
   // Drawn at the width it is shown at (a phone is ~340px, a desktop card 640px), so labels keep their size.
   // Initialise close to the phone viewport width to avoid an immediate 640 -> 340 double-render reflow.
@@ -291,12 +321,12 @@ const Chart = memo(function Chart(props: ChartProps): React.JSX.Element {
     return () => ro.disconnect();
   }, []);
   const H = 150;
-  const pad = { l: 46, r: 8, t: 10, b: 22 };
+  const pad = { l: 46, r: secondary ? 54 : 8, t: 10, b: 22 };
   const plotW = W - pad.l - pad.r;
   const plotH = H - pad.t - pad.b;
   const band = plotW / Math.max(1, days.length);
 
-  const { top, values, linePath, ticks, summary } = useMemo(() => {
+  const { top, values, linePath, ticks, secValues, secTop, secHasData, secLinePath, secTicks, summary } = useMemo(() => {
     const values = days.map(value);
     const top = props.max(Math.max(1, ...values));
     const yFn = (v: number) => pad.t + (1 - v / top) * plotH;
@@ -304,24 +334,70 @@ const Chart = memo(function Chart(props: ChartProps): React.JSX.Element {
     const linePath =
       props.kind === "line" ? values.map((v, k) => `${k ? "L" : "M"}${cxFn(k).toFixed(1)},${yFn(v).toFixed(1)}`).join("") : "";
     const ticks = [0, top / 2, top];
-    const summary = `${props.title}, ${shortDay(days[0].day)} to ${shortDay(days.at(-1)?.day ?? "")}, latest ${format(values.at(-1) ?? values[0])}`;
-    return { top, values, linePath, ticks, summary };
-  }, [days, value, props.max, props.kind, props.title, format, plotH, band]);
+
+    const secValues = secondary ? days.map(secondary.value) : [];
+    const secMax = secValues.length ? Math.max(0, ...secValues) : 0;
+    const secHasData = secMax > 0;
+    const secTop = Math.max(1, secMax);
+    const secYFn = (v: number) => pad.t + (1 - v / secTop) * plotH;
+    const secLinePath = secondary
+      ? secValues.map((v, k) => `${k ? "L" : "M"}${cxFn(k).toFixed(1)},${secYFn(v).toFixed(1)}`).join("")
+      : "";
+    const secTicks = secondary ? (secHasData ? [0, secTop / 2, secTop] : [0]) : [];
+
+    const secSummary = secondary
+      ? `, ${secondary.label.toLowerCase()} ${secondary.format(secValues.at(-1) ?? 0)}`
+      : "";
+    const summary = `${props.title}, ${shortDay(days[0].day)} to ${shortDay(days.at(-1)?.day ?? "")}, latest ${format(values.at(-1) ?? values[0])}${secSummary}`;
+    return { top, values, linePath, ticks, secValues, secTop, secHasData, secLinePath, secTicks, summary };
+  }, [days, value, props.max, props.kind, props.title, format, secondary, plotH, band, pad.l, pad.t]);
 
   const y = (v: number) => pad.t + (1 - v / top) * plotH;
+  const secY = (v: number) => pad.t + (1 - v / secTop) * plotH;
   const cx = (k: number) => pad.l + band * k + band / 2;
   const i = hover ?? days.length - 1;
   const label = (k: number) => k === 0 || k === Math.floor(days.length / 2) || k === days.length - 1;
+  const tooltipText = secondary
+    ? `${shortDay(days[i].day)}: ${props.headline(i)} ${props.hover(i)} · ${secondary.headline(i)} ${secondary.hover(i)}`
+    : `${shortDay(days[i].day)}: ${props.headline(i)}`;
 
   return (
     <section className="flex flex-col gap-2" data-testid={props.testid}>
       <h4 className="px-1 text-[length:calc(11px*var(--cs-text,1))] font-semibold tracking-[0.08em] text-subtle uppercase">{props.title}</h4>
       <div className="flex flex-col gap-2 rounded-xl border border-line bg-surface px-3.5 py-3">
-        <div className="flex items-baseline gap-2 text-[length:calc(12px*var(--cs-text,1))]">
-          <span className="text-[length:calc(18px*var(--cs-text,1))] font-semibold tabular-nums">{props.headline(i)}</span>
-          <span className="text-dim">
-            {hover === null ? `on ${shortDay(days[i].day)}` : props.hover(i)}
-          </span>
+        <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 text-[length:calc(12px*var(--cs-text,1))]">
+          <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5">
+            <span className="text-[length:calc(18px*var(--cs-text,1))] font-semibold tabular-nums">{props.headline(i)}</span>
+            <span className="text-dim">
+              {hover === null ? `on ${shortDay(days[i].day)}` : props.hover(i)}
+            </span>
+            {secondary && (
+              <span
+                data-testid={`${props.testid}-saved`}
+                title={secondary.title}
+                className="inline-flex flex-wrap items-baseline gap-1 font-medium text-ok tabular-nums"
+              >
+                <span className="text-subtle">·</span>
+                <span className="font-semibold">{secondary.headline(i)}</span>
+                <span>{hover === null ? "est. saved" : secondary.hover(i)}</span>
+              </span>
+            )}
+          </div>
+          {secondary && (
+            <div
+              data-testid={`${props.testid}-legend`}
+              className="flex shrink-0 flex-wrap items-center gap-3 text-[length:calc(11px*var(--cs-text,1))] text-dim"
+            >
+              <span className="inline-flex items-center gap-1.5">
+                <span className="inline-block size-2 rounded-xs bg-[var(--viz-learning)]" aria-hidden="true" />
+                {props.primaryLabel ?? "Primary"}
+              </span>
+              <span className="inline-flex items-center gap-1.5" title={secondary.title}>
+                <span className="inline-block h-0.5 w-3 rounded-full bg-ok" aria-hidden="true" />
+                {secondary.label}
+              </span>
+            </div>
+          )}
         </div>
         <div ref={box} className="w-full">
         <svg
@@ -349,6 +425,7 @@ const Chart = memo(function Chart(props: ChartProps): React.JSX.Element {
             setHover(null);
           }}
         >
+          <title>{tooltipText}</title>
           {ticks.map((v) => (
             <g key={v}>
               <line x1={pad.l} x2={W - pad.r} y1={y(v)} y2={y(v)} stroke="var(--line)" strokeWidth={v === 0 ? 1 : 0.6} />
@@ -357,6 +434,19 @@ const Chart = memo(function Chart(props: ChartProps): React.JSX.Element {
               </text>
             </g>
           ))}
+          {secondary &&
+            secTicks.map((v) => (
+              <text
+                key={`sec-${v}`}
+                x={W - pad.r + 6}
+                y={secY(v) + 3}
+                fontSize={9.5}
+                fill={secondary.color}
+                textAnchor="start"
+              >
+                {secondary.format(v)}
+              </text>
+            ))}
           {props.kind === "bars" &&
             days.map((d, k) => {
               const v = values[k];
@@ -386,6 +476,29 @@ const Chart = memo(function Chart(props: ChartProps): React.JSX.Element {
                 strokeLinecap="round"
               />
               <circle cx={cx(i)} cy={y(values[i])} r={4} fill="var(--viz-learning)" stroke="var(--surface)" strokeWidth={2} />
+            </>
+          )}
+          {secondary && (
+            <>
+              <path
+                data-testid={`${props.testid}-saved-line`}
+                d={secLinePath}
+                fill="none"
+                stroke={secondary.color}
+                strokeWidth={2}
+                strokeLinejoin="round"
+                strokeLinecap="round"
+                opacity={secHasData ? 1 : 0.55}
+              />
+              <circle
+                data-testid={`${props.testid}-saved-dot`}
+                cx={cx(i)}
+                cy={secY(secValues[i] ?? 0)}
+                r={4}
+                fill={secondary.color}
+                stroke="var(--surface)"
+                strokeWidth={2}
+              />
             </>
           )}
           {days.map((d, k) =>
@@ -464,6 +577,12 @@ const TabsTable = memo(function TabsTable(props: { rows: Usage["tabs"]; phone?: 
     </div>
   );
 });
+
+/** Per-day hover breakdown for estimated tokens saved (honest empty label when zero). */
+export function savedDayDetail(t: Tally): string {
+  if (t.saved_est_tokens <= 0) return "no recorded savings events";
+  return savedDetail(t);
+}
 
 /** What the estimated saved count is made of: memory reuses, .side runs, answered lookups (estimated), and warm caches (measured). */
 export function savedDetail(t: Tally): string {

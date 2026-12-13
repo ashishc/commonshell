@@ -181,75 +181,183 @@ fn usage_now(force: bool) -> anyhow::Result<serde_json::Value> {
         Default::default()
     };
     let cache_path = cfg.home.join("cache").join("token-tallies.json");
+    let savings_history_path = cfg.home.join("savings-history.json");
     let cache_ids = if short && !ids.is_empty() { Some(&ids) } else { None };
-    let (report, cs_by_day, cs_total) = cs_memory::tokens::report_cached(
+    let store_path = cs_core::config::store_path().ok();
+    let today_day = cs_memory::tokens::local_day(chrono::Utc::now());
+    let (v, all_sources_ok) = build_usage_from_paths(
         &projects,
-        &[&cfg.home.join("usage.jsonl")],
-        Some(&cache_path),
+        &cfg.home.join("usage.jsonl"),
+        &cache_path,
+        &cfg.ledger_path(),
+        store_path.as_deref(),
+        &savings_history_path,
+        short,
+        cache_ids,
+        &today_day,
+    );
+    // Only cache when every live store was readable; if a DB was transiently
+    // locked during startup, we still returned persisted history above and will
+    // retry the live read on the next request.
+    if all_sources_ok {
+        *guard = Some((std::time::Instant::now(), v.clone()));
+    }
+    Ok(v)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn build_usage_from_paths(
+    projects: &Path,
+    usage_jsonl: &Path,
+    cache_path: &Path,
+    ledger_path: &Path,
+    store_path: Option<&Path>,
+    savings_history_path: &Path,
+    short: bool,
+    cache_ids: Option<&std::collections::HashSet<String>>,
+    today_day: &str,
+) -> (serde_json::Value, bool) {
+    let (report, cs_by_day, _cs_total) = cs_memory::tokens::report_cached(
+        projects,
+        &[usage_jsonl],
+        Some(cache_path),
         cache_ids,
         |_| true,
     );
     let mut v = cs_memory::tokens::to_json(&report, 15);
+    let mut all_sources_ok = true;
+
     // Lookups answered from research (no search ran) and memory-reuse events
     // (recalls, searches, failure hints), read from the learning ledger.
-    let (reuse, memory_events) = cs_memory::Ledger::open(&cfg.ledger_path())
-        .map(|l| {
-            let r = cs_memory::research::stats(&l).unwrap_or_default();
-            let m = cs_memory::knowledge::reuse_event_stats(&l).unwrap_or_default();
-            (r, m)
-        })
-        .unwrap_or_default();
-    // Recorded `.side` test runs from commonshell.db (if present on this Mac).
-    let side_runs = cs_core::config::store_path()
-        .ok()
-        .filter(|p| p.exists())
-        .and_then(|p| cs_core::store::Store::open(&p).ok())
-        .and_then(|s| s.side_run_stats().ok())
-        .unwrap_or_default();
-    let today_day = cs_memory::tokens::local_day(chrono::Utc::now());
-    let today_cache = cs_by_day.get(&today_day).copied().unwrap_or_default();
-    let total_inputs = cs_memory::tokens::SavingsInputs {
-        memory_reuses: memory_events.total,
-        side_runs: side_runs.total,
-        answered_lookups: reuse.answers + reuse.skips,
-        cache_saved_tokens: cs_total.saved(),
-        warm_hits: cs_total.warm_hits,
+    let (reuse, memory_events) = if ledger_path.exists() {
+        match cs_memory::Ledger::open(ledger_path) {
+            Ok(l) => {
+                let r = match cs_memory::research::stats(&l) {
+                    Ok(r) => r,
+                    Err(e) => {
+                        eprintln!("usage: research stats read failed: {e:#}");
+                        all_sources_ok = false;
+                        Default::default()
+                    }
+                };
+                let m = match cs_memory::knowledge::reuse_event_stats(&l) {
+                    Ok(m) => m,
+                    Err(e) => {
+                        eprintln!("usage: memory reuse stats read failed: {e:#}");
+                        all_sources_ok = false;
+                        Default::default()
+                    }
+                };
+                (r, m)
+            }
+            Err(e) => {
+                eprintln!("usage: ledger open failed: {e:#}");
+                all_sources_ok = false;
+                Default::default()
+            }
+        }
+    } else {
+        Default::default()
     };
-    let today_inputs = cs_memory::tokens::SavingsInputs {
-        memory_reuses: memory_events.by_day.get(&today_day).copied().unwrap_or(0),
-        side_runs: side_runs.by_day.get(&today_day).copied().unwrap_or(0),
-        answered_lookups: reuse.saved_by_day.get(&today_day).copied().unwrap_or(0),
-        cache_saved_tokens: today_cache.saved(),
-        warm_hits: today_cache.warm_hits,
+
+    // Recorded `.side` test runs from commonshell.db (if present on this machine).
+    let side_runs = match store_path.filter(|p| p.exists()) {
+        Some(p) => match cs_core::store::Store::open(p).and_then(|s| s.side_run_stats()) {
+            Ok(stats) => stats,
+            Err(e) => {
+                eprintln!("usage: store side_run_stats read failed: {e:#}");
+                all_sources_ok = false;
+                Default::default()
+            }
+        },
+        None => Default::default(),
     };
-    apply_savings(&mut v, short, total_inputs, today_inputs);
-    *guard = Some((std::time::Instant::now(), v.clone()));
-    Ok(v)
+
+    let mut live_by_day: std::collections::BTreeMap<String, cs_memory::tokens::SavingsInputs> =
+        std::collections::BTreeMap::new();
+    for (day, n) in &memory_events.by_day {
+        live_by_day.entry(day.clone()).or_default().memory_reuses += *n;
+    }
+    for (day, n) in &side_runs.by_day {
+        live_by_day.entry(day.clone()).or_default().side_runs += *n;
+    }
+    for (day, n) in &reuse.saved_by_day {
+        live_by_day.entry(day.clone()).or_default().answered_lookups += *n;
+    }
+    for (day, cs) in &cs_by_day {
+        let entry = live_by_day.entry(day.clone()).or_default();
+        entry.cache_saved_tokens = entry.cache_saved_tokens.saturating_add(cs.saved());
+        entry.warm_hits = entry.warm_hits.saturating_add(cs.warm_hits);
+    }
+
+    // Load durable per-day savings history from disk, backfill/merge live counts
+    // monotonically, and persist atomically so totals and per-day history survive
+    // app/PC restarts, transient startup DB locks, and transcript cleanup.
+    let mut history = cs_memory::tokens::SavingsHistory::load(savings_history_path);
+    let changed = history.merge_live(
+        &live_by_day,
+        cs_memory::tokens::current_tz_offset(),
+        all_sources_ok,
+    );
+    if (changed || (!savings_history_path.exists() && !history.by_day.is_empty()))
+        && let Err(e) = history.save(savings_history_path)
+    {
+        eprintln!("usage: savings history save failed: {e:#}");
+    }
+
+    apply_savings(&mut v, short, &history, today_day);
+    (v, all_sources_ok)
 }
 
-/// Apply the estimated tokens-saved breakdown to `total` and `today`:
-/// memory-reuse events (`episode_uses`), `.side` test runs (`test_runs`),
-/// lookups answered from memory (`research::stats`), and measured warm-cache
-/// savings (`CacheSaving`, counted only where Claude Code defaults to 5 min).
+fn write_savings_breakdown(target: &mut serde_json::Value, inputs: cs_memory::tokens::SavingsInputs) {
+    let s = inputs.estimate();
+    target["memory_reuses"] = serde_json::json!(s.memory_reuses);
+    target["memory_saved_tokens"] = serde_json::json!(s.memory_saved_tokens);
+    target["side_runs"] = serde_json::json!(s.side_runs);
+    target["side_saved_tokens"] = serde_json::json!(s.side_saved_tokens);
+    target["answered"] = serde_json::json!(s.answered_lookups);
+    target["lookup_saved_tokens"] = serde_json::json!(s.lookup_saved_tokens);
+    target["warm_hits"] = serde_json::json!(s.warm_hits);
+    target["cache_saved_tokens"] = serde_json::json!(s.cache_saved_tokens);
+    target["saved_est_tokens"] = serde_json::json!(s.saved_est_tokens);
+}
+
+/// Apply the estimated tokens-saved breakdown to `total`, `today`, and every
+/// day in `days`: memory-reuse events (`episode_uses`), `.side` test runs
+/// (`test_runs`), lookups answered from memory (`research::stats`), and
+/// measured warm-cache savings (`CacheSaving`, counted only where Claude Code
+/// defaults to 5 min).
 fn apply_savings(
     v: &mut serde_json::Value,
     short: bool,
-    total: cs_memory::tokens::SavingsInputs,
-    today: cs_memory::tokens::SavingsInputs,
+    history: &cs_memory::tokens::SavingsHistory,
+    today_day: &str,
 ) {
     v["total"]["short_cache_default"] = serde_json::json!(short);
-    for (key, inputs) in [("today", today), ("total", total)] {
-        let s = inputs.estimate();
-        v[key]["memory_reuses"] = serde_json::json!(s.memory_reuses);
-        v[key]["memory_saved_tokens"] = serde_json::json!(s.memory_saved_tokens);
-        v[key]["side_runs"] = serde_json::json!(s.side_runs);
-        v[key]["side_saved_tokens"] = serde_json::json!(s.side_saved_tokens);
-        v[key]["answered"] = serde_json::json!(s.answered_lookups);
-        v[key]["lookup_saved_tokens"] = serde_json::json!(s.lookup_saved_tokens);
-        v[key]["warm_hits"] = serde_json::json!(s.warm_hits);
-        v[key]["cache_saved_tokens"] = serde_json::json!(s.cache_saved_tokens);
-        v[key]["saved_est_tokens"] = serde_json::json!(s.saved_est_tokens);
+    write_savings_breakdown(&mut v["today"], history.day(today_day));
+    write_savings_breakdown(&mut v["total"], history.total());
+
+    let mut days_map: std::collections::BTreeMap<String, serde_json::Value> =
+        std::collections::BTreeMap::new();
+    if let Some(arr) = v["days"].as_array() {
+        for item in arr {
+            if let Some(day) = item["day"].as_str() {
+                days_map.insert(day.to_string(), item.clone());
+            }
+        }
     }
+    for day in history.by_day.keys() {
+        if day == "unknown" {
+            continue;
+        }
+        days_map
+            .entry(day.clone())
+            .or_insert_with(|| cs_memory::tokens::empty_day_json(day));
+    }
+    for (day, item) in &mut days_map {
+        write_savings_breakdown(item, history.day(day));
+    }
+    v["days"] = serde_json::Value::Array(days_map.into_values().collect());
 }
 
 /// The memory settings the app can change, with their current values.
@@ -471,41 +579,259 @@ pub async fn agent_set_feature(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::collections::BTreeMap;
 
     #[test]
-    fn apply_savings_combines_memory_reuses_side_runs_lookups_and_cache() {
-        let mut v = serde_json::json!({ "total": {}, "today": {} });
+    fn apply_savings_populates_total_today_and_per_day_including_zero_early_days() {
+        let mut v = serde_json::json!({
+            "total": {},
+            "today": {},
+            "days": [
+                { "day": "2026-12-10", "context": 50_000, "requests": 5, "saved_est_tokens": 0 },
+                { "day": "2026-12-12", "context": 120_000, "requests": 10, "saved_est_tokens": 0 },
+            ]
+        });
         let saving = cs_memory::tokens::CacheSaving { warm_hits: 1, warm_tokens: 1000, write_1h: 0 };
-        let total_inputs = cs_memory::tokens::SavingsInputs {
-            memory_reuses: 100,
-            side_runs: 40,
-            answered_lookups: 5,
-            cache_saved_tokens: saving.saved(),
-            warm_hits: saving.warm_hits,
-        };
-        let today_inputs = cs_memory::tokens::SavingsInputs {
-            memory_reuses: 10,
-            side_runs: 4,
-            answered_lookups: 2,
-            cache_saved_tokens: saving.saved(),
-            warm_hits: saving.warm_hits,
-        };
-        apply_savings(&mut v, true, total_inputs, today_inputs);
+        let mut history = cs_memory::tokens::SavingsHistory::default();
+        let mut live = BTreeMap::new();
+        live.insert(
+            "2026-12-12".into(),
+            cs_memory::tokens::SavingsInputs {
+                memory_reuses: 10,
+                side_runs: 4,
+                answered_lookups: 2,
+                cache_saved_tokens: saving.saved(),
+                warm_hits: saving.warm_hits,
+            },
+        );
+        // A day with savings events but no Claude transcript still appears in `days` with 0 context.
+        live.insert(
+            "2026-12-13".into(),
+            cs_memory::tokens::SavingsInputs {
+                memory_reuses: 3,
+                side_runs: 2,
+                answered_lookups: 1,
+                cache_saved_tokens: 0,
+                warm_hits: 0,
+            },
+        );
+        history.merge_live(&live, cs_memory::tokens::current_tz_offset(), true);
+
+        apply_savings(&mut v, true, &history, "2026-12-13");
+
         let mem = cs_memory::tokens::MEMORY_REUSE_TOKENS;
         let side = cs_memory::tokens::SIDE_TEST_TOKENS;
         let lookup = cs_memory::tokens::LOOKUP_TOKENS;
-        assert_eq!(v["today"]["memory_reuses"], 10);
-        assert_eq!(v["today"]["memory_saved_tokens"], 10 * mem);
-        assert_eq!(v["today"]["side_runs"], 4);
-        assert_eq!(v["today"]["side_saved_tokens"], 4 * side);
-        assert_eq!(v["today"]["answered"], 2);
-        assert_eq!(v["today"]["lookup_saved_tokens"], 2 * lookup);
-        assert_eq!(v["today"]["cache_saved_tokens"], saving.saved());
-        assert_eq!(v["today"]["saved_est_tokens"], 10 * mem + 4 * side + 2 * lookup + saving.saved());
-        assert_eq!(v["total"]["memory_reuses"], 100);
-        assert_eq!(v["total"]["side_runs"], 40);
-        assert_eq!(v["total"]["answered"], 5);
-        assert_eq!(v["total"]["saved_est_tokens"], 100 * mem + 40 * side + 5 * lookup + saving.saved());
+
         assert_eq!(v["total"]["short_cache_default"], true);
+        assert_eq!(v["today"]["memory_reuses"], 3);
+        assert_eq!(v["today"]["side_runs"], 2);
+        assert_eq!(v["today"]["answered"], 1);
+        assert_eq!(v["today"]["saved_est_tokens"], 3 * mem + 2 * side + lookup);
+
+        assert_eq!(v["total"]["memory_reuses"], 13);
+        assert_eq!(v["total"]["side_runs"], 6);
+        assert_eq!(v["total"]["answered"], 3);
+        assert_eq!(
+            v["total"]["saved_est_tokens"],
+            13 * mem + 6 * side + 3 * lookup + saving.saved()
+        );
+
+        let days = v["days"].as_array().unwrap();
+        assert_eq!(days.len(), 3);
+        assert_eq!(days[0]["day"], "2026-12-10");
+        assert_eq!(days[0]["context"], 50_000);
+        assert_eq!(days[0]["saved_est_tokens"], 0, "early day with no savings events stays 0 honestly");
+        assert_eq!(days[1]["day"], "2026-12-12");
+        assert_eq!(days[1]["context"], 120_000);
+        assert_eq!(days[1]["saved_est_tokens"], 10 * mem + 4 * side + 2 * lookup + saving.saved());
+        assert_eq!(days[2]["day"], "2026-12-13");
+        assert_eq!(days[2]["context"], 0);
+        assert_eq!(days[2]["saved_est_tokens"], 3 * mem + 2 * side + lookup);
+    }
+
+    #[test]
+    fn usage_persists_totals_and_per_day_history_across_simulated_restart_and_db_fault() {
+        let dir = tempfile::tempdir().unwrap();
+        let projects = dir.path().join("projects");
+        let proj = projects.join("demo");
+        std::fs::create_dir_all(&proj).unwrap();
+        let usage_jsonl = dir.path().join("usage.jsonl");
+        let cache_path = dir.path().join("cache/token-tallies.json");
+        let ledger_path = dir.path().join("ledger.db");
+        let store_path = dir.path().join("commonshell.db");
+        let history_path = dir.path().join("savings-history.json");
+
+        // Day 1 (early day): transcript only, no savings events.
+        let t_day1 = "2026-12-10T18:00:00Z";
+        let t_day2 = "2026-12-12T18:00:00Z";
+        let day1 = cs_memory::tokens::local_day(t_day1.parse().unwrap());
+        let day2 = cs_memory::tokens::local_day(t_day2.parse().unwrap());
+        let today = cs_memory::tokens::local_day(chrono::Utc::now());
+
+        let line = |id: &str, at: &str, read: u64| {
+            serde_json::json!({
+                "type": "assistant",
+                "requestId": id,
+                "timestamp": at,
+                "message": {"usage": {"input_tokens": 100, "cache_creation_input_tokens": 900, "cache_read_input_tokens": read}}
+            })
+            .to_string()
+        };
+        std::fs::write(
+            proj.join("tab1.jsonl"),
+            format!("{}\n{}\n", line("r1", t_day1, 9000), line("r2", t_day2, 19000)),
+        )
+        .unwrap();
+
+        // Pre-existing recorded history in ledger.db (memory reuse + research skip) and commonshell.db (.side runs).
+        {
+            let ledger = cs_memory::Ledger::open(&ledger_path).unwrap();
+            cs_memory::knowledge::record_uses(&ledger, &["u1".into(), "u2".into()], "recall").unwrap();
+            let research = cs_memory::research::Research {
+                id: "s1:q1".into(),
+                session: "s1".into(),
+                project: Some("demo".into()),
+                question: "how to build".into(),
+                queries: vec!["how to build".into()],
+                sources: vec!["https://example.test".into()],
+                conclusion: "run cargo build".into(),
+                created_at: t_day2.into(),
+                fetched_at: Some(t_day2.into()),
+                learning: String::new(),
+            };
+            let learned = cs_memory::learnlog::append_at(
+                &ledger,
+                t_day2,
+                cs_memory::learnlog::Scope::Project,
+                cs_memory::learnlog::Body::Learned {
+                    learning: cs_memory::learnlog::Learning::Research(research),
+                },
+            )
+            .unwrap();
+            cs_memory::learnlog::append_at(
+                &ledger,
+                t_day2,
+                cs_memory::learnlog::Scope::Project,
+                cs_memory::learnlog::Body::Served {
+                    learning: learned.id,
+                    session: Some("s1".into()),
+                    mode: "skip".into(),
+                    query: Some("how to build".into()),
+                },
+            )
+            .unwrap();
+
+            let mut store = cs_core::store::Store::open(&store_path).unwrap();
+            let ep = store
+                .record_episode(&cs_core::learn::NewEpisode {
+                    kind: cs_core::learn::EpisodeKind::WebTest,
+                    goal_id: None,
+                    task_id: None,
+                    outcome: cs_core::learn::EpisodeOutcome::Pass,
+                    summary: "side run".into(),
+                    embed_text: String::new(),
+                    details: serde_json::json!({}),
+                    duration_secs: None,
+                    patterns_used: Vec::new(),
+                })
+                .unwrap();
+            store
+                .record_test_run(&cs_core::webtest::TestRun {
+                    id: "run-1".into(),
+                    url: "https://example.test".into(),
+                    verify: "check".into(),
+                    name: "smoke".into(),
+                    status: "pass".into(),
+                    side_path: Some(PathBuf::from("tests/smoke.side")),
+                    task_id: None,
+                    outcome: cs_core::webtest::RunOutcome {
+                        passed: true,
+                        steps: Vec::new(),
+                        console_errors: Vec::new(),
+                        network_failures: Vec::new(),
+                        screenshots: Vec::new(),
+                        final_url: String::new(),
+                        title: String::new(),
+                        log: Vec::new(),
+                    },
+                    visual: None,
+                    episode_id: ep,
+                    created_at: t_day2.parse().unwrap(),
+                })
+                .unwrap();
+        }
+
+        // First load (upgrade backfill: savings-history.json does not exist yet).
+        assert!(!history_path.exists());
+        let (first, ok1) = build_usage_from_paths(
+            &projects,
+            &usage_jsonl,
+            &cache_path,
+            &ledger_path,
+            Some(&store_path),
+            &history_path,
+            false,
+            None,
+            &today,
+        );
+        assert!(ok1);
+        assert!(history_path.exists(), "savings history must be persisted to disk");
+        let expected_total = cs_memory::tokens::MEMORY_REUSE_TOKENS
+            + cs_memory::tokens::SIDE_TEST_TOKENS
+            + cs_memory::tokens::LOOKUP_TOKENS;
+        assert_eq!(first["total"]["saved_est_tokens"], expected_total);
+        assert_eq!(first["today"]["saved_est_tokens"], cs_memory::tokens::MEMORY_REUSE_TOKENS);
+
+        // Simulate PC/app restart: clear in-memory caches and reload fresh from disk.
+        cs_memory::tokens::clear_mem_cache();
+        *USAGE_LAST.lock().unwrap_or_else(|e| e.into_inner()) = None;
+
+        let (after_restart, ok2) = build_usage_from_paths(
+            &projects,
+            &usage_jsonl,
+            &cache_path,
+            &ledger_path,
+            Some(&store_path),
+            &history_path,
+            false,
+            None,
+            &today,
+        );
+        assert!(ok2);
+        assert_eq!(after_restart["total"]["saved_est_tokens"], expected_total);
+        assert_eq!(after_restart["today"]["saved_est_tokens"], cs_memory::tokens::MEMORY_REUSE_TOKENS);
+        let days = after_restart["days"].as_array().unwrap();
+        let d1 = days.iter().find(|d| d["day"] == day1).unwrap();
+        let d2 = days.iter().find(|d| d["day"] == day2).unwrap();
+        let dt = days.iter().find(|d| d["day"] == today).unwrap();
+        assert_eq!(d1["saved_est_tokens"], 0, "early day has zero savings honestly");
+        assert_eq!(
+            d2["saved_est_tokens"],
+            cs_memory::tokens::SIDE_TEST_TOKENS + cs_memory::tokens::LOOKUP_TOKENS
+        );
+        assert_eq!(dt["saved_est_tokens"], cs_memory::tokens::MEMORY_REUSE_TOKENS);
+
+        // Even if DBs fail to open after a restart (e.g. corrupt/unavailable), persisted
+        // savings-history.json keeps the recorded total and per-day history instead of resetting to 0.
+        std::fs::write(&store_path, b"not a sqlite database").unwrap();
+        let (degraded, ok3) = build_usage_from_paths(
+            &projects,
+            &usage_jsonl,
+            &cache_path,
+            &ledger_path,
+            Some(&store_path),
+            &history_path,
+            false,
+            None,
+            &today,
+        );
+        assert!(!ok3, "failed DB read must be flagged so usage_now does not cache degraded state");
+        assert_eq!(degraded["total"]["saved_est_tokens"], expected_total);
+        let degraded_d2 = degraded["days"].as_array().unwrap().iter().find(|d| d["day"] == day2).unwrap();
+        assert_eq!(
+            degraded_d2["saved_est_tokens"],
+            cs_memory::tokens::SIDE_TEST_TOKENS + cs_memory::tokens::LOOKUP_TOKENS
+        );
     }
 }
