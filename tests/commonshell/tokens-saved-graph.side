@@ -1,0 +1,97 @@
+{
+  "version": "2.0",
+  "name": "tokens saved per day graph",
+  "url": "http://127.0.0.1:1420",
+  "tests": [
+    {
+      "name": "TSG-1 desktop graph shows Context bars, Est. tokens saved line, legend, and readout",
+      "commands": [
+        {
+          "command": "setWindowSize",
+          "target": "1280x800",
+          "value": ""
+        },
+        {
+          "command": "open",
+          "target": "/tests/harness/knowledge.html?view=usage",
+          "value": ""
+        },
+        {
+          "command": "waitForElementVisible",
+          "target": "css=[data-testid='usage-context']",
+          "value": "10000"
+        },
+        {
+          "command": "waitForElementVisible",
+          "target": "css=[data-testid='usage-context-legend']",
+          "value": "5000"
+        },
+        {
+          "command": "executeScript",
+          "target": "const leg=document.querySelector('[data-testid=\"usage-context-legend\"]')?.textContent||''; const sav=document.querySelector('[data-testid=\"usage-context-saved\"]')?.textContent||''; const line=document.querySelector('[data-testid=\"usage-context-saved-line\"]'); const dot=document.querySelector('[data-testid=\"usage-context-saved-dot\"]'); const bars=document.querySelectorAll('[data-testid=\"usage-context\"] svg rect').length; const title=document.querySelector('[data-testid=\"usage-context\"] svg title')?.textContent||''; if(!leg.includes('Context')||!leg.includes('Est. tokens saved')) throw new Error('bad legend: '+leg); if(!sav.includes('≈')||!sav.includes('est. saved')) throw new Error('bad saved readout: '+sav); if(!line||!line.getAttribute('d')) throw new Error('missing saved line'); if(!dot) throw new Error('missing saved dot'); if(bars<5) throw new Error('too few bars: '+bars); if(!title.includes('est. saved')) throw new Error('bad tooltip: '+title); return true;",
+          "value": ""
+        }
+      ]
+    },
+    {
+      "name": "TSG-2 pointer hover updates daily breakdown readout and SVG tooltip",
+      "commands": [
+        {
+          "command": "setWindowSize",
+          "target": "1280x800",
+          "value": ""
+        },
+        {
+          "command": "open",
+          "target": "/tests/harness/knowledge.html?view=usage",
+          "value": ""
+        },
+        {
+          "command": "waitForElementVisible",
+          "target": "css=[data-testid='usage-context'] svg",
+          "value": "10000"
+        },
+        {
+          "command": "executeScript",
+          "target": "const svg=document.querySelector('[data-testid=\"usage-context\"] svg'); const r=svg.getBoundingClientRect(); svg.dispatchEvent(new PointerEvent('pointerenter',{bubbles:true,clientX:r.left+r.width*0.3,clientY:r.top+r.height*0.5})); svg.dispatchEvent(new PointerEvent('pointermove',{bubbles:true,clientX:r.left+r.width*0.3,clientY:r.top+r.height*0.5})); return true;",
+          "value": ""
+        },
+        {
+          "command": "pause",
+          "target": "200",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "const sav=document.querySelector('[data-testid=\"usage-context-saved\"]')?.textContent||''; const title=document.querySelector('[data-testid=\"usage-context\"] svg title')?.textContent||''; if(!sav.includes('memory reuse')||!sav.includes('.side test run')) throw new Error('missing hover breakdown: '+sav); if(!title.includes('memory reuse')) throw new Error('missing tooltip breakdown: '+title); return true;",
+          "value": ""
+        }
+      ]
+    },
+    {
+      "name": "TSG-3 mobile 360px layout renders dual-series graph without horizontal overflow",
+      "commands": [
+        {
+          "command": "setWindowSize",
+          "target": "600x800",
+          "value": ""
+        },
+        {
+          "command": "open",
+          "target": "/tests/harness/knowledge.html?show=phone&view=usage&width=360",
+          "value": ""
+        },
+        {
+          "command": "waitForElementVisible",
+          "target": "css=[data-testid='usage-context-legend']",
+          "value": "10000"
+        },
+        {
+          "command": "executeScript",
+          "target": "const root=document.getElementById('root'); const line=document.querySelector('[data-testid=\"usage-context-saved-line\"]'); if(!line||!line.getAttribute('d')) throw new Error('missing mobile saved line'); if(root.scrollWidth>root.clientWidth+1) throw new Error('mobile overflow: '+root.scrollWidth+' > '+root.clientWidth); return true;",
+          "value": ""
+        }
+      ]
+    }
+  ]
+}

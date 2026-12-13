@@ -131,7 +131,8 @@ pub const MEMORY_REUSE_TOKENS: u64 = 3_000;
 pub const SIDE_TEST_TOKENS: u64 = 2_000;
 
 /// Recorded counts that feed the estimated tokens-saved breakdown.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
 pub struct SavingsInputs {
     /// Distinct memory-reuse events (`recall`, `search`, `failure-hint`).
     pub memory_reuses: u64,
@@ -143,6 +144,177 @@ pub struct SavingsInputs {
     pub cache_saved_tokens: u64,
     /// Requests that read a warm cache after a 5–60 minute break.
     pub warm_hits: u64,
+}
+
+impl SavingsInputs {
+    pub fn is_empty(&self) -> bool {
+        self.memory_reuses == 0
+            && self.side_runs == 0
+            && self.answered_lookups == 0
+            && self.cache_saved_tokens == 0
+            && self.warm_hits == 0
+    }
+
+    pub fn add(&mut self, other: &SavingsInputs) {
+        self.memory_reuses = self.memory_reuses.saturating_add(other.memory_reuses);
+        self.side_runs = self.side_runs.saturating_add(other.side_runs);
+        self.answered_lookups = self.answered_lookups.saturating_add(other.answered_lookups);
+        self.cache_saved_tokens = self.cache_saved_tokens.saturating_add(other.cache_saved_tokens);
+        self.warm_hits = self.warm_hits.saturating_add(other.warm_hits);
+    }
+
+    /// Monotonically merge `other` into `self` (taking the max per field).
+    /// Returns `true` if any field increased.
+    pub fn merge_max(&mut self, other: &SavingsInputs) -> bool {
+        let mut changed = false;
+        let mut bump = |a: &mut u64, b: u64| {
+            if b > *a {
+                *a = b;
+                changed = true;
+            }
+        };
+        bump(&mut self.memory_reuses, other.memory_reuses);
+        bump(&mut self.side_runs, other.side_runs);
+        bump(&mut self.answered_lookups, other.answered_lookups);
+        bump(&mut self.cache_saved_tokens, other.cache_saved_tokens);
+        bump(&mut self.warm_hits, other.warm_hits);
+        changed
+    }
+}
+
+pub const SAVINGS_HISTORY_VERSION: u32 = 1;
+
+/// Durable per-day savings event counts persisted on disk
+/// (`~/.commonshell/memory/savings-history.json`).
+///
+/// Backfilled from existing recorded events (`episode_uses`, `test_runs`,
+/// `events`, and Claude transcripts) and merged monotonically so totals and
+/// per-day history survive app/PC restarts, transient DB lock contention at
+/// startup, and Claude Code's transcript retention cleanup.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SavingsHistory {
+    pub version: u32,
+    /// Local UTC offset in seconds when `by_day` was bucketed.
+    #[serde(default)]
+    pub tz_offset: Option<i32>,
+    /// Per local day (`YYYY-MM-DD`) recorded savings inputs.
+    #[serde(default)]
+    pub by_day: BTreeMap<String, SavingsInputs>,
+}
+
+impl Default for SavingsHistory {
+    fn default() -> Self {
+        Self {
+            version: SAVINGS_HISTORY_VERSION,
+            tz_offset: None,
+            by_day: BTreeMap::new(),
+        }
+    }
+}
+
+impl SavingsHistory {
+    /// Load persisted savings history from `path`, returning an empty history
+    /// when the file does not exist yet or cannot be parsed.
+    pub fn load(path: &Path) -> Self {
+        let Ok(bytes) = std::fs::read(path) else {
+            return Self::default();
+        };
+        match serde_json::from_slice::<Self>(&bytes) {
+            Ok(h) if h.version == SAVINGS_HISTORY_VERSION => h,
+            _ => Self::default(),
+        }
+    }
+
+    /// Atomically persist savings history to `path` (`write` + `sync_all` + `rename`)
+    /// so recorded counts survive an unclean shutdown or PC restart.
+    pub fn save(&self, path: &Path) -> anyhow::Result<()> {
+        use std::io::Write;
+        if let Some(parent) = path.parent() {
+            std::fs::create_dir_all(parent)?;
+        }
+        let bytes = serde_json::to_vec_pretty(self)?;
+        let tmp = path.with_extension(format!("tmp.{}", std::process::id()));
+        {
+            let mut f = std::fs::File::create(&tmp)?;
+            f.write_all(&bytes)?;
+            f.sync_all()?;
+        }
+        std::fs::rename(&tmp, path)?;
+        Ok(())
+    }
+
+    /// Merge freshly read per-day event counts into persisted history.
+    /// Returns `true` if the persisted state changed and should be saved.
+    pub fn merge_live(
+        &mut self,
+        live: &BTreeMap<String, SavingsInputs>,
+        tz_offset: i32,
+        all_sources_ok: bool,
+    ) -> bool {
+        let mut changed = false;
+        if all_sources_ok && self.tz_offset.is_some_and(|prev| prev != tz_offset) {
+            // Timezone changed and all live DBs were read cleanly: re-bucket
+            // DB-backed event counts from live timestamps while retaining any
+            // historical warm-cache savings from older transcripts.
+            let mut next: BTreeMap<String, SavingsInputs> = BTreeMap::new();
+            for (day, prev) in &self.by_day {
+                if prev.cache_saved_tokens > 0 || prev.warm_hits > 0 {
+                    next.insert(
+                        day.clone(),
+                        SavingsInputs {
+                            cache_saved_tokens: prev.cache_saved_tokens,
+                            warm_hits: prev.warm_hits,
+                            ..Default::default()
+                        },
+                    );
+                }
+            }
+            for (day, cur) in live {
+                if cur.is_empty() {
+                    continue;
+                }
+                let entry = next.entry(day.clone()).or_default();
+                entry.memory_reuses = cur.memory_reuses;
+                entry.side_runs = cur.side_runs;
+                entry.answered_lookups = cur.answered_lookups;
+                entry.cache_saved_tokens = entry.cache_saved_tokens.max(cur.cache_saved_tokens);
+                entry.warm_hits = entry.warm_hits.max(cur.warm_hits);
+            }
+            if next != self.by_day {
+                self.by_day = next;
+            }
+            self.tz_offset = Some(tz_offset);
+            return true;
+        }
+        for (day, cur) in live {
+            if cur.is_empty() {
+                continue;
+            }
+            let entry = self.by_day.entry(day.clone()).or_default();
+            if entry.merge_max(cur) {
+                changed = true;
+            }
+        }
+        if self.tz_offset.is_none() && all_sources_ok {
+            self.tz_offset = Some(tz_offset);
+            changed = true;
+        }
+        changed
+    }
+
+    /// All-time sum across every recorded day.
+    pub fn total(&self) -> SavingsInputs {
+        let mut sum = SavingsInputs::default();
+        for d in self.by_day.values() {
+            sum.add(d);
+        }
+        sum
+    }
+
+    /// Recorded inputs for one local day (`YYYY-MM-DD`), or zeros if none.
+    pub fn day(&self, day: &str) -> SavingsInputs {
+        self.by_day.get(day).copied().unwrap_or_default()
+    }
 }
 
 /// Estimated tokens-saved breakdown for a period (all time or today).
@@ -584,7 +756,14 @@ const CACHE_VERSION: u32 = 1;
 
 static MEM_CACHE: Mutex<Option<FileCache>> = Mutex::new(None);
 
-fn current_tz_offset() -> i32 {
+/// Clear the in-memory transcript tally cache (used by tests simulating an app/PC restart).
+pub fn clear_mem_cache() {
+    if let Ok(mut guard) = MEM_CACHE.lock() {
+        *guard = None;
+    }
+}
+
+pub fn current_tz_offset() -> i32 {
     chrono::Local::now().offset().local_minus_utc()
 }
 
@@ -908,6 +1087,14 @@ fn tally_json(t: &Tally) -> Value {
     })
 }
 
+/// A zero-context day entry (`Tally & { day }`) for days that have recorded
+/// savings events (e.g. memory reuse or `.side` test runs) without a Claude transcript.
+pub fn empty_day_json(day: &str) -> Value {
+    let mut v = tally_json(&Tally::default());
+    v["day"] = Value::String(day.to_string());
+    v
+}
+
 /// The report for the app: totals, every day, and the `tabs` largest tabs.
 pub fn to_json(r: &Report, tabs: usize) -> Value {
     let days: Vec<Value> = r
@@ -1130,5 +1317,91 @@ mod tests {
             b.saved_est_tokens,
             10 * MEMORY_REUSE_TOKENS + 5 * SIDE_TEST_TOKENS + 2 * LOOKUP_TOKENS + 1_234
         );
+    }
+
+    #[test]
+    fn savings_history_persists_across_restart_and_never_resets_on_empty_live_read() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("savings-history.json");
+
+        // Initial session records events on two days and saves to disk.
+        let mut h = SavingsHistory::load(&path);
+        assert!(h.by_day.is_empty());
+        let mut live = BTreeMap::new();
+        live.insert(
+            "2026-12-11".into(),
+            SavingsInputs { memory_reuses: 4, side_runs: 2, answered_lookups: 1, cache_saved_tokens: 500, warm_hits: 1 },
+        );
+        live.insert(
+            "2026-12-12".into(),
+            SavingsInputs { memory_reuses: 7, side_runs: 3, answered_lookups: 0, cache_saved_tokens: 0, warm_hits: 0 },
+        );
+        assert!(h.merge_live(&live, -21600, true));
+        h.save(&path).unwrap();
+
+        // Simulate PC/app restart: reload fresh from disk.
+        let mut reloaded = SavingsHistory::load(&path);
+        assert_eq!(reloaded.by_day.len(), 2);
+        assert_eq!(reloaded.day("2026-12-11").memory_reuses, 4);
+        assert_eq!(reloaded.day("2026-12-12").side_runs, 3);
+        assert_eq!(reloaded.total().memory_reuses, 11);
+        assert_eq!(reloaded.total().side_runs, 5);
+        assert_eq!(reloaded.total().answered_lookups, 1);
+        assert_eq!(reloaded.total().cache_saved_tokens, 500);
+
+        // Even if a startup DB read fails and returns empty live counts, history stays intact.
+        let empty = BTreeMap::new();
+        assert!(!reloaded.merge_live(&empty, -21600, false));
+        assert_eq!(reloaded.total().memory_reuses, 11);
+        assert_eq!(reloaded.day("2026-12-11").estimate().saved_est_tokens, 4 * MEMORY_REUSE_TOKENS + 2 * SIDE_TEST_TOKENS + LOOKUP_TOKENS + 500);
+
+        // New events on an existing day and a new day accumulate monotonically.
+        let mut later = BTreeMap::new();
+        later.insert(
+            "2026-12-12".into(),
+            SavingsInputs { memory_reuses: 10, side_runs: 3, answered_lookups: 2, cache_saved_tokens: 0, warm_hits: 0 },
+        );
+        later.insert(
+            "2026-12-13".into(),
+            SavingsInputs { memory_reuses: 2, side_runs: 1, answered_lookups: 0, cache_saved_tokens: 0, warm_hits: 0 },
+        );
+        assert!(reloaded.merge_live(&later, -21600, true));
+        reloaded.save(&path).unwrap();
+
+        let after_second_restart = SavingsHistory::load(&path);
+        assert_eq!(after_second_restart.by_day.len(), 3);
+        assert_eq!(after_second_restart.day("2026-12-11").memory_reuses, 4);
+        assert_eq!(after_second_restart.day("2026-12-12").memory_reuses, 10);
+        assert_eq!(after_second_restart.day("2026-12-12").answered_lookups, 2);
+        assert_eq!(after_second_restart.day("2026-12-13").side_runs, 1);
+        assert_eq!(after_second_restart.total().memory_reuses, 16);
+    }
+
+    #[test]
+    fn savings_history_re_buckets_cleanly_on_timezone_change_and_handles_corrupt_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("savings-history.json");
+        std::fs::write(&path, b"{not valid json").unwrap();
+        let mut h = SavingsHistory::load(&path);
+        assert!(h.by_day.is_empty());
+
+        let mut live1 = BTreeMap::new();
+        live1.insert(
+            "2026-12-11".into(),
+            SavingsInputs { memory_reuses: 3, side_runs: 1, answered_lookups: 0, cache_saved_tokens: 400, warm_hits: 1 },
+        );
+        h.merge_live(&live1, -21600, true);
+
+        // User moves to UTC+0: same event shifts to 2026-12-12; all sources readable -> re-bucket without double-counting DB events.
+        let mut live2 = BTreeMap::new();
+        live2.insert(
+            "2026-12-12".into(),
+            SavingsInputs { memory_reuses: 3, side_runs: 1, answered_lookups: 0, cache_saved_tokens: 0, warm_hits: 0 },
+        );
+        assert!(h.merge_live(&live2, 0, true));
+        assert_eq!(h.day("2026-12-11").memory_reuses, 0);
+        assert_eq!(h.day("2026-12-11").cache_saved_tokens, 400);
+        assert_eq!(h.day("2026-12-12").memory_reuses, 3);
+        assert_eq!(h.total().memory_reuses, 3);
     }
 }

@@ -308,7 +308,7 @@ pub const TOKEN_SETTINGS: &[(&str, &str)] = &[
 fn user_claude_settings() -> serde_json::Value {
     let dir = std::env::var_os("CLAUDE_CONFIG_DIR")
         .map(PathBuf::from)
-        .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".claude")));
+        .or_else(|| std::env::home_dir().map(|h| h.join(".claude")));
     dir.and_then(|d| std::fs::read_to_string(d.join("settings.json")).ok())
         .and_then(|t| serde_json::from_str(&t).ok())
         .unwrap_or_default()
