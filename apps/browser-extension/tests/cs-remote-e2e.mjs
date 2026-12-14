@@ -2,7 +2,7 @@
 // throwaway Chrome, reached with the connection code from its popup over the
 // end-to-end encrypted link, by the real Rust runner (`cs test --target
 // remote --browser <code>`) and by the MCP server agents use
-// (apps/browser-mcp). The link goes through the public iroh relays, as it
+// (extension/mcp). The link goes through the public iroh relays, as it
 // does between two computers, so this needs the internet (outbound only;
 // nothing listens on a network port here).
 //
@@ -17,7 +17,7 @@ import fs from "node:fs";
 import http from "node:http";
 import os from "node:os";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { launchChrome, startChromedriver, WebDriver, sleep } from "./chrome.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -39,7 +39,11 @@ const log = (...a) => console.log("   ", ...a);
 function serveFixtures() {
   return new Promise((resolve) => {
     const srv = http.createServer((req, res) => {
-      const name = path.basename(new URL(req.url, "http://x").pathname) || "form.html";
+      const u = new URL(req.url, "http://x");
+      // /slow?ms=N: a page that takes N ms to answer.
+      // (the page starts at once and finishes loading after N ms).
+      if (u.pathname === "/slow") { res.writeHead(200, { "content-type": "text/html" }); res.write("<title>Slow</title>slow" + " ".repeat(2048)); setTimeout(() => res.end("done"), Number(u.searchParams.get("ms")) || 3000); return; }
+      const name = path.basename(u.pathname) || "form.html";
       const file = path.join(FIXTURES, name);
       if (!name.endsWith(".html") || !fs.existsSync(file)) { res.writeHead(404); res.end("not found"); return; }
       res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
@@ -49,19 +53,13 @@ function serveFixtures() {
   });
 }
 
-// ssh: { host, cs, fixtures }: run cs on that computer instead, over ssh,
-// with this computer's relay (127.0.0.1:3340) forwarded to it (ssh -R).
-function startCs(env, sideFile, { timeoutSecs = 60, code = env.code, ssh, forward = true } = {}) {
-  const side = ssh ? `${ssh.fixtures}/${sideFile}` : path.resolve(FIXTURES, sideFile);
+function startCs(env, sideFile, { timeoutSecs = 60, code = env.code } = {}) {
+  const side = path.resolve(FIXTURES, sideFile);
   const args = ["test", env.fixtures.url, "--side", side, "--target", "remote", "--browser", code, "--no-visual", "--no-reflect"];
-  const q = (a) => `'${String(a).replace(/'/g, "'\\''")}'`;
-  const proc = ssh
-    ? spawn("ssh", ["-o", "BatchMode=yes", ...(forward ? ["-o", "ExitOnForwardFailure=yes", "-R", "127.0.0.1:3340:127.0.0.1:3340"] : []), ssh.host,
-        `h=$(mktemp -d) && COMMONSHELL_HOME=$h COMMONSHELL_REMOTE_TIMEOUT_SECS=${timeoutSecs} ${ssh.cs} ${args.map(q).join(" ")}; r=$?; rm -rf "$h"; exit $r`], { stdio: ["ignore", "pipe", "pipe"] })
-    : spawn(CS, args, {
-      env: { ...process.env, COMMONSHELL_HOME: env.home, COMMONSHELL_REMOTE_TIMEOUT_SECS: String(timeoutSecs) },
-      stdio: ["ignore", "pipe", "pipe"],
-    });
+  const proc = spawn(CS, args, {
+    env: { ...process.env, COMMONSHELL_HOME: env.home, COMMONSHELL_REMOTE_TIMEOUT_SECS: String(timeoutSecs) },
+    stdio: ["ignore", "pipe", "pipe"],
+  });
   let output = "";
   proc.stdout.on("data", (d) => { output += d; });
   proc.stderr.on("data", (d) => { output += d; });
@@ -125,9 +123,24 @@ async function useMode(env, mode, url) {
   return withPopup(env, async () => {
     const before = await env.d.exec("return document.getElementById('code').value");
     await env.d.waitFor(() => env.d.exec("return !!document.querySelector('input[name=mode]:checked')"), 10_000, "the choices");
-    await env.d.exec(`document.getElementById('copied').textContent = '';
-      ${url !== undefined ? `document.querySelector('input[value=custom]').click(); document.getElementById('relay-url').value = ${JSON.stringify(url)}; document.getElementById('relay-url').dispatchEvent(new Event('input')); document.getElementById('relay-save').click();`
-        : `document.querySelector('input[value=${mode}]').click();`} return 1`);
+    // Over relay only opens the relay choices: nothing switches until one is picked.
+    const opened = await env.d.exec(`document.getElementById('copied').textContent = '';
+      const top = document.querySelector('input[name=mode][value=${mode === "local" ? "local" : "relay"}]');
+      const was = document.querySelector('input[name=mode]:checked')?.value;
+      if (!top.checked) top.click();
+      return { was, picked: document.querySelector('input[name=relay]:checked')?.value ?? null }`);
+    if (mode !== "local" && opened.was === "local") {
+      await sleep(500);
+      const t = await env.d.exec("return document.getElementById('copied').textContent");
+      if (opened.picked || /Using/.test(t)) throw new Error(`Over relay picked a relay by itself (${opened.picked ?? t})`);
+    }
+    await env.d.exec(`${url !== undefined
+        // My relay → its URL → Use (its hosting steps show there).
+        ? `const r = document.querySelector('input[name=relay][value=custom]'); if (!r.checked) r.click();
+           document.getElementById('relay-url').value = ${JSON.stringify(url)}; document.getElementById('relay-url').dispatchEvent(new Event('input')); document.getElementById('relay-save').click();`
+        : mode === "local" ? ""
+        // Public relay, or "relay": back to My relay (saved), one click.
+        : `const r = document.querySelector('input[name=relay][value=${mode === "public" ? "public" : "custom"}]'); if (r.checked) document.getElementById('copied').textContent = 'Using it already'; else r.click();`} return 1`);
     const msg = await env.d.waitFor(() => env.d.exec("const t = document.getElementById('copied').textContent; return /Using|Could not/.test(t) && t"), 20_000, `switched to ${mode}`);
     if (/Could not/.test(msg)) return { msg };
     await sleep(300); await shot(env, `popup-${mode}`);
@@ -145,101 +158,24 @@ async function popupState(env, more = {}) {
   return st;
 }
 
-// Remove my relay (and so, back to the public relay).
+// Remove my relay (`removed`: what the popup shows then); then, for the
+// cases that follow, the public relay.
 async function removeRelay(env) {
-  return withPopup(env, async () => {
+  const removed = await withPopup(env, async () => {
     const before = await env.d.exec("return document.getElementById('code').value");
     await env.d.waitFor(() => env.d.exec("return !document.getElementById('relay-remove').hidden || !document.getElementById('relay-url').value"), 10_000, "Remove shown");
     if (await env.d.exec("return document.getElementById('relay-remove').hidden")) return popupState(env);
-    await env.d.exec("document.querySelector('input[value=custom]').checked || document.querySelector('input[value=custom]').click(); document.getElementById('relay-remove').click(); return 1");
+    await env.d.exec("document.getElementById('relay-remove').click(); return 1");
     await env.d.waitFor(() => env.d.exec("return /Using|Could not/.test(document.getElementById('copied').textContent)"), 20_000, "removed");
-    await env.d.waitFor(() => env.d.exec(`const c = document.getElementById('code').value; return /public, n0/.test(document.getElementById('relay-now').textContent) && c !== ${JSON.stringify(before)}`), 30_000, "on the public relay").catch(() => {});
+    await env.d.waitFor(() => env.d.exec(`const c = document.getElementById('code').value; return c.startsWith('csb1.') && c !== ${JSON.stringify(before)} && /n0|127\\.0\\.0\\.1/.test(document.getElementById('relay-now').textContent)`), 30_000, "a new code").catch(() => {});
     return popupState(env);
   });
-}
-
-const connectPrefix = (env) => `chrome-extension://${env.chrome.extId}/connect.html`;
-
-// The extension opens its Allow page itself, and chromedriver doesn't list
-// chrome-extension:// tabs it didn't open, so drive that page over CDP.
-class CdpPage {
-  static async find(env, prefix, ms = 30_000, run) {
-    const deadline = Date.now() + ms;
-    for (;;) {
-      const targets = await (await fetch(`http://${env.chrome.debuggerAddress}/json`)).json();
-      const t = targets.find((x) => x.type === "page" && x.url.startsWith(prefix));
-      if (t) {
-        const p = new CdpPage(env, t);
-        await p.open();
-        return p;
-      }
-      if (Date.now() > deadline) throw new Error("the extension never opened its Allow page\n" + (run?.output ?? ""));
-      await sleep(250);
-    }
-  }
-  constructor(env, t) { this.env = env; this.t = t; this.url = t.url; this.n = 0; this.waiting = new Map(); }
-  open() {
-    this.ws = new WebSocket(this.t.webSocketDebuggerUrl);
-    this.ws.onmessage = (m) => {
-      const j = JSON.parse(m.data);
-      const w = this.waiting.get(j.id);
-      if (w) { this.waiting.delete(j.id); w(j); }
-    };
-    return new Promise((r) => { this.ws.onopen = r; });
-  }
-  async eval(expression) {
-    const id = ++this.n;
-    const reply = new Promise((r) => this.waiting.set(id, r));
-    this.ws.send(JSON.stringify({ id, method: "Runtime.evaluate", params: { expression, returnByValue: true, awaitPromise: true } }));
-    const j = await reply;
-    if (j.result?.exceptionDetails) throw new Error(JSON.stringify(j.result.exceptionDetails).slice(0, 300));
-    return j.result?.result?.value;
-  }
-  async waitFor(expression, ms, what) {
-    const deadline = Date.now() + ms;
-    for (;;) {
-      try { if (await this.eval(expression)) return; } catch {}
-      if (Date.now() > deadline) throw new Error(`timed out waiting for ${what}`);
-      await sleep(150);
-    }
-  }
-  async gone(ms = 10_000) {
-    const deadline = Date.now() + ms;
-    for (;;) {
-      const targets = await (await fetch(`http://${this.env.chrome.debuggerAddress}/json`)).json();
-      if (!targets.some((x) => x.id === this.t.id)) return;
-      if (Date.now() > deadline) throw new Error("the connect tab didn't close");
-      await sleep(150);
-    }
-  }
-  async close() {
-    try { this.ws.close(); } catch {}
-    await fetch(`http://${this.env.chrome.debuggerAddress}/json/close/${this.t.id}`);
-  }
-}
-
-async function waitConnectPage(env, run, ms = 30_000) {
-  const page = await CdpPage.find(env, connectPrefix(env), ms, run);
-  await page.waitFor("!document.getElementById('ask').hidden || !document.getElementById('message').hidden", 5000, "connect page");
-  return page;
-}
-
-async function allowNewTab(page) {
-  await page.eval("document.getElementById('tab-new').click()");
-  await page.waitFor("!document.getElementById('allow').disabled", 3000, "Allow enabled");
-  await page.eval("document.getElementById('allow').click()");
-  await page.gone();
+  return { ...(await useMode(env, "public")), removed };
 }
 
 const cases = {
   async pass(env) {
     const run = startCs(env, "external.side");
-    const page = await waitConnectPage(env, run);
-    const title = await page.eval("document.getElementById('ask-title').textContent");
-    assert(title.includes('"Commonshell"') && title.includes("External form"), "names who asks and the test: " + title);
-    const body = await page.eval("document.body.innerText");
-    assert(/end-to-end encrypted/.test(body), "says the link is encrypted: " + body);
-    await allowNewTab(page);
     const code = await run.exit();
     log(run.output.trim().split("\n").slice(-4).join("\n    "));
     assert(code === 0, `cs test passed (exit ${code})\n${run.output}`);
@@ -279,31 +215,8 @@ const cases = {
     await closePopup(env);
   },
 
-  async deny(env) {
-    const run = startCs(env, "external.side");
-    const page = await waitConnectPage(env, run);
-    await page.waitFor("!document.getElementById('deny').disabled", 3000, "Deny enabled");
-    await page.eval("document.getElementById('deny').click()");
-    const code = await run.exit(30_000);
-    assert(code !== 0 && run.output.includes("denied the test run"), "says denied:\n" + run.output);
-    await page.close();
-    log("deny ->", run.output.trim().split("\n").pop());
-  },
-
-  async page_closed(env) {
-    const run = startCs(env, "external.side");
-    const page = await waitConnectPage(env, run);
-    const started = Date.now();
-    await page.close();
-    const code = await run.exit(30_000);
-    assert(code !== 0 && run.output.includes("closed the Allow page without answering"), "closing the Allow page ends the wait:\n" + run.output);
-    assert(Date.now() - started < 15_000, "at once, not on the timeout");
-    log("page closed ->", run.output.trim().split("\n").pop());
-  },
-
   async tab_closed(env) {
     const run = startCs(env, "external-slow.side");
-    await allowNewTab(await waitConnectPage(env, run));
     await env.d.switchToUrl((x) => x.startsWith(env.fixtures.url), 15_000);
     await sleep(1000);
     await env.d.closeWindow();
@@ -313,21 +226,161 @@ const cases = {
     log("tab closed ->", (run.output.match(/.*Chrome ended.*/) || [""])[0].trim().slice(0, 140));
   },
 
-  // A page (or local program) can't forge a remote request: the worker checks
-  // that a paired Mac is waiting for exactly this run.
-  async forged(env) {
-    const { d } = env;
-    const h = (await d.newTab()).handle;
-    await d.switchTo(h);
-    await d.navigate(`${connectPrefix(env)}?nonce=${"n".repeat(24)}`);
-    await d.waitFor(() => d.exec("return !document.getElementById('message').hidden"), 5000, "refused");
-    const why = await d.exec("return document.getElementById('message').textContent");
-    assert(/no connected agent is waiting/.test(why), "refused: " + why);
-    await d.closeWindow();
-    await d.switchTo((await d.handles())[0]);
-    log("forged ->", why);
+  // An agent through the MCP server: start (no Allow), then drive, screenshot and record the tab.
+  // A YouTube watch page plays in the session's tab (the real site; only when named).
+  async youtube(env) {
+    const mcp = startMcp(env);
+    try {
+      await mcp.send("initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "E2E agent", version: "1" } });
+      await mcp.tool("browser_start", { name: "YouTube check" });
+      await mcp.tool("browser_navigate", { url: process.env.CS_YT_URL ?? "https://www.youtube.com/watch?v=aqz-KE-bpKQ" });
+      const ev = async (e) => JSON.parse(mcp.text(await mcp.tool("browser_evaluate", { expression: e })));
+      const state = "(() => { const v = document.querySelector('video'); return v ? {t: v.currentTime, paused: v.paused, ready: v.readyState, err: v.error && v.error.message, vis: document.visibilityState, src: !!v.currentSrc} : null })()";
+      let s = null;
+      for (let i = 0; i < 30 && !s; i++) { await sleep(1000); s = await ev(state); }
+      log("loaded:", JSON.stringify(s));
+      await sleep(3000);
+      const b = await ev(state);
+      log("after 3 s:", JSON.stringify(b));
+      assert(b && !b.paused && b.t > s.t, "the video plays: " + JSON.stringify([s, b]));
+      await mcp.tool("browser_stop");
+    } finally { mcp.kill(); }
   },
-  // An agent through the MCP server: Allow, then drive, screenshot and record the tab.
+
+  // A script, not an agent: the commonshell-browser library, from JavaScript (and Python if present).
+  async client(env) {
+    const { connect } = await import(path.join(HERE, "../client/index.mjs"));
+    // The MCP tool API from the popup's one-file download, as its prompt tells an agent.
+    process.env.XDG_CACHE_HOME = path.join(env.home, "cache");
+    const { mcp } = await import(pathToFileURL(env.bundle).href);
+    const b = await mcp(env.code, { name: "JS MCP script" });
+    try {
+      const names = (await b.tools()).map((t) => t.name);
+      assert(["browser_start", "browser_navigate", "browser_snapshot", "browser_click"].every((n) => names.includes(n)), "MCP: lists the tools: " + names);
+      await b.call("browser_start", { name: "JS MCP check" });
+      await b.call("browser_navigate", { url: `${env.fixtures.url}/form.html` });
+      let snap = "";
+      for (let i = 0; i < 20 && !/id=agree/.test(snap); i++) { await sleep(250); snap = JSON.stringify(await b.call("browser_snapshot")); }
+      assert(/id=agree/.test(snap), "MCP: a snapshot with locators: " + snap.slice(0, 300));
+      await b.call("browser_click", { target: "id=agree" });
+      assert((await b.call("browser_evaluate", { expression: "document.getElementById('agree').checked" })) === true, "MCP: clicked");
+      assert((await b.call("browser_screenshot")).image?.length > 1000, "MCP: a screenshot");
+      await b.call("browser_stop");
+      log("mcp api ->", names.length, "tools");
+    } finally { b.close(); }
+    const browser = await connect(env.code, { name: "JS script" });
+    try {
+      const tab = await browser.start("JS check");
+      await tab.navigate(`${env.fixtures.url}/form.html`);
+      let title = "";
+      for (let i = 0; i < 20 && title !== "CS external form"; i++) { await sleep(250); title = await tab.evaluate("document.title"); }
+      assert(title === "CS external form", "JS: drives the tab: " + title);
+      assert((await tab.screenshot()).length > 1000, "JS: a screenshot");
+      await tab.stop();
+    } finally { browser.close(); }
+    const pySrc = path.join(ROOT, "extension/lib/python/src");
+    if (fs.existsSync(pySrc)) {
+      const py = `import sys, time\nsys.path.insert(0, ${JSON.stringify(pySrc)})\nfrom commonshell_browser import BrowserLink\nwith BrowserLink(${JSON.stringify(env.code)}) as b:\n    b.start("Python check")\n    b.navigate(${JSON.stringify(`${env.fixtures.url}/form.html`)})\n    t = ""\n    for _ in range(20):\n        time.sleep(0.25)\n        t = b.evaluate("document.title")\n        if t == "CS external form": break\n    print(t, len(b.screenshot()) > 1000)\n    b.stop()\n`;
+      // Not spawnSync: this process serves the fixture pages the tab loads.
+      const r = await new Promise((resolve) => {
+        // Python through the downloaded file too.
+        const p = spawn("python3", ["-I", "-c", py], { stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, COMMONSHELL_BROWSER_CLIENT: env.bundle } });
+        const o = { stdout: "", stderr: "" };
+        p.stdout.on("data", (d) => { o.stdout += d; });
+        p.stderr.on("data", (d) => { o.stderr += d; });
+        const kill = setTimeout(() => p.kill(), 90_000);
+        p.on("exit", (status) => { clearTimeout(kill); resolve({ ...o, status }); });
+      });
+      assert(r.status === 0 && r.stdout.trim() === "CS external form True", `Python: drives the tab: ${r.stdout}${r.stderr}`);
+      log("python ->", r.stdout.trim());
+    }
+  },
+
+  // Loading pages keeps the session: navigate, location.reload(), a cross-site
+  // load, and a load that does detach Chrome's debugger (a chrome:// page, then
+  // back): the extension attaches to the same tab again. Plus url_contains,
+  // the active tab, the unwrapped evaluate and the real load timeout message.
+  async page_loads(env) {
+    const A = `${env.fixtures.url}/form.html`;
+    const B = A.replace("127.0.0.1", "localhost");
+    const mcp = startMcp(env);
+    const ev = async (expression) => {
+      const r = await mcp.tool("browser_evaluate", { expression });
+      if (r.isError) throw new Error(mcp.text(r));
+      return JSON.parse(mcp.text(r));
+    };
+    try {
+      await mcp.send("initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "E2E loads agent", version: "1" } });
+      await mcp.tool("browser_start", { name: "Page loads" });
+      const nav = async (url) => { const r = await mcp.tool("browser_navigate", { url }); if (r.isError) throw new Error(mcp.text(r)); return JSON.parse(mcp.text(r)); };
+      assert((await nav(A)).url === A, "navigate reports where it is");
+      assert((await ev("1 + 1")) === 2 && (await ev("document.title")) === "CS external form", "evaluate gives the value itself");
+      await ev("setTimeout(() => location.reload(), 0), 'reloading'");
+      await sleep(800);
+      assert((await ev("location.href")) === A, "the session survives location.reload()");
+      assert((await nav(B)).url === B && (await ev("location.href")) === B, "and a cross-site load");
+      await mcp.tool("browser_stop");
+      // url_contains: the tab left open, whatever has focus.
+      const tabs0 = (await env.d.handles()).length;
+      await mcp.tool("browser_start", { name: "By URL", urlContains: "localhost:" });
+      assert((await ev("location.href")) === B, "urlContains picks that tab");
+      assert((await env.d.handles()).length === tabs0, "and opens no tab");
+      await mcp.tool("browser_stop");
+      await mcp.tool("browser_start", { name: "Active tab", tab: "active" });
+      assert(typeof (await ev("location.href")) === "string", "tab: active finds a tab");
+      await mcp.tool("browser_stop");
+    } finally { mcp.kill(); }
+
+    // A load that does detach the debugger, then back to a web page.
+    const { connect } = await import(path.join(HERE, "../client/index.mjs"));
+    const browser = await connect(env.code, { name: "E2E detach script" });
+    try {
+      const tab = await browser.start("Detach check", { urlContains: "localhost:" });
+      await env.d.switchToUrl((u) => u === B, 10_000);
+      await env.d.navigate("chrome://version");
+      await sleep(1500);
+      await env.d.navigate(`${A}?back`);
+      const href = await tab.evaluate("location.href");
+      const info = await tab.info();
+      log("after chrome://version and back:", href, "reattached", info.reattached);
+      assert(href === `${A}?back`, "the session carries on in the same tab: " + href);
+      assert(info.reattached >= 1, "the debugger was attached again: " + JSON.stringify(info));
+      // A page that doesn't load in time says where the tab is, not "unreachable".
+      const slow = await tab.navigate(`${env.fixtures.url}/slow?ms=4000`, { timeout: 1 }).then(() => null, (e) => String(e.message));
+      assert(slow && /still loading after 1 s: the tab is at/.test(slow), "a load timeout names where the tab is: " + slow);
+      await tab.stop();
+    } finally { browser.close(); }
+  },
+
+  // Remove in the popup: the client is cut off, and can't come back with the same code.
+  async remove(env) {
+    const name = "E2E removed agent";
+    const mcp = startMcp(env);
+    try {
+      await mcp.send("initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name, version: "1" } });
+      await mcp.tool("browser_start", { name: "Remove check" });
+      await openPopup(env);
+      const row = `[...document.querySelectorAll('#agents .agent')].find((e) => e.querySelector('.who').textContent.startsWith(' ${name} '))`;
+      await env.d.waitFor(() => env.d.exec(`return !!${row}`), 5000, "the agent in the popup");
+      await shot(env, "popup-agents");
+      await env.d.exec(`${row}.querySelector('.remove').click(); return 1`);
+      await env.d.waitFor(() => env.d.exec(`return !${row}`), 5000, "the agent gone from the popup");
+      await closePopup(env);
+      let back = null;
+      for (let i = 0; i < 3 && !back; i++) {
+        const r = await mcp.send("tools/call", { name: "browser_navigate", arguments: { url: `${env.fixtures.url}/form.html` } });
+        if (r.result?.isError) back = mcp.text(r.result);
+        else await sleep(500);
+      }
+      assert(back, "a removed agent can't use the tab again");
+      log("refused:", back.slice(0, 120));
+      await openPopup(env);
+      await sleep(1500);
+      assert(!(await env.d.exec(`return !!${row}`)), "and isn't listed again");
+      await closePopup(env);
+    } finally { mcp.kill(); }
+  },
+
   async mcp(env) {
     const mcp = startMcp(env);
     try {
@@ -335,18 +388,14 @@ const cases = {
       const tools = (await mcp.send("tools/list", {})).result.tools.map((t) => t.name);
       assert(tools.includes("browser_snapshot") && tools.includes("browser_record_stop"), "lists tools: " + tools);
       const starting = mcp.tool("browser_start", { name: "Capture check" });
-      const page = await waitConnectPage(env);
-      const title = await page.eval("document.getElementById('ask-title').textContent");
-      assert(title.includes('"E2E agent"') && title.includes("Capture check"), "names the agent and the session: " + title);
-      await allowNewTab(page);
       await starting;
       await openPopup(env);
-      await env.d.waitFor(() => env.d.exec("return /E2E agent from 1 device/.test(document.getElementById('agents').textContent)"), 5000, "the popup names the agent")
+      await env.d.waitFor(() => env.d.exec(`return /^Connected · \\d+ clients?$/.test(document.querySelector('#agents h2')?.textContent) && [...document.querySelectorAll('#agents .agent')].some((e) => e.querySelector('.where').textContent === 'This computer' && e.querySelector('.who').textContent === ${JSON.stringify(` E2E agent on ${os.hostname()}`)} && e.querySelector('.ip').textContent === '127.0.0.1' && !!e.querySelector('.remove'))`), 5000, "the popup counts and names the agent, on this computer, with its IP")
         .catch(async (e) => { throw new Error(e.message + ": " + await env.d.exec("return document.getElementById('agents').textContent")); });
       await closePopup(env);
       await mcp.tool("browser_navigate", { url: `${env.fixtures.url}/form.html` });
       await mcp.tool("browser_press_key", { key: "Shift" });
-      const shown = JSON.parse(mcp.text(await mcp.tool("browser_evaluate", { expression: "document.getElementById('__cs_run')?.shadowRoot.textContent ?? ''" }))).value;
+      const shown = JSON.parse(mcp.text(await mcp.tool("browser_evaluate", { expression: "document.getElementById('__cs_run')?.shadowRoot.textContent ?? ''" })));
       assert(shown.includes("E2E agent: press Shift"), "the page shows what the agent does: " + shown);
       const snap = mcp.text(await mcp.tool("browser_snapshot"));
       const ref = (re) => { const m = new RegExp("\\[(\\d+)\\] " + re).exec(snap); assert(m, `snapshot has ${re}:\n${snap}`); return Number(m[1]); };
@@ -365,10 +414,10 @@ const cases = {
       await mcp.tool("browser_type", { ref: ref('input "Name"'), text: "ana" });
       await mcp.tool("browser_click", { target: "id=agree" });
       await mcp.tool("browser_click", { ref: ref('button "Save"') });
-      const h = JSON.parse(mcp.text(await mcp.tool("browser_evaluate", { expression: "document.getElementById('h').textContent" }))).value;
+      const h = JSON.parse(mcp.text(await mcp.tool("browser_evaluate", { expression: "document.getElementById('h').textContent" })));
       assert(h === "Saved ana s", "typed, clicked and saved: " + h);
       await mcp.tool("browser_type", { selector: "#enter", text: "go", submit: true });
-      const entered = JSON.parse(mcp.text(await mcp.tool("browser_evaluate", { expression: "document.getElementById('entered').textContent" }))).value;
+      const entered = JSON.parse(mcp.text(await mcp.tool("browser_evaluate", { expression: "document.getElementById('entered').textContent" })));
       assert(entered === "Entered go", "submit presses Enter: " + entered);
       const shot = await mcp.tool("browser_screenshot");
       const img = shot.content.find((c) => c.type === "image");
@@ -385,6 +434,55 @@ const cases = {
     }
   },
 
+  // The on/off switch at the top right, and the .side commands the agent tried.
+  async switch_tried(env) {
+    await openPopup(env);
+    await env.d.exec("document.getElementById('tried-clear').click(); return 1");
+    await env.d.exec("const e = document.getElementById('enabled'); if (e.checked) e.click(); return 1");
+    await env.d.waitFor(() => env.d.exec("return document.getElementById('chip-text').textContent === 'Off' && !document.getElementById('enabled').checked"), 5000, "the popup says Off");
+    await sleep(400); // the switch's slide
+    assert(await env.d.exec("return getComputedStyle(document.querySelector('#enabled + span')).backgroundColor") !== await env.d.exec("return getComputedStyle(document.documentElement).getPropertyValue('--accent').trim() && getComputedStyle(document.querySelector('.tabs [aria-selected=true]')).borderBottomColor"), "the switch isn't gold when off");
+    await shot(env, "popup-off");
+    // Headless chrome's popup tab has no focus or mouse: check the rule, then show the tip for the picture.
+    const tip = await env.d.exec("const t = document.getElementById('headless-tip'); const hidden = getComputedStyle(t).display; const rule = [...document.styleSheets].flatMap((x) => [...x.cssRules]).some((r) => /\\.info:hover \\.tip/.test(r.selectorText ?? '')); t.style.display = 'block'; return [hidden, rule, t.textContent, !!document.querySelector('#pane-connect > p.muted:not([id])')?.textContent.includes('Ticked')]");
+    assert(tip[0] === "none" && tip[1] && /background tab/.test(tip[2]) && !tip[3], "the Headless run text is in a hover tooltip, not under the box: " + JSON.stringify(tip));
+    await shot(env, "popup-headless-tip");
+    await env.d.exec("document.getElementById('headless-tip').style.display = ''; return 1");
+    await closePopup(env);
+    let mcp = startMcp(env);
+    try {
+      await mcp.send("initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "E2E off", version: "1" } });
+      const off = await Promise.race([mcp.send("tools/call", { name: "browser_start", arguments: { name: "Off check" } }).then((r) => r.result?.isError ? "error" : "worked"), sleep(8000).then(() => "timeout")]);
+      assert(off !== "worked", "an agent can't connect while off");
+      log("while off:", off);
+    } finally { mcp.kill(); }
+    await openPopup(env);
+    await env.d.exec("document.getElementById('enabled').click(); return 1");
+    await env.d.waitFor(() => env.d.exec("return document.getElementById('enabled').checked && document.getElementById('chip-text').textContent !== 'Off'"), 5000, "the popup is on again");
+    await closePopup(env);
+    mcp = startMcp(env);
+    try {
+      await mcp.send("initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "E2E tried", version: "1" } });
+      await mcp.tool("browser_start", { name: "Tried check" });
+      await mcp.tool("browser_navigate", { url: `${env.fixtures.url}/form.html` });
+      await mcp.tool("browser_type", { target: "id=user", text: "ana" });
+      await mcp.tool("browser_click", { target: "id=agree" });
+      const bad = await mcp.send("tools/call", { name: "browser_click", arguments: { target: "id=nope" } });
+      assert(bad.result?.isError, "clicking nothing fails");
+      await mcp.tool("browser_stop");
+    } finally { mcp.kill(); }
+    await openPopup(env);
+    const rows = "[...document.querySelectorAll('#tried-steps li')].map((li) => li.className + ' ' + li.textContent)";
+    await env.d.waitFor(() => env.d.exec(`return ${rows}.length >= 4`), 5000, "the tried commands in the popup");
+    const got = await env.d.exec(`return ${rows}`);
+    log("tried:", got.join(" | "));
+    assert(/^ok open\s+http.*form\.html/.test(got[0]) && /^ok type\s+id=user\s+ana/.test(got[1]) && /^ok click\s+id=agree/.test(got[2]) && /^fail click\s+id=nope/.test(got[3]), "lists open, type, click and the failed click: " + got.join(" | "));
+    await shot(env, "popup-tried");
+    await env.d.exec("document.getElementById('tried-clear').click(); return 1");
+    await env.d.waitFor(() => env.d.exec("return document.getElementById('tried').hidden"), 5000, "Clear empties it");
+    await closePopup(env);
+  },
+
   // "Do not show the working tab (Headless run)": a background tab, no banner.
   async background(env) {
     const setShow = async (on) => {
@@ -398,7 +496,6 @@ const cases = {
     await setShow(false);
     try {
       const run = startCs(env, "external.side");
-      await allowNewTab(await waitConnectPage(env, run));
       const targets = async () => (await (await fetch(`http://${env.chrome.debuggerAddress}/json`)).json()).filter((t) => t.type === "page" && t.url.includes("/form.html"));
       await env.d.waitFor(async () => (await targets()).length > 0, 15_000, "the test tab");
       const code = await run.exit();
@@ -418,7 +515,6 @@ const cases = {
     try {
       await mcp.send("initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "E2E agent", version: "1" } });
       const starting = mcp.tool("browser_start", { name: "Record check" });
-      await allowNewTab(await waitConnectPage(env));
       await starting;
       await mcp.tool("browser_navigate", { url: `${env.fixtures.url}/form.html` });
       assert(/Nothing recorded/.test(mcp.text(await mcp.tool("browser_get_recording"))), "nothing before Record");
@@ -451,7 +547,6 @@ const cases = {
       const file = path.join(env.home, "recorded.side");
       fs.writeFileSync(file, JSON.stringify(got.side));
       const run = startCs(env, file);
-      await allowNewTab(await waitConnectPage(env, run));
       const code = await run.exit();
       assert(code === 0, `the recorded .side passes (exit ${code})\n${run.output}`);
     } finally {
@@ -470,7 +565,6 @@ const cases = {
       assert(mine.code !== env.code && JSON.stringify(mine.addr).includes("127.0.0.1:3340"), "the code names the local relay: " + JSON.stringify(mine.addr));
       assert(/Waiting for cs relay/.test(mine.chip), "waits for cs relay: " + mine.chip);
       const run = startCs(env, "external.side", { code: mine.code });
-      await allowNewTab(await waitConnectPage(env, run));
       const code = await run.exit();
       assert(code === 0, `cs test passes on this computer (exit ${code})\n${run.output}`);
       const relay = spawn(CS, ["relay"], { stdio: ["ignore", "pipe", "pipe"] });
@@ -483,7 +577,6 @@ const cases = {
         try {
           await mcp.send("initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "E2E agent", version: "1" } });
           const starting = mcp.tool("browser_start", { name: "Local" });
-          await allowNewTab(await waitConnectPage(env));
           await starting;
           const nav = JSON.parse(mcp.text(await mcp.tool("browser_navigate", { url: `${env.fixtures.url}/form.html` })));
           assert(nav.title === "CS external form", "the agent works on this computer: " + JSON.stringify(nav));
@@ -491,89 +584,6 @@ const cases = {
         } finally { mcp.kill(); }
       } catch (e) { throw new Error(e.message + "\n" + relayLog); } finally { relay.kill(); }
     } finally {
-      const pub = await useMode(env, "public").catch(() => ({}));
-      if (pub.code) env.code = pub.code;
-    }
-  },
-
-  // A dev desktop (CS_SSH_HOST, cs at CS_SSH_CS) runs the test in this
-  // computer's Chrome with no relay on the internet: "On this computer", and
-  // ssh -R forwards the relay here (127.0.0.1:3340) to the dev desktop's 127.0.0.1:3340.
-  async dev_desktop(env) {
-    const host = process.env.CS_SSH_HOST;
-    // Absolute paths there (they're quoted, so ~ isn't expanded).
-    if (!host || !process.env.CS_SSH_CS || !process.env.CS_SSH_FIXTURES) { log("skip: set CS_SSH_HOST, CS_SSH_CS (cs there) and CS_SSH_FIXTURES (this tests/fixtures there)"); return; }
-    const ssh = { host, cs: process.env.CS_SSH_CS, fixtures: process.env.CS_SSH_FIXTURES };
-    const relay = spawn(CS, ["relay"], { stdio: ["ignore", "pipe", "pipe"] });
-    try {
-      await sleep(500);
-      const mine = await useMode(env, "remote");
-      assert(/^Using this computer over SSH/.test(mine.msg), "SSH mode: " + mine.msg);
-      // The popup remembers the host and puts it in the ssh command.
-      await withPopup(env, () => env.d.exec(`const i = document.getElementById('ssh-host'); i.value = ${JSON.stringify(host)}; i.dispatchEvent(new Event('input')); return 1`));
-      const cmd = await withPopup(env, () => env.d.waitFor(() => env.d.exec("return document.getElementById('ssh-host').value && document.getElementById('ssh-cmd').textContent"), 5_000, "the remembered host"));
-      assert(cmd === `ssh -R 127.0.0.1:3340:127.0.0.1:3340 ${host}`, "the ssh command names the remembered host: " + cmd);
-      await withPopup(env, () => shot(env, "popup-ssh-host"));
-      assert(JSON.stringify(mine.addr).includes("127.0.0.1:3340") && !/iroh\.link/.test(JSON.stringify(mine.addr)), "the code names only the relay here: " + JSON.stringify(mine.addr));
-      const t = Date.now();
-      const run = startCs(env, "external.side", { code: mine.code, ssh, timeoutSecs: 90 });
-      await allowNewTab(await waitConnectPage(env, run, 60_000));
-      const code = await run.exit(180_000);
-      log(`on ${host} in ${((Date.now() - t) / 1000).toFixed(1)} s:`, run.output.split("\n").filter((l) => /PASS|FAIL/.test(l)).join(" | "));
-      assert(code === 0, `cs test on the dev desktop passes (exit ${code})\n${run.output}`);
-    } finally {
-      relay.kill();
-      const pub = await useMode(env, "public").catch(() => ({}));
-      if (pub.code) env.code = pub.code;
-    }
-  },
-
-  // Over SSH → Connect: the extension opens the tunnel itself (through the
-  // Commonshell helper); cs on that host connects with nothing else running.
-  async ssh_connect(env) {
-    const host = process.env.CS_SSH_HOST;
-    if (!host || !process.env.CS_SSH_CS || !process.env.CS_SSH_FIXTURES) { log("skip: set CS_SSH_HOST, CS_SSH_CS and CS_SSH_FIXTURES"); return; }
-    const ssh = { host, cs: process.env.CS_SSH_CS, fixtures: process.env.CS_SSH_FIXTURES };
-    const tunnelText = () => env.d.exec("return document.getElementById('tunnel-state').textContent");
-    try {
-      // A host that doesn't exist: a clear error, nothing left running.
-      await withPopup(env, async () => {
-        await env.d.exec("document.querySelector('input[value=remote]').click(); return 1");
-        await env.d.waitFor(() => env.d.exec("return !document.querySelector('.mode-more[data-for=remote]').hidden"), 10_000, "Over SSH shown");
-        await env.d.exec("const i = document.getElementById('ssh-host'); i.value = 'no-such-host.invalid'; i.dispatchEvent(new Event('input')); document.getElementById('tunnel-go').click(); return 1");
-        const t = await env.d.waitFor(async () => { const t = await tunnelText(); return /Couldn't/.test(t) && t; }, 40_000, "the tunnel error");
-        log("bad host:", t);
-        assert(/no-such-host|resolve|not known/i.test(t), "says the host isn't found: " + t);
-      });
-      // The real host: Connect, and the tunnel opens.
-      const t0 = Date.now();
-      const code = await withPopup(env, async () => {
-        await env.d.exec(`const i = document.getElementById('ssh-host'); i.value = ${JSON.stringify(host)}; i.dispatchEvent(new Event('input')); document.getElementById('tunnel-go').click(); return 1`);
-        const t = await env.d.waitFor(async () => { const t = await tunnelText(); return /Tunnel open|Couldn't/.test(t) && t; }, 60_000, "the tunnel");
-        assert(/Tunnel open/.test(t), "the tunnel opens: " + t);
-        log(`tunnel open in ${((Date.now() - t0) / 1000).toFixed(1)} s`);
-        assert((await env.d.exec("return document.getElementById('tunnel-go').textContent")) === "Disconnect", "the button says Disconnect");
-        await env.d.waitFor(() => env.d.exec("return /Ready|connected/.test(document.getElementById('chip-text').textContent)"), 20_000, "Ready");
-        await shot(env, "popup-ssh-connected");
-        return env.d.exec("return document.getElementById('code').value");
-      });
-      assert(JSON.stringify(JSON.parse(Buffer.from(code.slice(5), "base64url")).addr).includes("127.0.0.1:3340"), "the code names the relay here");
-      // cs there, with no ssh -R of its own and no cs relay here.
-      const run = startCs(env, "external.side", { code, ssh, forward: false, timeoutSecs: 90 });
-      await allowNewTab(await waitConnectPage(env, run, 60_000));
-      const exit = await run.exit(180_000);
-      log(`on ${host}:`, run.output.split("\n").filter((l) => /PASS|FAIL/.test(l)).join(" | "));
-      assert(exit === 0, `cs test there passes through the extension's tunnel (exit ${exit})\n${run.output}`);
-      // Disconnect: the tunnel closes.
-      await withPopup(env, async () => {
-        await env.d.exec("document.getElementById('tunnel-go').click(); return 1");
-        await env.d.waitFor(async () => (await env.d.exec("return document.getElementById('tunnel-go').textContent")) === "Connect", 10_000, "Connect again");
-      });
-      await sleep(1000);
-      const left = spawnSync("pgrep", ["-f", `ssh -v -N .*${host}`], { encoding: "utf8" }).stdout.trim();
-      assert(!left, "no ssh left after Disconnect: " + left);
-    } finally {
-      await withPopup(env, () => env.d.exec("document.getElementById('tunnel-go').textContent === 'Disconnect' && document.getElementById('tunnel-go').click(); return 1")).catch(() => {});
       const pub = await useMode(env, "public").catch(() => ({}));
       if (pub.code) env.code = pub.code;
     }
@@ -597,24 +607,22 @@ const cases = {
       assert(JSON.stringify(mine.addr).includes(`127.0.0.1:${port}`), "the code names the relay: " + JSON.stringify(mine.addr));
       log("own relay ->", mine.now);
       const run = startCs(env, "external.side", { code: mine.code });
-      await allowNewTab(await waitConnectPage(env, run));
       const code = await run.exit();
       assert(code === 0, `cs test passes through the own relay (exit ${code})\n${run.output}`);
       const mcp = startMcp({ ...env, code: mine.code });
       try {
         await mcp.send("initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "E2E agent", version: "1" } });
         const starting = mcp.tool("browser_start", { name: "Own relay" });
-        await allowNewTab(await waitConnectPage(env));
         await starting;
         const nav = JSON.parse(mcp.text(await mcp.tool("browser_navigate", { url: `${env.fixtures.url}/form.html` })));
         assert(nav.title === "CS external form", "the agent works through the own relay: " + JSON.stringify(nav));
         await mcp.tool("browser_stop");
       } finally { mcp.kill(); }
-      // Public, then back: the saved relay stays saved (one click).
-      const pub = await useMode(env, "public");
-      assert(/public, n0/.test(pub.now) && pub.saved === "Saved; not in use.", "public, with the relay kept: " + JSON.stringify(pub));
-      const again = await useMode(env, "custom");
-      assert(again.now.startsWith(url), "back on the saved relay with one click: " + again.now);
+      // This computer, then Over relay: your relay again, with one click.
+      const here = await useMode(env, "local");
+      assert(here.mode === "local" && /127\.0\.0\.1:3340/.test(here.now), "this computer: " + JSON.stringify(here));
+      const again = await useMode(env, "relay");
+      assert(again.mode === "relay" && again.now.startsWith(url) && /^In use/.test(again.saved), "back on the saved relay with one click: " + JSON.stringify(again));
     } finally {
       const gone = await removeRelay(env).catch((e) => ({ error: String(e) }));
       if (gone.code) env.code = gone.code;
@@ -636,7 +644,7 @@ const cases = {
     assert(/not answering/.test(shown.chip), "the chip says so: " + shown.chip);
     const gone = await removeRelay(env);
     env.code = gone.code;
-    assert(/public, n0/.test(gone.now) && gone.mode === "public" && !gone.url, "Remove: back on the public relay, URL gone: " + JSON.stringify(gone));
+    assert(gone.removed.mode === "relay" && /public, n0/.test(gone.removed.now) && !gone.removed.url, "Remove: the public relay, URL gone: " + JSON.stringify(gone.removed));
   },
 
   // Started with a dead relay saved (as an older version kept it): say so, one click back.
@@ -650,60 +658,39 @@ const cases = {
     await withPopup(env, async () => {
       await env.d.waitFor(() => env.d.exec("return !document.getElementById('notice-act').hidden && !document.getElementById('notice').hidden"), 30_000, "the relay warning");
       const mode = await env.d.exec("return document.querySelector('input[name=mode]:checked')?.value");
-      assert(mode === "custom", "the old setting reads as My relay: " + mode);
+      assert(mode === "relay", "the old setting reads as Over relay: " + mode);
       log("warning:", (await env.d.exec("return document.getElementById('notice').textContent")).trim().replace(/\s+/g, " "));
       await env.d.exec("document.getElementById('notice-act').click(); return 1");
-      await env.d.waitFor(() => env.d.exec("return /Ready|connected/.test(document.getElementById('chip-text').textContent) && document.getElementById('notice').hidden && /public, n0/.test(document.getElementById('relay-now').textContent)"), 30_000, "back on the public relays");
-      env.code = await env.d.exec("return document.getElementById('code').value");
+      await env.d.waitFor(() => env.d.exec("return document.getElementById('notice').hidden && document.querySelector('input[name=mode]:checked')?.value === 'local' && /127\\.0\\.0\\.1/.test(document.getElementById('relay-now').textContent)"), 30_000, "on this computer only");
     });
     await removeRelay(env).then((g) => { env.code = g.code; });
   },
 
-  // Allowed sites and Full access, set in the popup, apply to a live session.
+  // Agents always have full access to their tab: any command, any page; no Access tab.
   async access(env) {
-    const set = async (fullAccess, domains) => {
-      await openPopup(env);
-      await env.d.waitFor(() => env.d.exec("return !!document.getElementById('domains')"), 5000, "popup");
-      await env.d.exec(`document.getElementById('full-access').checked = ${fullAccess}; document.getElementById('domains').value = ${JSON.stringify(domains)}; document.getElementById('save-access').click();`);
-      await env.d.waitFor(() => env.d.exec("return /Saved/.test(document.getElementById('copied').textContent)"), 5000, "saved");
-      const said = await env.d.exec("return document.getElementById('copied').textContent");
-      await closePopup(env);
-      return said;
-    };
+    await withPopup(env, async () => {
+      await env.d.waitFor(() => env.d.exec("return !!document.getElementById('headless')"), 5000, "popup");
+      const left = await env.d.exec("return [!!document.getElementById('tab-access'), !!document.getElementById('full-access'), !!document.getElementById('domains')]");
+      assert(left.every((x) => !x), "no access settings in the popup: " + left);
+    });
     const mcp = startMcp(env);
     try {
-      log(await set(false, "127.0.0.1, *.example.org"));
       await mcp.send("initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "E2E agent", version: "1" } });
-      const starting = mcp.tool("browser_start", { name: "Access check" });
-      const page = await waitConnectPage(env);
-      const sites = await page.eval("document.getElementById('sites').textContent");
-      assert(sites.includes("127.0.0.1") && sites.includes("example.org"), "the Allow page names the sites: " + sites);
-      await allowNewTab(page);
-      const started = JSON.parse(mcp.text(await starting));
-      assert(started.full_access === false && started.allowed_sites.includes("127.0.0.1"), "the agent is told: " + JSON.stringify(started));
+      await mcp.tool("browser_start", { name: "Access check" });
       await mcp.tool("browser_navigate", { url: `${env.fixtures.url}/form.html` });
-      const off = await mcp.send("tools/call", { name: "browser_navigate", arguments: { url: "https://example.com/" } });
-      assert(off.result.isError && /not allowed url.*allowed sites/.test(mcp.text(off.result)), "another site is refused: " + mcp.text(off.result));
-      const cookies = await mcp.send("tools/call", { name: "browser_cdp", arguments: { method: "Network.getAllCookies" } });
-      assert(cookies.result.isError && /Full access/.test(mcp.text(cookies.result)), "cookies need full access: " + mcp.text(cookies.result));
-      log(await set(true, "127.0.0.1"));
       const got = JSON.parse(mcp.text(await mcp.tool("browser_cdp", { method: "Network.getAllCookies" })));
-      assert(Array.isArray(got.cookies), "full access: any command: " + JSON.stringify(got).slice(0, 100));
-      // Narrowing the sites ends a session that's outside them.
-      await set(true, "example.org");
-      await sleep(500);
-      const after = await mcp.send("tools/call", { name: "browser_snapshot", arguments: {} });
-      assert(after.result.isError && /forbidden url/.test(mcp.text(after.result)), "ended: " + mcp.text(after.result));
-    } finally {
-      mcp.kill();
-      await set(false, "").catch(() => {});
-    }
+      assert(Array.isArray(got.cookies), "any command, cookies too: " + JSON.stringify(got).slice(0, 100));
+      const other = JSON.parse(mcp.text(await mcp.tool("browser_navigate", { url: "https://example.com/" })));
+      assert(/Example Domain/.test(other.title), "any site: " + JSON.stringify(other));
+      await mcp.tool("browser_stop");
+    } finally { mcp.kill(); }
   },
 
   // A new code: the old one no longer connects.
   async new_code(env) {
     const old = env.code;
     await openPopup(env);
+    await env.d.click(await env.d.find("#tab-agent"));
     await env.d.click(await env.d.find("#new-code"));
     await env.d.waitFor(() => env.d.exec(`return document.getElementById('code').value !== ${JSON.stringify(old)} && document.getElementById('code').value.startsWith('csb1.')`), 30_000, "a new code");
     env.code = await env.d.exec("return document.getElementById('code').value");
@@ -718,7 +705,7 @@ const cases = {
 // ------------------------------------------------------------------- main
 
 const wanted = process.argv.slice(2);
-const names = wanted.length ? wanted : Object.keys(cases);
+const names = wanted.length ? wanted : Object.keys(cases).filter((n) => n !== "youtube");
 for (const n of names) if (!cases[n]) { console.error(`unknown case ${n}`); process.exit(2); }
 
 async function openPopup(env) {
@@ -736,21 +723,38 @@ const home = fs.mkdtempSync(path.join(os.tmpdir(), "csr-"));
 let chrome, driver, d, fixtures;
 let failed = 0;
 try {
-  chrome = await launchChrome({ extensionDir: EXT_DIR, headless: !process.env.CS_HEADED, nativeHost: CS });
+  chrome = await launchChrome({ extensionDir: EXT_DIR, headless: !process.env.CS_HEADED });
   driver = await startChromedriver(CHROMEDRIVER);
   d = await WebDriver.attach(driver.url, chrome.debuggerAddress);
   fixtures = await serveFixtures();
   const env = { chrome, d, fixtures, home, code: null };
 
-  // The code, from the popup, as the person copies it.
+  // Out of the box: "This computer", so nothing goes to a relay on the internet.
   const t0 = Date.now();
+  await openPopup(env);
+  const first = await d.waitFor(() => d.exec("const c = document.getElementById('code').value; return c.startsWith('csb1.') && {code: c, mode: document.querySelector('input[name=mode]:checked')?.value, chip: document.getElementById('chip-text').textContent}"), 30_000, "the first code");
+  assert(first.mode === "local" && first.code.length && !/iroh/.test(atob(first.code.slice(5).replace(/-/g, "+").replace(/_/g, "/"))) && /Waiting for cs relay/.test(first.chip), "starts on this computer only: " + JSON.stringify(first));
+  assert(!(await d.exec("return document.getElementById('relay-now').textContent")).includes("n0"), "no public relay");
+  await closePopup(env);
+  // The cases below use the public relay, as after clicking Anywhere.
+  env.code = (await useMode(env, "public")).code;
   await openPopup(env);
   await d.waitFor(() => d.exec("return document.getElementById('code').value.startsWith('csb1.') && /Ready|connected/.test(document.getElementById('chip-text').textContent)"), 60_000, "the connection code");
   env.code = await d.exec("return document.getElementById('code').value");
-  const setup = await d.exec("return document.getElementById('setup-claude').textContent");
-  assert(setup.includes(env.code) && setup.includes("npx -y commonshell-browser-mcp"), "has the server setup: " + setup);
+  const onConnect = await d.exec("const t = document.getElementById('code-connect'); return !document.getElementById('pane-connect').hidden && t.offsetParent !== null && t.value");
+  assert(onConnect === env.code, "shows the code on Connect: " + onConnect);
+  const setup = await d.exec("return [document.getElementById('client-js').textContent, document.getElementById('client-py').textContent]");
+  assert(setup.every((t) => t.includes(env.code)) && setup[0].includes('from "./commonshell-browser.mjs"') && setup[1].includes("from commonshell_browser import BrowserLink"), "has the script clients: " + setup);
+  // The one-file download, built by the popup itself (what Download saves).
+  await d.exec("window.__bundle = null; import('./bundle.js').then((m) => m.buildBundle(undefined, chrome.runtime.getManifest().version)).then((t) => { window.__bundle = t; }, (e) => { window.__bundle = 'ERR ' + e; }); return 1");
+  const bundle = await d.waitFor(() => d.exec("return window.__bundle"), 30_000, "the download");
+  assert(bundle.startsWith("#!/usr/bin/env node") && bundle.length > 1_000_000 && bundle.length < 2_000_000, "builds the download: " + bundle.slice(0, 80) + " " + bundle.length);
+  assert(await d.exec("return !!document.getElementById('get-bundle')"), "has the Download button");
+  env.bundle = path.join(env.home, "commonshell-browser.mjs");
+  fs.writeFileSync(env.bundle, bundle);
+  log(`download: ${(bundle.length / 1e6).toFixed(2)} MB`);
   const prompt = await d.exec("return document.getElementById('prompt').textContent");
-  assert(prompt.includes("commonshell-browser-mcp") && prompt.includes("write and run tests"), "shows the prompt: " + prompt);
+  assert(/commonshell-browser\.mjs/.test(prompt) && prompt.includes("b.tools()") && prompt.includes("b.call(") && prompt.includes("write and run tests"), "shows the prompt: " + prompt);
   const tools = await d.exec("return document.querySelectorAll('#tools li').length");
   assert(tools >= 10, "lists the tools: " + tools);
   log(`code shown in ${((Date.now() - t0) / 1000).toFixed(1)} s`);

@@ -24,6 +24,7 @@ test("manifest meets Chrome Web Store requirements", () => {
   assert.ok(manifest.description.length > 0 && manifest.description.length <= 132,
     `manifest description must be <= 132 chars (got ${manifest.description.length})`);
   assert.match(manifest.version, /^\d+\.\d+\.\d+$/);
+  assert.deepEqual(manifest.permissions, ["debugger", "tabs", "storage", "alarms"]);
   assert.equal(manifest.host_permissions, undefined, "no broad host permissions");
   assert.equal(manifest.content_scripts, undefined, "no content scripts");
   const csp = manifest.content_security_policy?.extension_pages ?? "";
