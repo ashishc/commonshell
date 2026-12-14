@@ -97,6 +97,11 @@
           "value": ""
         },
         {
+          "command": "waitForElementPresent",
+          "target": "css=body[data-opened*='google.com/chrome']",
+          "value": "5000"
+        },
+        {
           "command": "click",
           "target": "css=[data-testid=setup-docker-get]",
           "value": ""

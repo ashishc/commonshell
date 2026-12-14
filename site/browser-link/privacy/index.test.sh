@@ -69,7 +69,7 @@ for target in ("/", "/research/", "/docs/mcp/", GH, EXT_GH, "mailto:ashish@commo
     check(target in p.links, f"links to {target}")
 
 for phrase in (
-    "One approved tab only",
+    "One paired tab per session",
     "end-to-end encrypted",
     "QUIC",
     "TLS 1.3",
@@ -80,11 +80,21 @@ for phrase in (
     "off by default",
     "${PASSWORD}",
     "chrome.storage.local",
-    "com.commonshell.browser_link",
+    "About → Privacy",
     "app.analite.dev",
     "ashish@commonshell.com",
 ):
     check(phrase in ws, f"states {phrase!r}")
+
+for stale in (
+    "approval page",
+    "click Allow",
+    "Over SSH",
+    "com.commonshell.browser_link",
+    "Access → Privacy",
+    "Allowed sites",
+):
+    check(stale not in ws, f"does not mention removed v0.5 feature {stale!r}")
 
 false = re.compile(r"no " + r"server|straight (to|between)|no commonshell " + r"server in between", re.I)
 check(not false.search(ws), "no false privacy claim")

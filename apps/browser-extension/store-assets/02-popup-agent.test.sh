@@ -1,8 +1,8 @@
 #!/bin/sh
-# Side-file test for apps/browser-extension/store-assets/02-popup-ready.png:
+# Side-file test for apps/browser-extension/store-assets/02-popup-agent.png:
 # verifies the Chrome Web Store screenshot is a 1280x800 24-bit RGB PNG (no alpha).
 set -eu
-python3 -I - "$(dirname "$0")/02-popup-ready.png" <<'PY'
+python3 -I - "$(dirname "$0")/02-popup-agent.png" <<'PY'
 import os, struct, sys
 
 path = sys.argv[1]

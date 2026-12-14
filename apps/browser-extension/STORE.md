@@ -39,10 +39,10 @@ Package: `sh scripts/package-extension.sh` → `target/commonshell-browser-link-
 ## Store graphic assets
 
 - **Store icon:** `icons/icon-128.png` (128×128 PNG, already in package).
-- **Screenshots (required: at least 1, up to 5; 1280×800 PNG, 24-bit RGB no alpha — current v0.5.0 captures committed in `store-assets/`; refresh #1 and #2 for v0.6.0 before uploading):**
-  1. Toolbar popup (`popup.html`, Connect tab) showing Ready state, on/off switch, connection mode selector, connected clients with Remove, and connection code. *(Replaces v0.5.0 `store-assets/01-approval-page.png` since `connect.html` was removed in 0.6.0.)*
-  2. Toolbar popup (`popup.html`, Agent tab) showing the one-file `commonshell-browser.mjs` download, prompt, and code controls. *(Updates v0.5.0 `store-assets/02-popup-ready.png`.)*
-  3. `store-assets/03-active-test-run.png` — Active test tab showing Chrome's debugging banner, `TEST` badge, and live `.side` step pass/fail list / agent's commands in the popup.
+- **Screenshots (required: at least 1, up to 5; 1280×800 PNG, 24-bit RGB no alpha — v0.6.0 captures committed in `store-assets/`):**
+  1. `store-assets/01-popup-connect.png` — Toolbar popup (`popup.html`, Connect tab) showing on/off switch, connected clients with Remove, connection mode selector (`This computer` / `Over relay`), connection code, and Headless run toggle.
+  2. `store-assets/02-popup-agent.png` — Toolbar popup (`popup.html`, Agent tab) showing Ready state, one-file `commonshell-browser.mjs` download, agent prompt, and connection code / New controls.
+  3. `store-assets/03-active-test-run.png` — Active test tab showing Chrome's debugging banner, `TEST` badge, and live `.side` step pass/fail list in the v0.6.0 popup.
   4. `store-assets/04-step-editor.png` — Built-in `.side` step editor (`editor.html`) with pass/fail indicators and edit/download controls.
 - **Small promo tile (440×280 PNG/JPEG, no alpha):** optional.
 - **Marquee promo tile (1400×560 PNG/JPEG, no alpha):** optional.
