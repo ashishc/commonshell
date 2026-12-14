@@ -145,14 +145,21 @@ mod tests {
         let fix = dir.path().join("fix");
         std::fs::create_dir_all(fix.join("src")).unwrap();
         std::fs::write(fix.join(".git"), format!("gitdir: {}\n", main.join(".git/worktrees/fix").display())).unwrap();
+        // A second independent clone of the same remote under another folder name.
+        let mirror = dir.path().join("mirror");
+        std::fs::create_dir_all(mirror.join(".git")).unwrap();
+        std::fs::write(mirror.join(".git/config"), "[core]\n\tbare = false\n[remote \"origin\"]\n\turl = git@github.com:ann/app.git\n").unwrap();
         let plain = dir.path().join("plain");
         std::fs::create_dir_all(&plain).unwrap();
-        for d in [&main, &fix.join("src"), &plain] {
+        for d in [&main, &fix.join("src"), &mirror, &plain] {
             saw(&l, d).unwrap();
         }
         let names = |v: &[&str]| v.iter().map(|s| s.to_string()).collect::<BTreeSet<_>>();
-        assert_eq!(repos(&l).unwrap(), BTreeMap::from([("github.com/ann/app".to_string(), names(&["checkout", "fix"]))]));
-        assert_eq!(same(&l, "fix").unwrap(), names(&["app", "checkout", "fix"]));
+        // The linked worktree `fix` resolves directly to the main checkout's name (`checkout`),
+        // while the separate clone (`mirror`) is linked through the shared remote.
+        assert_eq!(crate::project_name(&fix.join("src")), "checkout");
+        assert_eq!(repos(&l).unwrap(), BTreeMap::from([("github.com/ann/app".to_string(), names(&["checkout", "mirror"]))]));
+        assert_eq!(same(&l, "mirror").unwrap(), names(&["app", "checkout", "mirror"]));
         assert_eq!(same(&l, "plain").unwrap(), names(&["plain"]));
 
         // What a teammate learned under the repository's name is recalled here.
