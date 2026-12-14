@@ -40,7 +40,7 @@ pub mod trust;
 pub mod writeback;
 
 use std::fmt;
-use std::path::Path;
+use std::path::{Component, Path, PathBuf};
 
 use anyhow::{Result, bail};
 use serde::{Deserialize, Serialize};
@@ -328,12 +328,17 @@ impl Episode {
     }
 }
 
-/// The project a folder belongs to: the name of the enclosing git repository,
-/// or of the folder itself.
+/// The project a folder belongs to: the name of the enclosing git repository
+/// (resolving linked git worktrees to their main repository), or of the folder
+/// itself.
 pub fn project_name(cwd: &Path) -> String {
     let mut dir = Some(cwd);
     while let Some(d) = dir {
-        if d.join(".git").exists() {
+        let git = d.join(".git");
+        if git.exists() {
+            if let Some(name) = worktree_project_name(d, &git) {
+                return name;
+            }
             return file_name(d);
         }
         dir = d.parent();
@@ -341,11 +346,84 @@ pub fn project_name(cwd: &Path) -> String {
     file_name(cwd)
 }
 
+/// For a linked git worktree (where `.git` is a file naming a `gitdir` that
+/// contains a `commondir` file), resolve the common git directory and return
+/// the main repository's project name. Returns `None` for normal checkouts
+/// (`.git` directory), submodules, and `--separate-git-dir` checkouts so their
+/// existing project tags stay unchanged.
+fn worktree_project_name(root: &Path, git: &Path) -> Option<String> {
+    if !git.is_file() {
+        return None;
+    }
+    let text = std::fs::read_to_string(git).ok()?;
+    let gitdir_raw = text.lines().next()?.strip_prefix("gitdir:")?.trim();
+    if gitdir_raw.is_empty() {
+        return None;
+    }
+    let gitdir = root.join(gitdir_raw);
+    let commondir_raw = std::fs::read_to_string(gitdir.join("commondir")).ok()?;
+    let commondir_raw = commondir_raw.trim();
+    if commondir_raw.is_empty() {
+        return None;
+    }
+    let common = gitdir.join(commondir_raw);
+    let normalized = normalize_path(&common);
+    let resolved = if normalized.is_dir() {
+        normalized
+    } else {
+        std::fs::canonicalize(&common).unwrap_or(normalized)
+    };
+    project_name_from_common_dir(&resolved).or_else(|| {
+        std::fs::canonicalize(&common)
+            .ok()
+            .and_then(|c| project_name_from_common_dir(&c))
+    })
+}
+
+fn project_name_from_common_dir(common: &Path) -> Option<String> {
+    let name = common.file_name()?.to_string_lossy();
+    if name == ".git" || name == ".bare" {
+        return common
+            .parent()
+            .and_then(|p| p.file_name())
+            .map(|n| n.to_string_lossy().into_owned());
+    }
+    let trimmed = name
+        .strip_suffix(".git")
+        .filter(|s| !s.is_empty())
+        .unwrap_or(&name);
+    Some(trimmed.to_string())
+}
+
+/// Resolve `.` and `..` path components lexically so a symlinked main checkout
+/// keeps its link name when `gitdir:` points through it.
+fn normalize_path(path: &Path) -> PathBuf {
+    let mut out = PathBuf::new();
+    for comp in path.components() {
+        match comp {
+            Component::CurDir => {}
+            Component::ParentDir => {
+                if matches!(out.components().next_back(), Some(Component::Normal(_))) {
+                    out.pop();
+                } else if !out.has_root() {
+                    out.push(comp);
+                }
+            }
+            _ => out.push(comp),
+        }
+    }
+    out
+}
+
 fn file_name(p: &Path) -> String {
     p.file_name()
         .map(|n| n.to_string_lossy().into_owned())
         .unwrap_or_else(|| "home".into())
 }
+
+#[cfg(test)]
+#[path = "lib.test.rs"]
+mod project_name_tests;
 
 #[cfg(test)]
 mod tests {
