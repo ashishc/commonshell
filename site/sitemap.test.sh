@@ -28,8 +28,9 @@ want = [
     BASE + "/research/test-tokens/",
     BASE + "/research/memory-for-agents/",
     BASE + "/docs/mcp/",
+    BASE + "/browser-link/privacy/",
 ]
-check(locs == want, f"sitemap lists the 5 public pages ({len(locs)} found)")
+check(locs == want, f"sitemap lists the 6 public pages ({len(locs)} found)")
 check(BASE + "/muse/" not in locs, "unlisted /muse/ is excluded from sitemap")
 for u in urls:
     loc = u.find("s:loc", ns).text.strip()

@@ -124,6 +124,7 @@ check(re.search(r"Chrome extension", ext_text, re.I) is not None, "extension sec
 for kw in ("navigate", "click", "type", "screenshot", "record", "end-to-end encrypted", ".side", "pass/fail", "open source"):
     check(re.search(re.escape(kw), ext_text, re.I) is not None, f"extension section mentions {kw!r}")
 check(any(h == EXT_GH for _, h in p.links), "extension links to apps/browser-extension on GitHub")
+check(any(h == "/browser-link/privacy/" for _, h in p.links), "extension section links to /browser-link/privacy/")
 check("Get it from GitHub" in ext_text, "extension wording says Get it from GitHub")
 check(not re.search(r"chromewebstore\.google\.com|chrome\.google\.com/webstore", src, re.I),
       "no invented Chrome Web Store link")

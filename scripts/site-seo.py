@@ -114,6 +114,19 @@ PAGES = [
             "image": IMG,
         },
     },
+    {
+        "path": "/browser-link/privacy/",
+        "title": "Commonshell Browser Link: privacy policy",
+        "desc": "Privacy policy for Commonshell Browser Link: one approved Chrome tab, end-to-end encrypted relay, no ads or third-party tracking, and full user control.",
+        "type": "website",
+        "crumbs": [("Browser Link privacy policy", "/browser-link/privacy/")],
+        "ld": {
+            "@type": "WebPage",
+            "name": "Commonshell Browser Link: privacy policy",
+            "description": "Privacy policy for the Commonshell Browser Link Chrome extension: one approved tab, end-to-end encrypted relay, no ads or third-party tracking, and user controls.",
+            "publisher": ORG,
+        },
+    },
 ]
 
 

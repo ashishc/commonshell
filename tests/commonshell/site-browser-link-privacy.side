@@ -1,0 +1,94 @@
+{
+  "version": "2.0",
+  "name": "Commonshell site Browser Link privacy policy",
+  "url": "http://127.0.0.1:4317",
+  "tests": [
+    {
+      "name": "BLP-1 desktop Browser Link privacy policy page at 1280x900",
+      "commands": [
+        {
+          "id": "BLP1-0",
+          "command": "open",
+          "target": "/",
+          "value": ""
+        },
+        {
+          "id": "BLP1-1",
+          "command": "setWindowSize",
+          "target": "1280x900",
+          "value": ""
+        },
+        {
+          "id": "BLP1-2",
+          "command": "waitForElementPresent",
+          "target": "css=#browser-link a[href='/browser-link/privacy/']",
+          "value": "5000",
+          "comment": "1 S1: #browser-link links to /browser-link/privacy/"
+        },
+        {
+          "id": "BLP1-3",
+          "command": "executeScript",
+          "target": "document.querySelector(\"#browser-link a[href='/browser-link/privacy/']\").scrollIntoView({block:'center',behavior:'instant'});",
+          "value": ""
+        },
+        {
+          "id": "BLP1-4",
+          "command": "click",
+          "target": "css=#browser-link a[href='/browser-link/privacy/']",
+          "value": "",
+          "comment": "2 S1: click privacy policy link"
+        },
+        {
+          "id": "BLP1-5",
+          "command": "waitForElementPresent",
+          "target": "css=main h1",
+          "value": "5000"
+        },
+        {
+          "id": "BLP1-6",
+          "command": "assertText",
+          "target": "css=main h1",
+          "value": "Commonshell Browser Link: privacy policy",
+          "comment": "2 S2: privacy policy h1 rendered"
+        },
+        {
+          "id": "BLP1-7",
+          "command": "executeScript",
+          "target": "var q=function(s){var e=document.querySelector(s);return e?(e.content||e.href):''};var u='https://commonshell.com/browser-link/privacy/';var f=[];if(document.title!=='Commonshell Browser Link: privacy policy')f.push('title '+document.title);if(q('link[rel=canonical]')!==u)f.push('canonical '+q('link[rel=canonical]'));if(q('meta[property=\"og:url\"]')!==u)f.push('og:url');if(q('meta[name=robots]').indexOf('index, follow')!==0)f.push('robots');var ld=[].map.call(document.querySelectorAll('script[type=\"application/ld+json\"]'),function(s){return JSON.parse(s.textContent)});var ty=ld.map(function(o){return o['@type']});['WebPage','BreadcrumbList'].forEach(function(k){if(ty.indexOf(k)<0)f.push('no '+k)});var t=document.querySelector('main').textContent.replace(/\\s+/g,' ');['One approved tab only','end-to-end encrypted','Apache 2.0','No ads','off by default','ashish@commonshell.com'].forEach(function(w){if(t.indexOf(w)<0)f.push('missing '+w)});if(!document.querySelector('main a[href=\"https://github.com/ashishc/commonshell/tree/main/apps/browser-extension\"]'))f.push('no ext github');if(!document.querySelector('main a[href=\"mailto:ashish@commonshell.com\"]'))f.push('no mailto');if(document.documentElement.scrollWidth>window.innerWidth)f.push('sideways '+document.documentElement.scrollWidth);if(f.length)throw new Error(f.join('; '));return 1;",
+          "value": "",
+          "comment": "3 S2, S3: SEO tags, disclosures, GitHub and contact links, no horizontal overflow"
+        }
+      ]
+    },
+    {
+      "name": "BLP-2 phone Browser Link privacy policy page at 390x844 (run with --mobile)",
+      "commands": [
+        {
+          "id": "BLP2-0",
+          "command": "open",
+          "target": "/browser-link/privacy/",
+          "value": ""
+        },
+        {
+          "id": "BLP2-1",
+          "command": "setWindowSize",
+          "target": "390x844",
+          "value": ""
+        },
+        {
+          "id": "BLP2-2",
+          "command": "waitForElementPresent",
+          "target": "css=main h1",
+          "value": "5000"
+        },
+        {
+          "id": "BLP2-3",
+          "command": "executeScript",
+          "target": "if(window.innerWidth>500)throw new Error('width '+window.innerWidth);if(document.documentElement.scrollWidth>window.innerWidth)throw new Error('sideways '+document.documentElement.scrollWidth);[].forEach.call(document.querySelectorAll('header nav a'),function(a){var r=a.getBoundingClientRect();if(r.right>window.innerWidth)throw new Error('nav off screen: '+a.textContent+' '+r.right)});return 1;",
+          "value": "",
+          "comment": "1 S2, S3: mobile layout fits viewport with no horizontal overflow"
+        }
+      ]
+    }
+  ]
+}

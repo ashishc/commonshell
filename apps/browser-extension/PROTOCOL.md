@@ -106,6 +106,7 @@ The extension adds nothing for these, so the same rules apply.
 | `tabs` | List tabs on the Allow page, open "New tab", see the tab close or change URL. |
 | `storage` | The device key, the connection token, the access settings, the usage counts and their random install ID (local); the active tab, to clean up after a restart (session). |
 | `alarms` | Restart listening every 30 s if it stopped. |
+| `nativeMessaging` | Optional "Over SSH" mode: talk to the local Commonshell helper (`com.commonshell.browser_link`, installed by `cs browser-link install`) to start and stop the local relay and `ssh -R` tunnel. |
 
 No host permissions, no content scripts. The CSP adds only
 `'wasm-unsafe-eval'` for the bundled wasm; no remote code is loaded.

@@ -67,11 +67,11 @@ jobs:
         run: npm test
         working-directory: apps/browser-mcp
       - name: apps/browser-extension
-        run: node --test apps/browser-extension/tests/policy.test.mjs apps/browser-extension/tests/tools.test.mjs apps/browser-extension/tests/recorder.test.mjs
+        run: node --test apps/browser-extension/popup.test.mjs apps/browser-extension/tests/policy.test.mjs apps/browser-extension/tests/tools.test.mjs apps/browser-extension/tests/recorder.test.mjs
       - name: side-file gate self-test
         run: bash scripts/check-sidefile-tests.test.sh
       - name: test runner self-tests
-        run: sh scripts/test-all.test.sh && sh scripts/test-site-ui.test.sh && sh site/index.test.sh && python3 -I scripts/site-seo.test.py
+        run: sh scripts/test-all.test.sh && sh scripts/test-site-ui.test.sh && sh site/index.test.sh && sh site/sitemap.test.sh && sh site/browser-link/privacy/index.test.sh && python3 -I scripts/site-seo.test.py
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
       - name: build the UI (tauri::generate_context! needs apps/desktop/dist)
