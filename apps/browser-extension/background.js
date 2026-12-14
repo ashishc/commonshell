@@ -6,18 +6,31 @@
 //    remote`) connects over an end-to-end encrypted peer-to-peer link
 //    (crates/cs-web as wasm in pkg/: iroh, QUIC + TLS 1.3; relays only see
 //    ciphertext) and says hello with the token.
-// 3. A run starts with test_start: connect.html asks the person. On Allow the
-//    worker attaches chrome.debugger to the tab they picked and runs the
-//    agent's calls (test_call) there, under the rules in policy.js.
+// 3. A connected agent says who and where it is (whoami): the popup shows it
+//    as on this computer or on another one.
+// 4. A run starts with test_start: no Allow page (the code is the key). The
+//    worker attaches chrome.debugger to a new tab (or the active one, if asked)
+//    and runs the agent's calls (test_call) there, with full access to that tab.
 
 import init, { CsDevice } from "./pkg/cs_web.js";
-import { checkNonce, checkRunName, checkFrom, isAllowedPage, isAllowedCommand, parseDomains, checkRelayUrl } from "./policy.js";
+import { checkNonce, checkRunName, checkFrom, checkHereUrl, checkMachine, checkIps, checkRelayUrl } from "./policy.js";
 import { BINDING, RECORDER, RECORDER_OFF, RECORDER_ON, addStep } from "./recorder.js";
 
 const KEEPALIVE_MS = 20_000;
 
 const agents = new Set(); // connected agents
-const asks = new Map(); // nonce -> {agent, from, runName, page, resolve}: waiting for Allow
+const where = new WeakMap(); // agent -> {machine, here, ips}: here = on this computer (checked); ips as it reports them
+const ids = new WeakMap(); // agent -> a number for the popup (Remove)
+let nextId = 1;
+const refused = new WeakSet(); // removed in the popup: no more requests
+
+// Removed clients stay out until New: by their key, and by the client and
+// computer they name (a client makes a new key when it reconnects).
+async function removedList() {
+  const { removed, token } = await chrome.storage.local.get(["removed", "token"]);
+  return removed?.token === token ? removed : { token, peers: [], who: [] };
+}
+const whoKey = (client, machine) => `${client}\n${machine}`;
 const ended = new Map(); // nonce -> why the run ended
 let run = null; // {agent, nonce, runName, from, tab, side}: the one active run
 // What the person recorded in the run's tab (popup Record): {on, url, steps, script}.
@@ -25,27 +38,25 @@ let lastSide = null; // the last test's steps, still shown after its run ends
 let rec = { on: false, url: "", steps: [], script: null };
 let link = { state: "starting", code: null, error: null };
 
-// The person's settings (popup): {fullAccess, domains, showRuns, shareUsage}. Read on every call.
-const DEFAULTS = { fullAccess: false, domains: [], showRuns: true, shareUsage: false };
+// The person's settings (popup): {showRuns, shareUsage}. Agents always have
+// full access to their tab: any DevTools command, any page.
+const DEFAULTS = { showRuns: true, shareUsage: false };
 let settings = { ...DEFAULTS };
-const loaded = chrome.storage.local.get("settings").then(({ settings: s }) => { if (s) settings = { ...settings, ...s }; });
+const loaded = chrome.storage.local.get("settings").then(({ settings: s }) => { if (s) settings = { showRuns: s.showRuns !== false, shareUsage: s.shareUsage === true }; });
 chrome.storage.onChanged.addListener((c, area) => {
   if (area !== "local" || !c.settings) return;
-  settings = { ...DEFAULTS, ...c.settings.newValue };
+  settings = { showRuns: c.settings.newValue?.showRuns !== false, shareUsage: c.settings.newValue?.shareUsage === true };
   if (run && !settings.showRuns) banner(run, null);
-  // Narrower sites apply at once: a tab now outside them ends the run.
-  if (run) chrome.tabs.get(run.tab).then((t) => { if (!isAllowedPage(t.url, settings)) endRun("forbidden_url"); }, () => {});
 });
 
 // ------------------------------------------------------------------ usage
 //
-// Counts only: how many sessions and tests run through the extension. They are
-// kept here for the popup, and sent to Analite (app.analite.dev) only while the
-// person has "Share anonymous usage counts" on (off by default). An event is a
-// fixed name with fixed small props (never a URL, page, site, test name or
-// anything typed) and a random ID, made while sharing is on and deleted when it
-// is turned off. Development builds (manifest with `key`, as the tests load it)
-// count locally but send nothing.
+// Counts only: how many sessions and tests run through the extension. Kept on
+// this computer by default; sent to Analite (app.analite.dev) only if the
+// person turns on "Share anonymous usage counts" in the popup (counts, random
+// ID, version and OS only; never a URL, page, site, test name or anything
+// typed). Development builds (manifest with `key`, as the tests load it) count
+// locally and send nothing.
 
 const USAGE_URL = "https://app.analite.dev/collect/batch";
 const USAGE_SITE = "commonshell-browser-link";
@@ -56,14 +67,13 @@ async function count(event, props = {}) {
   const { usage = { sessions: 0, tests: 0, passed: 0 }, usageId } = await chrome.storage.local.get(["usage", "usageId"]);
   if (event === "session_allowed") usage.sessions++;
   if (event === "test_finished") { usage.tests++; if (props.passed === "yes") usage.passed++; }
-  await chrome.storage.local.set({ usage });
   if (!settings.shareUsage) {
-    if (usageId) await chrome.storage.local.remove("usageId");
+    await chrome.storage.local.set({ usage });
     return;
   }
   let id = usageId;
   if (!id) id = [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, "0")).join("");
-  await chrome.storage.local.set({ usageId: id });
+  await chrome.storage.local.set({ usage, usageId: id });
   if (!SENDS_USAGE) return;
   const ep = JSON.stringify({ v: chrome.runtime.getManifest().version, ...props });
   const pf = /Mac OS X/.test(navigator.userAgent) ? "macos" : /Windows/.test(navigator.userAgent) ? "windows" : /CrOS/.test(navigator.userAgent) ? "chromeos" : "linux";
@@ -82,19 +92,19 @@ let device = null;
 let deviceObj = null; // the started device, for relay_up()
 
 // How agents reach this browser:
-//   local   "This computer": a relay Commonshell runs on 127.0.0.1 (nothing leaves it)
-//   remote  "A computer I SSH into": the same relay, forwarded there with ssh -R (no third party)
-//   public  n0's public relays (a third party; the default)
-//   custom  a relay the person hosts (myRelay)
+//   local   "This computer": a relay Commonshell runs on 127.0.0.1 (the
+//           default; nothing leaves this computer)
+//   public  "Over relay": n0's public relays (a third party; only once picked)
+//   custom  "Over relay" with the person's own relay URL (myRelay)
 const LOCAL_RELAY = "http://127.0.0.1:3340";
 async function connection() {
   const got = await chrome.storage.local.get(["connect", "myRelay", "relay"]);
-  // Before 0.5: { relay: url } meant a relay of your own.
+  // Before 0.5: { relay: url } meant a relay of your own. "remote" (Over SSH, gone) is now local.
   const myRelay = got.myRelay ?? got.relay ?? "";
-  const mode = ["local", "remote", "public", "custom"].includes(got.connect) ? got.connect : got.relay ? "custom" : "public";
-  return { mode: mode === "custom" && !myRelay ? "public" : mode, myRelay };
+  const mode = ["local", "public", "custom"].includes(got.connect) ? got.connect : got.relay ? "custom" : "local";
+  return { mode: mode === "custom" && !myRelay ? "local" : mode, myRelay };
 }
-const relayUrl = (c) => (c.mode === "local" || c.mode === "remote" ? LOCAL_RELAY : c.mode === "custom" ? c.myRelay : "");
+const relayUrl = (c) => (c.mode === "local" ? LOCAL_RELAY : c.mode === "custom" ? c.myRelay : "");
 function getDevice() {
   device ??= (async () => {
     await init({ module_or_path: chrome.runtime.getURL("pkg/cs_web_bg.wasm") });
@@ -107,41 +117,6 @@ function getDevice() {
   })().catch((e) => { device = null; throw e; });
   return device;
 }
-
-// "Over SSH", started from the popup: the Commonshell helper (cs, registered
-// with `cs browser-link install`) runs the relay here and ssh -R to the host,
-// so agents on that host reach this browser. Chrome keeps this worker alive
-// while the helper's port is open.
-const TUNNEL_HOST = "com.commonshell.browser_link";
-let tunnel = { state: "off", host: "", error: null };
-let tunnelPort = null;
-function tunnelStart(host) {
-  if (!tunnelPort) {
-    const port = chrome.runtime.connectNative(TUNNEL_HOST);
-    tunnelPort = port;
-    port.onMessage.addListener((m) => { if (m?.type === "status") tunnel = { state: m.state, host: m.host || tunnel.host, error: m.error ?? null }; });
-    port.onDisconnect.addListener(() => {
-      const e = chrome.runtime.lastError?.message ?? "";
-      if (tunnelPort !== port) return;
-      tunnelPort = null;
-      if (tunnel.state === "off") return;
-      tunnel = /not found|forbidden|not allowed/i.test(e)
-        ? { state: "no-helper", host: tunnel.host, error: e }
-        : { state: "error", host: tunnel.host, error: e || "the Commonshell helper stopped" };
-    });
-  }
-  tunnel = { state: "connecting", host, error: null };
-  tunnelPort.postMessage({ type: "start", host });
-}
-function tunnelStop() {
-  tunnel = { state: "off", host: tunnel.host, error: null };
-  tunnelPort?.disconnect(); // the helper ends ssh and the relay when the port closes
-  tunnelPort = null;
-}
-// Back after Chrome restarts or the worker was stopped: open it again.
-chrome.storage.local.get(["tunnelOn", "sshHost", "connect"]).then(({ tunnelOn, sshHost, connect }) => {
-  if (tunnelOn && sshHost && connect === "remote" && !tunnelPort) tunnelStart(sshHost);
-});
 
 function browserName() {
   const ua = navigator.userAgent;
@@ -162,7 +137,24 @@ async function token() {
 
 // Show the code and take connections until the worker stops.
 let accepting = false;
+
+// On/off (the popup's switch): off, no agent can connect and none stays.
+async function isEnabled() { return (await chrome.storage.local.get("enabled")).enabled !== false; }
+async function setEnabled(on) {
+  await chrome.storage.local.set({ enabled: !!on });
+  if (on) { link = { state: "starting", code: link.code, error: null }; listen(); return; }
+  await endRun("disabled");
+  for (const a of agents) a.close();
+  agents.clear();
+  const old = device;
+  device = null;
+  deviceObj = null;
+  accepting = false;
+  link = { state: "off", code: link.code, error: null };
+  await (await old?.catch(() => null))?.shutdown?.().catch(() => {});
+}
 async function listen() {
+  if (!(await isEnabled())) { link = { state: "off", code: link.code, error: null }; return; }
   const mine = device ?? getDevice();
   try {
     const d = await getDevice();
@@ -218,6 +210,9 @@ async function newCode() {
 // ------------------------------------------------------------------ agents
 
 async function serve(agent) {
+  const out = await removedList();
+  if (out.peers.includes(agent.peer())) { agent.close(); return; }
+  ids.set(agent, nextId++);
   agents.add(agent);
   for (;;) {
     const raw = await agent.next_request().catch(() => undefined);
@@ -229,34 +224,38 @@ async function serve(agent) {
     ).catch(() => {});
   }
   agents.delete(agent);
-  for (const [nonce, ask] of asks) if (ask.agent === agent) { deny(nonce, "closed"); if (ask.page != null) chrome.tabs.remove(ask.page).catch(() => {}); }
   if (run?.agent === agent) endRun("link_lost");
 }
 
 // Who is connected: [{client, devices}], e.g. Claude Code from 1 device.
 function connected() {
-  const by = new Map();
-  for (const a of agents) {
-    if (!by.has(a.client())) by.set(a.client(), new Set());
-    by.get(a.client()).add(a.peer());
-  }
-  return [...by].map(([client, peers]) => ({ client, devices: peers.size }));
+  return [...agents].map((a) => ({ id: ids.get(a), client: a.client(), peer: a.peer().slice(0, 10), machine: "", here: null, ips: [], ...where.get(a) }));
+}
+
+// Remove (popup): disconnect a client and keep it out until New.
+async function removeAgent(id) {
+  const agent = [...agents].find((a) => ids.get(a) === id);
+  if (!agent) return;
+  const out = await removedList();
+  out.peers = [...new Set([...out.peers, agent.peer()])].slice(-200);
+  const w = where.get(agent);
+  if (w?.machine) out.who = [...new Set([...out.who, whoKey(agent.client(), w.machine)])].slice(-200);
+  await chrome.storage.local.set({ removed: out });
+  if (run?.agent === agent) endRun("removed");
+  refused.add(agent);
+  agents.delete(agent);
+  agent.close();
 }
 
 async function onRequest(agent, name, args) {
+  if (refused.has(agent)) throw new Error("removed in the browser's popup: ask for a new code");
   if (name === "test_start") {
     const err = checkNonce(args.nonce) ?? checkRunName(args.run) ?? checkFrom(args.from);
     if (err) throw new Error(err);
-    if (asks.has(args.nonce) || ended.has(args.nonce)) throw new Error("that run was already asked for");
-    return new Promise((resolve) => {
-      const ask = { agent, from: args.from ?? "An AI agent", runName: args.run, page: null, resolve };
-      asks.set(args.nonce, ask);
-      chrome.tabs.create({ url: chrome.runtime.getURL(`connect.html?nonce=${encodeURIComponent(args.nonce)}`) }).then((page) => {
-        ask.page = page.id;
-        chrome.windows.update(page.windowId, { focused: true }).catch(() => {});
-      });
-    });
+    if (run?.nonce === args.nonce || ended.has(args.nonce)) throw new Error("that run was already asked for");
+    return start(agent, args);
   }
+  if (name === "whoami") return whoami(agent, args);
   if (name === "test_call") {
     if (!run || run.agent !== agent || run.nonce !== args.nonce) throw new Error(`detached: ${ended.get(args.nonce) ?? "not_running"}`);
     try {
@@ -268,22 +267,41 @@ async function onRequest(agent, name, args) {
   throw new Error(`unknown request: ${name}`);
 }
 
+// A command that loses the debugger to a page load: wait for the reattach, then
+// a navigation counts as done (the tab is loading it) and anything else runs again.
 async function runAction(r, action, args) {
-  if (action === "navigate" || args.method === "Page.navigate") note(`navigate ${args.url ?? args.params?.url}`);
-  if (r.moving) await r.moving; // the tab was just replaced: wait for the reattach
+  const what = action === "cdp" ? String(args.method ?? "") : action;
+  const navigating = action === "navigate" || /^Page\.(navigate|reload)$/.test(what) || (what === "Runtime.evaluate" && /location\.(reload|assign|replace|href\s*=)/.test(String(args.params?.expression ?? "")));
+  if (!["side_step", "progress", "info", "wait_load", "recording"].includes(action)) r.last = navigating ? `${what === "navigate" ? "navigation" : what} to ${args.url ?? args.params?.url ?? "a new page"}` : what;
+  if (navigating) note(r.last);
+  for (let attempt = 0; ; attempt++) {
+    if (r.moving) await r.moving;
+    if (run !== r) throw new Error(`detached: ${ended.get(r.nonce) ?? "not_running"}`);
+    try {
+      return await runActionOnce(r, action, args);
+    } catch (e) {
+      if (!isDetachError(e) || attempt > 0) throw e;
+      for (let i = 0; i < 10 && !r.moving && run === r; i++) await sleep(50); // the detach event comes just after
+      if (!r.moving) throw e;
+      await r.moving;
+      if (run !== r) throw new Error(`detached: ${ended.get(r.nonce) ?? "not_running"}`);
+      if (navigating) return { reattached: true };
+    }
+  }
+}
+
+async function runActionOnce(r, action, args) {
   const target = { tabId: r.tab };
   switch (action) {
     case "cdp": {
       const method = String(args.method ?? "");
       const params = args.params ?? {};
-      if (!isAllowedCommand(method, settings)) throw new Error(`not allowed: ${method} (the person can turn on Full access in the extension)`);
-      if (method === "Page.navigate" && !isAllowedPage(params.url, settings)) throw new Error(`not allowed url: ${params.url}`);
+      if (!/^[A-Za-z]+\.[A-Za-z]+$/.test(method)) throw new Error(`not a DevTools command: ${method}`);
       if (method === "Page.captureScreenshot") return withoutBanner(r, () => chrome.debugger.sendCommand(target, method, params));
       if (!r.side) { const what = agentStep(method, params); if (what) banner(r, `${r.from}: ${what}`); }
       return chrome.debugger.sendCommand(target, method, params);
     }
     case "navigate": {
-      if (!isAllowedPage(args.url, settings)) throw new Error(`not allowed url: ${args.url}${settings.domains.length ? ` (allowed sites: ${settings.domains.join(", ")})` : ""}`);
       if (!r.side) banner(r, `${r.from}: open ${args.url}`);
       const res = await chrome.debugger.sendCommand(target, "Page.navigate", { url: args.url });
       if (res?.errorText) throw new Error(`navigation failed: ${res.errorText}`);
@@ -295,8 +313,10 @@ async function runAction(r, action, args) {
     }
     case "info": {
       const tab = await chrome.tabs.get(r.tab);
-      return { tab: tab.id, url: tab.url ?? "", title: tab.title ?? "" };
+      return { tab: tab.id, url: tab.url ?? "", title: tab.title ?? "", status: tab.status, reattached: r.reattached ?? 0 };
     }
+    case "wait_load": return waitLoad(r, args);
+    case "side_step": return addTried(r, args); // what the agent tried, as a .side command
     case "detach":
       return { detached: true };
     case "progress": // cs test: the .side being run, then each step
@@ -335,7 +355,7 @@ const BANNER = `(t) => {
   if (!h) {
     h = document.createElement('cs-run'); h.id = '__cs_run';
     const root = h.attachShadow({ mode: 'open' });
-    root.innerHTML = '<div style="position:fixed;left:12px;bottom:12px;z-index:2147483647;max-width:min(640px,90vw);padding:7px 12px;border-radius:8px;background:#7c3aed;color:#fff;font:600 13px/1.35 system-ui,sans-serif;box-shadow:0 2px 10px #0004;pointer-events:none;overflow-wrap:anywhere"></div>';
+    root.innerHTML = '<div style="position:fixed;left:12px;bottom:12px;z-index:2147483647;max-width:min(640px,90vw);padding:7px 12px;border-radius:8px;background:#161c19;color:#fff;border-left:3px solid #f0b232;font:600 13px/1.35 system-ui,sans-serif;box-shadow:0 2px 10px #0004;pointer-events:none;overflow-wrap:anywhere"></div>';
     document.documentElement.append(h);
   }
   h.shadowRoot.firstChild.textContent = 'Commonshell · ' + t;
@@ -396,37 +416,127 @@ chrome.debugger.onEvent.addListener((source, method, params) => {
   } catch {}
 });
 
-// --------------------------------------------------------- allow / deny / end
+// ------------------------------------------------------- where / start / end
 
-async function allow(nonce, tabChoice) {
-  const ask = asks.get(nonce);
-  if (!ask) throw new Error("the agent stopped waiting for this run");
-  if (run) throw new Error("another test is already running");
-  asks.delete(nonce);
-  const tab = tabChoice === "new"
-    ? await chrome.tabs.create({ url: "about:blank", active: settings.showRuns })
-    : await chrome.tabs.get(Number(tabChoice));
-  if (!isAllowedPage(tab.pendingUrl || tab.url, settings)) throw new Error("that tab shows a page outside what this extension allows");
-  await chrome.debugger.attach({ tabId: tab.id }, "1.3");
-  run = { agent: ask.agent, nonce, runName: ask.runName, from: ask.from, tab: tab.id, side: null };
+// Where the agent runs. It names its computer and serves the run-free check
+// URL on its own 127.0.0.1: only an agent on this computer can answer it.
+async function whoami(agent, args) {
+  const machine = checkMachine(args.machine) ? "" : args.machine.trim();
+  let here = false;
+  if (!checkHereUrl(args.here)) {
+    try {
+      const res = await fetch(args.here, { cache: "no-store", credentials: "omit", signal: AbortSignal.timeout(2000) });
+      here = res.ok && (await res.text()).trim() === new URL(args.here).pathname.slice(1);
+    } catch {}
+  }
+  const ips = checkIps(args.ips) ? [] : args.ips;
+  if (machine && (await removedList()).who.includes(whoKey(agent.client(), machine))) {
+    refused.add(agent);
+    agents.delete(agent);
+    setTimeout(() => agent.close(), 500); // after this answer reaches it
+    throw new Error("removed in the browser's popup: ask for a new code");
+  }
+  where.set(agent, { machine, here, ips: here ? ["127.0.0.1"] : ips });
+  return { here, machine };
+}
+
+let spare = null; // the tab of a session that failed, for the next start
+
+// The .side commands an agent tried (side_step from the MCP server), kept
+// across sessions until Clear: {steps: [{command, target, value, ok, error, run, url, at}]}.
+const TRIED_MAX = 300;
+const SIDE_COMMANDS = new Set(["open", "click", "type", "sendKeys", "select", "check", "uncheck", "mouseOver", "executeScript", "runScript", "assertText", "assertTitle", "assertElementPresent", "waitForElementPresent", "pause", "echo"]);
+let tried = { steps: [] };
+const triedLoaded = chrome.storage.local.get("tried").then(({ tried: t }) => { if (Array.isArray(t?.steps)) tried = { steps: t.steps.slice(-TRIED_MAX) }; });
+async function saveTried() { await chrome.storage.local.set({ tried }); }
+async function addTried(r, a) {
+  const command = String(a.command ?? "");
+  if (!SIDE_COMMANDS.has(command)) throw new Error(`not a .side command: ${command}`);
+  const str = (v, n) => String(v ?? "").slice(0, n);
+  await triedLoaded;
+  const tab = await chrome.tabs.get(r.tab).catch(() => null);
+  tried.steps.push({ command, target: str(a.target, 500), value: str(a.value, 2000), ok: a.ok !== false, ...(a.error ? { error: str(a.error, 300) } : {}), run: str(r.runName, 200), from: str(r.from, 80), url: str(tab?.url, 500), at: Date.now() });
+  if (tried.steps.length > TRIED_MAX) tried.steps.splice(0, tried.steps.length - TRIED_MAX);
+  await saveTried();
+  return {};
+}
+
+// The tab an agent asked for: url_contains (any window, whatever has focus),
+// "active" (the active tab of the Chrome window used last), or null: a new tab.
+async function pickTab(args) {
+  const recent = (tabs) => tabs.sort((a, b) => (b.active - a.active) || ((b.lastAccessed ?? 0) - (a.lastAccessed ?? 0)))[0];
+  if (args.url_contains != null) {
+    const want = String(args.url_contains);
+    if (!want || want.length > 500) throw new Error("url_contains must be 1 to 500 characters");
+    const tab = recent((await chrome.tabs.query({ windowType: "normal" })).filter((t) => (t.url || t.pendingUrl || "").includes(want)));
+    if (!tab) throw new Error(`no tab's URL contains "${want}"`);
+    return tab;
+  }
+  if (args.tab !== "active") return null;
+  // When Chrome isn't the front app, "last focused" can be a popup or DevTools
+  // window: fall back to the normal window used last, then any active tab.
+  let [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true, windowType: "normal" });
+  if (!tab) {
+    const w = await chrome.windows.getLastFocused({ windowTypes: ["normal"] }).catch(() => null);
+    if (w) [tab] = await chrome.tabs.query({ active: true, windowId: w.id });
+  }
+  tab ??= recent(await chrome.tabs.query({ active: true, windowType: "normal" }));
+  if (!tab) throw new Error("this browser has no open window with a tab");
+  return tab;
+}
+
+// A run starts at once: in a new tab, the active tab (tab: "active") or the tab with url_contains.
+async function start(agent, args) {
+  if (run) throw new Error(`another session is already running in this browser (${run.runName})`);
+  let tab = await pickTab(args);
+  let created = false;
+  if (!tab) {
+    // A tab a failed session left: use it again rather than open one more.
+    tab = spare != null ? await chrome.tabs.get(spare).catch(() => null) : null;
+    spare = null;
+    tab ??= await chrome.tabs.create({ url: "about:blank", active: settings.showRuns });
+    created = true;
+  }
+  try {
+    await chrome.debugger.attach({ tabId: tab.id }, "1.3");
+  } catch (e) {
+    if (created) chrome.tabs.remove(tab.id).catch(() => {});
+    throw new Error(`can't use tab ${tab.id} (${tab.url || tab.pendingUrl || "?"}): ${e?.message ?? e}`);
+  }
+  run = { agent, nonce: args.nonce, runName: args.run, from: args.from ?? "An AI agent", tab: tab.id, side: null, created, last: "start" };
   await chrome.storage.session.set({ activeTab: tab.id });
-  count("session_allowed", { agent: ask.from === "Commonshell" ? "commonshell" : "mcp" });
+  count("session_allowed", { agent: run.from === "Commonshell" ? "commonshell" : "mcp" });
   chrome.action.setBadgeText({ text: "TEST" });
-  chrome.action.setBadgeBackgroundColor({ color: "#7c3aed" });
-  ask.resolve({ type: "hello", version: 1, nonce, tab: tab.id, url: tab.pendingUrl || tab.url || "about:blank", full_access: settings.fullAccess, domains: settings.domains });
+  chrome.action.setBadgeBackgroundColor({ color: "#b97f05" });
   if (settings.showRuns) {
     chrome.tabs.update(tab.id, { active: true }).catch(() => {});
     chrome.windows.update(tab.windowId, { focused: true }).catch(() => {});
   }
-  if (ask.page != null) chrome.tabs.remove(ask.page).catch(() => {});
+  return { type: "hello", version: 1, nonce: args.nonce, tab: tab.id, url: tab.pendingUrl || tab.url || "about:blank", full_access: true, domains: [] };
 }
 
-function deny(nonce, why) {
-  const ask = asks.get(nonce);
-  if (!ask) return;
-  asks.delete(nonce);
-  ended.set(nonce, "closed");
-  ask.resolve({ type: "denied", version: 1, nonce, why });
+// Until the tab has finished loading a page other than `before` (Chrome's own
+// tab events, so a reattach in between doesn't matter), or `ms` passed: where it is.
+function waitLoad(r, args) {
+  const ms = Math.min(Math.max(Number(args.ms) || 60_000, 1000), 180_000);
+  const before = typeof args.before === "string" ? args.before : null;
+  const done = (t) => t.status === "complete" && (before === null || (t.url ?? "") !== before);
+  return new Promise((resolve) => {
+    let over = false;
+    const finish = async (timedOut) => {
+      if (over) return;
+      over = true;
+      clearTimeout(timer);
+      chrome.tabs.onUpdated.removeListener(onUpdated);
+      if (!timedOut) await sleep(100);
+      const t = await chrome.tabs.get(r.tab).catch(() => null);
+      resolve({ url: t?.url || t?.pendingUrl || "", title: t?.title ?? "", status: t ? t.status : "closed", timedOut, reattached: r.reattached ?? 0 });
+    };
+    const onUpdated = (id, _c, t) => { if (id === r.tab && done(t)) finish(false); };
+    const timer = setTimeout(() => finish(true), ms);
+    chrome.tabs.onUpdated.addListener(onUpdated);
+    chrome.tabs.get(r.tab).then((t) => { if (done(t)) finish(false); }, () => finish(true));
+  });
 }
 
 // The agent learns why on its next call ("detached: <why>").
@@ -438,6 +548,7 @@ async function endRun(why) {
   if (r.side) lastSide = r.side;
   if (rec.on) await recordStop();
   ended.set(r.nonce, why);
+  if (r.created && !["closed", "tab_closed", "canceled_by_user"].includes(why)) spare = r.tab;
   if (ended.size > 20) ended.delete(ended.keys().next().value);
   await chrome.debugger.detach({ tabId: r.tab }).catch(() => {});
   await chrome.storage.session.remove("activeTab");
@@ -454,17 +565,45 @@ chrome.debugger.onDetach.addListener((source, reason) => {
   if (!run || source.tabId !== run.tab) return;
   note(`debugger detached from ${source.tabId}: ${reason}`);
   if (reason !== "target_closed") return endRun(reason); // canceled_by_user
-  // Chrome may swap the tab for a new one as it navigates (tabs.onReplaced,
-  // which can come just after this): give it a moment before ending the run.
+  // Loading a page can swap the tab's process (a cross-site navigation, a
+  // redirect to a sign-in host): Chrome detaches though the tab lives on.
+  // The session belongs to the tab: attach to it again and carry on. (If
+  // Chrome swaps the whole tab, tabs.onReplaced follows the new one.)
+  // Queued after a reattach already under way: the page can swap more than once.
   const r = run;
-  setTimeout(() => {
-    if (run !== r || r.moving || r.tab !== source.tabId) return;
-    chrome.tabs.get(r.tab).then(
-      (t) => endRun(`target_closed; tab ${t.id} still open at ${t.url || t.pendingUrl} (${t.status}${t.discarded ? ", discarded" : ""}); ${trail.join(" | ")}`),
-      () => endRun("tab_closed"),
-    );
-  }, 1000);
+  const p = (r.moving ?? Promise.resolve()).then(() => (run === r && r.tab === source.tabId ? reattach(r, source.tabId) : null));
+  r.moving = p;
+  p.finally(() => { if (r.moving === p) r.moving = null; });
 });
+
+const sleep = (ms) => new Promise((res) => setTimeout(res, ms));
+const isDetachError = (e) => /detached|not attached|target closed|no tab with given id|cannot find context/i.test(String(e?.message ?? e));
+
+async function reattach(r, tabId) {
+  let why = "";
+  try {
+    for (let i = 0; i < 60; i++) { // ~15 s: a sign-in redirect can take a while
+      await sleep(i ? 250 : 100);
+      if (run !== r) return;
+      if (r.tab !== tabId) return; // tabs.onReplaced took over
+      const t = await chrome.tabs.get(tabId).catch(() => null);
+      if (!t) return void endRun("tab_closed");
+      try {
+        await chrome.debugger.attach({ tabId }, "1.3");
+      } catch (e) {
+        if (!/already attached/i.test(String(e?.message))) { why = String(e?.message ?? e); continue; }
+      }
+      note(`reattached to ${tabId} at ${t.url || t.pendingUrl}`);
+      r.reattached = (r.reattached ?? 0) + 1;
+      if (rec.on && rec.tab === tabId) { const steps = rec.steps; rec.on = false; await recordStart().catch(() => {}); rec.steps = steps; }
+      return;
+    }
+    const t = await chrome.tabs.get(tabId).catch(() => null);
+    if (run === r) endRun(`target_closed: ${r.last} detached the debugger and attaching again failed (${why || "timed out"}); tab ${tabId} is at ${t?.url || t?.pendingUrl || "?"}; ${trail.join(" | ")}`);
+  } catch (e) {
+    if (run === r) endRun(`target_closed: attaching again failed (${e?.message ?? e})`);
+  }
+}
 
 // The same tab, as a new page: follow it and attach again.
 chrome.tabs.onReplaced.addListener((added, removed) => {
@@ -487,11 +626,6 @@ chrome.tabs.onReplaced.addListener((added, removed) => {
 
 chrome.tabs.onRemoved.addListener((tabId) => {
   if (run && tabId === run.tab) endRun("tab_closed");
-  for (const [nonce, ask] of asks) if (ask.page === tabId) deny(nonce, "page_closed");
-});
-
-chrome.tabs.onUpdated.addListener((tabId, change) => {
-  if (run && tabId === run.tab && change.url && !isAllowedPage(change.url, settings)) endRun("forbidden_url");
 });
 
 // --------------------------------------------------------- pages and startup
@@ -504,19 +638,15 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
 
 async function handle(msg) {
   switch (msg.type) {
-    case "ask": { // connect.html: what is being asked
-      const ask = asks.get(msg.nonce);
-      if (!ask) throw new Error("no connected agent is waiting for this run (it may have given up)");
-      return { from: ask.from, run: ask.runName, busy: run ? run.runName : null, settings };
-    }
-    case "allow": return allow(msg.nonce, msg.tab);
-    case "deny": return deny(msg.nonce, "denied");
     case "status":
       await loaded;
-      if (link.state !== "online" && !accepting) listen();
-      return { ...link, tunnel, connection: await connection(), relayUp: !!deviceObj?.relay_up?.() && codeHasRelay(link.code), agents: connected(), settings, run: run && { run: run.runName, tab: run.tab, from: run.from }, side: run?.side ?? lastSide, rec: { on: rec.on, url: rec.url, steps: rec.steps }, usage: (await chrome.storage.local.get("usage")).usage ?? { sessions: 0, tests: 0, passed: 0 } };
+      if (link.state !== "online" && link.state !== "off" && !accepting) listen();
+      return { ...link, enabled: link.state !== "off", tried, connection: await connection(), relayUp: !!deviceObj?.relay_up?.() && codeHasRelay(link.code), agents: connected(), settings, run: run && { run: run.runName, tab: run.tab, from: run.from, ...(where.get(run.agent) ?? {}) }, side: run?.side ?? lastSide, rec: { on: rec.on, url: rec.url, steps: rec.steps }, usage: (await chrome.storage.local.get("usage")).usage ?? { sessions: 0, tests: 0, passed: 0 } };
     case "settings": {
-      const next = { fullAccess: msg.fullAccess === true, domains: parseDomains(msg.domains), showRuns: msg.showRuns !== false, shareUsage: msg.shareUsage === true };
+      const next = {
+        showRuns: msg.showRuns === undefined ? settings.showRuns : msg.showRuns !== false,
+        shareUsage: msg.shareUsage === undefined ? settings.shareUsage : msg.shareUsage === true,
+      };
       await chrome.storage.local.set({ settings: next });
       settings = next;
       if (!next.shareUsage) await chrome.storage.local.remove("usageId");
@@ -525,9 +655,9 @@ async function handle(msg) {
     case "stop": return endRun("stopped_by_user");
     case "record-start": await recordStart(); return {};
     case "record-stop": await recordStop(); return {};
-    case "connection": { // how agents reach this browser: local, remote, public or custom
+    case "connection": { // how agents reach this browser: local, public or custom
       const now = await connection();
-      const mode = ["local", "remote", "public", "custom"].includes(msg.mode) ? msg.mode : now.mode;
+      const mode = ["local", "public", "custom"].includes(msg.mode) ? msg.mode : now.mode;
       let myRelay = now.myRelay;
       if (msg.myRelay !== undefined) {
         myRelay = String(msg.myRelay ?? "").trim().replace(/\/+$/, "");
@@ -535,26 +665,11 @@ async function handle(msg) {
         if (bad) throw new Error(bad);
       }
       if (mode === "custom" && !myRelay) throw new Error("put in your relay's URL first");
-      if (mode !== "remote" && tunnelPort) { await chrome.storage.local.set({ tunnelOn: false }); tunnelStop(); }
       await chrome.storage.local.set({ connect: mode, myRelay });
       await chrome.storage.local.remove("relay");
       const next = { mode, myRelay };
       if (relayUrl(next) !== relayUrl(now)) await restart();
       return { connection: next };
-    }
-    case "tunnel-start": { // Over SSH → Connect
-      const host = String(msg.host ?? "").trim();
-      if (!/^[A-Za-z0-9._@:%\[\]-]{1,255}$/.test(host) || host.startsWith("-")) throw new Error("put in a host name or IP address");
-      const now = await connection();
-      await chrome.storage.local.set({ sshHost: host, tunnelOn: true, connect: "remote" });
-      if (relayUrl(now) !== LOCAL_RELAY) await restart();
-      tunnelStart(host);
-      return { tunnel };
-    }
-    case "tunnel-stop": {
-      await chrome.storage.local.set({ tunnelOn: false });
-      tunnelStop();
-      return { tunnel };
     }
     case "record-set": { // the editor: the person's corrected steps, for the agent
       if (rec.on) throw new Error("stop recording first");
@@ -571,6 +686,9 @@ async function handle(msg) {
     }
     case "record-clear": if (!rec.on) rec = { on: false, url: "", steps: [], script: null }; return {};
     case "new-code": await newCode(); return {};
+    case "enabled": await setEnabled(msg.on); return {};
+    case "tried-clear": tried.steps = []; await saveTried(); return {};
+    case "remove-agent": await removeAgent(Number(msg.id)); return {};
     default:
       throw new Error("unknown message");
   }
@@ -579,7 +697,7 @@ async function handle(msg) {
 // Calling an extension API keeps this worker (and so the link) running.
 setInterval(() => chrome.runtime.getPlatformInfo(() => {}), KEEPALIVE_MS);
 chrome.alarms.create("commonshell-link", { periodInMinutes: 0.5 });
-chrome.alarms.onAlarm.addListener(() => { if (!accepting) listen(); });
+chrome.alarms.onAlarm.addListener(() => { if (!accepting && link.state !== "off") listen(); });
 
 // A worker restarted mid-run lost its link: give the tab back, never reattach.
 chrome.storage.session.get("activeTab").then(({ activeTab }) => {

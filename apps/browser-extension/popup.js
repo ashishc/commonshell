@@ -1,6 +1,7 @@
 // Toolbar popup: this browser's connection code, how agents connect, and Stop.
 
 import { TOOLS, PROMPT } from "./tools.js";
+import { buildBundle } from "./bundle.js";
 import { toSide } from "./recorder.js";
 
 const $ = (id) => document.getElementById(id);
@@ -16,7 +17,7 @@ const send = (msg) => chrome.runtime.sendMessage(msg).catch((e) => ({ ok: false,
 let shown = null;
 
 let prompt = "";
-let accessShown = false;
+let settingsShown = false;
 let lastRec = null;
 
 const describe = (c) => [c.command, c.target, c.value].filter(Boolean).join("  ");
@@ -39,10 +40,34 @@ function list(el, items, key) {
 function setup(code) {
   prompt = PROMPT.replace("{code}", code);
   $("prompt").textContent = PROMPT.replace("{code}", `${code.slice(0, 14)}…`); // Copy has it whole
-  $("setup-claude").textContent = `claude mcp add commonshell-browser -e COMMONSHELL_BROWSER_CODE=${code} -- npx -y commonshell-browser-mcp`;
-  $("setup-json").textContent = JSON.stringify({
-    mcpServers: { "commonshell-browser": { command: "npx", args: ["-y", "commonshell-browser-mcp"], env: { COMMONSHELL_BROWSER_CODE: code } } },
-  }, null, 2);
+  $("client-js").textContent = [
+    `import { mcp } from "./commonshell-browser.mjs";  // Download above`,
+    `const b = await mcp("${code}");`,
+    `console.log(await b.tools());  // the MCP tools and their inputs`,
+    `await b.call("browser_start", { name: "My script" });`,
+    `await b.call("browser_navigate", { url: "https://example.com/" });`,
+    `console.log(await b.call("browser_snapshot"));`,
+    `await b.call("browser_stop");`,
+    `b.close();`,
+    ``,
+    `// Or straight to the tab:`,
+    `import { connect } from "./commonshell-browser.mjs";`,
+    `const browser = await connect("${code}");`,
+    `const tab = await browser.start("My script");`,
+    `await tab.navigate("https://example.com/");`,
+    `console.log(await tab.evaluate("document.title"));`,
+    `await tab.stop();`,
+    `browser.close();`,
+  ].join("\n");
+  $("client-py").textContent = [
+    `from commonshell_browser import BrowserLink`,
+    ``,
+    `with BrowserLink("${code}") as browser:`,
+    `    browser.start("My script")`,
+    `    browser.navigate("https://example.com/")`,
+    `    print(browser.evaluate("document.title"))`,
+    `    browser.stop()`,
+  ].join("\n");
 }
 
 async function render() {
@@ -50,7 +75,7 @@ async function render() {
   $("active").hidden = !s?.run;
   if (s?.run) {
     $("run").textContent = `"${s.run.run}"`;
-    $("run-from").textContent = s.run.from;
+    $("run-from").textContent = `${s.run.from}${s.run.here === true ? " (this computer)" : s.run.here === false ? ` (remote${s.run.machine ? `: ${s.run.machine}` : ""})` : ""}`;
   }
   const side = s?.side;
   $("side").hidden = !side;
@@ -70,22 +95,60 @@ async function render() {
   $("rec-count").textContent = rec.on ? `· recording ${rec.steps.length}` : `· ${rec.steps.length}`;
   $("rec-clear").disabled = rec.on;
   list($("rec-steps"), rec.steps.map((c) => ({ text: describe(c) })), rec.steps);
+  const tried = s?.tried?.steps ?? [];
+  lastTried = tried;
+  $("tried").hidden = !tried.length;
+  const good = tried.filter((c) => c.ok).length;
+  $("tried-count").textContent = `· ${tried.length}${good < tried.length ? ` (${tried.length - good} failed)` : ""}`;
+  $("tried-copy").disabled = !good;
+  list($("tried-steps"), tried.map((c) => ({ text: describe(c), cls: c.ok ? "ok" : "fail", err: c.ok ? null : c.error })), tried.map((c) => c.at));
+  if (s) $("enabled").checked = s.enabled !== false;
   status(s);
   const agents = s?.agents ?? [];
   $("agents").hidden = !agents.length;
-  $("agents").textContent = "Connected: " + agents.map((a) => `${a.client} from ${a.devices} device${a.devices > 1 ? "s" : ""}`).join(", ");
-  if (s?.settings && !accessShown) {
-    accessShown = true;
-    $("full-access").checked = s.settings.fullAccess;
+  const head = document.createElement("h2");
+  head.textContent = `Connected · ${agents.length} ${agents.length === 1 ? "client" : "clients"}`;
+  const hint = document.createElement("p");
+  hint.className = "muted";
+  hint.textContent = "IPs are as each client reports them (the link itself only knows its key). Remove keeps it out until New; New on Agent locks every client out.";
+  $("agents").replaceChildren(head, ...agents.map((a) => {
+    const row = document.createElement("div");
+    row.className = "agent";
+    const tag = document.createElement("span");
+    tag.className = `where ${a.here ? "here" : "remote"}`;
+    tag.textContent = a.here ? "This computer" : "Remote machine";
+    const who = document.createElement("span");
+    who.className = "who";
+    who.textContent = ` ${a.client}${a.machine ? ` on ${a.machine}` : ""}`;
+    const ip = document.createElement("span");
+    ip.className = "ip muted";
+    ip.textContent = a.ips?.length ? a.ips.join(", ") : "IP not reported";
+    ip.title = `key ${a.peer}…`;
+    const rm = document.createElement("button");
+    rm.className = "link danger remove";
+    rm.textContent = "Remove";
+    rm.dataset.id = a.id;
+    rm.addEventListener("click", async () => {
+      rm.disabled = true;
+      await send({ type: "remove-agent", id: a.id });
+      $("copied").textContent = `Removed ${a.client}. It stays out until you press New on Agent.`;
+      setTimeout(() => { $("copied").textContent = ""; }, 4000);
+      render();
+    });
+    row.append(tag, who, ip, rm);
+    return row;
+  }), hint);
+  if (s?.settings && !settingsShown) {
+    settingsShown = true;
     $("headless").checked = s.settings.showRuns === false;
     $("share-usage").checked = s.settings.shareUsage === true;
-    $("domains").value = s.settings.domains.join(", ");
   }
   if (s?.connection) showConnection(s.connection);
   $("relay-now").textContent = relayOf(s?.code) ?? "…";
   if (s?.code && s.code !== shown) {
     shown = s.code;
     $("code").value = s.code;
+    $("code-connect").value = s.code;
     setup(s.code);
   }
 }
@@ -106,7 +169,27 @@ async function copy(text, what) {
 }
 
 $("copy-prompt").addEventListener("click", () => prompt && copy(prompt, "the prompt"));
+$("get-bundle").addEventListener("click", async () => {
+  const b = $("get-bundle");
+  b.disabled = true;
+  try {
+    const text = await buildBundle(undefined, chrome.runtime.getManifest().version);
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([text], { type: "text/javascript" }));
+    a.download = "commonshell-browser.mjs";
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 60_000);
+    $("copied").textContent = "Saved commonshell-browser.mjs to your downloads.";
+  } catch (e) {
+    $("copied").textContent = `Could not: ${e?.message ?? e}`;
+  } finally {
+    b.disabled = false;
+    setTimeout(() => { $("copied").textContent = ""; }, 4000);
+  }
+});
 $("copy-code").addEventListener("click", () => shown && copy(shown, "the connection code"));
+$("copy-code-connect").addEventListener("click", () => shown && copy(shown, "the connection code"));
+$("to-agent").addEventListener("click", () => $("tab-agent").click());
 for (const b of document.querySelectorAll("[data-copy]")) {
   b.addEventListener("click", () => copy($(b.dataset.copy).textContent, "the setup"));
 }
@@ -117,29 +200,25 @@ $("new-code").addEventListener("click", async () => {
   $("copied").textContent = res?.ok ? "New code made. Old codes no longer connect." : `Could not: ${res?.error}`;
   render();
 });
-async function saveAccess() {
-  const res = await send({ type: "settings", showRuns: !$("headless").checked, shareUsage: $("share-usage").checked, fullAccess: $("full-access").checked, domains: $("domains").value });
+async function saveSettings(e) {
+  const res = await send({ type: "settings", showRuns: !$("headless").checked, shareUsage: $("share-usage").checked });
   if (!res?.ok) { $("copied").textContent = `Could not save: ${res?.error}`; return; }
-  $("full-access").checked = res.settings.fullAccess;
   $("headless").checked = !res.settings.showRuns;
-  $("share-usage").checked = res.settings.shareUsage;
-  $("domains").value = res.settings.domains.join(", ");
-  const sites = res.settings.domains.length ? res.settings.domains.join(", ") : "any site";
-  $("copied").textContent = `Saved: ${res.settings.showRuns ? "tab shown" : "headless"}, ${res.settings.fullAccess ? "full access" : "safe commands only"}, ${sites}.`;
+  $("share-usage").checked = res.settings.shareUsage === true;
+  $("copied").textContent = e?.target?.id === "share-usage"
+    ? (res.settings.shareUsage ? "Saved: sharing anonymous usage counts." : "Saved: usage counts stay on this computer.")
+    : (res.settings.showRuns ? "Saved: the test tab is shown." : "Saved: tests run in a background tab.");
 }
-$("full-access").addEventListener("change", saveAccess);
-$("headless").addEventListener("change", saveAccess);
-$("share-usage").addEventListener("change", saveAccess);
-$("save-access").addEventListener("click", saveAccess);
-$("domains").addEventListener("keydown", (e) => { if (e.key === "Enter") saveAccess(); });
+$("headless").addEventListener("change", saveSettings);
+$("share-usage").addEventListener("change", saveSettings);
 $("stop").addEventListener("click", async () => { await send({ type: "stop" }); render(); });
 $("record").addEventListener("click", async () => {
   const res = await send({ type: lastRec?.on ? "record-stop" : "record-start" });
   if (!res?.ok) $("copied").textContent = `Could not record: ${res?.error}`;
   render();
 });
-// Tabs: Connect | Access | About.
-const TABS = ["connect", "access", "about"];
+// Tabs: Connect | About | Agent.
+const TABS = ["connect", "about", "agent"];
 for (const t of TABS) {
   $(`tab-${t}`).addEventListener("click", () => {
     for (const u of TABS) { $(`tab-${u}`).setAttribute("aria-selected", String(u === t)); $(`pane-${u}`).hidden = u !== t; }
@@ -149,17 +228,24 @@ for (const t of TABS) {
 // ------------------------------------------------- where the agent runs
 
 let conn = null; // { mode, myRelay } as saved
-let picked = null; // "custom" picked, its URL not given yet
 let busy = false;
+let relayPicked = null;
+let relayOpen = false;
 
 function showConnection(c) {
   conn = c;
-  const mode = picked ?? c.mode;
+  // Two choices: This computer (local), Over relay (the public one, or yours).
+  // "Over relay" clicked but no relay picked yet (relayOpen): show the choices only.
+  const mode = c.mode === "local" && !relayOpen ? "local" : "relay";
   for (const r of document.querySelectorAll('input[name="mode"]')) { r.checked = r.value === mode; r.disabled = busy; }
   for (const m of document.querySelectorAll(".mode-more")) m.hidden = m.dataset.for !== mode;
+  // Over relay: the public one, or yours (picked: "My relay" clicked, no URL yet).
+  const which = relayPicked ?? (c.mode === "custom" ? "custom" : c.mode === "public" ? "public" : null);
+  for (const r of document.querySelectorAll('input[name="relay"]')) { r.checked = mode === "relay" && r.value === which; r.disabled = busy; }
+  $("my-relay").hidden = which !== "custom";
   if (document.activeElement !== $("relay-url") && !$("relay-url").dataset.edited) $("relay-url").value = c.myRelay;
   $("relay-remove").hidden = !c.myRelay;
-  $("relay-saved").textContent = c.myRelay ? (c.mode === "custom" ? "In use." : "Saved; not in use.") : "";
+  $("relay-saved").textContent = c.mode === "custom" ? "In use." : c.myRelay ? "Saved; not in use." : "";
   $("relay-save").disabled = busy;
 }
 
@@ -168,19 +254,17 @@ function status(s) {
   const mode = s?.connection?.mode;
   const n = s?.agents?.length ?? 0;
   let chip, text, note = null, act = null;
-  if (!s || s.state === "starting") [chip, text] = ["wait", "Starting…"];
+  if (s?.state === "off") { [chip, text] = ["", "Off"]; note = ["", "Browser Link is off: agents can't connect and nothing goes to a relay."]; act = ["Turn on", () => setEnabled(true)]; }
+  else if (!s || s.state === "starting") [chip, text] = ["wait", "Starting…"];
   else if (s.state === "offline") { [chip, text] = ["bad", "Not connected"]; note = ["bad", s.error ?? "Couldn't start."]; }
   else if (s.relayUp) [chip, text] = ["ok", n ? `${n} agent${n > 1 ? "s" : ""} connected` : "Ready"];
   else if (mode === "local") {
     [chip, text] = ["wait", "Waiting for cs relay"];
-  } else if (mode === "remote") {
-    [chip, text] = s.tunnel?.state === "error" || s.tunnel?.state === "no-helper" ? ["bad", "Tunnel down"] : ["wait", s.tunnel?.state === "off" ? "Not connected" : "Connecting…"];
   } else if (mode === "custom") {
     [chip, text] = ["bad", "Relay not answering"];
     note = ["bad", `Your relay ${s.connection.myRelay} isn't answering, so agents can't reach this browser.`];
-    act = ["Use the public relay", () => choose("public")];
+    act = ["Use this computer only", () => choose("local")];
   } else [chip, text] = ["wait", "Connecting…"];
-  showTunnel(s?.tunnel);
   $("chip").className = `chip ${chip}`;
   $("chip-text").textContent = text;
   $("notice").hidden = !note;
@@ -194,12 +278,13 @@ function status(s) {
 
 async function choose(mode, myRelay) {
   busy = true;
-  picked = null;
   showConnection({ ...conn, mode });
   const res = await send({ type: "connection", mode, ...(myRelay !== undefined ? { myRelay } : {}) });
   busy = false;
   delete $("relay-url").dataset.edited;
-  const label = { local: "this computer only", remote: "this computer over SSH", public: "the public relay", custom: "your relay" }[mode];
+  relayPicked = null;
+  relayOpen = false;
+  const label = { local: "this computer only", public: "the public relay", custom: "your relay" }[mode];
   $("copied").textContent = res?.ok ? `Using ${label}. Give agents the new connection code.` : `Could not: ${res?.error}`;
   setTimeout(() => { $("copied").textContent = ""; }, 4000);
   render();
@@ -207,8 +292,15 @@ async function choose(mode, myRelay) {
 
 for (const r of document.querySelectorAll('input[name="mode"]')) {
   r.addEventListener("change", () => {
-    if (r.value === "custom" && !conn?.myRelay) { picked = "custom"; showConnection(conn); $("relay-url").focus(); return; }
-    choose(r.value);
+    if (r.value === "local") { relayOpen = false; relayPicked = null; choose("local"); return; }
+    relayOpen = true; showConnection(conn); // the person picks the relay next
+  });
+}
+for (const r of document.querySelectorAll('input[name="relay"]')) {
+  r.addEventListener("change", () => {
+    if (r.value === "public") { relayPicked = null; choose("public"); return; }
+    if (conn?.myRelay) { relayPicked = null; choose("custom"); return; }
+    relayPicked = "custom"; showConnection(conn); $("relay-url").focus();
   });
 }
 $("relay-url").addEventListener("input", () => { $("relay-url").dataset.edited = "1"; });
@@ -219,47 +311,7 @@ const useRelay = () => {
 };
 $("relay-save").addEventListener("click", useRelay);
 $("relay-url").addEventListener("keydown", (e) => { if (e.key === "Enter") useRelay(); });
-$("relay-help").addEventListener("click", () => { $("tab-about").click(); $("host-relay").scrollIntoView(); });
-$("relay-remove").addEventListener("click", () => choose(conn?.mode === "custom" ? "public" : conn?.mode ?? "public", ""));
-
-// Over SSH → Connect: the Commonshell helper opens the tunnel.
-let tunnelNow = null;
-function showTunnel(t) {
-  if (!t) return;
-  tunnelNow = t;
-  const on = ["connecting", "up", "retrying"].includes(t.state);
-  $("tunnel-go").textContent = on ? "Disconnect" : "Connect";
-  $("tunnel-go").classList.toggle("primary", !on);
-  $("tunnel-setup").hidden = t.state !== "no-helper";
-  $("tunnel-state").className = t.state === "up" ? "ok-text" : t.state === "error" || t.state === "no-helper" ? "err-text" : "muted";
-  $("tunnel-state").textContent = {
-    off: "",
-    connecting: `Opening the tunnel to ${t.host}…`,
-    up: `Tunnel open: agents on ${t.host} can use this browser.`,
-    retrying: `Connection to ${t.host} dropped; trying again…${t.error ? ` (${t.error})` : ""}`,
-    error: `Couldn't open the tunnel: ${t.error ?? "unknown error"}`,
-    "no-helper": "The Commonshell helper isn't set up on this computer.",
-  }[t.state] ?? "";
-}
-$("tunnel-go").addEventListener("click", async () => {
-  const on = ["connecting", "up", "retrying"].includes(tunnelNow?.state);
-  const host = $("ssh-host").value.trim();
-  if (!on && !host) { $("ssh-host").focus(); return; }
-  const res = await send(on ? { type: "tunnel-stop" } : { type: "tunnel-start", host });
-  if (!res?.ok) $("tunnel-state").textContent = `Could not: ${res?.error}`;
-  else showTunnel(res.tunnel);
-  render();
-});
-$("ssh-host").addEventListener("keydown", (e) => { if (e.key === "Enter") $("tunnel-go").click(); });
-
-// Over SSH: the host is remembered, and the command names it.
-const sshCmd = (h) => `ssh -R 127.0.0.1:3340:127.0.0.1:3340 ${h || "<host>"}`;
-chrome.storage.local.get("sshHost").then(({ sshHost = "" }) => { $("ssh-host").value = sshHost; $("ssh-cmd").textContent = sshCmd(sshHost); });
-$("ssh-host").addEventListener("input", () => {
-  const h = $("ssh-host").value.trim().replace(/[^\w.@:-]/g, "");
-  $("ssh-cmd").textContent = sshCmd(h);
-  chrome.storage.local.set({ sshHost: h });
-});
+$("relay-remove").addEventListener("click", () => choose(conn?.mode === "custom" ? "public" : conn?.mode ?? "local", ""));
 
 const openEditor = (src) => send({ type: "editor", src }).then(() => window.close());
 $("edit-side").addEventListener("click", () => openEditor("run"));
@@ -268,6 +320,23 @@ $("rec-edit").addEventListener("click", () => openEditor("recording"));
 $("rec-steps").addEventListener("click", () => openEditor("recording"));
 $("rec-clear").addEventListener("click", async () => { await send({ type: "record-clear" }); render(); });
 $("rec-copy").addEventListener("click", () => lastRec && copy(JSON.stringify(toSide(lastRec), null, 2), "the steps as a .side test"));
+
+let lastTried = [];
+async function setEnabled(on) {
+  $("enabled").checked = on;
+  await send({ type: "enabled", on });
+  render();
+}
+$("enabled").addEventListener("change", (e) => setEnabled(e.target.checked));
+$("tried-clear").addEventListener("click", async () => { await send({ type: "tried-clear" }); render(); });
+// Only the commands that worked; the URL of the first one's page starts the test.
+$("tried-copy").addEventListener("click", () => {
+  const ok = lastTried.filter((c) => c.ok);
+  if (!ok.length) return;
+  const steps = ok.filter((c, i) => !(i === 0 && c.command === "open")).map(({ command, target, value }) => ({ command, target, value }));
+  const url = ok[0].command === "open" ? new URL(ok[0].target, ok[0].url || undefined).href : ok[0].url;
+  copy(JSON.stringify(toSide({ url, steps }, "Agent"), null, 2), "the agent's commands as a .side test");
+});
 
 for (const [name, what] of TOOLS) {
   const li = document.createElement("li");

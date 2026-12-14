@@ -10,12 +10,15 @@
 <body>
   <header class="top">
     <h1><img src="icons/icon-32.png" alt="">Browser Link</h1>
-    <span id="chip" class="chip" role="status"><i></i><span id="chip-text">Starting…</span></span>
+    <div class="top-right">
+      <span id="chip" class="chip" role="status"><i></i><span id="chip-text">Starting…</span></span>
+      <label class="switch" title="Turn Browser Link on or off. Off: no agent can connect and nothing goes to a relay."><input type="checkbox" id="enabled" role="switch" checked aria-label="Browser Link on"><span></span></label>
+    </div>
   </header>
   <nav class="tabs" role="tablist">
     <button role="tab" id="tab-connect" aria-selected="true" aria-controls="pane-connect">Connect</button>
-    <button role="tab" id="tab-access" aria-selected="false" aria-controls="pane-access">Access</button>
     <button role="tab" id="tab-about" aria-selected="false" aria-controls="pane-about">About</button>
+    <button role="tab" id="tab-agent" aria-selected="false" aria-controls="pane-agent">Agent</button>
   </nav>
 
   <div id="pane-connect" role="tabpanel" aria-labelledby="tab-connect">
@@ -36,99 +39,49 @@
     <div class="buttons"><button id="rec-clear">Clear</button> <button id="rec-edit">Edit steps</button> <button id="rec-copy" class="primary">Copy as .side</button></div>
   </section>
 
+  <section id="tried" hidden>
+    <h2>Agent's commands <span id="tried-count" class="muted"></span></h2>
+    <p class="muted">The .side commands agents tried in this browser, newest last. Copy the ones that worked as a test.</p>
+    <ol id="tried-steps" class="steps"></ol>
+    <div class="buttons"><button id="tried-clear">Clear</button> <button id="tried-copy" class="primary">Copy as .side</button></div>
+  </section>
+
+  <div id="agents" class="agents" hidden></div>
   <h2>Where does your agent run?</h2>
   <div class="seg" role="radiogroup" aria-label="Where your agent runs">
     <label><input type="radio" name="mode" value="local"><span>This computer</span></label>
-    <label><input type="radio" name="mode" value="remote"><span>Over SSH</span></label>
-    <label><input type="radio" name="mode" value="public"><span>Anywhere</span></label>
-    <label><input type="radio" name="mode" value="custom"><span>My relay</span></label>
+    <label><input type="radio" name="mode" value="relay"><span>Over relay</span></label>
   </div>
   <div class="mode-more" data-for="local" hidden>
-    <p class="muted">Nothing leaves this computer. Keep this running here:</p>
-    <div class="cmd"><code id="local-cmd">cs relay</code><button data-copy="local-cmd">Copy</button></div>
+    <p class="muted">Nothing leaves this computer. Keep <code>cs relay</code> running here.</p>
   </div>
-  <div class="mode-more" data-for="remote" hidden>
-    <label for="ssh-host" class="muted">The machine your agent runs on (host name or IP):</label>
-    <div class="cmd"><input id="ssh-host" type="text" placeholder="you@dev-box.example.com" spellcheck="false" autocomplete="off"><button id="tunnel-go" class="primary">Connect</button></div>
-    <p id="tunnel-state" class="muted" role="status"></p>
-    <div id="tunnel-setup" hidden>
-      <p class="muted">One-time setup: let Browser Link open the tunnel. Run this here, then reload the extension:</p>
-      <div class="cmd"><code id="tunnel-install">cs browser-link install</code><button data-copy="tunnel-install">Copy</button></div>
+  <div class="mode-more" data-for="relay" hidden>
+    <p class="muted">For agents on other computers. Pick a relay; none is used until you do.</p>
+    <div class="choices" role="radiogroup" aria-label="Which relay">
+      <label class="check"><input type="radio" name="relay" value="public"> Public relay <span class="muted">(n0, free)</span></label>
+      <label class="check"><input type="radio" name="relay" value="custom"> My relay</label>
     </div>
-    <details>
-      <summary>Do it yourself instead</summary>
-      <p class="muted">Keep <code>cs relay</code> running here, and connect with:</p>
-      <div class="cmd"><code id="ssh-cmd">ssh -R 127.0.0.1:3340:127.0.0.1:3340 &lt;host&gt;</code><button data-copy="ssh-cmd">Copy</button></div>
-    </details>
-  </div>
-  <div class="mode-more" data-for="public" hidden>
-    <p class="muted">Works from any network, through n0's public relay. It only passes on encrypted traffic.</p>
-  </div>
-  <div class="mode-more" data-for="custom" hidden>
-    <label for="relay-url" class="sr">Your relay's URL</label>
-    <div class="cmd"><input id="relay-url" type="url" placeholder="https://relay.example.com" spellcheck="false" autocomplete="off"><button id="relay-save" class="primary">Use</button></div>
-    <div class="row-end"><span id="relay-saved" class="muted"></span><span><button id="relay-remove" class="link danger" hidden>Remove</button> <button id="relay-help" class="link">How to host one</button></span></div>
-  </div>
-  <div id="notice" class="notice" hidden><span id="notice-text"></span> <button id="notice-act" class="link" hidden></button></div>
-
-  <h2>Give your agent</h2>
-  <p id="agents" class="agents" hidden></p>
-  <p id="prompt" class="prompt"></p>
-  <div class="buttons"><button id="copy-prompt" class="primary">Copy prompt</button></div>
-  <div class="cmd code-row">
-    <textarea id="code" readonly rows="1" spellcheck="false" aria-label="Connection code"></textarea>
-    <button id="copy-code">Copy code</button>
-    <button id="new-code" title="Old codes stop working">New</button>
-  </div>
-  <p class="muted">Only for agents you trust. Nothing runs until you click Allow.</p>
-  <details>
-    <summary>Add the server yourself</summary>
-    <p class="muted">Claude Code:</p>
-    <pre id="setup-claude"></pre>
-    <div class="buttons"><button data-copy="setup-claude">Copy</button></div>
-    <p class="muted">Other MCP clients:</p>
-    <pre id="setup-json"></pre>
-    <div class="buttons"><button data-copy="setup-json">Copy</button></div>
-  </details>
-  </div>
-
-  <div id="pane-access" role="tabpanel" aria-labelledby="tab-access" hidden>
-  <h2>While a test runs</h2>
-  <label class="check"><input type="checkbox" id="headless"> Do not show the working tab (Headless run)</label>
-  <p class="muted">Ticked: tests run in a background tab and you keep using Chrome. Unticked: the test tab comes to the front and a banner in the page shows each step.</p>
-  <h2>What agents may do</h2>
-  <label class="check"><input type="checkbox" id="full-access"> Full access <span class="warn">(at your own risk)</span></label>
-  <p class="muted">Agents may use any DevTools command in the allowed tab, including its cookies, storage and network, and any page. You still click Allow for every session.</p>
-  <label for="domains" class="muted">Allowed sites (empty: any site). Subdomains count.</label>
-  <input id="domains" type="text" placeholder="example.com, mysite.dev" spellcheck="false" autocomplete="off">
-  <div class="buttons"><button id="save-access">Save</button></div>
-  <h2>Privacy</h2>
-  <label class="check"><input type="checkbox" id="share-usage"> Share anonymous usage counts</label>
-  <p class="muted">Off unless you tick it. How many sessions and tests ran, with a random ID, the version and your operating system. Never a page, site or anything you type. <a href="https://commonshell.com/browser-link/privacy/" target="_blank" rel="noopener">Privacy policy</a>.</p>
-
-  </div>
-
-  <div id="pane-about" role="tabpanel" aria-labelledby="tab-about" hidden>
-    <h2>How it works</h2>
-    <p class="muted">The agent and this browser connect peer to peer over iroh (QUIC, TLS 1.3), end to end encrypted. A relay helps them find each other through firewalls and only sees encrypted packets; when they can reach each other directly, traffic stops going through it. <b>On this computer</b> uses a relay Commonshell runs on 127.0.0.1, so nothing goes over the internet.</p>
-    <p class="relay-now">Now: <code id="relay-now"></code></p>
-    <h2 id="host-relay">Host your own relay</h2>
-    <details>
-      <summary>Host it from this computer (reverse tunnel)</summary>
-      <p class="muted">No server? Run the relay here and give it a public https address through a reverse tunnel. Start the relay:</p>
-      <div class="cmd"><code id="tunnel-relay">cs relay</code><button data-copy="tunnel-relay">Copy</button></div>
-      <p class="muted">Then open a tunnel to it, e.g. with <a href="https://developers.cloudflare.com/tunnel/get-started/quick-tunnels/" target="_blank" rel="noopener">Cloudflare Quick Tunnels</a> (free, no account):</p>
-      <div class="cmd"><code id="tunnel-run">cloudflared tunnel --url http://127.0.0.1:3340</code><button data-copy="tunnel-run">Copy</button></div>
-      <p class="muted">Put the <code>https://….trycloudflare.com</code> address it prints into My relay on Connect. Agents anywhere reach this browser through it. Or use <a href="https://ngrok.com/docs/start" target="_blank" rel="noopener">ngrok</a> (<code>ngrok http 3340</code>), or <code>ssh -R</code> to a server you have.</p>
-      <p class="muted"><b>Good to know:</b> the tunnel must open without a sign-in page (company tunnels behind SSO block the link). Anyone with the address can pass encrypted traffic through your relay, never read it; stop the tunnel (Ctrl-C) when you're done.</p>
-    </details>
-    <details>
-      <summary>How to host a relay</summary>
-      <p class="muted">On a server with a public name (ports 80 and 443 open), install the relay:</p>
-      <pre id="relay-install">cargo install iroh-relay --features server</pre>
-      <div class="buttons"><button data-copy="relay-install">Copy</button></div>
-      <p class="muted">Write <code>relay.toml</code> (it gets a certificate from Let's Encrypt):</p>
-      <pre id="relay-config">enable_relay = true
+    <div id="my-relay" hidden>
+      <label for="relay-url" class="sr">Your relay's URL</label>
+      <div class="cmd"><input id="relay-url" type="url" placeholder="https://relay.example.com" spellcheck="false" autocomplete="off"><button id="relay-save" class="primary">Use</button></div>
+      <div class="row-end"><span id="relay-saved" class="muted"></span><span><button id="relay-remove" class="link danger" hidden>Remove</button></span></div>
+      <p class="muted"><b>How to host one</b> (then put its https address above):</p>
+      <details>
+        <summary>No server: host it from this computer (free tunnel)</summary>
+        <p class="muted">No server? Run the relay here and give it a public https address through a reverse tunnel. Start the relay:</p>
+        <div class="cmd"><code id="tunnel-relay">cs relay</code><button data-copy="tunnel-relay">Copy</button></div>
+        <p class="muted">Then open a tunnel to it, e.g. with <a href="https://developers.cloudflare.com/tunnel/get-started/quick-tunnels/" target="_blank" rel="noopener">Cloudflare Quick Tunnels</a> (free, no account):</p>
+        <div class="cmd"><code id="tunnel-run">cloudflared tunnel --url http://127.0.0.1:3340</code><button data-copy="tunnel-run">Copy</button></div>
+        <p class="muted">Put the <code>https://….trycloudflare.com</code> address it prints into Over relay. Agents anywhere reach this browser through it. Or use <a href="https://ngrok.com/docs/start" target="_blank" rel="noopener">ngrok</a> (<code>ngrok http 3340</code>).</p>
+        <p class="muted"><b>Good to know:</b> the tunnel must open without a sign-in page (company tunnels behind SSO block the link). Anyone with the address can pass encrypted traffic through your relay, never read it; stop the tunnel (Ctrl-C) when you're done.</p>
+      </details>
+      <details>
+        <summary>On a server of your own</summary>
+        <p class="muted">On a server with a public name (ports 80 and 443 open), install the relay:</p>
+        <pre id="relay-install">cargo install iroh-relay --features server</pre>
+        <div class="buttons"><button data-copy="relay-install">Copy</button></div>
+        <p class="muted">Write <code>relay.toml</code> (it gets a certificate from Let's Encrypt):</p>
+        <pre id="relay-config">enable_relay = true
 http_bind_addr = "[::]:80"
 
 [tls]
@@ -136,17 +89,63 @@ cert_mode = "LetsEncrypt"
 hostname = ["relay.example.com"]
 contact = "you@example.com"
 https_bind_addr = "[::]:443"</pre>
-      <div class="buttons"><button data-copy="relay-config">Copy</button></div>
-      <p class="muted">Start it, then put <code>https://relay.example.com</code> into My relay on Connect:</p>
-      <pre id="relay-run">iroh-relay --config-path relay.toml</pre>
-      <div class="buttons"><button data-copy="relay-run">Copy</button></div>
-    </details>
+        <div class="buttons"><button data-copy="relay-config">Copy</button></div>
+        <p class="muted">Start it, then put <code>https://relay.example.com</code> into Over relay:</p>
+        <pre id="relay-run">iroh-relay --config-path relay.toml</pre>
+        <div class="buttons"><button data-copy="relay-run">Copy</button></div>
+      </details>
+    </div>
+    <p class="safe"><b>Why a relay is safe:</b> the link is end-to-end encrypted between this browser and your agent (QUIC with TLS 1.3; the keys exist only on the two ends). The relay only connects the two systems and passes on their encrypted packets, peer to peer: it can't read or change what goes through.</p>
+  </div>
+  <div id="notice" class="notice" hidden><span id="notice-text"></span> <button id="notice-act" class="link" hidden></button></div>
+  <h2>Code for your agent</h2>
+  <div class="cmd code-row">
+    <textarea id="code-connect" readonly rows="1" spellcheck="false" aria-label="Connection code"></textarea>
+    <button id="copy-code-connect" class="primary">Copy code</button>
+  </div>
+  <p class="muted">Give it to an agent you trust: it gets full control of a tab here. The prompt, scripts and New are on <button id="to-agent" class="link">Agent</button>.</p>
+
+  <h2>While a test runs</h2>
+  <div class="check-row">
+    <label class="check"><input type="checkbox" id="headless" aria-describedby="headless-tip"> Do not show the working tab (Headless run)</label>
+    <span class="info" tabindex="0" aria-label="About Headless run">i<span id="headless-tip" class="tip" role="tooltip">Ticked: tests run in a background tab and you keep using Chrome. Unticked: the test tab comes to the front and a banner in the page shows each step.</span></span>
+  </div>
+  </div>
+
+  <div id="pane-about" role="tabpanel" aria-labelledby="tab-about" hidden>
+    <h2>How it works</h2>
+    <p class="muted">The agent and this browser connect peer to peer over iroh (QUIC, TLS 1.3), end to end encrypted. A relay connects the two through firewalls and passes on their encrypted packets; it can't read or change them. <b>This computer</b> uses a relay Commonshell runs on 127.0.0.1, so nothing goes over the internet.</p>
+    <p class="relay-now">Now: <code id="relay-now"></code></p>
     <h2>Tools the agent gets</h2>
     <ul id="tools" class="plain"></ul>
     <h2>Research</h2>
     <p class="muted"><a href="https://commonshell.com/research/test-tokens/" target="_blank" rel="noopener">Token cost of agent-driven UI testing: interactive browser execution versus executable Selenium IDE scripts</a> (<a href="https://commonshell.com/research/test-tokens/files/paper.pdf" target="_blank" rel="noopener">PDF</a>)</p>
     <h2>Usage <span id="usage" class="muted"></span></h2>
-    <p class="muted">Session and test counts are kept on this computer. Nothing is sent unless you tick "Share anonymous usage counts" under Access → Privacy (off by default: counts, random ID, version and OS only; never pages, sites, test names or what you type). <a href="https://commonshell.com/browser-link/privacy/" target="_blank" rel="noopener">Privacy policy</a>.</p>
+    <p class="muted">Session and test counts are kept on this computer. Nothing is sent unless you tick "Share anonymous usage counts" below (off by default: counts, random ID, version and OS only; never pages, sites, test names or what you type). <a href="https://commonshell.com/browser-link/privacy/" target="_blank" rel="noopener">Privacy policy</a>.</p>
+    <h2>Privacy</h2>
+    <label class="check"><input type="checkbox" id="share-usage"> Share anonymous usage counts</label>
+    <p class="muted">Off unless you tick it. How many sessions and tests ran, with a random ID, the version and your operating system. Never a page, site or anything you type. <a href="https://commonshell.com/browser-link/privacy/" target="_blank" rel="noopener">Privacy policy</a>.</p>
+  </div>
+  <div id="pane-agent" role="tabpanel" aria-labelledby="tab-agent" hidden>
+  <h2>Give your agent</h2>
+  <p id="prompt" class="prompt"></p>
+  <div class="buttons"><button id="get-bundle" title="One file, no npm: the client, the MCP server and the link">Download commonshell-browser.mjs</button> <button id="copy-prompt" class="primary">Copy prompt</button></div>
+  <p class="muted">Download the file, put it where the agent runs (it's about 1.5 MB, Node 22+), then give the agent the prompt.</p>
+  <div class="cmd code-row">
+    <textarea id="code" readonly rows="1" spellcheck="false" aria-label="Connection code"></textarea>
+    <button id="copy-code">Copy code</button>
+    <button id="new-code" title="Old codes stop working">New</button>
+  </div>
+  <p class="muted">Only for agents you trust: whoever has this code gets full control of a tab here (any page, its cookies and storage), without asking. Stop ends a session; New makes old codes stop working.</p>
+  <details>
+    <summary>Use it from a script</summary>
+    <p class="muted">JavaScript (Node 22+, with the downloaded <code>commonshell-browser.mjs</code>):</p>
+    <pre id="client-js"></pre>
+    <div class="buttons"><button data-copy="client-js">Copy</button></div>
+    <p class="muted">Python (<code>commonshell_browser</code> from the Commonshell repo, with <code>COMMONSHELL_BROWSER_CLIENT</code> set to the downloaded file; needs Node 22+):</p>
+    <pre id="client-py"></pre>
+    <div class="buttons"><button data-copy="client-py">Copy</button></div>
+  </details>
   </div>
   <p class="muted toast" id="copied" role="status"></p>
 </body>

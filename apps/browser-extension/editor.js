@@ -274,7 +274,7 @@ function toast(text, action, fn) {
   if (action) {
     const b = document.createElement("button");
     b.textContent = action;
-    b.style.cssText = "margin-left:10px;padding:1px 8px;color:#c4b5fd;border-color:#6d28d9";
+    b.style.cssText = "margin-left:10px;padding:1px 8px;color:var(--ink-fg);border-color:var(--ink-fg)";
     b.addEventListener("click", () => { fn(); t.textContent = ""; });
     t.append(b);
   }

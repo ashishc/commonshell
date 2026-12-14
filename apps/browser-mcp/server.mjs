@@ -3,8 +3,9 @@
 // Kiro, ...) use a Chrome that runs the Commonshell Browser Link extension,
 // from anywhere on the internet. It dials the browser with the connection
 // code from the extension's popup, over the same end-to-end encrypted
-// peer-to-peer link (crates/cs-web as wasm), and the person there approves
-// each session on an Allow page.
+// peer-to-peer link (crates/cs-web as wasm). Each session gets a new tab
+// there at once (no Allow click); the extension's popup shows the agent and
+// whether it runs on that computer or another one.
 //
 //   COMMONSHELL_BROWSER_CODE=csb1.… npx -y commonshell-browser-mcp
 //
@@ -13,6 +14,7 @@
 
 import crypto from "node:crypto";
 import fs from "node:fs";
+import http from "node:http";
 import os from "node:os";
 import path from "node:path";
 import readline from "node:readline";
@@ -24,7 +26,6 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 const VERSION = "0.1.0";
 const arg = (name) => { const i = process.argv.indexOf(name); return i > 0 ? process.argv[i + 1] : undefined; };
 const OUT = arg("--out") ?? path.join(os.tmpdir(), "commonshell-browser");
-const ALLOW_WAIT_MS = 180_000;
 const CALL_MS = 60_000;
 
 // ---------------------------------------------------------------- the link
@@ -32,7 +33,7 @@ const CALL_MS = 60_000;
 let wasm = null;
 async function loadWasm() {
   if (wasm) return wasm;
-  const dir = [path.join(HERE, "pkg"), path.join(HERE, "../browser-extension/pkg")].find((d) => fs.existsSync(path.join(d, "cs_web_bg.wasm")));
+  const dir = [path.join(HERE, "pkg"), path.join(HERE, "../pkg"), path.join(HERE, "../browser-extension/pkg"), path.join(HERE, "../chrome/pkg")].find((d) => fs.existsSync(path.join(d, "cs_web_bg.wasm")));
   if (!dir) throw new Error("the link (pkg/cs_web_bg.wasm) is missing from this package");
   const m = await import(path.join(dir, "cs_web.js"));
   await m.default({ module_or_path: fs.readFileSync(path.join(dir, "cs_web_bg.wasm")) });
@@ -55,7 +56,32 @@ async function connect(code) {
   const device = await m.CsDevice.start(undefined, m.CsDevice.relay_of(code) ?? undefined);
   const [session, name] = await device.dial(code, clientName(), 30_000);
   conn = { device, session, name, code };
+  // Say where this agent runs (older extensions don't know whoami: fine).
+  await session.call("whoami", JSON.stringify({ machine: os.hostname().slice(0, 80), here: await hereUrl(), ips: localIps() }), 5000).catch(() => {});
   return conn;
+}
+
+// This computer's network addresses, for the browser's popup (whoami).
+function localIps() {
+  const all = Object.values(os.networkInterfaces()).flat().filter((a) => a && !a.internal && !/^fe80:/i.test(a.address));
+  return [...all.filter((a) => a.family === "IPv4"), ...all.filter((a) => a.family !== "IPv4")].map((a) => a.address).slice(0, 4);
+}
+
+// http://127.0.0.1:<port>/<secret>, answering its secret: the extension
+// fetches it to tell whether this agent is on its computer. Loopback only.
+let here = null;
+function hereUrl() {
+  here ??= new Promise((resolve) => {
+    const secret = crypto.randomBytes(24).toString("base64url");
+    const srv = http.createServer((req, res) => {
+      const ok = req.method === "GET" && req.url === `/${secret}`;
+      res.writeHead(ok ? 200 : 404, { "access-control-allow-origin": "*", "content-type": "text/plain", "cache-control": "no-store" });
+      res.end(ok ? secret : "");
+    });
+    srv.on("error", () => resolve(undefined));
+    srv.listen(0, "127.0.0.1", () => { srv.unref(); resolve(`http://127.0.0.1:${srv.address().port}/${secret}`); });
+  });
+  return here;
 }
 
 async function call(name, args, ms = CALL_MS) {
@@ -64,20 +90,26 @@ async function call(name, args, ms = CALL_MS) {
     return JSON.parse(await c.session.call(name, JSON.stringify(args), ms));
   } catch (e) {
     const msg = String(e?.message ?? e);
-    const detached = /detached: (\w+)/.exec(msg);
-    if (detached) { run = null; throw new Error(`the browser ended the session (${detached[1].replace(/_/g, " ")}); call browser_start to ask again`); }
+    const detached = /detached: (.+)/s.exec(msg);
+    if (detached) {
+      run = null;
+      const why = detached[1].trim();
+      throw new Error(`the browser ended the session during ${args.action ?? name}${args.args?.url ? ` to ${args.args.url}` : args.args?.method ? ` (${args.args.method})` : ""}: ${/^\w+$/.test(why) ? why.replace(/_/g, " ") : why}. Call browser_start for a new one.`);
+    }
     if (c.session.is_closed()) { conn = null; run = null; throw new Error(`the link to the browser dropped (${msg}); try again`); }
     throw e;
   }
 }
 
-async function start(name = "AI agent session") {
+// tabChoice: "new" (default) or "active"; urlContains: the open tab whose URL has it.
+async function start(name = "AI agent session", tabChoice, urlContains) {
+  if (run && (tabChoice || urlContains)) await call("test_call", { nonce: run.nonce, action: "detach", args: {} }).catch(() => {}), (run = null);
   if (run) return run;
   const nonce = crypto.randomBytes(32).toString("base64url");
-  const hello = await call("test_start", { run: String(name).slice(0, 200), nonce, from: clientName() }, ALLOW_WAIT_MS);
+  const hello = await call("test_start", { run: String(name).slice(0, 200), nonce, from: clientName(), ...(tabChoice === "active" ? { tab: "active" } : {}), ...(urlContains ? { url_contains: String(urlContains) } : {}) });
   if (hello.nonce !== nonce) throw new Error("the browser answered for another run");
-  if (hello.type === "denied") throw new Error(hello.why === "page_closed" ? "the person closed the Allow page without answering" : "the person denied the session");
-  run = { nonce, tab: hello.tab, url: hello.url, full_access: !!hello.full_access, sites: hello.domains ?? [] };
+  if (hello.type === "denied") throw new Error(hello.why === "page_closed" ? "the person closed the Allow page without answering" : "the person denied the session (an older extension: update it)");
+  run = { nonce, tab: hello.tab, url: hello.url };
   return run;
 }
 
@@ -208,17 +240,29 @@ async function key(name) {
 }
 
 // After navigating away from `before`: the new document, loaded (or as far as it got).
-async function waitForLoad(before, ms = 20_000) {
+// Until the tab has loaded a page other than `before`: {url, title, status, timedOut}.
+// The extension waits on Chrome's own tab events; an older one has no
+// wait_load, so poll the page then (a lost session still fails at once).
+async function waitForLoad(before, ms = 60_000) {
+  try {
+    return await tab("wait_load", { before, ms }, ms + 10_000);
+  } catch (e) {
+    if (!/unknown action/.test(String(e?.message))) throw e;
+  }
   const deadline = Date.now() + ms;
-  let last = null;
+  let last = { url: "", title: "", status: "loading" }, err = null;
   while (Date.now() < deadline) {
     try {
-      last = await evaluate("({url: location.href, title: document.title, ready: document.readyState})");
-      if (last.url !== before && last.ready === "complete") return last;
-    } catch {}
+      const s = await evaluate("({url: location.href, title: document.title, ready: document.readyState})");
+      last = { url: s.url, title: s.title, status: s.ready };
+      if (s.url !== before && s.ready === "complete") return { ...last, timedOut: false };
+    } catch (e) {
+      if (!run) throw e; // the session ended: say so, not "didn't load"
+      err = e; // between two pages: try again
+    }
     await new Promise((r) => setTimeout(r, 250));
   }
-  return last;
+  return { ...last, timedOut: true, ...(err ? { error: String(err.message) } : {}) };
 }
 
 // A recording as a .side project (what `cs test --side` runs).
@@ -285,15 +329,15 @@ const REF = { ref: { type: "number", description: "Element number from browser_s
 
 export const TOOLS = [
   ["browser_connect", "Connect to the Chrome showing this connection code (Commonshell Browser Link extension popup). Not needed when COMMONSHELL_BROWSER_CODE is set.", S({ code: { type: "string", description: "csb1.… from the extension popup" } }, ["code"])],
-  ["browser_start", "Ask the person at the browser for a tab: they pick one and click Allow (waits up to 3 minutes). Other tools call this for you.", S({ name: { type: "string", description: "What you are doing, shown on the Allow page" } })],
-  ["browser_navigate", "Go to a URL in the allowed tab (http, https, file or about:blank).", S({ url: { type: "string" } }, ["url"])],
+  ["browser_start", "Start a session: a new tab in the browser (or its active tab with tab: \"active\"). Other tools call this for you.", S({ name: { type: "string", description: "What you are doing, shown in the extension" }, tab: { type: "string", enum: ["new", "active"], description: "new (default) or the active tab of the Chrome window used last (Chrome needn't be in front)" }, urlContains: { type: "string", description: "Use the open tab whose URL contains this, whatever has focus" } })],
+  ["browser_navigate", "Go to a URL in the tab and wait until it has loaded (redirects included): returns the URL it ended on.", S({ url: { type: "string" }, timeout: { type: "number", description: "Seconds to wait for the page (default 60)" } }, ["url"])],
   ["browser_snapshot", "The page's URL, title, visible text and numbered interactive elements, read from the DOM (no picture). Each element has its .side locator (target: id=…, name=…, css=…, xpath=…, linkText=…), unique on the page: put it as is in a .side step. Use the numbers as ref in click and type.", S()],
   ["browser_locate", "Check a .side locator (id=…, name=…, css=…, xpath=…, linkText=…) before writing it into a test: how many elements it matches (a step needs exactly 1), whether they're visible, and a steadier locator for each.", S({ target: { type: "string" } }, ["target"])],
   ["browser_click", "Click an element.", S(REF)],
   ["browser_type", "Type text into a field (replacing what is there); submit presses Enter.", S({ ...REF, text: { type: "string" }, submit: { type: "boolean" } }, ["text"])],
   ["browser_press_key", "Press a key: Enter, Tab, Escape, Backspace, ArrowDown, ... or one character.", S({ key: { type: "string" } }, ["key"])],
-  ["browser_evaluate", "Run a JavaScript expression in the page and return its value (JSON).", S({ expression: { type: "string" } }, ["expression"])],
-  ["browser_cdp", "Send a Chrome DevTools Protocol command to the tab, e.g. Network.getCookies. Page, Runtime, DOM, Input, Emulation, Log, Overlay and CSS always; anything else only when the person turned on Full access in the extension.", S({ method: { type: "string" }, params: { type: "object" } }, ["method"])],
+  ["browser_evaluate", "Run a JavaScript expression in the page; returns its value as JSON (no wrapper). The session survives a page load it starts (location.reload(), …).", S({ expression: { type: "string" } }, ["expression"])],
+  ["browser_cdp", "Send a Chrome DevTools Protocol command to the tab, e.g. Network.getCookies. Any domain and method (the session has full access to its tab).", S({ method: { type: "string" }, params: { type: "object" } }, ["method"])],
   ["browser_screenshot", "A PNG of the tab's viewport (also saved to a file).", S()],
   ["browser_record_start", "Start recording the tab as a video.", S({ fps: { type: "number", description: "Frames per second, 1 to 10 (default 5; the link may give fewer)" } })],
   ["browser_record_stop", "Stop recording; saves the video (MP4 when ffmpeg or macOS avconvert is there) and returns its path.", S()],
@@ -303,16 +347,57 @@ export const TOOLS = [
 
 const text = (v) => ({ content: [{ type: "text", text: typeof v === "string" ? v : JSON.stringify(v, null, 2) }] });
 
-async function runTool(name, a) {
+// What a tool does, as a Selenium IDE (.side) command: the extension keeps the
+// list of what the agent tried (its popup: "Agent's commands"), to copy as a
+// test. Locators come from the page before the action (__csLocate).
+const SIDE_KEYS = { Enter: "${KEY_ENTER}", Tab: "${KEY_TAB}", Escape: "${KEY_ESC}", Backspace: "${KEY_BACKSPACE}", Delete: "${KEY_DELETE}", ArrowDown: "${KEY_DOWN}", ArrowUp: "${KEY_UP}", ArrowLeft: "${KEY_LEFT}", ArrowRight: "${KEY_RIGHT}", Home: "${KEY_HOME}", End: "${KEY_END}", PageDown: "${KEY_PAGE_DOWN}", PageUp: "${KEY_PAGE_UP}", " ": "${KEY_SPACE}", Space: "${KEY_SPACE}" };
+async function locatorOf(a, focused = false) {
+  if (!focused && a.target) return String(a.target);
+  if (!focused && a.selector) return `css=${a.selector}`;
+  const el = focused ? "document.activeElement" : target(a);
+  if (!el) return "";
+  return (await evaluate(`(() => { ${LOCATE} const e = ${el}; if (!e || e === document.body) return ''; return window.__csLocate(e); })()`).catch(() => "")) || "";
+}
+async function sideSteps(name, a) {
   switch (name) {
-    case "browser_connect": { const c = await connect(a.code); return text(`Connected to ${c.name}. Next: browser_start (the person there clicks Allow).`); }
-    case "browser_start": { const r = await start(a.name); return text({ allowed: true, tab: r.tab, url: r.url, full_access: r.full_access, allowed_sites: r.sites.length ? r.sites : "any" }); }
+    case "browser_navigate": return [{ command: "open", target: String(a.url), value: "" }];
+    case "browser_click": return [{ command: "click", target: await locatorOf(a), value: "" }];
+    case "browser_type": {
+      const t = await locatorOf(a);
+      return [{ command: "type", target: t, value: String(a.text ?? "") }, ...(a.submit ? [{ command: "sendKeys", target: t, value: "${KEY_ENTER}" }] : [])];
+    }
+    case "browser_press_key": return [{ command: "sendKeys", target: (await locatorOf(a, true)) || "css=body", value: SIDE_KEYS[a.key] ?? String(a.key) }];
+    default: return null;
+  }
+}
+async function noteSteps(steps, error) {
+  if (!steps || !run) return;
+  for (const s of steps) await tab("side_step", { ...s, ok: !error, ...(error ? { error: String(error.message ?? error).slice(0, 300) } : {}) }).catch(() => {}); // an older extension: no list
+}
+
+async function runTool(name, a) {
+  const steps = await sideSteps(name, a).catch(() => null);
+  try {
+    const out = await runToolOnce(name, a);
+    await noteSteps(steps);
+    return out;
+  } catch (e) {
+    await noteSteps(steps, e);
+    throw e;
+  }
+}
+
+async function runToolOnce(name, a) {
+  switch (name) {
+    case "browser_connect": { const c = await connect(a.code); return text(`Connected to ${c.name}. Next: browser_start.`); }
+    case "browser_start": { const r = await start(a.name, a.tab, a.urlContains); return text({ started: true, tab: r.tab, url: r.url }); }
     case "browser_navigate": {
       const before = await evaluate("location.href").catch(() => null);
       await tab("navigate", { url: String(a.url) });
-      const s = await waitForLoad(before === String(a.url) ? null : before);
-      if (!s || s.url === before) throw new Error(`the tab didn't leave ${before} within 20 s (is ${a.url} reachable from that browser?)`);
-      return text({ url: s.url, title: s.title, loaded: s.ready === "complete" });
+      const secs = Math.min(Math.max(Number(a.timeout) || 60, 1), 180);
+      const s = await waitForLoad(before === String(a.url) ? null : before, secs * 1000);
+      if (s.timedOut) throw new Error(`${a.url} was still loading after ${secs} s: the tab is at ${s.url || "?"} (${s.status}). Raise timeout, or check that the page is reachable from that browser.`);
+      return text({ url: s.url, title: s.title, loaded: true, ...(s.url !== String(a.url) ? { redirected: true } : {}) });
     }
     case "browser_snapshot": { const s = await evaluate(SNAPSHOT); return text(`URL: ${s.url}\nTitle: ${s.title}\n\nElements:\n${s.elements || "(none)"}\n\nText:\n${s.text}`); }
     case "browser_locate": {
@@ -332,7 +417,7 @@ async function runTool(name, a) {
       return text("typed");
     }
     case "browser_press_key": await key(String(a.key)); return text("pressed");
-    case "browser_evaluate": return text({ value: await evaluate(String(a.expression)) });
+    case "browser_evaluate": return text(JSON.stringify((await evaluate(String(a.expression))) ?? null));
     case "browser_cdp": return text(await cdp(String(a.method), a.params ?? {}));
     case "browser_screenshot": {
       const shot = await tab("screenshot");

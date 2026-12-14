@@ -34,8 +34,9 @@ Frames are 4-byte big-endian length + JSON: the client sends
 | Action | Args | Answer |
 |---|---|---|
 | `hello` | `{"token"}` | `{"name","version":1}` |
-| `test_start` | `{"run","nonce","from"?}` | After the person decides: `{"type":"hello","version":1,"nonce","tab","url"}`, or `{"type":"denied","version":1,"nonce","why":"denied"\|"page_closed"}`. |
-| `test_call` | `{"nonce","action","args"}` | One call in the approved tab, below. Once the run is over: error `detached: <reason>`. |
+| `whoami` | `{"machine","here","ips"}` | `{"machine","here":true\|false}`. `machine` is the agent's computer name (1-80 characters); `ips` its network addresses (up to 8, as it reports them: the link itself only knows the agent's key), shown in the popup next to the agent; `here` is `http://127.0.0.1:<port>/<secret>` on the agent's computer, answering `<secret>`. The extension fetches it: if it answers, the popup shows the agent as on "This computer", else "Remote machine". Optional; older extensions answer `unknown request`. An agent removed in the popup is refused (its key, and the client name and machine it gives) until New. |
+| `test_start` | `{"run","nonce","from"?,"tab"?,"url_contains"?}` | At once (no Allow page): `{"type":"hello","version":1,"nonce","tab","url","full_access","domains"}`. `tab`: `"new"` (default: a new tab; a tab a failed session left is used again) or `"active"` (the active tab of the normal Chrome window used last, whether or not Chrome is in front). `url_contains`: the open tab whose URL contains it (the active one first, then the one used last), in any window. Extensions before 0.6 asked the person and could answer `{"type":"denied",...}`. |
+| `test_call` | `{"nonce","action","args"}` | One call in the run's tab, below. Once the run is over: error `detached: <reason>`. |
 
 Anything else: `unknown action: <action>`.
 
@@ -43,23 +44,31 @@ Anything else: `unknown action: <action>`.
 
 | Action | Args | Value |
 |---|---|---|
-| `cdp` | `{"method","params"}` | `chrome.debugger.sendCommand` on the approved tab (allow-list below). |
+| `cdp` | `{"method","params"}` | `chrome.debugger.sendCommand` on the run's tab (any command). |
 | `navigate` | `{"url"}` | `Page.navigate`'s result; fails on `errorText`. |
+| `wait_load` | `{"before"?,"ms"?}` | Waits on Chrome's tab events until the tab has finished loading a page whose URL isn't `before` (any page with `before` null), or `ms` passed (default 60000, at most 180000): `{"url","title","status","timedOut","reattached"}`, where the tab really is. |
 | `screenshot` | `{}` | `{"format":"png","data":"<base64>"}` |
-| `info` | `{}` | `{"tab","url","title"}` |
+| `info` | `{}` | `{"tab","url","title","status","reattached"}` (`reattached`: how often a page load cost the debugger and it was attached again) |
 | `detach` | `{}` | `{"detached":true}`; the debugger detaches and the tab stays. |
 | `progress` | a runner event: `{"type":"run_start","name","steps":[{"index","command","target","value"}]}`, `{"type":"step","index","state":"running"\|"ok"\|"fail","error"?,"ms"?}`, `{"type":"run_end","passed"}` | `{}`. The popup lists the .side's steps and marks each (`cs test --target remote` sends these; no CDP). |
 | `recording` | `{}` | `{"recording","url","steps":[{"command","target","value"}]}`: what the person did after clicking Record in the popup, as Selenium IDE commands (passwords become `${PASSWORD}`). |
 
+The session belongs to the tab, not to Chrome's debugger target: when loading
+a page swaps the tab's process (a cross-site navigation, a sign-in redirect)
+and Chrome detaches the debugger, the extension attaches to the same tab again
+(for up to 15 s) and the session carries on; a command cut off by it waits for
+that and runs again (a navigation counts as done).
+
 `detached` reasons: `tab_closed`, `canceled_by_user` (Cancel on Chrome's
-debugging bar), `target_closed`, `forbidden_url`, `stopped_by_user` (Stop in
+debugging bar), `target_closed` (attaching again failed: the reason says which
+action detached it, and where the tab was), `stopped_by_user` (Stop in
 the popup), `link_lost` (the link dropped mid-run), `closed`/`not_running`.
 
 ## MCP tools (`apps/browser-mcp`)
 
 The agent's MCP server dials the code and holds one session: `browser_start`
-is `test_start` (the Allow page names the agent, from its MCP client name,
-and the session); `browser_navigate`, `browser_snapshot` (numbered visible
+is `test_start` (after `whoami` on connect; the popup names the agent, from
+its MCP client name, and where it runs); `browser_navigate`, `browser_snapshot` (numbered visible
 elements, tagged `data-cs-ref`), `browser_click`, `browser_type`,
 `browser_press_key`, `browser_evaluate` are `cdp` calls (Runtime, Input);
 `browser_screenshot` is `screenshot`; `browser_record_start/stop` takes JPEG
@@ -69,44 +78,28 @@ The extension adds nothing for these, so the same rules apply.
 
 ## What protects the person
 
-- **Every run needs Allow.** `test_start` opens `connect.html?nonce=…`, which
-  names who asks (as it says) and the session. The person picks one tab ("New tab" or an open
-  `http`/`https`/`file`/`about:blank` tab); Allow is disabled for 400 ms so a
-  stray click can't approve. Deny or closing the page answers `denied`. The
-  page refuses any nonce a connected agent isn't waiting for, so pages can't forge
-  a request. One run at a time; the tab shows Chrome's debugging bar and the
-  icon a TEST badge; Stop is in the popup.
-- **One tab only.** Calls go to the approved tab, only for that run's nonce and
+- **The code is the key.** There is no Allow click: whoever has the code
+  (address + secret token) can start a run. The popup lists every connected
+  agent as on "This computer" (it answered the 127.0.0.1 check) or "Remote
+  machine", with the computer name it gives. New code cuts every agent off.
+  One run at a time; the tab shows Chrome's debugging bar and the icon a TEST
+  badge; Stop is in the popup.
+- **One tab only.** Calls go to the run's tab, only for that run's nonce and
   only from the connection that asked.
-- **URLs.** `navigate` and `Page.navigate` accept only `http:`, `https:`,
-  `file:` and exactly `about:blank`; if the tab goes anywhere else the run ends
-  (`forbidden_url`).
-- **Allowed sites (popup).** A list like `example.com, mysite.dev` (each with
-  its subdomains) limits the tab to `http(s)` pages on those sites, plus
-  `about:blank`, with or without Full access. Saving a narrower list ends a
-  run whose tab is now outside it. Empty: any site.
-- **Full access (popup, off by default, "at your own risk").** Lifts the CDP
-  allow-list and the URL rule above (not the sites list): any command in the
-  approved tab, including cookies, storage and network. Every run still
-  needs Allow, and the Allow page says it's on. `hello` carries
-  `full_access` and `domains` so the agent knows.
-- **CDP allow-list.** All of `Page`, `Runtime`, `DOM`, `Input`, `Emulation`,
-  `Log`, `Overlay`, `CSS`, plus exactly `Network.enable`, `Network.disable`,
-  `Accessibility.getFullAXTree`. Everything else is refused, including
-  `Target.*`, `Browser.*`, `Storage.*`, `Fetch.*` and the cookie and
-  response-body `Network.*` methods.
+- **Full access in that tab.** Any DevTools command and any page, including
+  its cookies, storage and network; nothing in other tabs. `hello` carries
+  `full_access: true` and `domains: []` for older agents.
 - **No reattach.** A worker restarted mid-run detaches the tab and never
-  reattaches; a new run needs a new Allow.
+  reattaches; the agent starts a new run.
 
 ## Permissions
 
 | Permission | Why |
 |---|---|
-| `debugger` | Attach to the one approved tab and send it CDP. |
-| `tabs` | List tabs on the Allow page, open "New tab", see the tab close or change URL. |
-| `storage` | The device key, the connection token, the access settings, the usage counts and their random install ID (local); the active tab, to clean up after a restart (session). |
+| `debugger` | Attach to the run's one tab and send it CDP. |
+| `tabs` | Open a new tab or find the active / `url_contains` tab for a run, open the step editor, and track tab loads, replacements, or closes. |
+| `storage` | The device key, connection token, removed-client list, on/off switch, connection mode and relay URL, UI preferences (`showRuns`, opt-in `shareUsage`), recent `.side` commands tried by agents, and local usage counts (plus a random ID only while `shareUsage` is turned on) in `local`; the active tab ID in `session` to clean up after a restart. |
 | `alarms` | Restart listening every 30 s if it stopped. |
-| `nativeMessaging` | Optional "Over SSH" mode: talk to the local Commonshell helper (`com.commonshell.browser_link`, installed by `cs browser-link install`) to start and stop the local relay and `ssh -R` tunnel. |
 
 No host permissions, no content scripts. The CSP adds only
 `'wasm-unsafe-eval'` for the bundled wasm; no remote code is loaded.

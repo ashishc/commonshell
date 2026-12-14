@@ -2,7 +2,7 @@
 // tests/tools.test.mjs checks this list matches the server.
 export const TOOLS = [
   ["browser_connect", "connect with this code (when not set in the config)"],
-  ["browser_start", "ask you for a tab; you pick one and click Allow"],
+  ["browser_start", "start a session in a new tab (or your active one)"],
   ["browser_navigate", "go to a URL"],
   ["browser_snapshot", "page text and elements, each with its .side locator (no picture)"],
   ["browser_locate", "check a .side locator matches exactly one element"],
@@ -10,7 +10,7 @@ export const TOOLS = [
   ["browser_type", "type into a field"],
   ["browser_press_key", "press a key"],
   ["browser_evaluate", "run JavaScript in the page"],
-  ["browser_cdp", "any DevTools command (beyond the safe ones: Full access)"],
+  ["browser_cdp", "any DevTools command in the tab"],
   ["browser_screenshot", "picture of the tab"],
   ["browser_record_start", "start a video of the tab"],
   ["browser_record_stop", "save the video"],
@@ -19,4 +19,4 @@ export const TOOLS = [
 ];
 
 // The one prompt to give an agent; {code} becomes the connection code.
-export const PROMPT = "Use my Chrome through Commonshell Browser Link. Add the MCP server `npx -y commonshell-browser-mcp` with env COMMONSHELL_BROWSER_CODE={code}, then open <my site URL>, explore it, and write and run tests for its main flows. I'll click Allow in Chrome.";
+export const PROMPT = "Use my Chrome through Commonshell Browser Link from a JavaScript script (Node 22+). I saved its client as ~/Downloads/commonshell-browser.mjs (ask me if it isn't there): `import { mcp } from \"<that path>\"; const b = await mcp(\"{code}\");`. Get the MCP tools and their inputs with `await b.tools()`, and perform each step with `await b.call(name, args)` (start with browser_start). Open <my site URL>, explore it, and write and run tests for its main flows.";

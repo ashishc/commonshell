@@ -20,13 +20,8 @@ export const EXTENSION_ID = "fgififcapjiaemdealhicdjabofplffh";
 
 export const CHROME = process.env.CS_CHROME ?? "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
 
-export async function launchChrome({ extensionDir, headless = true, env = process.env, nativeHost }) {
+export async function launchChrome({ extensionDir, headless = true, env = process.env }) {
   const profile = fs.mkdtempSync(path.join(os.tmpdir(), "cs-ext-test-"));
-  // The Commonshell helper ("Over SSH" → Connect), registered with this profile only.
-  if (nativeHost) {
-    const r = spawnSync(nativeHost, ["browser-link", "install"], { env: { ...process.env, COMMONSHELL_CHROME_NMH_DIR: path.join(profile, "NativeMessagingHosts") }, encoding: "utf8" });
-    if (r.status !== 0) throw new Error(`cs browser-link install: ${r.stderr || r.stdout}`);
-  }
   const args = [
     `--user-data-dir=${profile}`,
     "--no-first-run",

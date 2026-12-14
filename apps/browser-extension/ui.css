@@ -1,11 +1,35 @@
-:root { color-scheme: light dark; --accent: #7c3aed; --muted: #6b7280; --border: #d1d5db; }
+/* Commonshell colors (apps/desktop/src/index.css): a graphite panel with
+   slightly green-grey neutrals; trail gold for the active tab, focus and
+   "working"; dark ink for primary buttons. Light and dark follow the system. */
+:root {
+  color-scheme: light dark;
+  --canvas: #f4f5f4; --surface: #ffffff; --raised: #eef0ef;
+  --line: #e1e4e2; --line-strong: #cbd0cd;
+  --fg: #141917; --muted: #4b5450; --subtle: #656e6a;
+  --ink: #161c19; --ink-fg: #ffffff;
+  --accent: #b97f05; --accent-fg: #1a1404; --accent-ink: #875d00; --accent-soft: rgb(201 138 4 / 0.14);
+  --ok: #16784f; --ok-soft: rgb(22 120 79 / 0.12);
+  --danger: #b3322a; --danger-soft: rgb(204 65 55 / 0.1);
+  --border: var(--line);
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --canvas: #0d100f; --surface: #131715; --raised: #1b201e;
+    --line: #252b28; --line-strong: #353c39;
+    --fg: #e7ebe9; --muted: #9aa39f; --subtle: #69736e;
+    --ink: #e7ebe9; --ink-fg: #0d100f;
+    --accent: #f0b232; --accent-fg: #1a1404; --accent-ink: #f0b232; --accent-soft: rgb(240 178 50 / 0.14);
+    --ok: #3cc489; --ok-soft: rgb(60 196 137 / 0.14);
+    --danger: #f0695e; --danger-soft: rgb(240 105 94 / 0.12);
+  }
+}
 * { box-sizing: border-box; }
-body { font: 14px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; margin: 0; padding: 24px; }
+body { font: 14px/1.45 -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, "Segoe UI", sans-serif; margin: 0; padding: 24px; background: var(--surface); color: var(--fg); }
 main { max-width: 560px; margin: 0 auto; }
 h1 { font-size: 18px; margin: 0 0 12px; display: flex; align-items: center; gap: 8px; }
 h1 img { width: 24px; height: 24px; }
 .muted { color: var(--muted); font-size: 12px; }
-.error { color: #b91c1c; font-weight: 600; }
+.error { color: var(--danger); font-weight: 600; }
 ul.tabs { list-style: none; padding: 0; margin: 12px 0; border: 1px solid var(--border); border-radius: 8px; max-height: 320px; overflow: auto; }
 ul.tabs li { border-bottom: 1px solid var(--border); }
 ul.tabs li:last-child { border-bottom: 0; }
@@ -13,7 +37,10 @@ ul.tabs label { display: flex; gap: 10px; align-items: center; padding: 8px 10px
 ul.tabs .t { display: flex; flex-direction: column; min-width: 0; }
 ul.tabs .t span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .buttons { display: flex; gap: 8px; justify-content: flex-end; margin-top: 12px; }
-button { font: inherit; padding: 6px 16px; border-radius: 6px; border: 1px solid var(--border); background: transparent; cursor: pointer; }
-button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+button { font: inherit; padding: 6px 16px; border-radius: 6px; border: 1px solid var(--line-strong); background: transparent; color: inherit; cursor: pointer; }
+button:hover:not(:disabled) { background: var(--raised); }
+button.primary { background: var(--ink); border-color: var(--ink); color: var(--ink-fg); }
+button.primary:hover:not(:disabled) { background: var(--ink); opacity: .88; }
+button:focus-visible, input:focus-visible, textarea:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 button:disabled { opacity: .5; cursor: default; }
 [hidden] { display: none !important; }

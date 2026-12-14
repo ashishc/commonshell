@@ -11,6 +11,8 @@ OUT="$PWD/target/commonshell-browser-link-$VERSION.zip"
 STAGE=$(mktemp -d)
 trap 'rm -rf "$STAGE"' EXIT
 cp -R "$EXT/icons" "$EXT/pkg" "$STAGE/"
+mkdir -p "$STAGE/client"
+cp "$EXT/client/index.mjs" "$EXT/client/movie.mjs" "$EXT/client/server.mjs" "$STAGE/client/"
 cp "$EXT"/*.html "$EXT"/*.js "$EXT"/*.css "$STAGE/"
 node -e "const m=require('./$EXT/manifest.json'); delete m.key; require('fs').writeFileSync('$STAGE/manifest.json', JSON.stringify(m, null, 2)+'\n')"
 mkdir -p target && rm -f "$OUT"
