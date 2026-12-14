@@ -43,11 +43,11 @@ Package: `sh scripts/package-extension.sh` → `target/commonshell-browser-link-
 ## Store graphic assets
 
 - **Store icon:** `icons/icon-128.png` (128×128 PNG, already in package).
-- **Screenshots (required: at least 1, up to 5; 1280×800 or 640×400 PNG/JPEG, 24-bit no alpha):**
-  1. Approval page (`connect.html`) naming the requesting agent, tab picker, and Deny/Allow buttons.
-  2. Toolbar popup (`popup.html`) showing Ready state, connection mode selector, and connection code / MCP setup.
-  3. Approved tab mid-session showing Chrome's debugging banner, `TEST` badge, and live `.side` step pass/fail list in the popup.
-  4. Built-in `.side` step editor (`editor.html`) with pass/fail indicators and edit/download controls.
+- **Screenshots (required: at least 1, up to 5; 1280×800 PNG, 24-bit RGB no alpha — committed in `store-assets/`):**
+  1. `store-assets/01-approval-page.png` — Approval page (`connect.html`) naming the requesting agent, tab picker, and Deny/Allow buttons.
+  2. `store-assets/02-popup-ready.png` — Toolbar popup (`popup.html`) showing Ready state, connection mode selector, and connection code / MCP setup.
+  3. `store-assets/03-active-test-run.png` — Approved tab mid-session showing Chrome's debugging banner, `TEST` badge, and live `.side` step pass/fail list in the popup.
+  4. `store-assets/04-step-editor.png` — Built-in `.side` step editor (`editor.html`) with pass/fail indicators and edit/download controls.
 - **Small promo tile (440×280 PNG/JPEG, no alpha):** optional.
 - **Marquee promo tile (1400×560 PNG/JPEG, no alpha):** optional.
 
