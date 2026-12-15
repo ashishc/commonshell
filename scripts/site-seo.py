@@ -16,6 +16,8 @@ import xml.etree.ElementTree as ET
 SITE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "site")
 BASE = "https://commonshell.com"
 IMG = BASE + "/og/commonshell.png"
+# Cookieless Analite page-view tracker, on every page (the home page has it hand-written).
+TRACKER = '<script defer src="https://app.analite.dev/tracker.js" data-site-id="commonshell-dp"></script>'
 IMG_ALT = "Commonshell desktop app showing a coding agent session recalling earlier project learnings"
 ORG = {
     "@type": "Organization",
@@ -175,6 +177,7 @@ def head(p, desc):
         f'<meta name="twitter:image:alt" content="{a(p.get("image_alt", IMG_ALT))}">',
         '<script type="application/ld+json">' + json.dumps(ld, ensure_ascii=False) + "</script>",
         '<script type="application/ld+json">' + json.dumps(bc, ensure_ascii=False) + "</script>",
+        TRACKER,
     ]
     return "".join("  " + l + "\n" for l in lines)
 
@@ -352,6 +355,8 @@ def check():
         if desc in seen_descs:
             bad.append(f"{path}: duplicate description with {seen_descs[desc]}")
         seen_descs[desc] = path
+        if t.count(TRACKER) != 1:
+            bad.append(f"{path}: needs the Analite tracker (site commonshell-dp) exactly once")
         if canon != loc:
             bad.append(f"{path}: canonical {canon!r} != {loc}")
         if pg.headings.count(1) != 1:

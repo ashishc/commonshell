@@ -2,7 +2,8 @@
 """Side-file test for scripts/site-seo.py: an "unlisted" page (/muse/ since the
 repository went public) keeps noindex, nofollow when the heads are rewritten, and
 the check fails if it is put in the sitemap, loses noindex or is linked from
-another page. Run from anywhere: python3 -I scripts/site-seo.test.py
+another page, and every page must load the Analite tracker (site
+commonshell-dp). Run from anywhere: python3 -I scripts/site-seo.test.py
 """
 import contextlib, importlib.util, io, os, re, shutil, sys, tempfile
 
@@ -34,6 +35,8 @@ check(muse.get("unlisted") is True, "/muse/ is marked unlisted")
 check('content="noindex, nofollow"' in seo.head(muse, "d" * 60), "head() writes noindex, nofollow for an unlisted page")
 listed = next(p for p in seo.PAGES if not p.get("unlisted"))
 check('content="index, follow' in seo.head(listed, "d" * 60), "head() writes index, follow for a listed page")
+check(all(seo.head(p, "d" * 60).count('data-site-id="commonshell-dp"') == 1 for p in seo.PAGES),
+      "head() writes the cookieless Analite tracker (site commonshell-dp) on every subpage")
 
 real = os.path.join(HERE, "..", "site")
 ok, out = run_check(real)
@@ -97,6 +100,11 @@ with tempfile.TemporaryDirectory() as tmp:
     ok, out = run_check(site)
     check(not ok and "must not disallow unlisted /muse/" in out, "disallowing unlisted /muse/ in robots.txt fails the check")
     open(rb, "w").write(rb_orig)
+
+    open(home, "w").write(orig.replace(seo.TRACKER, ""))
+    ok, out = run_check(site)
+    check(not ok and "needs the Analite tracker" in out, "a page without the Analite tracker fails the check")
+    open(home, "w").write(orig)
 
     sm_orig = open(sm).read()
     open(sm, "w").write(sm_orig.replace("2026-12-11", "not-a-date", 1))
