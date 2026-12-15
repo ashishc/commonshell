@@ -119,6 +119,7 @@
     ]
   }
   </script>
+  <script defer src="https://app.analite.dev/tracker.js" data-site-id="commonshell-dp"></script>
 
   <style>
     :root {
@@ -522,6 +523,7 @@
         <ul>
           <li>Local-first: your learnings live on your computer, and you choose what syncs to your team, end-to-end encrypted; the relay can't read it. <a href="#security">How it is encrypted</a>.</li>
           <li>Tasks, learnings and project files are stored under <code>~/.commonshell</code>. Learnings are private until you join a team; personal tasks stay on your computer, and you can turn syncing off.</li>
+          <li>This website counts page views with <a href="https://analite.dev">Analite</a>, without cookies or any personal data: it records the page, referrer, country and browser type, never who you are.</li>
           <li>Usage counts (for example, how often the app opens) are off unless you turn them on, and never include prompts, code, or file and project names. Settings → About lists every event.</li>
           <li>Claude Code, Kiro or Antigravity runs under your own account; there is no Commonshell account. Agent tasks sign in with the login your agent already uses, your own Claude login for Claude Code or your Google account for Antigravity, so you don't need a separate Anthropic API key. If you add a key anyway, it is read from the environment or your system's keychain, never written to disk by the app, and never synced.</li>
         </ul>

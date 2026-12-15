@@ -11,7 +11,9 @@
 #   you care about"), links Ashish's LinkedIn once (on his name), GitHub for PRs;
 # - "bring your own coding agent" appears in the hero and how-it-works;
 # - Browser Link runs Selenium .side web tests remotely with live pass/fail;
-# - the copy is multi-platform (Mac, Windows, Linux), never "your Mac".
+# - the copy is multi-platform (Mac, Windows, Linux), never "your Mac";
+# - the page loads the cookieless Analite tracker (site commonshell-dp) and the
+#   privacy section says so.
 # The rendered page is checked by tests/commonshell/site-contact.side.
 # Usage: sh site/index.test.sh
 set -eu
@@ -337,6 +339,10 @@ check(hero_btns == [
     ("btn btn-ghost", "Download for Windows"),
     ("btn btn-ghost", "See how it works"),
 ], "hero action buttons: macOS primary, Windows and See how it works ghost")
+check(src.count('<script defer src="https://app.analite.dev/tracker.js" data-site-id="commonshell-dp"></script>') == 1,
+      "loads the Analite tracker once, site commonshell-dp")
+check(re.search(r"This website counts page views with <a[^>]*>Analite</a>, without cookies or any personal data", src) is not None,
+      "privacy section says the site counts page views without cookies or personal data")
 sys.exit(1 if fail else 0)
 PY
 echo "site/index.html: all checks passed"

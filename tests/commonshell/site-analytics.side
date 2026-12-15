@@ -1,0 +1,159 @@
+{
+  "id": "site-analytics",
+  "version": "2.0",
+  "name": "commonshell.com Analite tracker",
+  "url": "http://127.0.0.1:4317",
+  "urls": [
+    "http://127.0.0.1:4317"
+  ],
+  "plugins": [],
+  "suites": [],
+  "tests": [
+    {
+      "id": "an-1",
+      "name": "AN-1 desktop: every page loads the cookieless Analite tracker for commonshell-dp",
+      "commands": [
+        {
+          "command": "setWindowSize",
+          "target": "1280x900",
+          "value": "",
+          "comment": "case 1 home",
+          "id": "a00"
+        },
+        {
+          "command": "open",
+          "target": "/",
+          "value": "",
+          "comment": "",
+          "id": "a01"
+        },
+        {
+          "command": "executeScript",
+          "target": "var s=document.querySelectorAll('script[data-site-id]');if(s.length!==1)return 'tags '+s.length;var e=s[0];if(e.src!=='https://app.analite.dev/tracker.js')return 'src '+e.src;if(e.getAttribute('data-site-id')!=='commonshell-dp')return 'site '+e.getAttribute('data-site-id');if(!e.defer)return 'not defer';if(document.cookie!=='')return 'cookie '+document.cookie;return 'ok'",
+          "value": "r",
+          "comment": "",
+          "id": "a02"
+        },
+        {
+          "command": "assert",
+          "target": "r",
+          "value": "ok",
+          "comment": "",
+          "id": "a03"
+        },
+        {
+          "command": "assertText",
+          "target": "xpath=//section[@aria-labelledby='privacy-h']//li[starts-with(normalize-space(.),'This website')]",
+          "value": "This website counts page views with Analite, without cookies or any personal data: it records the page, referrer, country and browser type, never who you are.",
+          "comment": "case 2 privacy copy",
+          "id": "a04"
+        },
+        {
+          "command": "open",
+          "target": "/research/",
+          "value": "",
+          "comment": "case 3 /research/",
+          "id": "a05"
+        },
+        {
+          "command": "executeScript",
+          "target": "var s=document.querySelectorAll('script[data-site-id]');if(s.length!==1)return 'tags '+s.length;var e=s[0];if(e.src!=='https://app.analite.dev/tracker.js')return 'src '+e.src;if(e.getAttribute('data-site-id')!=='commonshell-dp')return 'site '+e.getAttribute('data-site-id');if(!e.defer)return 'not defer';return 'ok'",
+          "value": "r",
+          "comment": "",
+          "id": "a06"
+        },
+        {
+          "command": "assert",
+          "target": "r",
+          "value": "ok",
+          "comment": "",
+          "id": "a07"
+        },
+        {
+          "command": "open",
+          "target": "/research/test-tokens/",
+          "value": "",
+          "comment": "case 3 /research/test-tokens/",
+          "id": "a08"
+        },
+        {
+          "command": "executeScript",
+          "target": "var s=document.querySelectorAll('script[data-site-id]');if(s.length!==1)return 'tags '+s.length;var e=s[0];if(e.src!=='https://app.analite.dev/tracker.js')return 'src '+e.src;if(e.getAttribute('data-site-id')!=='commonshell-dp')return 'site '+e.getAttribute('data-site-id');if(!e.defer)return 'not defer';return 'ok'",
+          "value": "r",
+          "comment": "",
+          "id": "a09"
+        },
+        {
+          "command": "assert",
+          "target": "r",
+          "value": "ok",
+          "comment": "",
+          "id": "a10"
+        },
+        {
+          "command": "open",
+          "target": "/research/memory-for-agents/",
+          "value": "",
+          "comment": "case 3 /research/memory-for-agents/",
+          "id": "a11"
+        },
+        {
+          "command": "executeScript",
+          "target": "var s=document.querySelectorAll('script[data-site-id]');if(s.length!==1)return 'tags '+s.length;var e=s[0];if(e.src!=='https://app.analite.dev/tracker.js')return 'src '+e.src;if(e.getAttribute('data-site-id')!=='commonshell-dp')return 'site '+e.getAttribute('data-site-id');if(!e.defer)return 'not defer';return 'ok'",
+          "value": "r",
+          "comment": "",
+          "id": "a12"
+        },
+        {
+          "command": "assert",
+          "target": "r",
+          "value": "ok",
+          "comment": "",
+          "id": "a13"
+        },
+        {
+          "command": "open",
+          "target": "/docs/mcp/",
+          "value": "",
+          "comment": "case 3 /docs/mcp/",
+          "id": "a14"
+        },
+        {
+          "command": "executeScript",
+          "target": "var s=document.querySelectorAll('script[data-site-id]');if(s.length!==1)return 'tags '+s.length;var e=s[0];if(e.src!=='https://app.analite.dev/tracker.js')return 'src '+e.src;if(e.getAttribute('data-site-id')!=='commonshell-dp')return 'site '+e.getAttribute('data-site-id');if(!e.defer)return 'not defer';return 'ok'",
+          "value": "r",
+          "comment": "",
+          "id": "a15"
+        },
+        {
+          "command": "assert",
+          "target": "r",
+          "value": "ok",
+          "comment": "",
+          "id": "a16"
+        },
+        {
+          "command": "open",
+          "target": "/browser-link/privacy/",
+          "value": "",
+          "comment": "case 3 /browser-link/privacy/",
+          "id": "a17"
+        },
+        {
+          "command": "executeScript",
+          "target": "var s=document.querySelectorAll('script[data-site-id]');if(s.length!==1)return 'tags '+s.length;var e=s[0];if(e.src!=='https://app.analite.dev/tracker.js')return 'src '+e.src;if(e.getAttribute('data-site-id')!=='commonshell-dp')return 'site '+e.getAttribute('data-site-id');if(!e.defer)return 'not defer';return 'ok'",
+          "value": "r",
+          "comment": "",
+          "id": "a18"
+        },
+        {
+          "command": "assert",
+          "target": "r",
+          "value": "ok",
+          "comment": "",
+          "id": "a19"
+        }
+      ]
+    }
+  ]
+}
