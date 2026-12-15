@@ -339,7 +339,7 @@ check(hero_btns == [
     ("btn btn-ghost", "Download for Windows"),
     ("btn btn-ghost", "See how it works"),
 ], "hero action buttons: macOS primary, Windows and See how it works ghost")
-check(src.count('<script defer src="https://app.analite.dev/tracker.js" data-site-id="commonshell-dp"></script>') == 1,
+check(src.count('<script id="analite-script" defer src="https://app.analite.dev/tracker.js" data-site-id="commonshell-dp"></script>') == 1,
       "loads the Analite tracker once, site commonshell-dp")
 check(re.search(r"This website counts page views with <a[^>]*>Analite</a>, without cookies or any personal data", src) is not None,
       "privacy section says the site counts page views without cookies or personal data")
