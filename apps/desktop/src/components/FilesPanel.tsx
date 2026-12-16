@@ -189,7 +189,12 @@ export function FilesPanel(props: {
   const [searchError, setSearchError] = useState<string | null>(null);
   const [searching, setSearching] = useState(false);
   const searchRequest = useRef(0);
-  useEffect(() => keep("cs.files.contents", contents), [contents]);
+  // Kept when the person picks it, never on mount: a mount write puts back a
+  // value someone just cleared (another tab, or a test resetting storage).
+  const pickContents = (c: boolean) => {
+    setContents(c);
+    keep("cs.files.contents", c);
+  };
   useEffect(() => {
     const mine = ++searchRequest.current;
     if (!query.trim()) {
@@ -492,7 +497,7 @@ export function FilesPanel(props: {
                 [true, "Contents"],
               ] as const
             ).map(([c, label]) => (
-              <Segment key={label} phone={phone} on={contents === c} testid={`search-${c ? "contents" : "names"}`} onClick={() => setContents(c)}>
+              <Segment key={label} phone={phone} on={contents === c} testid={`search-${c ? "contents" : "names"}`} onClick={() => pickContents(c)}>
                 {label}
               </Segment>
             ))}

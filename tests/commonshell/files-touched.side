@@ -542,6 +542,41 @@
           "value": ""
         }
       ]
+    },
+    {
+      "name": "FT-13: opening the panel doesn't write the search mode",
+      "commands": [
+        {
+          "command": "open",
+          "target": "/tests/harness/phone.html",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "localStorage.clear(); localStorage.setItem('cs.phone.view','files');",
+          "value": ""
+        },
+        {
+          "command": "open",
+          "target": "/tests/harness/phone.html",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=tree-row]",
+          "value": "10000"
+        },
+        {
+          "command": "executeScript",
+          "target": "return String(localStorage.getItem('cs.files.contents'))",
+          "value": "mode"
+        },
+        {
+          "command": "assert",
+          "target": "mode",
+          "value": "null"
+        }
+      ]
     }
   ]
 }
