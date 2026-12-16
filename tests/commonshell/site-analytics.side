@@ -152,6 +152,20 @@
           "value": "ok",
           "comment": "",
           "id": "a19"
+        },
+        {
+          "id": "an-4a",
+          "comment": "case 4 Browser Link privacy page says this page counts views",
+          "command": "open",
+          "target": "/browser-link/privacy/",
+          "value": ""
+        },
+        {
+          "id": "an-4b",
+          "comment": "",
+          "command": "assertElementPresent",
+          "target": "xpath=//li[starts-with(normalize-space(.),'This web page (not the extension):') and contains(normalize-space(.),'This web page counts views with Analite, without cookies')]",
+          "value": ""
         }
       ]
     }

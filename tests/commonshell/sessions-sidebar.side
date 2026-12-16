@@ -13,7 +13,7 @@
         },
         {
           "command": "executeScript",
-          "target": "localStorage.clear();",
+          "target": "localStorage.clear(); Storage.prototype.setItem = () => {};",
           "value": ""
         },
         {
@@ -233,7 +233,7 @@
         },
         {
           "command": "executeScript",
-          "target": "localStorage.clear();",
+          "target": "localStorage.clear(); Storage.prototype.setItem = () => {};",
           "value": ""
         },
         {
@@ -363,7 +363,7 @@
         },
         {
           "command": "executeScript",
-          "target": "localStorage.clear();",
+          "target": "localStorage.clear(); Storage.prototype.setItem = () => {};",
           "value": ""
         },
         {
@@ -488,7 +488,7 @@
         },
         {
           "command": "executeScript",
-          "target": "localStorage.clear();",
+          "target": "localStorage.clear(); Storage.prototype.setItem = () => {};",
           "value": ""
         },
         {

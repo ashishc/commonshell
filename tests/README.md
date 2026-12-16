@@ -76,6 +76,12 @@ Don't write a whole `.side` file in one go.
 3. Then add the steps to the `.side` file, and a runner (or a line in
    `scripts/test-all.sh`) so the suite runs it.
 
+To start a harness test from empty storage, open the page, run
+`localStorage.clear(); Storage.prototype.setItem = () => {};` in one `executeScript`,
+then open the page again. A bare `localStorage.clear()` is not enough: the page's own
+effects (a lazily mounted panel saving its settings) can write the last test's state
+back after the clear, which made `files-touched` FT-5 search file contents on slow CI.
+
 ## Known gaps
 
 - Nothing in the suite is marked known-failing. `scripts/test-all.sh` still has a

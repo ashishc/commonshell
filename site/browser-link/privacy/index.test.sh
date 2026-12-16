@@ -100,6 +100,8 @@ false = re.compile(r"no " + r"server|straight (to|between)|no commonshell " + r"
 check(not false.search(ws), "no false privacy claim")
 check(not re.search(r"sovrn|openaloud", ws, re.I), "no Sovrn or OpenAloud mentions")
 
+# The page loads the cookieless Analite tracker (site commonshell-dp), so it must say so.
+check("This web page counts views with Analite, without cookies" in src, "says how this web page counts views")
 sys.exit(1 if fail else 0)
 PY
 echo "site/browser-link/privacy/index.html: all checks passed"

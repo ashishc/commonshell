@@ -38,6 +38,7 @@ check('content="index, follow' in seo.head(listed, "d" * 60), "head() writes ind
 check(all(seo.head(p, "d" * 60).count('data-site-id="commonshell-dp"') == 1 for p in seo.PAGES),
       "head() writes the cookieless Analite tracker (site commonshell-dp) on every subpage")
 
+check('id="analite-script"' in seo.TRACKER, "TRACKER has id=\"analite-script\" (tracker.js reads its config only from that element)")
 real = os.path.join(HERE, "..", "site")
 ok, out = run_check(real)
 check(ok, "the real site passes the check" + ("" if ok else ": " + out.strip()))
