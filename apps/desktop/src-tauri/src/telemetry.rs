@@ -62,7 +62,7 @@ mod tests {
 }
 
 const ENDPOINT: &str = "https://app.analite.dev/collect/batch";
-const SITE: &str = "pathfinder-desktop";
+const SITE: &str = "commonshell-desktop";
 /// Most events in one request (the collector's limit).
 const BATCH: usize = 50;
 const EVERY: Duration = Duration::from_secs(5 * 60);
@@ -243,7 +243,7 @@ mod send_tests {
         let sent = bodies.lock().unwrap();
         assert_eq!(sent.len(), 1, "one request for three events");
         let body = &sent[0];
-        assert_eq!(body["sid"], "pathfinder-desktop");
+        assert_eq!(body["sid"], "commonshell-desktop");
         let hits = body["hits"].as_array().unwrap();
         let names: Vec<&str> = hits.iter().map(|h| h["e"].as_str().unwrap()).collect();
         assert_eq!(names, ["app_opened", "learning_recorded", "turn_finished"]);
@@ -282,6 +282,6 @@ mod send_tests {
     #[test]
     fn the_real_endpoint_and_site_are_the_ones_the_collector_expects() {
         assert_eq!(ENDPOINT, "https://app.analite.dev/collect/batch");
-        assert_eq!(SITE, "pathfinder-desktop");
+        assert_eq!(SITE, "commonshell-desktop");
     }
 }
