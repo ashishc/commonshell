@@ -11,7 +11,7 @@
 // (App.tsx), so their counts carry `android` or `ios` instead of `pwa`.
 
 const ENDPOINT = "https://app.analite.dev/collect/batch";
-const SITE_ID = "pathfinder-pwa";
+const SITE_ID = "commonshell-pwa";
 const FLUSH_AFTER_MS = 5_000;
 const MAX_QUEUED = 50;
 const LOCAL = /^(localhost|127\.\d+\.\d+\.\d+|\[::1\])$/;
