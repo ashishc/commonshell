@@ -102,6 +102,9 @@ check(not re.search(r"sovrn|openaloud", ws, re.I), "no Sovrn or OpenAloud mentio
 
 # The page loads the cookieless Analite tracker (site commonshell-dp), so it must say so.
 check("This web page counts views with Analite, without cookies" in src, "says how this web page counts views")
+check("local storage or any ID" not in src, "no longer claims the page uses no local storage or ID")
+check("keeps a random ID in your browser's local storage for commonshell.com, made from nothing about you and replaced every 90 days" in src,
+      "says what the anonymous visitor ID is and how long it lasts")
 sys.exit(1 if fail else 0)
 PY
 echo "site/browser-link/privacy/index.html: all checks passed"
