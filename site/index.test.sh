@@ -343,6 +343,10 @@ check(src.count('<script id="analite-script" defer src="https://app.analite.dev/
       "loads the Analite tracker once, site commonshell-dp")
 check(re.search(r"This website counts page views with <a[^>]*>Analite</a>, without cookies or any personal data", src) is not None,
       "privacy section says the site counts page views without cookies or personal data")
+check(src.count('<script defer src="/analite-uid.js"></script><script id="analite-script"') == 1,
+      "loads analite-uid.js just before the tracker")
+check("keeps a random ID in your browser's local storage, made from nothing about you and replaced every 90 days. It is never set if your browser sends Global Privacy Control or Do Not Track" in src,
+      "privacy section says what the anonymous visitor ID is, how long it lasts and how to avoid it")
 sys.exit(1 if fail else 0)
 PY
 echo "site/index.html: all checks passed"

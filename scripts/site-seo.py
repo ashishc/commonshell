@@ -17,7 +17,10 @@ SITE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "site")
 BASE = "https://commonshell.com"
 IMG = BASE + "/og/commonshell.png"
 # Cookieless Analite page-view tracker, on every page (the home page has it hand-written).
-TRACKER = '<script id="analite-script" defer src="https://app.analite.dev/tracker.js" data-site-id="commonshell-dp"></script>'
+# analite-uid.js runs first: it adds an anonymous random uid (localStorage, 90 days, none
+# under Global Privacy Control / Do Not Track) so Analite can count unique and returning visitors.
+UID_SCRIPT = '<script defer src="/analite-uid.js"></script>'
+TRACKER = UID_SCRIPT + '<script id="analite-script" defer src="https://app.analite.dev/tracker.js" data-site-id="commonshell-dp"></script>'
 IMG_ALT = "Commonshell desktop app showing a coding agent session recalling earlier project learnings"
 ORG = {
     "@type": "Organization",
