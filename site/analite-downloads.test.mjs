@@ -1,4 +1,4 @@
-// Tests for analite-downloads.js: a click on a Mac or Windows download link on commonshell.com
+// Tests for analite-downloads.js: a click on a Mac, Windows or Linux download link on commonshell.com
 // sends the Analite event download_click with {platform, place}, through tracker.js's
 // trackEvent (the /collect request), so analite-uid.js puts the anonymous uid on it; no uid
 // under Global Privacy Control / Do Not Track, no cookie.
@@ -14,6 +14,7 @@ const UID = readFileSync(new URL("./analite-uid.js", import.meta.url), "utf8");
 const INDEX = readFileSync(new URL("./index.html", import.meta.url), "utf8");
 const MAC = "https://dl.commonshell.com/mac/Commonshell_0.1.4_universal.dmg";
 const WIN = "https://dl.commonshell.com/windows/Commonshell_0.1.4_x64-setup.exe";
+const LINUX = "https://github.com/ashishc/commonshell/blob/main/docs/reference.md#install-linux";
 
 /** A minimal element: tag, attributes, parent; closest() understands the selectors the script uses. */
 function el(tag, attrs = {}, parent = null) {
@@ -39,6 +40,9 @@ function layout() {
     installWin: el("a", { href: WIN }, install),
     finalMac: el("a", { href: MAC }, final),
     finalWin: el("a", { href: WIN }, final),
+    heroLinux: el("a", { href: LINUX }, hero),
+    installLinux: el("a", { href: LINUX }, install),
+    otherDoc: el("a", { href: "https://github.com/ashishc/commonshell/blob/main/docs/reference.md" }, install),
     howLink: el("a", { href: "https://commonshell.com/#how" }, hero),
     research: el("a", { href: "https://commonshell.com/research/" }, final),
     linuxDoc: el("a", { href: "https://dl.commonshell.com/linux/x.AppImage" }, install),
@@ -81,11 +85,12 @@ const parsed = (url) => {
   return { e: q.get("e"), sid: q.get("sid"), ep: q.get("ep") && JSON.parse(q.get("ep")), uid: q.get("uid") };
 };
 
-test("each Mac / Windows download link sends download_click with platform and place, plus a uid", () => {
+test("each Mac / Windows / Linux download link sends download_click with platform and place, plus a uid", () => {
   const l = layout();
   const cases = [
     [l.heroMac, "mac", "hero"], [l.heroWin, "windows", "hero"], [l.installWin, "windows", "install"],
     [l.finalMac, "mac", "final"], [l.finalWin, "windows", "final"],
+    [l.heroLinux, "linux", "hero"], [l.installLinux, "linux", "install"],
   ];
   const p = page();
   for (const [a] of cases) p.fire("click", a);
@@ -123,7 +128,7 @@ test("middle click counts; right click (auxclick button 2) does not", () => {
 test("other links and non-links send nothing", () => {
   const l = layout();
   const p = page();
-  for (const t of [l.howLink, l.research, l.linuxDoc, el("p"), null]) p.fire("click", t);
+  for (const t of [l.howLink, l.research, l.linuxDoc, l.otherDoc, el("p"), null]) p.fire("click", t);
   assert.deepEqual(p.opened, []);
 });
 
@@ -146,10 +151,11 @@ test("tracker not loaded or not initialised: no error, the download is not block
   }
 });
 
-test("index.html loads analite-downloads.js after analite-uid.js, and every download link is mac or windows", () => {
+test("index.html loads analite-downloads.js after analite-uid.js, and every download link is mac, windows or the Linux guide", () => {
   assert.equal(INDEX.split('<script defer src="/analite-downloads.js"></script>').length - 1, 1, "loaded once");
   assert.ok(INDEX.indexOf("/analite-uid.js") < INDEX.indexOf("/analite-downloads.js"), "after analite-uid.js");
   const links = [...INDEX.matchAll(/<a [^>]*href="(https:\/\/dl\.commonshell\.com\/[^"]+)"/g)].map((m) => m[1]);
   assert.ok(links.length >= 5, `found ${links.length} download links`);
   for (const h of links) assert.match(h, /^https:\/\/dl\.commonshell\.com\/(mac|windows)\//);
+  assert.ok(INDEX.split(`href="${LINUX}"`).length - 1 >= 2, "Linux guide linked from hero and install");
 });

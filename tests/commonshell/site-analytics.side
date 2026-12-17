@@ -219,7 +219,7 @@
     },
     {
       "id": "an-dl",
-      "name": "AN-DL: Mac and Windows download clicks send the download_click event with platform and place",
+      "name": "AN-DL: Mac, Windows and Linux download clicks send the download_click event with platform and place",
       "commands": [
         {
           "id": "d00",
@@ -238,7 +238,7 @@
         {
           "id": "d02",
           "command": "executeScript",
-          "target": "window.__dl=[];window.analite.trackEvent=function(n,o){window.__dl.push(n+':'+o.props.platform+'/'+o.props.place)};window.addEventListener('click',function(e){e.preventDefault()});document.querySelectorAll('a[href^=\"https://dl.commonshell.com/\"]').forEach(function(a){a.click()});document.querySelector('a[href=\"#how\"]').click();document.querySelector('a[href=\"/research/\"]').click();return window.__dl.join(',')",
+          "target": "window.__dl=[];window.analite.trackEvent=function(n,o){window.__dl.push(n+':'+o.props.platform+'/'+o.props.place)};window.addEventListener('click',function(e){e.preventDefault()});document.querySelectorAll('a[href^=\"https://dl.commonshell.com/\"], a[href$=\"#install-linux\"]').forEach(function(a){a.click()});document.querySelector('a[href=\"#how\"]').click();document.querySelector('a[href=\"/research/\"]').click();return window.__dl.join(',')",
           "value": "r2",
           "comment": "record trackEvent, block downloads, click every dl link then two others"
         },
@@ -246,7 +246,7 @@
           "id": "d03",
           "command": "assert",
           "target": "r2",
-          "value": "download_click:mac/hero,download_click:windows/hero,download_click:windows/install,download_click:mac/final,download_click:windows/final",
+          "value": "download_click:mac/hero,download_click:windows/hero,download_click:linux/hero,download_click:windows/install,download_click:linux/install,download_click:mac/final,download_click:windows/final",
           "comment": ""
         },
         {
@@ -266,7 +266,7 @@
         {
           "id": "d06",
           "command": "executeScript",
-          "target": "return window.__dl.length+' '+window.__dl[5]+' '+location.pathname",
+          "target": "return window.__dl.length+' '+window.__dl[7]+' '+location.pathname",
           "value": "r3",
           "comment": ""
         },
@@ -274,7 +274,35 @@
           "id": "d07",
           "command": "assert",
           "target": "r3",
-          "value": "6 download_click:windows/final /",
+          "value": "8 download_click:windows/final /",
+          "comment": ""
+        },
+        {
+          "id": "dl-l1",
+          "command": "executeScript",
+          "target": "document.querySelector('.platforms-line a[href$=\"#install-linux\"]').scrollIntoView({block:'center',behavior:'instant'})",
+          "value": "",
+          "comment": "case 9"
+        },
+        {
+          "id": "dl-l2",
+          "command": "click",
+          "target": "linkText=build from source",
+          "value": "",
+          "comment": ""
+        },
+        {
+          "id": "dl-l3",
+          "command": "executeScript",
+          "target": "return window.__dl.length+' '+window.__dl[8]+' '+location.pathname",
+          "value": "r4",
+          "comment": ""
+        },
+        {
+          "id": "dl-l4",
+          "command": "assert",
+          "target": "r4",
+          "value": "9 download_click:linux/hero /",
           "comment": ""
         }
       ]
