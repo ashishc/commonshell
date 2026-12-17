@@ -345,3 +345,27 @@ fn antigravity_in_a_shell_tab_is_a_chat() {
     assert!(info().cli_agent.is_some(), "agy quit");
     m.shutdown();
 }
+
+/// Codex in chat mode, through `cs codex-acp` and Codex's app server. Build
+/// `cs` first (`cargo build -p cs-cli`); CS_CODEX_TEST_MODEL picks a model
+/// that works for this account (the person's default may be throttled).
+#[test]
+#[ignore = "needs codex, its login, and target/debug/cs"]
+fn codex_chat_asks_and_shows_tools() {
+    let (state, work) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let work_path = work.path().canonicalize().unwrap();
+    let m = manager(state.path());
+    m.set_cs(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/debug/cs"));
+    if let Ok(model) = std::env::var("CS_CODEX_TEST_MODEL") {
+        let mut settings = m.settings();
+        let mut codex = cs_session::engines::find(&[], "codex").unwrap();
+        codex.acp.extend(["-c".to_string(), format!("model=\"{model}\"")]);
+        settings.engines = vec![codex];
+        m.set_settings(settings).unwrap();
+    }
+    m.trust_folder(&work_path.to_string_lossy()).unwrap();
+    let s = m.create_engine(Some(work_path.to_string_lossy().into()), "codex").unwrap();
+    m.ensure(&s.id).unwrap();
+    let log = run_turn(&m, &s.id);
+    check(&log, &work_path);
+}

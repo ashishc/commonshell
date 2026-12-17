@@ -21,6 +21,7 @@ fn cs_bin() -> PathBuf {
 
 /// Write the agent session config and register it with the session manager.
 pub fn brief_agent(manager: &Manager) {
+    manager.set_cs(cs_bin());
     // Settings that save tokens, for Claude tabs that aren't agent sessions
     // (agent sessions get them in their own settings file, below).
     match Config::load().and_then(|c| stack::token_settings_file(&c)) {

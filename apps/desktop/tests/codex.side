@@ -1,0 +1,203 @@
+{
+  "id": "codex",
+  "version": "2.0",
+  "name": "codex",
+  "url": "http://127.0.0.1:4891",
+  "tests": [
+    {
+      "name": "CODEX-1 a Codex chat tab answers",
+      "commands": [
+        {
+          "command": "setWindowSize",
+          "target": "1100x800",
+          "value": ""
+        },
+        {
+          "command": "open",
+          "target": "/",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=agent-menu]",
+          "value": "30000"
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=agent-menu]",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=engine-codex]",
+          "value": "10000"
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=engine-codex]",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=session-active] [data-testid=chat-input]",
+          "value": "60000"
+        },
+        {
+          "command": "type",
+          "target": "css=[data-testid=session-active] [data-testid=chat-input]",
+          "value": "Reply with just the word PONG."
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=session-active] [data-testid=chat-send]:not([disabled])",
+          "value": "120000"
+        },
+        {
+          "command": "sendKeys",
+          "target": "css=[data-testid=session-active] [data-testid=chat-input]",
+          "value": "${KEY_ENTER}"
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "xpath=//*[@data-testid='session-active']//*[@data-testid='chat-reply'][contains(., 'PONG')]",
+          "value": "180000"
+        }
+      ]
+    },
+    {
+      "name": "CODEX-2 Codex approvals become permission cards",
+      "commands": [
+        {
+          "command": "setWindowSize",
+          "target": "1100x800",
+          "value": ""
+        },
+        {
+          "command": "open",
+          "target": "/",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=session-tab-0]",
+          "value": "30000"
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=session-tab-0]",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=session-active] [data-testid=chat-input]",
+          "value": "60000"
+        },
+        {
+          "command": "type",
+          "target": "css=[data-testid=session-active] [data-testid=chat-input]",
+          "value": "Run the shell command `touch made-by-codex` and then say done."
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=session-active] [data-testid=chat-send]:not([disabled])",
+          "value": "120000"
+        },
+        {
+          "command": "sendKeys",
+          "target": "css=[data-testid=session-active] [data-testid=chat-input]",
+          "value": "${KEY_ENTER}"
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "xpath=//*[@data-testid='session-active']//*[@data-testid='permission'][contains(., 'made-by-codex')]",
+          "value": "180000"
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=session-active] [data-testid=permission-allow]",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "xpath=//*[@data-testid='session-active']//*[@data-testid='permission-answered'][contains(., 'Allowed: run a command')]",
+          "value": "30000"
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "xpath=(//*[@data-testid='session-active']//*[@data-testid='chat-reply'])[last()][contains(translate(., 'DONE', 'done'), 'done')]",
+          "value": "180000"
+        }
+      ]
+    },
+    {
+      "name": "CODEX-3 a Codex terminal tab runs the Codex UI",
+      "commands": [
+        {
+          "command": "setWindowSize",
+          "target": "1100x800",
+          "value": ""
+        },
+        {
+          "command": "open",
+          "target": "/",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=session-tab-0]",
+          "value": "30000"
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=view-settings]",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=mode-terminal]",
+          "value": ""
+        },
+        {
+          "command": "click",
+          "target": "css=label:has([data-testid=mode-terminal])",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=mode-terminal]:checked",
+          "value": ""
+        },
+        {
+          "command": "waitForElementNotPresent",
+          "target": "css=[data-testid=mode-switching]",
+          "value": "90000"
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=settings-close]",
+          "value": ""
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=session-tab-0]",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=session-active] [data-testid=terminal]",
+          "value": "30000"
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "xpath=//*[@data-testid='session-active']//*[contains(@class,'xterm-rows')][contains(., 'OpenAI Codex')]",
+          "value": "60000"
+        },
+        {
+          "command": "assertElementNotPresent",
+          "target": "css=[data-testid=session-active] [data-testid=terminal-restart]",
+          "value": ""
+        }
+      ]
+    }
+  ]
+}

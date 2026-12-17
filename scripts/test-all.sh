@@ -65,6 +65,7 @@ add() { case "$1" in *"$only"*) echo "$1|$2" >> "$list" ;; esac; }
 # The longest first, so the pool stays full (the opt-in ones are the longest).
 [ -n "$ios" ] && add appium-ios "sh scripts/test-appium-ios.sh"
 [ -n "$agents" ] && add mode-switch "sh scripts/test-mode-switch-ui.sh"
+[ -n "$agents" ] && add codex "sh scripts/test-codex-ui.sh"
 [ -n "$android" ] && add appium-android "sh scripts/test-appium-android.sh"
 [ -n "$network" ] && { add team "sh scripts/test-team-ui.sh"; add pwa-pairing "sh scripts/test-pwa.sh"; add remote-browser "sh scripts/test-remote.sh"; }
 add microbrowser "sh scripts/test-microbrowser-ui.sh"
