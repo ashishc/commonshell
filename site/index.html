@@ -120,6 +120,7 @@
   }
   </script>
   <script defer src="/analite-uid.js"></script><script id="analite-script" defer src="https://app.analite.dev/tracker.js" data-site-id="commonshell-dp"></script>
+  <script defer src="/download-events.js"></script>
 
   <style>
     :root {
@@ -376,11 +377,11 @@
       <h1>Stop re-explaining your project to your coding agent.</h1>
       <p class="lead">Commonshell is an open-source desktop app for Mac, Windows and Linux that gives your coding agent a memory you own. It remembers what worked, what failed and why, so the next session starts with the fix, not the bug. Switch agents, say to Antigravity, and your memory comes with you.</p>
       <div class="actions">
-        <a class="btn btn-primary" href="https://dl.commonshell.com/mac/Commonshell_0.1.4_universal.dmg">Download for macOS</a>
-        <a class="btn btn-ghost" href="https://dl.commonshell.com/windows/Commonshell_0.1.4_x64-setup.exe">Download for Windows</a>
+        <a class="btn btn-primary" data-download="mac" href="https://dl.commonshell.com/mac/Commonshell_0.1.4_universal.dmg">Download for macOS</a>
+        <a class="btn btn-ghost" data-download="windows" href="https://dl.commonshell.com/windows/Commonshell_0.1.4_x64-setup.exe">Download for Windows</a>
         <a class="btn btn-ghost" href="#how">See how it works</a>
       </div>
-      <p class="note note-gap platforms-line">Free preview 0.1.4 · <strong>macOS 13+</strong> · <strong>Windows 10 and 11</strong> (early build) · <strong>Linux</strong> (<a href="https://github.com/ashishc/commonshell/blob/main/docs/reference.md#install-linux">build from source</a>) · <a href="#install">How to install</a></p>
+      <p class="note note-gap platforms-line">Free preview 0.1.4 · <strong>macOS 13+</strong> · <strong>Windows 10 and 11</strong> (early build) · <strong>Linux</strong> (<a data-download="linux" href="https://github.com/ashishc/commonshell/blob/main/docs/reference.md#install-linux">build from source</a>) · <a href="#install">How to install</a></p>
 
       <figure class="hero-shots">
         <div class="mac-wrap">
@@ -523,7 +524,7 @@
         <ul>
           <li>Local-first: your learnings live on your computer, and you choose what syncs to your team, end-to-end encrypted; the relay can't read it. <a href="#security">How it is encrypted</a>.</li>
           <li>Tasks, learnings and project files are stored under <code>~/.commonshell</code>. Learnings are private until you join a team; personal tasks stay on your computer, and you can turn syncing off.</li>
-          <li>This website counts page views with <a href="https://analite.dev">Analite</a>, without cookies or any personal data: it records the page, referrer, country and browser type, never who you are. To tell new visitors from returning ones, it keeps a random ID in your browser's local storage, made from nothing about you and replaced every 90 days. It is never set if your browser sends Global Privacy Control or Do Not Track, and clearing this site's data removes it.</li>
+          <li>This website counts page views with <a href="https://analite.dev">Analite</a>, without cookies or any personal data: it records the page, referrer, country and browser type, never who you are. To tell new visitors from returning ones, it keeps a random ID in your browser's local storage, made from nothing about you and replaced every 90 days. It is never set if your browser sends Global Privacy Control or Do Not Track, and clearing this site's data removes it. It also counts clicks on the download links for Mac, Windows and Linux, recording only which platform, and doesn't count them at all under Global Privacy Control or Do Not Track.</li>
           <li>Usage counts (for example, how often the app opens) are off unless you turn them on, and never include prompts, code, or file and project names. Settings → About lists every event.</li>
           <li>Claude Code, Kiro or Antigravity runs under your own account; there is no Commonshell account. Agent tasks sign in with the login your agent already uses, your own Claude login for Claude Code or your Google account for Antigravity, so you don't need a separate Anthropic API key. If you add a key anyway, it is read from the environment or your system's keychain, never written to disk by the app, and never synced.</li>
         </ul>
@@ -567,12 +568,12 @@
       <div class="install-alt">
         <div>
           <h3>Windows (early build)</h3>
-          <p>Run <a href="https://dl.commonshell.com/windows/Commonshell_0.1.4_x64-setup.exe">Commonshell_0.1.4_x64-setup.exe</a>. It installs for your user only, with no admin rights needed. The installer isn't code-signed yet, so Windows SmartScreen may warn you: click More info, then Run anyway.</p>
+          <p>Run <a data-download="windows" href="https://dl.commonshell.com/windows/Commonshell_0.1.4_x64-setup.exe">Commonshell_0.1.4_x64-setup.exe</a>. It installs for your user only, with no admin rights needed. The installer isn't code-signed yet, so Windows SmartScreen may warn you: click More info, then Run anyway.</p>
           <p class="note">SHA-256: <code class="hash">16a2e78155b530c737ca5a827a6a59b37f4682c3aae4b004eb29982daac6f6df</code></p>
         </div>
         <div>
           <h3>Linux</h3>
-          <p>Build the <code>.deb</code> or AppImage from source for x86_64 or aarch64, then install the <code>.deb</code> with apt or run the AppImage. <a href="https://github.com/ashishc/commonshell/blob/main/docs/reference.md#install-linux">Linux install guide on GitHub</a>.</p>
+          <p>Build the <code>.deb</code> or AppImage from source for x86_64 or aarch64, then install the <code>.deb</code> with apt or run the AppImage. <a data-download="linux" href="https://github.com/ashishc/commonshell/blob/main/docs/reference.md#install-linux">Linux install guide on GitHub</a>.</p>
         </div>
       </div>
     </section>
@@ -623,8 +624,8 @@
       <h2 id="final-h">Start your next session with what the last one learned.</h2>
       <p class="sub">Free and open source for Mac, Windows and Linux (Linux built from source). Bring Claude Code, Kiro or Antigravity, with your own account. Our research publishes the method and the results, including the ones that show no gain so far.</p>
       <div class="actions" id="final-actions">
-        <a class="btn btn-primary" data-os="mac" href="https://dl.commonshell.com/mac/Commonshell_0.1.4_universal.dmg">Download for macOS</a>
-        <a class="btn btn-ghost" data-os="windows" href="https://dl.commonshell.com/windows/Commonshell_0.1.4_x64-setup.exe">Download for Windows</a>
+        <a class="btn btn-primary" data-os="mac" data-download="mac" href="https://dl.commonshell.com/mac/Commonshell_0.1.4_universal.dmg">Download for macOS</a>
+        <a class="btn btn-ghost" data-os="windows" data-download="windows" href="https://dl.commonshell.com/windows/Commonshell_0.1.4_x64-setup.exe">Download for Windows</a>
         <a class="btn btn-ghost" href="/research/">Read the research</a>
       </div>
       <script>

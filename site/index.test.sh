@@ -347,6 +347,15 @@ check(src.count('<script defer src="/analite-uid.js"></script><script id="analit
       "loads analite-uid.js just before the tracker")
 check("keeps a random ID in your browser's local storage, made from nothing about you and replaced every 90 days. It is never set if your browser sends Global Privacy Control or Do Not Track" in src,
       "privacy section says what the anonymous visitor ID is, how long it lasts and how to avoid it")
+check(src.count('data-site-id="commonshell-dp"></script>\n  <script defer src="/download-events.js"></script>') == 1,
+      "loads download-events.js once, right after the tracker")
+dl_tags = re.findall(r'<a [^>]*href="(?:https://dl\.commonshell\.com/[^"]+|[^"]*#install-linux)"[^>]*>', src)
+check(len(dl_tags) >= 7 and all('data-download="' in t for t in dl_tags),
+      "every Mac/Windows download and Linux install link has data-download (Analite download_click)")
+check(all(src.count('data-download="%s"' % k) >= 2 for k in ("mac", "windows", "linux")),
+      "data-download marks mac, windows and linux links")
+check("It also counts clicks on the download links for Mac, Windows and Linux, recording only which platform, and doesn't count them at all under Global Privacy Control or Do Not Track." in src,
+      "privacy section says download clicks are counted (platform only) and skipped under GPC/DNT")
 sys.exit(1 if fail else 0)
 PY
 echo "site/index.html: all checks passed"

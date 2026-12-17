@@ -44,7 +44,7 @@
         {
           "command": "assertText",
           "target": "xpath=//section[@aria-labelledby='privacy-h']//li[starts-with(normalize-space(.),'This website')]",
-          "value": "This website counts page views with Analite, without cookies or any personal data: it records the page, referrer, country and browser type, never who you are. To tell new visitors from returning ones, it keeps a random ID in your browser's local storage, made from nothing about you and replaced every 90 days. It is never set if your browser sends Global Privacy Control or Do Not Track, and clearing this site's data removes it.",
+          "value": "This website counts page views with Analite, without cookies or any personal data: it records the page, referrer, country and browser type, never who you are. To tell new visitors from returning ones, it keeps a random ID in your browser's local storage, made from nothing about you and replaced every 90 days. It is never set if your browser sends Global Privacy Control or Do Not Track, and clearing this site's data removes it. It also counts clicks on the download links for Mac, Windows and Linux, recording only which platform, and doesn't count them at all under Global Privacy Control or Do Not Track.",
           "comment": "case 2 privacy copy",
           "id": "a04"
         },
@@ -213,6 +213,269 @@
           "command": "assert",
           "target": "r2",
           "value": "ok",
+          "comment": ""
+        }
+      ]
+    },
+    {
+      "id": "an-dl-7",
+      "name": "AN-DL-7: every Mac, Windows and Linux download link is marked for the download_click event",
+      "commands": [
+        {
+          "id": "d7_00",
+          "command": "setWindowSize",
+          "target": "1280x900",
+          "value": "",
+          "comment": "case 7"
+        },
+        {
+          "id": "d7_01",
+          "command": "open",
+          "target": "/",
+          "value": "",
+          "comment": ""
+        },
+        {
+          "id": "d7_02",
+          "command": "executeScript",
+          "target": "var a=[].slice.call(document.querySelectorAll('a[data-download]'));var k=a.map(function(x){return x.getAttribute('data-download')}).join(',');var dl=[].slice.call(document.querySelectorAll('a[href^=\"https://dl.commonshell.com/\"]')).every(function(x){return x.hasAttribute('data-download')});var ok=a.every(function(x){var p=x.getAttribute('data-download');return p==='linux'?/#install-linux$/.test(x.href):x.href.indexOf('https://dl.commonshell.com/'+p+'/')===0});var n=document.getElementById('analite-script').nextElementSibling;return k+'|'+dl+'|'+ok+'|'+(n&&n.defer&&/\\/download-events\\.js$/.test(n.src))",
+          "value": "r",
+          "comment": ""
+        },
+        {
+          "id": "d7_03",
+          "command": "assert",
+          "target": "r",
+          "value": "mac,windows,linux,windows,linux,mac,windows|true|true|true",
+          "comment": ""
+        }
+      ]
+    },
+    {
+      "id": "an-dl-8",
+      "name": "AN-DL-8: clicking each download link sends download_click with its platform",
+      "commands": [
+        {
+          "id": "d8_00",
+          "command": "setWindowSize",
+          "target": "1280x900",
+          "value": "",
+          "comment": "case 8"
+        },
+        {
+          "id": "d8_01",
+          "command": "open",
+          "target": "/",
+          "value": "",
+          "comment": ""
+        },
+        {
+          "id": "d8_02",
+          "command": "executeAsyncScript",
+          "target": "var done=arguments[arguments.length-1],t=Date.now();(function w(){var a=window.analite;if(a&&typeof a.trackEvent==='function'&&typeof a.trackPageview==='function'){window.__dl=[];a.trackEvent=function(n,o){window.__dl.push(n+':'+(o&&o.props&&o.props.platform))};window.addEventListener('click',function(e){e.preventDefault()});done('ok')}else if(Date.now()-t>8000)done('tracker not initialised');else setTimeout(w,50)})()",
+          "value": "r",
+          "comment": ""
+        },
+        {
+          "id": "d8_03",
+          "command": "assert",
+          "target": "r",
+          "value": "ok",
+          "comment": ""
+        },
+        {
+          "id": "d8_04",
+          "command": "executeScript",
+          "target": "document.querySelectorAll('a[data-download]')[0].scrollIntoView({block:'center',behavior:'instant'})",
+          "value": "",
+          "comment": ""
+        },
+        {
+          "id": "d8_05",
+          "command": "click",
+          "target": "xpath=(//a[@data-download])[1]",
+          "value": "",
+          "comment": ""
+        },
+        {
+          "id": "d8_06",
+          "command": "executeScript",
+          "target": "document.querySelectorAll('a[data-download]')[1].scrollIntoView({block:'center',behavior:'instant'})",
+          "value": "",
+          "comment": ""
+        },
+        {
+          "id": "d8_07",
+          "command": "click",
+          "target": "xpath=(//a[@data-download])[2]",
+          "value": "",
+          "comment": ""
+        },
+        {
+          "id": "d8_08",
+          "command": "executeScript",
+          "target": "document.querySelectorAll('a[data-download]')[2].scrollIntoView({block:'center',behavior:'instant'})",
+          "value": "",
+          "comment": ""
+        },
+        {
+          "id": "d8_09",
+          "command": "click",
+          "target": "xpath=(//a[@data-download])[3]",
+          "value": "",
+          "comment": ""
+        },
+        {
+          "id": "d8_10",
+          "command": "executeScript",
+          "target": "document.querySelectorAll('a[data-download]')[3].scrollIntoView({block:'center',behavior:'instant'})",
+          "value": "",
+          "comment": ""
+        },
+        {
+          "id": "d8_11",
+          "command": "click",
+          "target": "xpath=(//a[@data-download])[4]",
+          "value": "",
+          "comment": ""
+        },
+        {
+          "id": "d8_12",
+          "command": "executeScript",
+          "target": "document.querySelectorAll('a[data-download]')[4].scrollIntoView({block:'center',behavior:'instant'})",
+          "value": "",
+          "comment": ""
+        },
+        {
+          "id": "d8_13",
+          "command": "click",
+          "target": "xpath=(//a[@data-download])[5]",
+          "value": "",
+          "comment": ""
+        },
+        {
+          "id": "d8_14",
+          "command": "executeScript",
+          "target": "document.querySelectorAll('a[data-download]')[5].scrollIntoView({block:'center',behavior:'instant'})",
+          "value": "",
+          "comment": ""
+        },
+        {
+          "id": "d8_15",
+          "command": "click",
+          "target": "xpath=(//a[@data-download])[6]",
+          "value": "",
+          "comment": ""
+        },
+        {
+          "id": "d8_16",
+          "command": "executeScript",
+          "target": "document.querySelectorAll('a[data-download]')[6].scrollIntoView({block:'center',behavior:'instant'})",
+          "value": "",
+          "comment": ""
+        },
+        {
+          "id": "d8_17",
+          "command": "click",
+          "target": "xpath=(//a[@data-download])[7]",
+          "value": "",
+          "comment": ""
+        },
+        {
+          "id": "d8_18",
+          "command": "executeScript",
+          "target": "document.querySelector('a[href=\"#how\"].btn').scrollIntoView({block:'center',behavior:'instant'})",
+          "value": "",
+          "comment": ""
+        },
+        {
+          "id": "d8_19",
+          "command": "click",
+          "target": "linkText=See how it works",
+          "value": "",
+          "comment": ""
+        },
+        {
+          "id": "d8_20",
+          "command": "executeScript",
+          "target": "return window.__dl.join(',')+'|'+document.cookie",
+          "value": "r2",
+          "comment": ""
+        },
+        {
+          "id": "d8_21",
+          "command": "assert",
+          "target": "r2",
+          "value": "download_click:mac,download_click:windows,download_click:linux,download_click:windows,download_click:linux,download_click:mac,download_click:windows|",
+          "comment": ""
+        }
+      ]
+    },
+    {
+      "id": "an-dl-9",
+      "name": "AN-DL-9: no download_click under Global Privacy Control",
+      "commands": [
+        {
+          "id": "d9_00",
+          "command": "setWindowSize",
+          "target": "1280x900",
+          "value": "",
+          "comment": "case 9"
+        },
+        {
+          "id": "d9_01",
+          "command": "open",
+          "target": "/",
+          "value": "",
+          "comment": ""
+        },
+        {
+          "id": "d9_02",
+          "command": "executeAsyncScript",
+          "target": "var done=arguments[arguments.length-1],t=Date.now();(function w(){var a=window.analite;if(a&&typeof a.trackEvent==='function'&&typeof a.trackPageview==='function'){window.__dl=[];a.trackEvent=function(n,o){window.__dl.push(n+':'+(o&&o.props&&o.props.platform))};window.addEventListener('click',function(e){e.preventDefault()});done('ok')}else if(Date.now()-t>8000)done('tracker not initialised');else setTimeout(w,50)})()",
+          "value": "r",
+          "comment": ""
+        },
+        {
+          "id": "d9_03",
+          "command": "assert",
+          "target": "r",
+          "value": "ok",
+          "comment": ""
+        },
+        {
+          "id": "d9_04",
+          "command": "executeScript",
+          "target": "Object.defineProperty(Navigator.prototype,'globalPrivacyControl',{get:function(){return true},configurable:true});document.querySelector('a[data-download=\"mac\"]').scrollIntoView({block:'center',behavior:'instant'});return String(navigator.globalPrivacyControl)",
+          "value": "g",
+          "comment": ""
+        },
+        {
+          "id": "d9_05",
+          "command": "assert",
+          "target": "g",
+          "value": "true",
+          "comment": ""
+        },
+        {
+          "id": "d9_06",
+          "command": "click",
+          "target": "xpath=(//a[@data-download='mac'])[1]",
+          "value": "",
+          "comment": ""
+        },
+        {
+          "id": "d9_07",
+          "command": "executeScript",
+          "target": "return String(window.__dl.length)",
+          "value": "r2",
+          "comment": ""
+        },
+        {
+          "id": "d9_08",
+          "command": "assert",
+          "target": "r2",
+          "value": "0",
           "comment": ""
         }
       ]
