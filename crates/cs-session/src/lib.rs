@@ -777,7 +777,14 @@ impl Manager {
             info
         };
         // A failed start is shown inside the tab (and can be retried there).
-        let _ = self.start(&info.id);
+        let started = self.start(&info.id);
+        // The one place a new session is counted: restarts, mode switches, restored
+        // and reopened tabs all go through `start` too, and are not new.
+        let agent = agent_label(&info);
+        count(Usage::Started { agent, memory: info.agent });
+        if started.is_err() {
+            count(Usage::StartFailed { agent });
+        }
         (self.sink)(SessionEvent::SessionsChanged);
         Ok(self.info(&info.id).unwrap_or(info))
     }
@@ -853,8 +860,16 @@ impl Manager {
 
     /// Start a restored tab's agent if it has not run yet.
     pub fn ensure(&self, id: &str) -> Result<()> {
-        let stopped = self.lock().get(id)?.info.status == Status::Stopped;
-        if stopped { self.start(id) } else { Ok(()) }
+        let (stopped, agent) = {
+            let mut inner = self.lock();
+            let info = &inner.get(id)?.info;
+            (info.status == Status::Stopped, agent_label(info))
+        };
+        if !stopped {
+            return Ok(());
+        }
+        count(Usage::Resumed { agent });
+        self.start(id)
     }
 
     pub fn close(&self, id: &str) -> Result<()> {
@@ -1069,6 +1084,7 @@ impl Manager {
         {
             eprintln!("couldn't bring back the worktree {}: {e:#}", wt.path);
         }
+        count(Usage::Resumed { agent: agent_label(&info) });
         let _ = self.start(&info.id);
         (self.sink)(SessionEvent::SessionsChanged);
         Ok(self.info(&info.id).unwrap_or(info))
@@ -3390,6 +3406,57 @@ fn convo_of(info: &SessionInfo) -> Option<cli::Convo> {
     }
 }
 
+/// What the app may count about sessions (the desktop turns these into its opt-in
+/// usage counts, see `on_usage`). Only the kind of agent, never a name, path or prompt.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Usage {
+    /// A new session (tab) was opened, here or from a phone. Restarts, mode switches,
+    /// restored and reopened tabs are not new. `memory`: a Commonshell agent session.
+    Started { agent: &'static str, memory: bool },
+    /// An earlier session was picked up again: a restored tab started, or a closed one reopened.
+    Resumed { agent: &'static str },
+    /// A new session's agent could not be launched (also counted as `Started`).
+    StartFailed { agent: &'static str },
+}
+
+/// Engines the counts name; any other (one added in settings) is `other`.
+const COUNTED_ENGINES: &[&str] = &[engines::CLAUDE, "antigravity", "opencode", "kiro", "codex", "grok"];
+
+/// The agent a session runs, as a fixed label: an engine from `COUNTED_ENGINES`,
+/// `shell`, `command`, or `other`. Never the caller's text.
+fn agent_label(info: &SessionInfo) -> &'static str {
+    if info.shell {
+        "shell"
+    } else if info.custom_command.is_some() {
+        "command"
+    } else {
+        let engine = info.engine.as_deref().unwrap_or(engines::CLAUDE);
+        COUNTED_ENGINES.iter().copied().find(|e| *e == engine).unwrap_or("other")
+    }
+}
+
+static USAGE: std::sync::OnceLock<fn(Usage)> = std::sync::OnceLock::new();
+
+/// Where session counts go (the app sets this once, at launch). Without it nothing is counted.
+pub fn on_usage(sink: fn(Usage)) {
+    let _ = USAGE.set(sink);
+}
+
+#[cfg(test)]
+thread_local! {
+    /// What this test thread counted, in place of the app's sink.
+    static COUNTED: std::cell::RefCell<Vec<Usage>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+fn count(usage: Usage) {
+    #[cfg(test)]
+    COUNTED.with(|c| c.borrow_mut().push(usage));
+    #[cfg(not(test))]
+    if let Some(sink) = USAGE.get() {
+        sink(usage);
+    }
+}
+
 fn new_session(info: SessionInfo) -> Session {
     Session {
         info,
@@ -4251,6 +4318,98 @@ esac
         assert!(m.list().is_empty());
         let (m, _) = manager(dir.path());
         assert!(m.list().is_empty());
+    }
+
+    /// The usage counts this test thread made so far, then forgets them.
+    fn take_counted() -> Vec<Usage> {
+        COUNTED.with(|c| std::mem::take(&mut *c.borrow_mut()))
+    }
+
+    #[test]
+    fn a_new_session_is_counted_once_and_restarts_restores_and_reopens_are_not_new() {
+        let dir = tempfile::tempdir().unwrap();
+        let cwd = Some(dir.path().to_string_lossy().to_string());
+        let id = {
+            let (m, _) = manager(dir.path());
+            m.set_settings(Settings { mode: Mode::Chat, claude_path: Some(fake_claude(dir.path())), ..Settings::default() })
+                .unwrap();
+            take_counted();
+            let s = m.create(cwd.clone()).unwrap();
+            assert_eq!(take_counted(), [Usage::Started { agent: "claude", memory: true }]);
+
+            // Restarting, or switching mode (which restarts every tab), is the same session.
+            m.restart(&s.id).unwrap();
+            m.set_settings(Settings { mode: Mode::Terminal, claude_path: Some(fake_claude(dir.path())), ..Settings::default() })
+                .unwrap();
+            assert_eq!(take_counted(), [], "a restart is not a new session");
+            m.shutdown();
+            s.id
+        };
+
+        // The next launch restores the tab stopped; showing it resumes it, once.
+        let (m, _) = manager(dir.path());
+        m.ensure(&id).unwrap();
+        m.ensure(&id).unwrap();
+        assert_eq!(take_counted(), [Usage::Resumed { agent: "claude" }]);
+
+        // Closing it and opening it again from the recent list is a resume too.
+        m.close(&id).unwrap();
+        m.reopen(&id).unwrap();
+        assert_eq!(take_counted(), [Usage::Resumed { agent: "claude" }]);
+
+        // A shell tab is counted by kind, never by anything about it.
+        m.create_shell(cwd).unwrap();
+        assert_eq!(take_counted(), [Usage::Started { agent: "shell", memory: false }]);
+        m.shutdown();
+    }
+
+    #[test]
+    fn a_session_whose_agent_cannot_start_is_counted_as_failed() {
+        let dir = tempfile::tempdir().unwrap();
+        let (m, _) = manager(dir.path());
+        m.set_settings(Settings { mode: Mode::Chat, claude_path: Some("/nope/claude".into()), ..Settings::default() })
+            .unwrap();
+        take_counted();
+        m.create(Some(dir.path().to_string_lossy().into())).unwrap();
+        assert_eq!(
+            take_counted(),
+            [Usage::Started { agent: "claude", memory: true }, Usage::StartFailed { agent: "claude" }]
+        );
+    }
+
+    #[test]
+    fn agents_added_in_settings_are_counted_as_other() {
+        let mut info = new_session_info_for_label();
+        assert_eq!(agent_label(&info), "claude");
+        info.engine = Some("codex".into());
+        assert_eq!(agent_label(&info), "codex");
+        info.engine = Some("my-team-agent".into());
+        assert_eq!(agent_label(&info), "other");
+        info.custom_command = Some("logs".into());
+        assert_eq!(agent_label(&info), "command");
+        info.shell = true;
+        assert_eq!(agent_label(&info), "shell");
+    }
+
+    fn new_session_info_for_label() -> SessionInfo {
+        SessionInfo {
+            id: "x".into(),
+            title: "x".into(),
+            title_source: TitleSource::Folder,
+            cwd: "/".into(),
+            mode: Mode::Chat,
+            status: Status::Stopped,
+            agent: false,
+            shell: false,
+            prompt: None,
+            engine: None,
+            engine_session: None,
+            worktree: None,
+            cli_agent: None,
+            claude_agent: None,
+            custom_command: None,
+            rev: 0,
+        }
     }
 
     #[test]

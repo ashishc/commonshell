@@ -9,24 +9,34 @@ use std::sync::{LazyLock, Mutex};
 use std::time::Duration;
 
 use cs_core::telemetry::{self, Event};
-use cs_session::{SessionEvent, Status};
+use cs_session::{SessionEvent, Status, Usage};
 use serde_json::{Value, json};
 
 /// The last status each session reported, so a change can be told apart from a repeat.
 static LAST_STATUS: LazyLock<Mutex<HashMap<String, Status>>> = LazyLock::new(|| Mutex::new(HashMap::new()));
 
-/// What a status change counts as, given the session's previous status.
+/// What a status change counts as, given the session's previous status. A session
+/// starting is not counted here: `Starting` also follows every restart, mode switch and
+/// restored tab, so `cs_session::Manager` counts new and resumed sessions itself.
 fn event_for(before: Option<Status>, now: Status) -> Option<Event> {
     let mid_turn = matches!(before, Some(Status::Busy | Status::Waiting));
     match now {
-        Status::Starting => Some(Event::SessionStarted),
         Status::Ready if mid_turn => Some(Event::TurnFinished { outcome: "done" }),
         Status::Exited if mid_turn => Some(Event::TurnFinished { outcome: "exited" }),
         _ => None,
     }
 }
 
-/// Count a session starting, and a turn ending. Called for every session event.
+/// The usage count for what `cs_session` reports about sessions.
+fn session_event(usage: Usage) -> Event {
+    match usage {
+        Usage::Started { agent, memory } => Event::SessionStarted { agent: telemetry::agent(agent), memory },
+        Usage::Resumed { agent } => Event::SessionResumed { agent: telemetry::agent(agent) },
+        Usage::StartFailed { agent } => Event::SessionStartFailed { agent: telemetry::agent(agent) },
+    }
+}
+
+/// Count a turn ending. Called for every session event.
 pub fn observe(event: &SessionEvent) {
     let SessionEvent::Status { id, status, .. } = event else { return };
     let Ok(mut last) = LAST_STATUS.lock() else { return };
@@ -41,9 +51,24 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_session_starting_is_counted_once_per_start() {
-        assert_eq!(event_for(None, Status::Starting), Some(Event::SessionStarted));
+    fn a_status_going_to_starting_is_not_a_new_session() {
+        // Restarts and restored tabs pass through Starting too; cs_session counts sessions.
+        assert_eq!(event_for(None, Status::Starting), None);
+        assert_eq!(event_for(Some(Status::Exited), Status::Starting), None);
         assert_eq!(event_for(Some(Status::Ready), Status::Ready), None);
+    }
+
+    #[test]
+    fn session_counts_keep_their_agent_label() {
+        assert_eq!(
+            session_event(Usage::Started { agent: "codex", memory: true }),
+            Event::SessionStarted { agent: "codex", memory: true }
+        );
+        assert_eq!(session_event(Usage::Resumed { agent: "shell" }), Event::SessionResumed { agent: "shell" });
+        assert_eq!(session_event(Usage::StartFailed { agent: "other" }), Event::SessionStartFailed { agent: "other" });
+        for usage in [Usage::Started { agent: "claude", memory: false }, Usage::Resumed { agent: "kiro" }] {
+            assert!(session_event(usage).props().is_some(), "{usage:?} is in the fixed list");
+        }
     }
 
     #[test]
@@ -140,6 +165,8 @@ pub fn spawn() {
     if !telemetry::enabled() {
         let _ = telemetry::set_enabled(false);
     }
+    count_crashes();
+    cs_session::on_usage(|usage| telemetry::record(session_event(usage)));
     telemetry::record(Event::AppOpened);
     tauri::async_runtime::spawn(async {
         loop {
@@ -147,6 +174,17 @@ pub fn spawn() {
             tokio::time::sleep(EVERY).await;
         }
     });
+}
+
+/// Count a panic before the app stops (release builds abort on panic), then let the
+/// usual hook report it. Only the fact is counted, never the message or where it was;
+/// it is sent on the next launch.
+fn count_crashes() {
+    let previous = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |info| {
+        telemetry::record(Event::AppCrashed);
+        previous(info);
+    }));
 }
 
 /// Whether the person turned usage counts on.
