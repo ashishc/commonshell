@@ -1,4 +1,4 @@
-import { Check, Circle, ListChecks, ShieldAlert } from "lucide-react";
+import { Check, ChevronRight, Circle, Copy, ShieldAlert } from "lucide-react";
 import { memo, useEffect, useState } from "react";
 import {
   type Correction,
@@ -12,8 +12,20 @@ import {
 } from "../knowledge";
 import { Card } from "./SettingsPanel";
 
-/** On mobile, collapse long lists to a compact first page with one-tap expand. */
-const PHONE_LIST_LIMIT = 4;
+/** Collapse long lists to a compact first page on desktop and phone, with one-click expand. */
+const LIST_PREVIEW = 4;
+
+/** Collapse a possibly multi-line command to a single scannable preview line. */
+export function compactCommand(command: string): string {
+  return command.trim().replace(/\s+/g, " ");
+}
+
+/** True when `verify` repeats the final step, so we don't show the same long command twice. */
+export function isDuplicateVerify(steps: string[], verify?: string | null): boolean {
+  const v = verify?.trim();
+  const last = steps.at(-1)?.trim();
+  return Boolean(v && last && v === last);
+}
 
 // The parts of Settings → Knowledge → Learnings that show how far each lesson
 // can be trusted, what the user asked agents to do, the procedures learned
@@ -105,8 +117,8 @@ function Grade(props: { label: string; value: number; testid: string }): React.J
 export const GuidanceCard = memo(function GuidanceCard(props: { guidance: Knowledge["guidance"]; phone?: boolean }): React.JSX.Element {
   const g = props.guidance;
   const [expanded, setExpanded] = useState(false);
-  const capped = !!props.phone && !expanded && g.items.length > PHONE_LIST_LIMIT;
-  const items = capped ? g.items.slice(0, PHONE_LIST_LIMIT) : g.items;
+  const capped = !expanded && g.items.length > LIST_PREVIEW;
+  const items = capped ? g.items.slice(0, LIST_PREVIEW) : g.items;
   return (
     <Card title="What you asked for">
       <div data-testid="knowledge-guidance" className="flex flex-col">
@@ -126,12 +138,12 @@ export const GuidanceCard = memo(function GuidanceCard(props: { guidance: Knowle
                 <GuidanceRow key={i} item={item} />
               ))}
             </ul>
-            {props.phone && g.items.length > PHONE_LIST_LIMIT && (
+            {g.items.length > LIST_PREVIEW && (
               <button
                 type="button"
                 data-testid="knowledge-guidance-toggle"
                 onClick={() => setExpanded((e) => !e)}
-                className="border-t border-line px-4 py-2 text-left text-[length:calc(12px*var(--cs-text,1))] font-medium text-dim active:bg-raised"
+                className="border-t border-line px-4 py-2 text-left text-[length:calc(12px*var(--cs-text,1))] font-medium text-dim transition-colors hover:bg-raised/60 hover:text-fg active:bg-raised"
               >
                 {expanded ? "Show fewer" : `Show all ${g.items.length}`}
               </button>
@@ -163,12 +175,33 @@ function GuidanceRow(props: { item: Guidance }): React.JSX.Element {
 
 /** Procedures learned from commands that failed and what worked instead. */
 export const ProceduresCard = memo(function ProceduresCard(props: { procedures: Procedure[]; phone?: boolean }): React.JSX.Element {
-  const [expanded, setExpanded] = useState(false);
-  const capped = !!props.phone && !expanded && props.procedures.length > PHONE_LIST_LIMIT;
-  const items = capped ? props.procedures.slice(0, PHONE_LIST_LIMIT) : props.procedures;
+  const [showAll, setShowAll] = useState(false);
+  const [openRows, setOpenRows] = useState<Set<number>>(() => new Set());
+  const capped = !showAll && props.procedures.length > LIST_PREVIEW;
+  const items = capped ? props.procedures.slice(0, LIST_PREVIEW) : props.procedures;
+  const totalUses = props.procedures.reduce((acc, p) => acc + (p.uses || 0), 0);
+
+  const toggleRow = (index: number) => {
+    setOpenRows((prev) => {
+      const next = new Set(prev);
+      if (next.has(index)) next.delete(index);
+      else next.add(index);
+      return next;
+    });
+  };
+
+  const toggleList = () => {
+    setShowAll((wasOpen) => {
+      if (wasOpen) {
+        setOpenRows((prev) => new Set([...prev].filter((idx) => idx < LIST_PREVIEW)));
+      }
+      return !wasOpen;
+    });
+  };
+
   return (
     <Card title="Procedures learned">
-      <div data-testid="knowledge-procedures" className="flex flex-col">
+      <div data-testid="knowledge-procedures" className="flex min-w-0 flex-col">
         {props.procedures.length === 0 ? (
           <p className="px-4 py-3 text-[length:calc(12.5px*var(--cs-text,1))] leading-relaxed text-dim">
             When a command fails and a changed form works, or a check passes only with settings in front of it, the working form is
@@ -176,19 +209,37 @@ export const ProceduresCard = memo(function ProceduresCard(props: { procedures: 
           </p>
         ) : (
           <>
+            <div className="flex items-center justify-between gap-2 border-b border-line px-4 py-2.5 text-[length:calc(12px*var(--cs-text,1))] text-dim">
+              <span className="min-w-0 truncate tabular-nums">
+                <b className="text-fg">{props.procedures.length}</b> learned
+                {totalUses > 0 && <> · reused {totalUses.toLocaleString()}×</>}
+              </span>
+              {openRows.size > 0 ? (
+                <button
+                  type="button"
+                  data-testid="knowledge-procedures-collapse-all"
+                  onClick={() => setOpenRows(new Set())}
+                  className="shrink-0 font-medium text-dim hover:text-fg"
+                >
+                  Collapse all
+                </button>
+              ) : (
+                <span className="shrink-0 text-[length:calc(11.5px*var(--cs-text,1))] text-subtle">Select to inspect</span>
+              )}
+            </div>
             <ul className="flex flex-col divide-y divide-line">
               {items.map((p, i) => (
-                <ProcedureRow key={i} p={p} />
+                <ProcedureRow key={i} p={p} open={openRows.has(i)} onToggle={() => toggleRow(i)} />
               ))}
             </ul>
-            {props.phone && props.procedures.length > PHONE_LIST_LIMIT && (
+            {props.procedures.length > LIST_PREVIEW && (
               <button
                 type="button"
                 data-testid="knowledge-procedures-toggle"
-                onClick={() => setExpanded((e) => !e)}
-                className="border-t border-line px-4 py-2 text-left text-[length:calc(12px*var(--cs-text,1))] font-medium text-dim active:bg-raised"
+                onClick={toggleList}
+                className="border-t border-line px-4 py-2 text-left text-[length:calc(12px*var(--cs-text,1))] font-medium text-dim transition-colors hover:bg-raised/60 hover:text-fg active:bg-raised"
               >
-                {expanded ? "Show fewer" : `Show all ${props.procedures.length}`}
+                {showAll ? "Show fewer" : `Show all ${props.procedures.length}`}
               </button>
             )}
           </>
@@ -198,55 +249,121 @@ export const ProceduresCard = memo(function ProceduresCard(props: { procedures: 
   );
 });
 
-function ProcedureRow(props: { p: Procedure }): React.JSX.Element {
-  const p = props.p;
+function ProcedureRow(props: { p: Procedure; open: boolean; onToggle: () => void }): React.JSX.Element {
+  const { p, open, onToggle } = props;
+  const title = p.request || p.project || "Learned in a session";
+  const preview = compactCommand(p.steps[0] ?? "");
+  const extraSteps = Math.max(0, p.steps.length - 1);
+  const meta = [p.request && p.project ? p.project : null, day(p.created_at)].filter(Boolean);
   return (
-    <li className="flex flex-col gap-1.5 px-4 py-3 text-[length:calc(12.5px*var(--cs-text,1))]">
-      <span className="flex items-center gap-1.5 text-[length:calc(11.5px*var(--cs-text,1))] text-subtle">
-        <ListChecks size={13} className="shrink-0" />
-        <span className="min-w-0 truncate">{p.request || p.project || "Learned in a session"}</span>
-        {p.uses > 0 && <span className="ml-auto shrink-0 tabular-nums">{p.uses}×</span>}
-      </span>
-      {p.failed ? (
-        <p className="leading-snug">
-          Instead of <Code>{p.failed}</Code>, run {p.steps.map((s, i) => (
-            <span key={i}>
-              {i > 0 && " then "}
-              <Code>{s}</Code>
+    <li className="flex min-w-0 flex-col text-[length:calc(12.5px*var(--cs-text,1))]">
+      <button
+        type="button"
+        data-testid="knowledge-procedure-toggle"
+        aria-expanded={open}
+        onClick={onToggle}
+        className="flex w-full min-w-0 items-start gap-2.5 px-4 py-2.5 text-left transition-colors hover:bg-raised/60 active:bg-raised"
+      >
+        <ChevronRight
+          size={13}
+          strokeWidth={2.2}
+          className={`mt-[3px] shrink-0 text-subtle transition-transform ${open ? "rotate-90 text-fg" : ""}`}
+        />
+        <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+          <span className="truncate leading-snug font-medium text-fg">{title}</span>
+          {!open && preview && (
+            <span className="flex min-w-0 items-center gap-1.5">
+              <code className="min-w-0 flex-1 truncate font-mono text-[length:calc(11.5px*var(--cs-text,1))] text-dim">{preview}</code>
+              {extraSteps > 0 && (
+                <span className="shrink-0 text-[length:calc(11px*var(--cs-text,1))] text-subtle tabular-nums">+{extraSteps}</span>
+              )}
             </span>
-          ))}
-          .
-        </p>
-      ) : (
-        <p className="leading-snug">
-          Run {p.steps.map((s, i) => (
-            <span key={i}>
-              {i > 0 && " then "}
-              <Code>{s}</Code>
-            </span>
-          ))}
-          : it passed, and the settings in front of it are needed.
-        </p>
-      )}
-      {p.error && <p className="line-clamp-1 text-[length:calc(11.5px*var(--cs-text,1))] text-subtle">It failed with: {p.error}</p>}
-      {p.verify && (
-        <p className="text-[length:calc(11.5px*var(--cs-text,1))] text-dim">
-          Check with <Code>{p.verify}</Code>
-        </p>
+          )}
+        </span>
+        {p.uses > 0 && (
+          <span className="mt-0.5 shrink-0 rounded bg-raised px-1.5 py-px text-[length:calc(11px*var(--cs-text,1))] font-medium text-subtle tabular-nums">
+            {p.uses}×
+          </span>
+        )}
+      </button>
+      {open && (
+        <div data-testid="knowledge-procedure-details" className="flex min-w-0 flex-col gap-2 px-4 pt-0.5 pb-3 pl-[34px]">
+          {/* Label on the left, command on the right: long commands wrap in their own column, never past the card. */}
+          <dl className="grid min-w-0 grid-cols-[auto_minmax(0,1fr)] items-baseline gap-x-3 gap-y-1.5">
+            {p.failed && <CommandStep label="Instead of" command={p.failed} muted />}
+            {p.steps.map((s, i) => (
+              <CommandStep key={i} label={i === 0 ? "Run" : "Then"} command={s} copyable />
+            ))}
+            {p.error && (
+              <>
+                <dt className="text-[length:calc(11.5px*var(--cs-text,1))] whitespace-nowrap text-subtle">Failed with</dt>
+                <dd className="line-clamp-3 min-w-0 text-[length:calc(11.5px*var(--cs-text,1))] leading-snug [overflow-wrap:anywhere] text-subtle">
+                  {p.error}
+                </dd>
+              </>
+            )}
+            {p.verify &&
+              (isDuplicateVerify(p.steps, p.verify) ? (
+                <>
+                  <dt className="text-[length:calc(11.5px*var(--cs-text,1))] whitespace-nowrap text-subtle">Check with</dt>
+                  <dd className="min-w-0 text-[length:calc(11.5px*var(--cs-text,1))] text-dim">Same command verifies it.</dd>
+                </>
+              ) : (
+                <CommandStep label="Check with" command={p.verify} copyable />
+              ))}
+          </dl>
+          {!p.failed && (
+            <p className="text-[length:calc(11.5px*var(--cs-text,1))] text-dim">It passed, and the settings in front of it are needed.</p>
+          )}
+          {meta.length > 0 && <p className="text-[length:calc(11px*var(--cs-text,1))] text-subtle">{meta.join(" · ")}</p>}
+        </div>
       )}
     </li>
   );
 }
 
-function Code(props: { children: React.ReactNode }): React.JSX.Element {
-  return <code className="rounded bg-raised px-1 py-px font-mono text-[length:calc(11.5px*var(--cs-text,1))] text-fg">{props.children}</code>;
+function CommandStep(props: { label: string; command: string; muted?: boolean; copyable?: boolean }): React.JSX.Element {
+  const [copied, setCopied] = useState(false);
+  const text = props.command.trim();
+  const copy = () => {
+    void navigator.clipboard?.writeText(text).then(() => {
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 1500);
+    });
+  };
+  return (
+    <>
+      <dt className="text-[length:calc(11.5px*var(--cs-text,1))] whitespace-nowrap text-subtle">{props.label}</dt>
+      <dd className="relative min-w-0">
+        <code
+          className={`block max-h-40 overflow-y-auto rounded px-2 py-1 font-mono text-[length:calc(11.5px*var(--cs-text,1))] leading-snug whitespace-pre-wrap [overflow-wrap:anywhere] select-text ${
+            props.copyable ? "pr-7" : ""
+          } ${props.muted ? "bg-canvas text-dim ring-1 ring-inset ring-line" : "bg-raised text-fg"}`}
+        >
+          {text}
+        </code>
+        {props.copyable && (
+          <button
+            type="button"
+            data-testid="knowledge-procedure-copy"
+            onClick={copy}
+            title={copied ? "Copied" : "Copy command"}
+            aria-label={copied ? "Copied" : "Copy command"}
+            className="absolute top-1 right-1 grid size-5 place-items-center rounded text-subtle transition-colors hover:bg-surface hover:text-fg"
+          >
+            {copied ? <Check size={11} strokeWidth={2.4} /> : <Copy size={11} strokeWidth={2} />}
+          </button>
+        )}
+      </dd>
+    </>
+  );
 }
 
 /** Corrections: lessons that were wrong when used, and what showed it. */
 export const CorrectionsCard = memo(function CorrectionsCard(props: { corrections: Correction[]; phone?: boolean }): React.JSX.Element {
   const [expanded, setExpanded] = useState(false);
-  const capped = !!props.phone && !expanded && props.corrections.length > PHONE_LIST_LIMIT;
-  const items = capped ? props.corrections.slice(0, PHONE_LIST_LIMIT) : props.corrections;
+  const capped = !expanded && props.corrections.length > LIST_PREVIEW;
+  const items = capped ? props.corrections.slice(0, LIST_PREVIEW) : props.corrections;
   return (
     <Card title="Corrections">
       <div data-testid="knowledge-corrections" className="flex flex-col">
@@ -270,12 +387,12 @@ export const CorrectionsCard = memo(function CorrectionsCard(props: { correction
                 </li>
               ))}
             </ul>
-            {props.phone && props.corrections.length > PHONE_LIST_LIMIT && (
+            {props.corrections.length > LIST_PREVIEW && (
               <button
                 type="button"
                 data-testid="knowledge-corrections-toggle"
                 onClick={() => setExpanded((e) => !e)}
-                className="border-t border-line px-4 py-2 text-left text-[length:calc(12px*var(--cs-text,1))] font-medium text-dim active:bg-raised"
+                className="border-t border-line px-4 py-2 text-left text-[length:calc(12px*var(--cs-text,1))] font-medium text-dim transition-colors hover:bg-raised/60 hover:text-fg active:bg-raised"
               >
                 {expanded ? "Show fewer" : `Show all ${props.corrections.length}`}
               </button>
