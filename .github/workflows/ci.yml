@@ -73,7 +73,7 @@ jobs:
       - name: side-file gate self-test
         run: bash scripts/check-sidefile-tests.test.sh
       - name: test runner self-tests
-        run: sh scripts/test-all.test.sh && sh scripts/test-site-ui.test.sh && sh site/index.test.sh && sh site/sitemap.test.sh && sh site/browser-link/privacy/index.test.sh && python3 -I scripts/site-seo.test.py && node --test site/analite-uid.test.mjs
+        run: sh scripts/test-all.test.sh && sh scripts/test-site-ui.test.sh && sh site/index.test.sh && sh site/sitemap.test.sh && sh site/browser-link/privacy/index.test.sh && python3 -I scripts/site-seo.test.py && node --test site/analite-uid.test.mjs site/analite-downloads.test.mjs
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
       - name: build the UI (tauri::generate_context! needs apps/desktop/dist)

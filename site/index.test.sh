@@ -13,7 +13,8 @@
 # - Browser Link runs Selenium .side web tests remotely with live pass/fail;
 # - the copy is multi-platform (Mac, Windows, Linux), never "your Mac";
 # - the page loads the cookieless Analite tracker (site commonshell-dp) and the
-#   privacy section says so.
+#   privacy section says so; download links send the download_click event
+#   (site/analite-downloads.js, tests in site/analite-downloads.test.mjs).
 # The rendered page is checked by tests/commonshell/site-contact.side.
 # Usage: sh site/index.test.sh
 set -eu
@@ -341,10 +342,10 @@ check(hero_btns == [
 ], "hero action buttons: macOS primary, Windows and See how it works ghost")
 check(src.count('<script id="analite-script" defer src="https://app.analite.dev/tracker.js" data-site-id="commonshell-dp"></script>') == 1,
       "loads the Analite tracker once, site commonshell-dp")
-check(re.search(r"This website counts page views with <a[^>]*>Analite</a>, without cookies or any personal data", src) is not None,
-      "privacy section says the site counts page views without cookies or personal data")
-check(src.count('<script defer src="/analite-uid.js"></script><script id="analite-script"') == 1,
-      "loads analite-uid.js just before the tracker")
+check(re.search(r"This website counts page views and clicks on its download buttons with <a[^>]*>Analite</a>, without cookies or any personal data", src) is not None,
+      "privacy section says the site counts page views and download clicks without cookies or personal data")
+check(src.count('<script defer src="/analite-uid.js"></script><script defer src="/analite-downloads.js"></script><script id="analite-script"') == 1,
+      "loads analite-uid.js, then analite-downloads.js (download_click events), just before the tracker")
 check("keeps a random ID in your browser's local storage, made from nothing about you and replaced every 90 days. It is never set if your browser sends Global Privacy Control or Do Not Track" in src,
       "privacy section says what the anonymous visitor ID is, how long it lasts and how to avoid it")
 sys.exit(1 if fail else 0)
