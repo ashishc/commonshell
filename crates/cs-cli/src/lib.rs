@@ -200,6 +200,19 @@ enum Command {
     Llm,
     /// Run the MCP server on stdio (for coding agents)
     Mcp,
+    /// Speak ACP on stdio and drive Codex's app server (Codex tabs in chat mode)
+    #[command(hide = true)]
+    CodexAcp {
+        /// The Codex program
+        #[arg(long, default_value = "codex")]
+        codex: PathBuf,
+        /// Never ask and don't sandbox Codex's commands
+        #[arg(long)]
+        yolo: bool,
+        /// A Codex config override (`key=value`), passed on as its `-c`
+        #[arg(short = 'c', long = "config")]
+        config: Vec<String>,
+    },
     /// Serve the app UI on localhost (browser alternative to the desktop app)
     Serve {
         /// Port to listen on (0 = any free port)
@@ -642,6 +655,10 @@ async fn run(cli: Cli) -> Result<()> {
         Command::Relay { action: Some(action) } => relay(action).await?,
         Command::Auth { action } => auth(action)?,
         Command::Llm => llm_status().await?,
+        Command::CodexAcp { codex, yolo, config } => {
+            let policy = cs_session::codex::Policy::for_yolo(yolo);
+            tokio::task::spawn_blocking(move || cs_session::codex::serve(&codex, policy, &config)).await??;
+        }
         Command::Mcp => {
             mcp::McpServer::new(open_store()?, router()?)
                 .serve_stdio()

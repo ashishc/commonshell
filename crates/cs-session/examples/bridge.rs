@@ -121,6 +121,15 @@ fn main() -> anyhow::Result<()> {
             .retain(|tx| tx.send(line.clone()).is_ok());
     });
     let manager = Manager::open(state, sink)?;
+    // The `cs` built next to this example (target/debug/cs) runs helpers
+    // such as Codex's chat bridge, not whichever `cs` is on PATH.
+    if let Some(cs) = std::env::current_exe()
+        .ok()
+        .and_then(|e| Some(e.parent()?.parent()?.join("cs")))
+        .filter(|cs| cs.is_file())
+    {
+        manager.set_cs(cs);
+    }
 
     // Like the desktop app: `cs test` streams live progress to this socket.
     let live_path = cs_core::webtest::live_socket_path()?;

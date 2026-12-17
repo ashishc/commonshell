@@ -64,7 +64,9 @@ pub fn builtin() -> Vec<Engine> {
         engine(
             "codex",
             "Codex",
-            &["npx", "-y", "@zed-industries/codex-acp"],
+            // No ACP mode: `cs codex-acp` bridges ACP to `codex app-server`
+            // (see `codex`), on the person's own Codex and its config.
+            &["codex", "app-server"],
             &["codex"],
             "AGENTS.md",
         ),

@@ -10,6 +10,7 @@ pub mod acp;
 pub mod antigravity;
 pub mod api;
 pub mod chat;
+pub mod codex;
 pub mod cli;
 pub mod engines;
 pub mod files;
@@ -479,6 +480,9 @@ struct Inner {
     /// Extra `claude` arguments for tabs that aren't agent sessions (set by
     /// the app: settings that save tokens).
     plain_args: Vec<String>,
+    /// The `cs` program, for helpers it runs (Codex's chat bridge). Set by
+    /// the app; otherwise this program if it is `cs`, or `cs` on PATH.
+    cs: Option<std::path::PathBuf>,
     settings: Settings,
     sessions: Vec<Session>,
     recent: Vec<RecentSession>,
@@ -558,6 +562,7 @@ impl Manager {
             inner: Arc::new(Mutex::new(Inner {
                 note: None,
                 plain_args: Vec::new(),
+                cs: None,
                 agent: None,
                 settings: saved.settings,
                 sessions,
@@ -1339,6 +1344,21 @@ impl Manager {
     /// from the next launch on.
     pub fn set_plain_args(&self, args: Vec<String>) {
         self.lock().plain_args = args;
+    }
+
+    /// The `cs` program (see `Inner::cs`).
+    pub fn set_cs(&self, cs: std::path::PathBuf) {
+        self.lock().cs = Some(cs);
+    }
+
+    fn cs_program(&self) -> Option<std::path::PathBuf> {
+        if let Some(cs) = self.lock().cs.clone() {
+            return Some(cs);
+        }
+        std::env::current_exe()
+            .ok()
+            .filter(|e| e.file_stem().is_some_and(|s| s == "cs"))
+            .or_else(|| engines::resolve("cs", spawn::login_path()))
     }
 
     /// How agent sessions launch (see [`Manager::create_agent`]). Applies to
@@ -2675,6 +2695,13 @@ impl Manager {
                             }
                             Ok(())
                         }
+                        codex::ID => {
+                            // The thread a chat-mode tab ran is a Codex session:
+                            // the UI picks it up again.
+                            let known = self.lock().get(id)?.info.engine_session.clone();
+                            let args = codex::with_resume(&args, known.as_deref());
+                            self.launch_pty(id, generation, &bin, &args, &cwd, size)
+                        }
                         "antigravity" => {
                             let known = self.lock().get(id)?.info.engine_session.clone();
                             let args = antigravity::with_resume(&args, known.as_deref());
@@ -2820,6 +2847,9 @@ impl Manager {
                 args
             };
         }
+        if engine.id == codex::ID {
+            return self.codex_pty_args(args, yolo);
+        }
         if engine.id != "kiro" || args.first().map(String::as_str) != Some("chat") {
             return args.to_vec();
         }
@@ -2840,6 +2870,25 @@ impl Manager {
         }
     }
 
+    /// Codex's own UI as a Commonshell agent: Commonshell's MCP server, the
+    /// note and recall hooks as session flags (see [`codex`]), the hooks
+    /// trusted by the hashes Codex reports for them.
+    fn codex_pty_args(&self, args: &[String], yolo: bool) -> Vec<String> {
+        let args = codex::with_yolo(args, yolo);
+        let (note, mcp) = self.agent_note_and_mcp();
+        let flags = codex::agent_args(&note, &mcp);
+        if flags.is_empty() {
+            return args;
+        }
+        let Some(bin) = engines::resolve("codex", spawn::login_path()) else {
+            return args;
+        };
+        let cwd = std::env::current_dir().unwrap_or_else(|_| "/".into());
+        let mut out = codex::trust_args(&bin, &flags, &cwd);
+        out.extend(args);
+        out
+    }
+
     /// Chat mode for another coding agent: start it, then (on a thread) the
     /// ACP handshake, loading the earlier conversation when it can.
     fn launch_acp(
@@ -2850,6 +2899,24 @@ impl Manager {
         cwd: &std::path::Path,
     ) -> Result<()> {
         let mut argv = engine.acp.clone();
+        // Codex has no ACP mode: `cs codex-acp` speaks it and drives Codex's
+        // app server. Codex sandboxes its own commands (Seatbelt), so it gets
+        // no Commonshell sandbox around it: macOS refuses one inside another.
+        let codex_bridge = engine.id == codex::ID && argv.get(1).map(String::as_str) == Some("app-server");
+        if codex_bridge {
+            let bin = engines::resolve(&argv[0], spawn::login_path())
+                .with_context(|| format!("Codex is not installed ({} not found)", argv[0]))?;
+            let cs = self.cs_program().context("the cs program was not found")?;
+            let yolo = self.lock().settings.permissions == grade::Mode::Yolo;
+            // Anything after `app-server` in a custom engine (`-c model=…`)
+            // goes on to Codex.
+            let rest = argv[2..].to_vec();
+            argv = vec![cs.display().to_string(), "codex-acp".into(), "--codex".into(), bin.display().to_string()];
+            if yolo {
+                argv.push("--yolo".into());
+            }
+            argv.extend(rest);
+        }
         if engine.id == "antigravity" {
             // Yolo (Allow everything): Antigravity skips permission prompts too.
             let yolo = self.lock().settings.permissions == grade::Mode::Yolo;
@@ -2867,6 +2934,7 @@ impl Manager {
         // project. An agent that already sandboxes itself (Toolbox's kiro-cli
         // via `aim sandbox`) keeps that one: macOS refuses a second inside it.
         let sandboxed = self.lock().settings.permissions == grade::Mode::Autonomous
+            && !codex_bridge
             && sandbox::available()
             && !sandbox::sandboxes_itself(std::path::Path::new(&argv[0]));
         if sandboxed {
