@@ -1,7 +1,7 @@
 {
   "id": "site-analytics",
   "version": "2.0",
-  "name": "commonshell.com Analite tracker",
+  "name": "commonshell.com Analite tracker and download events",
   "url": "http://127.0.0.1:4317",
   "urls": [
     "http://127.0.0.1:4317"
@@ -44,7 +44,7 @@
         {
           "command": "assertText",
           "target": "xpath=//section[@aria-labelledby='privacy-h']//li[starts-with(normalize-space(.),'This website')]",
-          "value": "This website counts page views with Analite, without cookies or any personal data: it records the page, referrer, country and browser type, never who you are. To tell new visitors from returning ones, it keeps a random ID in your browser's local storage, made from nothing about you and replaced every 90 days. It is never set if your browser sends Global Privacy Control or Do Not Track, and clearing this site's data removes it.",
+          "value": "This website counts page views and clicks on its download buttons with Analite, without cookies or any personal data: it records the page, referrer, country and browser type, never who you are. To tell new visitors from returning ones, it keeps a random ID in your browser's local storage, made from nothing about you and replaced every 90 days. It is never set if your browser sends Global Privacy Control or Do Not Track, and clearing this site's data removes it.",
           "comment": "case 2 privacy copy",
           "id": "a04"
         },
@@ -190,9 +190,9 @@
         {
           "id": "u02",
           "command": "executeScript",
-          "target": "var u=document.getElementById('analite-script').previousElementSibling;if(!u||u.tagName!=='SCRIPT')return 'no script before';if(!/\\/analite-uid\\.js$/.test(u.src))return 'src '+u.src;if(!u.defer)return 'not defer';return 'ok'",
+          "target": "var d=document.getElementById('analite-script').previousElementSibling;if(!d||d.tagName!=='SCRIPT'||!/\\/analite-downloads\\.js$/.test(d.src)||!d.defer)return 'before tracker: '+(d&&d.src);var u=d.previousElementSibling;if(!u||u.tagName!=='SCRIPT'||!/\\/analite-uid\\.js$/.test(u.src)||!u.defer)return 'before downloads: '+(u&&u.src);return 'ok'",
           "value": "r",
-          "comment": ""
+          "comment": "case 5: analite-uid.js, then analite-downloads.js, then tracker.js"
         },
         {
           "id": "u03",
@@ -213,6 +213,68 @@
           "command": "assert",
           "target": "r2",
           "value": "ok",
+          "comment": ""
+        }
+      ]
+    },
+    {
+      "id": "an-dl",
+      "name": "AN-DL: Mac and Windows download clicks send the download_click event with platform and place",
+      "commands": [
+        {
+          "id": "d00",
+          "command": "setWindowSize",
+          "target": "1280x900",
+          "value": "",
+          "comment": "case 7"
+        },
+        {
+          "id": "d01",
+          "command": "open",
+          "target": "/",
+          "value": "",
+          "comment": ""
+        },
+        {
+          "id": "d02",
+          "command": "executeScript",
+          "target": "window.__dl=[];window.analite.trackEvent=function(n,o){window.__dl.push(n+':'+o.props.platform+'/'+o.props.place)};window.addEventListener('click',function(e){e.preventDefault()});document.querySelectorAll('a[href^=\"https://dl.commonshell.com/\"]').forEach(function(a){a.click()});document.querySelector('a[href=\"#how\"]').click();document.querySelector('a[href=\"/research/\"]').click();return window.__dl.join(',')",
+          "value": "r2",
+          "comment": "record trackEvent, block downloads, click every dl link then two others"
+        },
+        {
+          "id": "d03",
+          "command": "assert",
+          "target": "r2",
+          "value": "download_click:mac/hero,download_click:windows/hero,download_click:windows/install,download_click:mac/final,download_click:windows/final",
+          "comment": ""
+        },
+        {
+          "id": "d04",
+          "command": "executeScript",
+          "target": "document.querySelector('#final-actions a[data-os=\"windows\"]').scrollIntoView({block:'center',behavior:'instant'})",
+          "value": "",
+          "comment": "case 8: real click (instant scroll: the page scrolls smoothly)"
+        },
+        {
+          "id": "d05",
+          "command": "click",
+          "target": "css=#final-actions a[data-os=\"windows\"]",
+          "value": "",
+          "comment": ""
+        },
+        {
+          "id": "d06",
+          "command": "executeScript",
+          "target": "return window.__dl.length+' '+window.__dl[5]+' '+location.pathname",
+          "value": "r3",
+          "comment": ""
+        },
+        {
+          "id": "d07",
+          "command": "assert",
+          "target": "r3",
+          "value": "6 download_click:windows/final /",
           "comment": ""
         }
       ]

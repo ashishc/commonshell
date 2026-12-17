@@ -20,7 +20,12 @@ IMG = BASE + "/og/commonshell.png"
 # analite-uid.js runs first: it adds an anonymous random uid (localStorage, 90 days, none
 # under Global Privacy Control / Do Not Track) so Analite can count unique and returning visitors.
 UID_SCRIPT = '<script defer src="/analite-uid.js"></script>'
-TRACKER = UID_SCRIPT + '<script id="analite-script" defer src="https://app.analite.dev/tracker.js" data-site-id="commonshell-dp"></script>'
+TRACKER_TAG = '<script id="analite-script" defer src="https://app.analite.dev/tracker.js" data-site-id="commonshell-dp"></script>'
+TRACKER = UID_SCRIPT + TRACKER_TAG
+# The home page, the only page with the Mac/Windows download links, also loads analite-downloads.js
+# (the download_click event) between the two.
+DOWNLOADS_SCRIPT = '<script defer src="/analite-downloads.js"></script>'
+HOME_TRACKER = UID_SCRIPT + DOWNLOADS_SCRIPT + TRACKER_TAG
 IMG_ALT = "Commonshell desktop app showing a coding agent session recalling earlier project learnings"
 ORG = {
     "@type": "Organization",
@@ -358,7 +363,7 @@ def check():
         if desc in seen_descs:
             bad.append(f"{path}: duplicate description with {seen_descs[desc]}")
         seen_descs[desc] = path
-        if t.count(TRACKER) != 1:
+        if t.count(HOME_TRACKER if path == "/" else TRACKER) != 1:
             bad.append(f"{path}: needs the Analite tracker (site commonshell-dp) exactly once")
         if canon != loc:
             bad.append(f"{path}: canonical {canon!r} != {loc}")

@@ -41,6 +41,9 @@ check(all(seo.head(p, "d" * 60).count('data-site-id="commonshell-dp"') == 1 for 
 check(seo.TRACKER.startswith('<script defer src="/analite-uid.js"></script><script id="analite-script"'),
       "TRACKER loads analite-uid.js (anonymous uid for unique/returning visitors) just before tracker.js")
 check(os.path.isfile(os.path.join(HERE, "..", "site", "analite-uid.js")), "site/analite-uid.js exists for TRACKER to load")
+check(seo.HOME_TRACKER == seo.UID_SCRIPT + '<script defer src="/analite-downloads.js"></script>' + seo.TRACKER_TAG,
+      "the home page loads analite-downloads.js (download_click events) between analite-uid.js and tracker.js")
+check(os.path.isfile(os.path.join(HERE, "..", "site", "analite-downloads.js")), "site/analite-downloads.js exists for the home page to load")
 check('id="analite-script"' in seo.TRACKER, "TRACKER has id=\"analite-script\" (tracker.js reads its config only from that element)")
 real = os.path.join(HERE, "..", "site")
 ok, out = run_check(real)
@@ -105,7 +108,7 @@ with tempfile.TemporaryDirectory() as tmp:
     check(not ok and "must not disallow unlisted /muse/" in out, "disallowing unlisted /muse/ in robots.txt fails the check")
     open(rb, "w").write(rb_orig)
 
-    open(home, "w").write(orig.replace(seo.TRACKER, ""))
+    open(home, "w").write(orig.replace(seo.HOME_TRACKER, ""))
     ok, out = run_check(site)
     check(not ok and "needs the Analite tracker" in out, "a page without the Analite tracker fails the check")
     open(home, "w").write(orig)
