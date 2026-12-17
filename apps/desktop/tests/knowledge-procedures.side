@@ -29,7 +29,7 @@
       ]
     },
     {
-      "name": "PROC-2 expand shows details, deduplicates verify, and collapses",
+      "name": "PROC-2 expand shows diff, deduplicates verify, and collapses",
       "commands": [
         {
           "command": "setWindowSize",
@@ -58,17 +58,17 @@
         },
         {
           "command": "assertElementPresent",
-          "target": "xpath=//*[@data-testid='knowledge-procedure-details']//dt[.='Instead of']",
+          "target": "css=[data-testid='knowledge-procedure-failed']",
           "value": ""
         },
         {
           "command": "assertElementPresent",
-          "target": "xpath=//*[@data-testid='knowledge-procedure-details']//dt[.='Run']",
+          "target": "xpath=//*[@data-testid='knowledge-procedure-details']//p[contains(., 'Same command verifies it.')]",
           "value": ""
         },
         {
-          "command": "assertElementPresent",
-          "target": "xpath=//*[@data-testid='knowledge-procedure-details']//dd[contains(., 'Same command verifies it.')]",
+          "command": "assertElementNotPresent",
+          "target": "css=[data-testid='knowledge-procedure-verify']",
           "value": ""
         },
         {
@@ -113,22 +113,17 @@
         },
         {
           "command": "waitForElementPresent",
-          "target": "css=[data-testid='knowledge-procedure-details']",
+          "target": "css=[data-testid='knowledge-procedure-verify']",
           "value": "5000"
         },
         {
           "command": "assertElementPresent",
-          "target": "xpath=//*[@data-testid='knowledge-procedure-details']//dt[.='Check with']",
-          "value": ""
-        },
-        {
-          "command": "assertElementPresent",
-          "target": "xpath=//*[@data-testid='knowledge-procedure-details']//code[contains(., 'shared-between-worktrees-to-save-disk')]",
+          "target": "xpath=//*[@data-testid='knowledge-procedure-verify']//code[contains(., 'shared-between-worktrees-to-save-disk')]",
           "value": ""
         },
         {
           "command": "executeScript",
-          "target": "const c=document.querySelector('[data-testid=knowledge-procedures]'); const r=c.getBoundingClientRect().right; let m=0; c.querySelectorAll('*').forEach(e=>{m=Math.max(m,e.getBoundingClientRect().right-r);}); const s=document.documentElement.scrollWidth>innerWidth?1:0; if(Math.round(m)>0 || s!==0) throw new Error('over='+Math.round(m)+' scroll='+s); return true;",
+          "target": "const c=document.querySelector('[data-testid=knowledge-procedures]'); c.scrollIntoView({block:'center'}); const r=c.getBoundingClientRect().right; let m=0; c.querySelectorAll('*').forEach(e=>{m=Math.max(m,e.getBoundingClientRect().right-r);}); const s=document.documentElement.scrollWidth>innerWidth?1:0; if(Math.round(m)>0 || s!==0) throw new Error('over='+Math.round(m)+' scroll='+s); return true;",
           "value": "ok"
         },
         {
@@ -183,7 +178,7 @@
         },
         {
           "command": "assertElementPresent",
-          "target": "xpath=//*[@data-testid='knowledge-procedure-details']//dt[.='Then']",
+          "target": "xpath=//*[@data-testid='knowledge-procedure-details']//span[@aria-label='Step 2']",
           "value": ""
         },
         {

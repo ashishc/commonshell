@@ -179,7 +179,6 @@ export const ProceduresCard = memo(function ProceduresCard(props: { procedures: 
   const [openRows, setOpenRows] = useState<Set<number>>(() => new Set());
   const capped = !showAll && props.procedures.length > LIST_PREVIEW;
   const items = capped ? props.procedures.slice(0, LIST_PREVIEW) : props.procedures;
-  const totalUses = props.procedures.reduce((acc, p) => acc + (p.uses || 0), 0);
 
   const toggleRow = (index: number) => {
     setOpenRows((prev) => {
@@ -210,11 +209,10 @@ export const ProceduresCard = memo(function ProceduresCard(props: { procedures: 
         ) : (
           <>
             <div className="flex items-center justify-between gap-2 border-b border-line px-4 py-2.5 text-[length:calc(12px*var(--cs-text,1))] text-dim">
-              <span className="min-w-0 truncate tabular-nums">
+              <span className="tabular-nums">
                 <b className="text-fg">{props.procedures.length}</b> learned
-                {totalUses > 0 && <> · reused {totalUses.toLocaleString()}×</>}
               </span>
-              {openRows.size > 0 ? (
+              {openRows.size > 0 && (
                 <button
                   type="button"
                   data-testid="knowledge-procedures-collapse-all"
@@ -223,8 +221,6 @@ export const ProceduresCard = memo(function ProceduresCard(props: { procedures: 
                 >
                   Collapse all
                 </button>
-              ) : (
-                <span className="shrink-0 text-[length:calc(11.5px*var(--cs-text,1))] text-subtle">Select to inspect</span>
               )}
             </div>
             <ul className="flex flex-col divide-y divide-line">
@@ -254,7 +250,9 @@ function ProcedureRow(props: { p: Procedure; open: boolean; onToggle: () => void
   const title = p.request || p.project || "Learned in a session";
   const preview = compactCommand(p.steps[0] ?? "");
   const extraSteps = Math.max(0, p.steps.length - 1);
-  const meta = [p.request && p.project ? p.project : null, day(p.created_at)].filter(Boolean);
+  const sameVerify = isDuplicateVerify(p.steps, p.verify);
+  const distinctVerify = p.verify && !sameVerify ? p.verify : null;
+
   return (
     <li className="flex min-w-0 flex-col text-[length:calc(12.5px*var(--cs-text,1))]">
       <button
@@ -262,67 +260,104 @@ function ProcedureRow(props: { p: Procedure; open: boolean; onToggle: () => void
         data-testid="knowledge-procedure-toggle"
         aria-expanded={open}
         onClick={onToggle}
-        className="flex w-full min-w-0 items-start gap-2.5 px-4 py-2.5 text-left transition-colors hover:bg-raised/60 active:bg-raised"
+        className="flex w-full min-w-0 items-start gap-2.5 px-4 py-2.5 text-left transition-colors hover:bg-raised/50 active:bg-raised focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent"
       >
         <ChevronRight
           size={13}
           strokeWidth={2.2}
-          className={`mt-[3px] shrink-0 text-subtle transition-transform ${open ? "rotate-90 text-fg" : ""}`}
+          className={`mt-[3px] shrink-0 text-subtle transition-transform motion-reduce:transition-none ${open ? "rotate-90 text-fg" : ""}`}
         />
         <span className="flex min-w-0 flex-1 flex-col gap-0.5">
           <span className="truncate leading-snug font-medium text-fg">{title}</span>
           {!open && preview && (
-            <span className="flex min-w-0 items-center gap-1.5">
-              <code className="min-w-0 flex-1 truncate font-mono text-[length:calc(11.5px*var(--cs-text,1))] text-dim">{preview}</code>
+            <span className="flex min-w-0 items-baseline gap-1.5 font-mono text-[length:calc(11.5px*var(--cs-text,1))]">
+              <span aria-hidden="true" className="shrink-0 text-subtle select-none">
+                $
+              </span>
+              <code className="min-w-0 flex-1 truncate text-dim">{preview}</code>
               {extraSteps > 0 && (
-                <span className="shrink-0 text-[length:calc(11px*var(--cs-text,1))] text-subtle tabular-nums">+{extraSteps}</span>
+                <span className="shrink-0 font-sans text-[length:calc(11px*var(--cs-text,1))] text-subtle tabular-nums">
+                  +{extraSteps}
+                </span>
               )}
             </span>
           )}
         </span>
-        {p.uses > 0 && (
-          <span className="mt-0.5 shrink-0 rounded bg-raised px-1.5 py-px text-[length:calc(11px*var(--cs-text,1))] font-medium text-subtle tabular-nums">
-            {p.uses}×
-          </span>
-        )}
+        {p.uses > 0 && <span className="shrink-0 tabular-nums text-subtle">{p.uses}×</span>}
       </button>
       {open && (
-        <div data-testid="knowledge-procedure-details" className="flex min-w-0 flex-col gap-2 px-4 pt-0.5 pb-3 pl-[34px]">
-          {/* Label on the left, command on the right: long commands wrap in their own column, never past the card. */}
-          <dl className="grid min-w-0 grid-cols-[auto_minmax(0,1fr)] items-baseline gap-x-3 gap-y-1.5">
-            {p.failed && <CommandStep label="Instead of" command={p.failed} muted />}
-            {p.steps.map((s, i) => (
-              <CommandStep key={i} label={i === 0 ? "Run" : "Then"} command={s} copyable />
-            ))}
-            {p.error && (
-              <>
-                <dt className="text-[length:calc(11.5px*var(--cs-text,1))] whitespace-nowrap text-subtle">Failed with</dt>
-                <dd className="line-clamp-3 min-w-0 text-[length:calc(11.5px*var(--cs-text,1))] leading-snug [overflow-wrap:anywhere] text-subtle">
-                  {p.error}
-                </dd>
-              </>
+        <div data-testid="knowledge-procedure-details" className="flex min-w-0 flex-col gap-2 px-4 pt-0.5 pb-3.5 pl-[34px]">
+          {/* Unified command diff: failed command + error above, working step(s) below. */}
+          <div className="min-w-0 overflow-hidden rounded-lg border border-line">
+            {p.failed && (
+              <div
+                data-testid="knowledge-procedure-failed"
+                className="flex min-w-0 flex-col gap-1 border-b border-line px-2.5 py-2"
+                style={{ background: "color-mix(in srgb, var(--danger) 5%, var(--canvas))" }}
+              >
+                <div className="flex min-w-0 items-start gap-2">
+                  <span
+                    aria-label="Failed command"
+                    className="w-3 shrink-0 text-center font-mono text-[length:calc(12px*var(--cs-text,1))] leading-snug font-semibold text-danger select-none"
+                  >
+                    −
+                  </span>
+                  <code className="block max-h-36 min-w-0 flex-1 overflow-y-auto font-mono text-[length:calc(11.5px*var(--cs-text,1))] leading-snug whitespace-pre-wrap [overflow-wrap:anywhere] text-dim select-text">
+                    {p.failed.trim()}
+                  </code>
+                </div>
+                {p.error && (
+                  <p className="line-clamp-3 pl-5 text-[length:calc(11.5px*var(--cs-text,1))] leading-snug [overflow-wrap:anywhere] text-subtle">
+                    {p.error}
+                  </p>
+                )}
+              </div>
             )}
-            {p.verify &&
-              (isDuplicateVerify(p.steps, p.verify) ? (
-                <>
-                  <dt className="text-[length:calc(11.5px*var(--cs-text,1))] whitespace-nowrap text-subtle">Check with</dt>
-                  <dd className="min-w-0 text-[length:calc(11.5px*var(--cs-text,1))] text-dim">Same command verifies it.</dd>
-                </>
-              ) : (
-                <CommandStep label="Check with" command={p.verify} copyable />
+            <div className="flex min-w-0 flex-col divide-y divide-line">
+              {p.steps.map((step, i) => (
+                <DiffCommand
+                  key={i}
+                  marker={i === 0 ? "+" : `${i + 1}`}
+                  markerLabel={i === 0 ? "Working command" : `Step ${i + 1}`}
+                  command={step}
+                  tint="work"
+                  note={
+                    i === p.steps.length - 1
+                      ? sameVerify
+                        ? "Same command verifies it."
+                        : !p.failed
+                          ? "Needs the settings in front of it to pass."
+                          : undefined
+                      : undefined
+                  }
+                />
               ))}
-          </dl>
-          {!p.failed && (
-            <p className="text-[length:calc(11.5px*var(--cs-text,1))] text-dim">It passed, and the settings in front of it are needed.</p>
+            </div>
+          </div>
+          {distinctVerify && (
+            <div data-testid="knowledge-procedure-verify" className="flex min-w-0 flex-col gap-1">
+              <span className="text-[length:calc(11.5px*var(--cs-text,1))] text-subtle">Verify with</span>
+              <div className="min-w-0 overflow-hidden rounded-lg border border-line">
+                <DiffCommand marker="✓" markerLabel="Verify command" command={distinctVerify} tint="neutral" />
+              </div>
+            </div>
           )}
-          {meta.length > 0 && <p className="text-[length:calc(11px*var(--cs-text,1))] text-subtle">{meta.join(" · ")}</p>}
+          {p.request && p.project && (
+            <span className="text-[length:calc(11px*var(--cs-text,1))] text-subtle">{p.project}</span>
+          )}
         </div>
       )}
     </li>
   );
 }
 
-function CommandStep(props: { label: string; command: string; muted?: boolean; copyable?: boolean }): React.JSX.Element {
+function DiffCommand(props: {
+  marker: string;
+  markerLabel: string;
+  command: string;
+  tint: "work" | "neutral";
+  note?: string;
+}): React.JSX.Element {
   const [copied, setCopied] = useState(false);
   const text = props.command.trim();
   const copy = () => {
@@ -332,30 +367,40 @@ function CommandStep(props: { label: string; command: string; muted?: boolean; c
     });
   };
   return (
-    <>
-      <dt className="text-[length:calc(11.5px*var(--cs-text,1))] whitespace-nowrap text-subtle">{props.label}</dt>
-      <dd className="relative min-w-0">
-        <code
-          className={`block max-h-40 overflow-y-auto rounded px-2 py-1 font-mono text-[length:calc(11.5px*var(--cs-text,1))] leading-snug whitespace-pre-wrap [overflow-wrap:anywhere] select-text ${
-            props.copyable ? "pr-7" : ""
-          } ${props.muted ? "bg-canvas text-dim ring-1 ring-inset ring-line" : "bg-raised text-fg"}`}
+    <div
+      className="relative flex min-w-0 flex-col gap-1 px-2.5 py-2"
+      style={
+        props.tint === "work"
+          ? { background: "color-mix(in srgb, var(--viz-topic) 7%, var(--surface))" }
+          : { background: "var(--raised)" }
+      }
+    >
+      <div className="flex min-w-0 items-start gap-2 pr-7">
+        <span
+          aria-label={props.markerLabel}
+          className="w-3 shrink-0 text-center font-mono text-[length:calc(12px*var(--cs-text,1))] leading-snug font-semibold select-none"
+          style={props.tint === "work" ? { color: "var(--viz-topic)" } : { color: "var(--subtle)" }}
         >
+          {props.marker}
+        </span>
+        <code className="block max-h-40 min-w-0 flex-1 overflow-y-auto font-mono text-[length:calc(11.5px*var(--cs-text,1))] leading-snug whitespace-pre-wrap [overflow-wrap:anywhere] text-fg select-text">
           {text}
         </code>
-        {props.copyable && (
-          <button
-            type="button"
-            data-testid="knowledge-procedure-copy"
-            onClick={copy}
-            title={copied ? "Copied" : "Copy command"}
-            aria-label={copied ? "Copied" : "Copy command"}
-            className="absolute top-1 right-1 grid size-5 place-items-center rounded text-subtle transition-colors hover:bg-surface hover:text-fg"
-          >
-            {copied ? <Check size={11} strokeWidth={2.4} /> : <Copy size={11} strokeWidth={2} />}
-          </button>
-        )}
-      </dd>
-    </>
+      </div>
+      {props.note && (
+        <p className="pl-5 text-[length:calc(11px*var(--cs-text,1))] leading-snug text-dim">{props.note}</p>
+      )}
+      <button
+        type="button"
+        data-testid="knowledge-procedure-copy"
+        onClick={copy}
+        title={copied ? "Copied" : "Copy command"}
+        aria-label={copied ? "Copied" : "Copy command"}
+        className="absolute top-1.5 right-1.5 grid size-6 place-items-center rounded text-subtle transition-colors hover:bg-surface hover:text-fg focus-visible:outline-2 focus-visible:outline-accent"
+      >
+        {copied ? <Check size={12} strokeWidth={2.4} /> : <Copy size={12} strokeWidth={2} />}
+      </button>
+    </div>
   );
 }
 

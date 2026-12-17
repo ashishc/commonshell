@@ -28,11 +28,13 @@ test("isDuplicateVerify detects when verify repeats the final step", () => {
   assert.equal(isDuplicateVerify([], "cargo test"), false);
 });
 
-test("ProceduresCard caps long lists on both desktop and phone and uses expandable rows", () => {
+test("ProceduresCard caps long lists on both desktop and phone and uses expandable diff rows", () => {
   assert.match(source, /const LIST_PREVIEW = 4;/);
   assert.doesNotMatch(source, /PHONE_LIST_LIMIT/);
   assert.match(source, /data-testid="knowledge-procedure-toggle"/);
   assert.match(source, /data-testid="knowledge-procedure-details"/);
+  assert.match(source, /data-testid="knowledge-procedure-failed"/);
+  assert.match(source, /data-testid="knowledge-procedure-verify"/);
   assert.match(source, /data-testid="knowledge-procedure-copy"/);
   assert.match(source, /data-testid="knowledge-procedures-collapse-all"/);
   assert.match(source, /whitespace-pre-wrap \[overflow-wrap:anywhere\]/);
