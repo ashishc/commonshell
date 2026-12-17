@@ -784,6 +784,23 @@ impl ProtocolHandler for PairHandler {
     }
 }
 
+/// The usage-count label for what just paired: the phone web app (sessions only) or a
+/// device that syncs. Nothing about the device itself is counted.
+fn paired_device(session_only: bool) -> &'static str {
+    if session_only { "web_app" } else { "device" }
+}
+
+/// Count a finished pairing (kept only if the person turned usage counts on). Not
+/// from tests, so a test run never lands in a real outbox.
+fn count_paired(session_only: bool) {
+    let event = cs_core::telemetry::Event::DevicePaired { device: paired_device(session_only) };
+    if cfg!(test) {
+        assert!(event.props().is_some(), "device_paired carries a fixed value");
+    } else {
+        cs_core::telemetry::record(event);
+    }
+}
+
 async fn accept_pair(inner: &Inner, conn: &Connection) -> Result<()> {
     let (mut send, mut recv) = conn.accept_bi().await?;
     let req: PairRequest = serde_json::from_slice(&read_frame(&mut recv).await?)?;
@@ -801,11 +818,14 @@ async fn accept_pair(inner: &Inner, conn: &Connection) -> Result<()> {
         }
         .await
         {
-            Ok(()) => PairReply {
-                ok: true,
-                name: inner.name.clone(),
-                error: None,
-            },
+            Ok(()) => {
+                count_paired(req.session_only);
+                PairReply {
+                    ok: true,
+                    name: inner.name.clone(),
+                    error: None,
+                }
+            }
             Err(e) => {
                 inner.give_back_token(&req.token, &peer_id);
                 PairReply {
@@ -999,3 +1019,20 @@ pub fn results_json(results: &[(String, Result<SyncReport>)]) -> Value {
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod pairing_count_tests {
+    use super::*;
+
+    /// A finished pairing is counted by kind only: the web app or a syncing device.
+    #[test]
+    fn pairing_is_counted_by_kind_only() {
+        assert_eq!(paired_device(true), "web_app");
+        assert_eq!(paired_device(false), "device");
+        for session_only in [true, false] {
+            let event = cs_core::telemetry::Event::DevicePaired { device: paired_device(session_only) };
+            assert_eq!(event.name(), "device_paired");
+            assert!(event.props().is_some(), "both kinds are in the fixed list");
+        }
+    }
+}

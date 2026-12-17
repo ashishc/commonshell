@@ -34,6 +34,11 @@ const PANELS: &[&str] = &["sessions", "schedule", "memory", "knowledge", "librar
 const TURN_OUTCOMES: &[&str] = &["done", "exited"];
 /// Why a learning was flagged. Only a wrong learning is counted for now.
 const FLAG_REASONS: &[&str] = &["wrong"];
+/// Which coding agent a session runs: Claude Code, a built-in engine, a plain shell or a
+/// custom command. An agent added in settings is `other`, so its name never leaves.
+const AGENTS: &[&str] = &["claude", "antigravity", "opencode", "kiro", "codex", "grok", "shell", "command", "other"];
+/// What was paired with this Mac: the phone web app (sessions only) or a device that syncs.
+const DEVICES: &[&str] = &["web_app", "device"];
 
 /// One thing worth counting. Props are fixed values, so nothing free-form can be stored.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -50,8 +55,20 @@ pub enum Event {
     MicrobrowserRun { passed: bool },
     /// A panel was opened. `panel` is one of `PANELS`.
     PanelViewed { panel: &'static str },
-    /// A coding-agent session started (or restarted).
-    SessionStarted,
+    /// A new session (tab) was opened, here or from a phone. Restarts, mode switches,
+    /// restored and reopened tabs are not new. `agent` is one of `AGENTS`; `memory` is
+    /// whether it is a Commonshell agent session (learning memory wired in).
+    SessionStarted { agent: &'static str, memory: bool },
+    /// An earlier session was picked up again: a tab restored from the last run started,
+    /// or a closed one was reopened. `agent` is one of `AGENTS`.
+    SessionResumed { agent: &'static str },
+    /// A new session's agent could not be launched (CLI missing, bad folder…). Also
+    /// counted in `session_started`. `agent` is one of `AGENTS`.
+    SessionStartFailed { agent: &'static str },
+    /// A phone, web app or other device finished pairing with this Mac. `device` is one of `DEVICES`.
+    DevicePaired { device: &'static str },
+    /// The app hit a panic and is about to stop. Nothing about the panic is sent.
+    AppCrashed,
     /// An agent turn ended. `outcome` is one of `TURN_OUTCOMES`.
     TurnFinished { outcome: &'static str },
     /// A learning was graded wrong. `reason` is one of `FLAG_REASONS`.
@@ -71,7 +88,11 @@ impl Event {
             Event::ResearchReused => "research_reused",
             Event::MicrobrowserRun { .. } => "microbrowser_run",
             Event::PanelViewed { .. } => "panel_viewed",
-            Event::SessionStarted => "session_started",
+            Event::SessionStarted { .. } => "session_started",
+            Event::SessionResumed { .. } => "session_resumed",
+            Event::SessionStartFailed { .. } => "session_start_failed",
+            Event::DevicePaired { .. } => "device_paired",
+            Event::AppCrashed => "app_crashed",
             Event::TurnFinished { .. } => "turn_finished",
             Event::LearningFlagged { .. } => "learning_flagged",
             Event::TeamCreated => "team_created",
@@ -82,8 +103,26 @@ impl Event {
     /// The props, or None when a value is outside its fixed list.
     pub fn props(&self) -> Option<Value> {
         Some(match *self {
-            Event::AppOpened | Event::ResearchReused | Event::SessionStarted | Event::TeamCreated | Event::TeamJoined => {
+            Event::AppOpened | Event::ResearchReused | Event::TeamCreated | Event::TeamJoined | Event::AppCrashed => {
                 json!({})
+            }
+            Event::SessionStarted { agent, memory } => {
+                if !AGENTS.contains(&agent) {
+                    return None;
+                }
+                json!({ "agent": agent, "memory": memory })
+            }
+            Event::SessionResumed { agent } | Event::SessionStartFailed { agent } => {
+                if !AGENTS.contains(&agent) {
+                    return None;
+                }
+                json!({ "agent": agent })
+            }
+            Event::DevicePaired { device } => {
+                if !DEVICES.contains(&device) {
+                    return None;
+                }
+                json!({ "device": device })
             }
             Event::TurnFinished { outcome } => {
                 if !TURN_OUTCOMES.contains(&outcome) {
@@ -123,6 +162,12 @@ pub fn bucket(n: usize) -> &'static str {
         6..=20 => "6-20",
         _ => "21+",
     }
+}
+
+/// The agent label for a session: the fixed `&'static str` for a known agent, `other`
+/// for one added in settings. Never returns the caller's text.
+pub fn agent(name: &str) -> &'static str {
+    AGENTS.iter().copied().find(|a| *a == name).unwrap_or("other")
 }
 
 /// The panel name, if the app reports it. Returns the fixed `&'static str`, never the caller's text.
@@ -342,8 +387,33 @@ mod tests {
         assert!(Event::TurnFinished { outcome: "crashed in /Users/x" }.props().is_none());
         assert_eq!(Event::LearningFlagged { reason: "wrong" }.props().unwrap()["reason"], "wrong");
         assert!(Event::LearningFlagged { reason: "outdated" }.props().is_none());
-        assert_eq!(Event::SessionStarted.name(), "session_started");
+        assert_eq!(Event::SessionStarted { agent: "claude", memory: true }.name(), "session_started");
         assert_eq!(Event::TeamJoined.props().unwrap(), json!({}));
+    }
+
+    #[test]
+    fn session_events_carry_only_a_fixed_agent_label() {
+        assert_eq!(
+            Event::SessionStarted { agent: "codex", memory: false }.props().unwrap(),
+            json!({ "agent": "codex", "memory": false })
+        );
+        assert_eq!(Event::SessionResumed { agent: "shell" }.props().unwrap(), json!({ "agent": "shell" }));
+        assert_eq!(Event::SessionStartFailed { agent: "kiro" }.name(), "session_start_failed");
+        // A name outside the list never reaches the outbox.
+        assert!(Event::SessionStarted { agent: "my-secret-agent", memory: true }.props().is_none());
+        assert!(Event::SessionResumed { agent: "/Users/x/bin/agent" }.props().is_none());
+        // An agent added in settings is counted as `other`, never by its name.
+        assert_eq!(agent("claude"), "claude");
+        assert_eq!(agent("grok"), "grok");
+        assert_eq!(agent("acme-internal"), "other");
+    }
+
+    #[test]
+    fn pairing_and_crash_events_carry_only_fixed_values() {
+        assert_eq!(Event::DevicePaired { device: "web_app" }.props().unwrap(), json!({ "device": "web_app" }));
+        assert!(Event::DevicePaired { device: "My iPhone" }.props().is_none());
+        assert_eq!(Event::AppCrashed.name(), "app_crashed");
+        assert_eq!(Event::AppCrashed.props().unwrap(), json!({}));
     }
 
     #[test]
