@@ -93,14 +93,14 @@ PAGES = [
     {
         "path": "/research/memory-for-agents/",
         "title": "Does memory help coding agents work faster? Commonshell research",
-        "desc": "What published work says about persistent memory for AI agents, what Commonshell has measured so far, and the experiment we are running next.",
+        "desc": "Coding-agent studies on SWE-bench show when agent memory helps and when it hurts. What Commonshell has measured so far, and the experiment we are running next.",
         "type": "article",
         "published": "2026-11-13",
         "crumbs": [("Research", "/research/"), ("Does memory help coding agents work faster?", "/research/memory-for-agents/")],
         "ld": {
             "@type": "Article",
             "headline": "Does memory help coding agents work faster?",
-            "description": "What published work says about persistent memory for AI agents, what Commonshell has measured so far, and the experiment we are running next.",
+            "description": "Coding-agent studies on SWE-bench show when agent memory helps and when it hurts. What Commonshell has measured so far, and the experiment we are running next.",
             "datePublished": "2026-11-13",
             "keywords": "AI agent memory, coding agents, Claude Code, persistent memory, agent benchmarks",
             "author": ORG,

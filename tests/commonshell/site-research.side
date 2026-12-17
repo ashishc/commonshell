@@ -163,6 +163,42 @@
           "target": "if(location.pathname!=='/research/')throw new Error(location.pathname);return 1;",
           "value": "",
           "id": "c26"
+        },
+        {
+          "id": "c36",
+          "command": "open",
+          "target": "/research/memory-for-agents/",
+          "value": ""
+        },
+        {
+          "id": "c37",
+          "command": "executeScript",
+          "target": "for(const id of ['dl-pdf','dl-evidence','dl-bib'])if(!document.getElementById(id))throw new Error('no '+id);const get=f=>{const x=new XMLHttpRequest();x.open('GET',f,false);x.send();if(x.status!==200)throw new Error(f+' '+x.status);return x.responseText};if(!get('files/memory-for-agents.pdf').startsWith('%PDF'))throw new Error('pdf');const c=get('files/evidence.csv').trim().split('\\n');if(!c[0].startsWith('id,study,status,'))throw new Error('csv header');for(const r of c){const f=r.split(',');if(f.length!==14)throw new Error('csv fields '+f.length+' in '+f[0]);if(r!==c[0]&&!f[13].startsWith('https://'))throw new Error('csv url '+f[0]);}const n=(get('files/references.bib').match(/^@\\w+\\{/gm)||[]).length;if(n<34)throw new Error('bib '+n);return c.length-1+' rows, '+n+' refs';",
+          "value": ""
+        },
+        {
+          "id": "c38",
+          "command": "open",
+          "target": "/research/memory-for-agents/",
+          "value": ""
+        },
+        {
+          "id": "c39",
+          "command": "executeScript",
+          "target": "const l=[...document.querySelectorAll('nav.toc li a')];if(l.length!==12)throw new Error('toc '+l.length);if(l[0].textContent!=='Short answer'||l[11].textContent!=='References')throw new Error('ends '+l[0].textContent+' / '+l[11].textContent);for(const a of l){const h=document.getElementById(a.getAttribute('href').slice(1));if(!h||h.tagName!=='H2')throw new Error('anchor '+a.getAttribute('href'));}return l.length;",
+          "value": ""
+        },
+        {
+          "id": "c40",
+          "command": "open",
+          "target": "/research/memory-for-agents/",
+          "value": ""
+        },
+        {
+          "id": "c41",
+          "command": "executeScript",
+          "target": "const bad=/\\/Users\\/|127\\.0\\.0\\.1/;const get=f=>{const x=new XMLHttpRequest();x.open('GET',f,false);x.send();return x.responseText};if(bad.test(document.documentElement.outerHTML))throw new Error('page leaks');for(const f of ['files/evidence.csv','files/references.bib'])if(bad.test(get(f)))throw new Error(f+' leaks');const li=[...document.querySelectorAll('ul.refs li')];if(li.length<34)throw new Error('refs '+li.length);for(const x of li)if(!x.querySelector('a[href^=\"https://\"]'))throw new Error('no link: '+x.textContent.slice(0,40));return li.length;",
+          "value": ""
         }
       ]
     },
@@ -205,6 +241,24 @@
           "target": "if(document.documentElement.scrollWidth>innerWidth)throw new Error('sideways');for(const c of document.querySelectorAll('.paper')){const r=c.getBoundingClientRect();if(r.left<0||r.right>innerWidth)throw new Error('card outside');}return 1;",
           "value": "",
           "id": "c32"
+        },
+        {
+          "id": "c33",
+          "command": "open",
+          "target": "/research/memory-for-agents/",
+          "value": ""
+        },
+        {
+          "id": "c34",
+          "command": "waitForElementPresent",
+          "target": "css=.stats .stat",
+          "value": "5000"
+        },
+        {
+          "id": "c35",
+          "command": "executeScript",
+          "target": "if(document.documentElement.scrollWidth>innerWidth)throw new Error('sideways '+document.documentElement.scrollWidth+' > '+innerWidth);var s=document.querySelectorAll('.stats .stat');if(s.length!==3)throw new Error('stats '+s.length);if(s[0].getBoundingClientRect().bottom>s[1].getBoundingClientRect().top)throw new Error('stats not stacked');const tw=document.querySelectorAll('.tw');if(tw.length<1)throw new Error('no .tw table boxes');for(const b of tw){if(b.getBoundingClientRect().right>innerWidth)throw new Error('table box outside');}return 1;",
+          "value": ""
         }
       ]
     }

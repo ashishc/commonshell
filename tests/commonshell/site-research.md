@@ -8,6 +8,7 @@ Specs:
 - **R2:** The token paper has its own page at `/research/test-tokens/`, with the full text (Abstract through Appendix B), a contents list, and downloads (PDF, data, script, test cases) that load.
 - **R3:** Every "Research" link on the site (home nav, home footer, home call to action, the memory note's nav) goes to `/research/`. The one exception is the home page's Testing section, which cites the token paper directly (`/research/test-tokens/`).
 - **R4:** The published files carry no local paths or user names.
+- **R5:** The memory note at `/research/memory-for-agents/` offers a PDF, an evidence table (CSV) and a BibTeX reference list that load; its contents list links to every section; every external reference in its reference list is a link.
 
 ## 1. Desktop at 1280x900
 
@@ -22,6 +23,9 @@ Specs:
 | 7 | R4 | Read the page and `files/prompts.md`. | No `/Users/`, no user name and no `~/formlab`; the prompts use `<lab>/`. |
 | 8 | R3 | Open `/`. Check the Research links in the nav, the footer and the final call to action ("Read the research"). | All point to `/research/`, except the token study link in `#testing`, which points to `/research/test-tokens/`. The `#testing` stats show "3.8x". |
 | 9 | R3 | Open `/research/memory-for-agents/` and follow its nav "Research" link. | It goes to `/research/`. |
+| 13 | R5 | Open `/research/memory-for-agents/` and check the downloads `#dl-pdf`, `#dl-evidence`, `#dl-bib`. | Each loads (HTTP 200). The PDF starts with `%PDF`; `evidence.csv` starts with the header `id,study,status,` and every row has 14 fields ending in an `https://` URL; `references.bib` has at least 34 entries. |
+| 14 | R5 | Read the contents list `nav.toc`. | It has 12 entries, from "Short answer" to "References", and each links to an `h2` on the page. |
+| 15 | R4, R5 | Read the page, `evidence.csv` and `references.bib`, and the reference list `#references ~ ul.refs`. | No `/Users/`, no user name, no `127.0.0.1`; every item in the reference lists has at least one `https://` link. |
 
 ## 2. Phone at 390x844 (run with `--mobile`)
 
@@ -29,3 +33,4 @@ Specs:
 |---|---|---|---|
 | 10 | R2 | Open `/research/test-tokens/` at phone width. | No sideways scroll on the page (wide tables scroll inside their own box). |
 | 11 | R1 | Open `/research/` at phone width. | No sideways scroll; the paper cards fit the width. |
+| 12 | R2 | Open `/research/memory-for-agents/` at phone width. | No sideways scroll; the three headline figures stack in one column, and the wide tables scroll inside their own box. |
