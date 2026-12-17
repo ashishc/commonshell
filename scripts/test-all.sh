@@ -88,7 +88,7 @@ for f in tests/commonshell/*.side apps/desktop/tests/phone-dark-mode.side apps/d
   apps/desktop/tests/projects-fast.side apps/desktop/tests/tools-pin.side apps/desktop/tests/toolbar-tidy.side \
   apps/desktop/tests/light-contrast.side apps/desktop/tests/new-default.side apps/desktop/tests/new-menu-agents.side apps/desktop/tests/custom-commands.side \
   apps/desktop/tests/tool-groups.side apps/desktop/tests/md-tables.side apps/desktop/tests/phone-cli-chat.side apps/desktop/tests/phone-sessions-fast.side \
-  apps/desktop/tests/no-agent-cli.side; do
+  apps/desktop/tests/no-agent-cli.side apps/desktop/tests/knowledge-procedures-fit.side; do
   case "$f" in
     # Run by a script above, or need what this suite doesn't start (see tests/README.md).
     */pwa-update.side|*/pwa.side|*/iframe-field-check.side|*/team-panel.side|*/site-*.side|*/long-chat.side|*/pwa-memory-diag.side) continue ;;

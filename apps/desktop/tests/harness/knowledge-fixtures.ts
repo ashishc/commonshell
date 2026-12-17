@@ -88,6 +88,21 @@ const procedures = [
     level: 2,
     created_at: "2026-11-10T10:00:00Z",
   },
+  // Long, unbroken commands, as agents in a worktree really run them: they must wrap inside the card.
+  {
+    text: "In this project, run the memory tests with cargo on the PATH.",
+    request: "Run the cs-memory tests in the agent worktree and fix what fails.",
+    failed: "cd /Users/someone/.commonshell/agents/work/9e88f096e979c6d7ae50d7db/commonshell && cargo test -p cs-memory -p cs-core -p commonshell-desktop --locked",
+    error: "zsh:1: command not found: cargo (/Users/someone/.commonshell/agents/work/9e88f096e979c6d7ae50d7db/commonshell/target/debug/build/cs-memory-0f3c9a1e2b4d5c6e/out)",
+    steps: [
+      'export PATH="$HOME/.cargo/bin:$PATH" && cd /Users/someone/.commonshell/agents/work/9e88f096e979c6d7ae50d7db/commonshell && cargo test -p cs-memory -p cs-core -p commonshell-desktop --locked',
+    ],
+    verify: "CARGO_TARGET_DIR=/Users/someone/code/commonshell/target/shared-between-worktrees-to-save-disk cargo test -p cs-memory --locked",
+    project: "commonshell",
+    uses: 5,
+    level: 2,
+    created_at: "2026-12-09T10:00:00Z",
+  },
 ];
 
 const corrections = [
