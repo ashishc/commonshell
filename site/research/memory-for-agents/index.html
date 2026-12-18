@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Does memory help coding agents work faster? Commonshell research</title>
-  <meta name="description" content="What published work says about persistent memory for AI agents, what Commonshell has measured so far, and the experiment we are running next.">
+  <meta name="description" content="Coding-agent studies on SWE-bench show when agent memory helps and when it hurts. What Commonshell has measured so far, and the experiment we are running next.">
   <meta name="robots" content="index, follow, max-image-preview:large">
   <meta name="author" content="Commonshell">
   <meta name="theme-color" content="#fafaf7">
@@ -15,7 +15,7 @@
   <meta property="og:type" content="article">
   <meta property="og:site_name" content="Commonshell">
   <meta property="og:title" content="Does memory help coding agents work faster? Commonshell research">
-  <meta property="og:description" content="What published work says about persistent memory for AI agents, what Commonshell has measured so far, and the experiment we are running next.">
+  <meta property="og:description" content="Coding-agent studies on SWE-bench show when agent memory helps and when it hurts. What Commonshell has measured so far, and the experiment we are running next.">
   <meta property="og:url" content="https://commonshell.com/research/memory-for-agents/">
   <meta property="og:image" content="https://commonshell.com/og/commonshell.png">
   <meta property="og:image:type" content="image/png">
@@ -26,10 +26,10 @@
   <meta property="article:published_time" content="2026-11-13">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="Does memory help coding agents work faster? Commonshell research">
-  <meta name="twitter:description" content="What published work says about persistent memory for AI agents, what Commonshell has measured so far, and the experiment we are running next.">
+  <meta name="twitter:description" content="Coding-agent studies on SWE-bench show when agent memory helps and when it hurts. What Commonshell has measured so far, and the experiment we are running next.">
   <meta name="twitter:image" content="https://commonshell.com/og/commonshell.png">
   <meta name="twitter:image:alt" content="Commonshell desktop app showing a coding agent session recalling earlier project learnings">
-  <script type="application/ld+json">{"@type": "Article", "headline": "Does memory help coding agents work faster?", "description": "What published work says about persistent memory for AI agents, what Commonshell has measured so far, and the experiment we are running next.", "datePublished": "2026-11-13", "keywords": "AI agent memory, coding agents, Claude Code, persistent memory, agent benchmarks", "author": {"@type": "Organization", "name": "Commonshell", "url": "https://commonshell.com/", "logo": "https://commonshell.com/icon-192.png", "sameAs": ["https://github.com/ashishc/commonshell"]}, "publisher": {"@type": "Organization", "name": "Commonshell", "url": "https://commonshell.com/", "logo": "https://commonshell.com/icon-192.png", "sameAs": ["https://github.com/ashishc/commonshell"]}, "image": "https://commonshell.com/og/commonshell.png", "@context": "https://schema.org", "url": "https://commonshell.com/research/memory-for-agents/", "inLanguage": "en", "mainEntityOfPage": "https://commonshell.com/research/memory-for-agents/"}</script>
+  <script type="application/ld+json">{"@type": "Article", "headline": "Does memory help coding agents work faster?", "description": "Coding-agent studies on SWE-bench show when agent memory helps and when it hurts. What Commonshell has measured so far, and the experiment we are running next.", "datePublished": "2026-11-13", "keywords": "AI agent memory, coding agents, Claude Code, persistent memory, agent benchmarks", "author": {"@type": "Organization", "name": "Commonshell", "url": "https://commonshell.com/", "logo": "https://commonshell.com/icon-192.png", "sameAs": ["https://github.com/ashishc/commonshell"]}, "publisher": {"@type": "Organization", "name": "Commonshell", "url": "https://commonshell.com/", "logo": "https://commonshell.com/icon-192.png", "sameAs": ["https://github.com/ashishc/commonshell"]}, "image": "https://commonshell.com/og/commonshell.png", "@context": "https://schema.org", "url": "https://commonshell.com/research/memory-for-agents/", "inLanguage": "en", "mainEntityOfPage": "https://commonshell.com/research/memory-for-agents/"}</script>
   <script type="application/ld+json">{"@context": "https://schema.org", "@type": "BreadcrumbList", "itemListElement": [{"@type": "ListItem", "position": 1, "name": "Commonshell", "item": "https://commonshell.com/"}, {"@type": "ListItem", "position": 2, "name": "Research", "item": "https://commonshell.com/research/"}, {"@type": "ListItem", "position": 3, "name": "Does memory help coding agents work faster?", "item": "https://commonshell.com/research/memory-for-agents/"}]}</script>
   <script defer src="/analite-uid.js"></script><script id="analite-script" defer src="https://app.analite.dev/tracker.js" data-site-id="commonshell-dp"></script>
   <style>
@@ -50,6 +50,12 @@
     h1 { font-size: 36px; line-height: 1.2; margin: 48px 0 8px; letter-spacing: -0.02em; }
     .meta { color: var(--muted); font-size: 15px; margin-bottom: 20px; }
     h2 { font-size: 24px; margin: 48px 0 12px; }
+    h3 { font-size: 18px; margin: 28px 0 8px; }
+    .downloads { display: flex; flex-wrap: wrap; gap: 10px; margin: 0 0 24px; }
+    .downloads a { font-size: 15px; padding: 7px 14px; border: 1px solid var(--line); border-radius: 8px; background: #fff; text-decoration: none; }
+    .toc { background: #fff; border: 1px solid var(--line); border-radius: 10px; padding: 14px 20px; font-size: 15px; margin-bottom: 8px; }
+    .toc ol { margin: 6px 0 0; padding-left: 20px; } .toc li { margin: 2px 0; }
+    nav.toc a { margin-left: 0; color: var(--accent); font-size: 15px; white-space: normal; }
     .tw { overflow-x: auto; margin: 16px 0; }
     table { border-collapse: collapse; width: 100%; font-size: 15px; }
     th, td { border-bottom: 1px solid var(--line); padding: 8px 6px; text-align: left; vertical-align: top; }
@@ -57,6 +63,15 @@
     .note { color: var(--muted); font-size: 15px; }
     li { margin-bottom: 8px; }
     footer { padding: 32px 0; color: var(--muted); font-size: 14px; border-top: 1px solid var(--line); margin-top: 48px; }
+    .tag { display: inline-block; font-size: 12px; line-height: 1.4; padding: 1px 6px; border-radius: 4px; border: 1px solid var(--line); background: #fff; color: var(--muted); white-space: nowrap; }
+    .answer { border-left: 3px solid var(--accent); padding: 4px 0 4px 18px; margin: 24px 0; }
+    .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin: 24px 0; }
+    .stat { border: 1px solid var(--line); border-radius: 8px; padding: 14px 16px; background: #fff; }
+    .stat b { display: block; font-size: 26px; line-height: 1.2; margin-bottom: 6px; letter-spacing: -0.02em; }
+    .stat span { color: var(--muted); font-size: 14px; }
+    @media (max-width: 640px) { .stats { grid-template-columns: 1fr; } }
+    .refs li { margin-bottom: 10px; }
+    @media print { header, footer, .downloads, .toc { display: none; } body { font-size: 11pt; background: #fff; } h2 { break-after: avoid; } table { break-inside: avoid; } .stat { break-inside: avoid; } }
   </style>
 </head>
 <body>
@@ -76,28 +91,138 @@
   <main id="main" class="wrap">
     <p class="meta"><a href="/research/">Research</a> · Memory series</p>
     <h1>Does memory help coding agents work faster?</h1>
-    <p class="meta">Commonshell research note · <time datetime="2026-11-13">13 November 2026</time> · draft for review</p>
+    <p class="meta">Commonshell research note · first published <time datetime="2026-11-13">13 November 2026</time> · revised <time datetime="2026-12-03">3 December 2026</time> · draft for review</p>
 
-    <h2>Summary</h2>
-    <p>Coding agents start each session without memory of earlier ones. They repeat failed approaches and look up answers they already have. Published work on agent memory reports gains on benchmark tasks, and some reports show lower latency and fewer tokens when retrieval stays selective. Our own measurements do not yet show a speed-up. The experiment that would settle it is set out below.</p>
+    <div class="downloads">
+      <a id="dl-pdf" href="files/memory-for-agents.pdf">PDF</a>
+      <a id="dl-evidence" href="files/evidence.csv">Every figure, with its source (CSV)</a>
+      <a id="dl-bib" href="files/references.bib">References (BibTeX)</a>
+    </div>
 
-    <h2>What the published work reports</h2>
-    <p class="note">Figures are as reported in each paper's abstract or secondary summaries. We are checking them against the source tables.</p>
+    <nav class="toc" aria-label="Contents"><strong>Contents</strong><ol>
+      <li><a href="#short-answer">Short answer</a></li>
+      <li><a href="#coding-studies">What the coding-agent studies show</a></li>
+      <li><a href="#speed">Does memory make agents faster?</a></li>
+      <li><a href="#hurts">Where memory hurts</a></li>
+      <li><a href="#industry">Reports from AI labs and memory vendors</a></li>
+      <li><a href="#other-domains">Earlier evidence from other domains</a></li>
+      <li><a href="#strength">How strong is this evidence?</a></li>
+      <li><a href="#design">What this means for a memory design</a></li>
+      <li><a href="#measured">What we have measured in Commonshell</a></li>
+      <li><a href="#experiment">The experiment we are running</a></li>
+      <li><a href="#limitations">Limitations</a></li>
+      <li><a href="#references">References</a></li>
+    </ol></nav>
+
+    <h2 id="short-answer">Short answer</h2>
+    <p class="answer">Yes, by modest amounts, on benchmarks. Eight studies have measured memory for coding agents on SWE-bench style tasks. In six of them, memory the system picked for itself raised the share of issues resolved by 2.7 to 4.7 points. Handing the agent the right memory raised it by 1 to 8 points, depending on the model and task set. Speed gains were larger but less consistent: 6 to 9% fewer steps, 17 to 33% lower cost and up to 34% less time per task, while other setups cost more than no memory at all. Memory helps when it is a short lesson and only one or two are recalled. Letting the agent browse every past run raised cost by 24% with no gain. No study has yet measured real developers' day-to-day sessions.</p>
+
+    <div class="stats">
+      <div class="stat"><b>+2.7 to +4.7 pts</b><span>Issues resolved in six of eight coding-agent studies, when the system chose the memory itself. Handing over the right memory gave up to +8 (SWE-ContextBench).</span></div>
+      <div class="stat"><b>21–34% less time</b><span>Per task for three memory frameworks on SWE-ContextBench Lite with Claude Sonnet 4.5, at 22–33% lower cost. One of them, Mem0, also resolved 2 points fewer issues.</span></div>
+      <div class="stat"><b>$0.98 vs $0.79</b><span>Cost per task when the agent browsed every earlier run, against no memory at all, with the same share of issues resolved.</span></div>
+    </div>
+
+    <p>Coding agents start each session with no memory of earlier ones. They repeat failed approaches, re-read the same files and look up answers they already have. Each wrong turn also stays in the context and is paid for on every later request until the session is compacted. This note collects what has been measured about fixing that with persistent memory: peer-reviewed papers, preprints, workshop papers and reports from AI labs and memory vendors, with the negative results. It then sets out what the results imply for a memory design, and what Commonshell has and has not yet measured. <a href="files/evidence.csv">evidence.csv</a> lists every figure quoted here with the table or section it comes from.</p>
+
+    <h2 id="coding-studies">What the coding-agent studies show</h2>
+    <p class="note">Success on SWE-bench means a patch that passes the repository's own tests. "Who picks the memory" matters: an <em>oracle</em> setting hands the agent the right memory, which no real system can do. Figures are from each paper's abstract or result tables, checked on 2 and 3 December 2026.</p>
+    <div class="tw"><table>
+      <thead><tr><th>Study</th><th>Memory</th><th>Who picks it</th><th>Result</th></tr></thead>
+      <tbody>
+        <tr><td><a href="https://arxiv.org/abs/2509.25140">ReasoningBank</a> (Google)<br><span class="tag">ICLR 2026</span></td><td>Strategies distilled from successful and failed runs</td><td>Retriever</td><td>SWE-Bench-Verified: 34.2% → 38.8% with Gemini 2.5 Flash, 54.0% → 57.4% with Gemini 2.5 Pro</td></tr>
+        <tr><td><a href="https://arxiv.org/abs/2602.08316">SWE-ContextBench</a><br><span class="tag">preprint</span></td><td>A related earlier task, as a 217-token summary or the 25,600-token full run; or one of three memory frameworks</td><td>Oracle, the agent, or the framework</td><td>Claude Sonnet 4.5 on 99 tasks: 26.3% with no memory. Right summary 34.3%; right full run 27.3%; agent browsing summaries 22.2%. Supermemory 30.3%, OpenViking 29.2%, Mem0 24.2%</td></tr>
+        <tr><td><a href="https://arxiv.org/abs/2610.27377">REM</a><br><span class="tag">NeurIPS 2026 workshop</span></td><td>Run condensed 100× into a phase document; implementation detail held back until the agent struggles</td><td>Retriever plus an in-loop gate</td><td>24.9% → 27.6% at 17% lower cost, in every replicate. The same experience as a plain summary or full run did not help, even from an oracle</td></tr>
+        <tr><td><a href="https://arxiv.org/abs/2507.23361">SWE-Exp</a><br><span class="tag">preprint</span></td><td>Bank of comprehension and repair experiences</td><td>Retriever with LLM reranking</td><td>SWE-Bench-Verified with DeepSeek-V3: 37.8% → 42.0% with one experience, 39.0% with four</td></tr>
+        <tr><td><a href="https://arxiv.org/abs/2602.21611">Subtask-level memory</a><br><span class="tag">preprint</span></td><td>Memory stored and retrieved per subtask, not per whole run</td><td>Retriever</td><td>+4.7 points mean Pass@1 on SWE-bench Verified across models; +6.8 on Gemini 2.5 Pro. Gains grow with longer tasks</td></tr>
+        <tr><td><a href="https://arxiv.org/abs/2601.06789">MemGovern</a><br><span class="tag">preprint</span></td><td>135,000 experience cards distilled from GitHub issue history</td><td>Agentic search</td><td>+4.65 points on SWE-bench Verified</td></tr>
+        <tr><td><a href="https://arxiv.org/abs/2507.06229">Agent KB</a><br><span class="tag">preprint</span></td><td>Knowledge base of workflows and fixes shared across agent frameworks</td><td>Retriever with a disagreement gate</td><td>OpenHands on SWE-bench: 24.3% → 28.3% pass@1</td></tr>
+        <tr><td><a href="https://aclanthology.org/2025.realm-1.30/">CTIM-Rover</a><br><span class="tag">ACL REALM 2025 workshop</span></td><td>ExpeL-style insights, general and per repository</td><td>Retriever</td><td>Did not beat its base agent, AutoCodeRover, in any configuration</td></tr>
+      </tbody>
+    </table></div>
+    <p>Two findings hold across the set. <strong>Distillation does the work.</strong> In SWE-ContextBench the 217-token summary beat the full run by seven points, and REM found the gain came from how experience was condensed and timed, not from retrieval accuracy. <strong>One good memory beats several.</strong> SWE-Exp peaked at one retrieved experience and fell back with four. ReasoningBank's WebArena ablation went from 49.7% with one memory to 44.4% with four. Both papers blame conflicting or distracting guidance.</p>
+
+    <h2 id="speed">Does memory make agents faster?</h2>
+    <p>Speed is reported less often than accuracy, and the results vary more. All rows are coding tasks except where marked.</p>
+    <div class="tw"><table>
+      <thead><tr><th>Study and setup</th><th>Steps or tokens</th><th>Time per task</th><th>Cost per task</th></tr></thead>
+      <tbody>
+        <tr><td>ReasoningBank, SWE-Bench-Verified</td><td>Steps −9% (Flash), −6% (Pro). Tokens +4.3% on WebArena, including the memory upkeep</td><td>not reported</td><td>not reported</td></tr>
+        <tr><td>REM, SWE-ContextBench Lite</td><td>not reported</td><td>not reported</td><td>−17%</td></tr>
+        <tr><td>SWE-ContextBench, 376 tasks, right summary, Claude Sonnet 4.5</td><td>Tokens −20%; tool calls 44.7 → 36.2</td><td>344 → 281 s (−19%)</td><td>$0.67 → $0.55 (−18%)</td></tr>
+        <tr><td>SWE-ContextBench Lite, 99 tasks, right summary</td><td>not reported</td><td>6.37 → 6.66 min (+5%)</td><td>$0.79 → $0.85 (+8%)</td></tr>
+        <tr><td>SWE-ContextBench Lite: Supermemory, OpenViking, Mem0</td><td>not reported</td><td>−21%, −34%, −26%</td><td>−27%, −33%, −22%</td></tr>
+        <tr><td>SWE-ContextBench Lite, agent browses every earlier run</td><td>not reported</td><td>6.37 → 6.78 min (+6%)</td><td>$0.79 → $0.98 (+24%)</td></tr>
+        <tr><td>Anthropic, wiki plus search over 350,000 files (document questions, not coding)</td><td>About 20,000 fewer tokens per question</td><td>not reported</td><td>not reported</td></tr>
+      </tbody>
+    </table></div>
+    <p>Memory frameworks that retrieve a few items gave the largest time and cost savings, even where they did not raise accuracy. Free browsing of past runs gave the worst cost. SWE-ContextBench also found that cache reads were over 97% of tokens in every setting, so a saving in tokens mostly shows up as a saving in cached input, which is cheap. Time and cost per task are the measures to watch.</p>
+
+    <h2 id="hurts">Where memory hurts</h2>
+    <ul>
+      <li><strong>Unfiltered retrieval costs more than nothing.</strong> In <a href="https://arxiv.org/abs/2602.08316">SWE-ContextBench</a>, browsing every earlier run cost 24% more per task with no gain. Browsing the summaries resolved 4 points <em>fewer</em> issues than no memory, and 12 points fewer than being handed the right summary. Selection is the bottleneck.</li>
+      <li><strong>A memory framework can lower accuracy.</strong> In the same benchmark Mem0 resolved 24.2% against 26.3% without memory, though it was faster and cheaper.</li>
+      <li><strong>Insights from one domain did not carry over to repositories.</strong> <a href="https://aclanthology.org/2025.realm-1.30/">CTIM-Rover</a> brought ExpeL's insight memory to AutoCodeRover and never beat the baseline. The authors blame noise from distracting memory items.</li>
+      <li><strong>Reflective memory can entrench a wrong belief.</strong> <a href="https://arxiv.org/abs/2605.29463">"Honest Lying"</a> (ICML 2026 workshop) found Reflexion agents storing confident, wrong readings of the task and acting on them across trials. In 16 stuck ALFWorld environments, none of 121 stored reflections named the correct object. Extracting failure signals from the run instead of asking the agent to diagnose itself raised that to 86%.</li>
+      <li><strong>Saving everything slows the agent down.</strong> In <a href="https://www.anthropic.com/research/components-of-agent-memory">Anthropic's Pokémon test</a>, Claude Sonnet 3.7 wrote 413 memory files in 225 folders and earned one badge; Claude Fable 5 wrote nine files plus one dashboard file and earned four. Sonnet 3.7 spent its turns combing through stale notes. At one point it made six files and deleted nine over 17 steps without playing.</li>
+      <li><strong>A wrong note loaded into every session does damage every time.</strong> The same report warns that notes injected at session start cost tokens and carry any error into every session, and that longer instruction files reduce adherence. Claude Code's auto memory loads only the first 200 lines or 25 KB of its index file for that reason.</li>
+    </ul>
+
+    <h2 id="industry">Reports from AI labs and memory vendors</h2>
+    <p class="note">These are not peer-reviewed, and each organisation is reporting on its own product. They are included because they test things the papers do not.</p>
+    <ul>
+      <li><strong><a href="https://www.anthropic.com/research/components-of-agent-memory">Anthropic, "The components of agent memory"</a> (6 November 2026).</strong> Telling Claude what memory is for worked better than telling it how to use it: a fixed rule to "record only failures" took away much of memory's gain for Claude Opus 5 and Opus 4.7. Prompting the older Sonnet 4.6 to read its memory and test its theories nearly doubled its score. An offline review of notes against transcripts ("dreaming") caught a wrong note about a landmark; in the run without the fix, the agent fell off the same ledge three times and never reached the next town. A wiki that Claude built and kept up, used together with search, met 61% of graded criteria against 53% for search alone over 350,000 internal files. On merger questions needing several documents it scored 87% against 73%. On a task answerable from a single document it gave no gain.</li>
+      <li><strong><a href="https://claude.com/blog/context-management">Anthropic, "Managing context on the Claude Developer Platform"</a> (29 September 2025).</strong> On an internal agentic search evaluation, the memory tool combined with context editing improved performance by 39%, and context editing alone by 29%. In a 100-turn web search evaluation, context editing cut tokens by 84%; that figure is for clearing old tool results, not for memory.</li>
+      <li><strong><a href="https://www.letta.com/blog/benchmarking-ai-agent-memory">Letta, "Is a filesystem all you need?"</a> (August 2025).</strong> An agent that kept conversation history in plain files and searched them with grep and semantic search scored 74.0% on LoCoMo with GPT-4o mini, above the 68.5% Mem0 reported for its best variant. Letta also disputes how Mem0 obtained its MemGPT baseline. Its conclusion is that the agent's skill with a simple tool matters more than the storage behind it.</li>
+      <li><strong><a href="https://research.google/blog/reasoningbank-enabling-agents-to-learn-from-experience/">Google Research blog on ReasoningBank</a>.</strong> A plain-language summary of the ICLR paper above.</li>
+    </ul>
+
+    <h2 id="other-domains">Earlier evidence from other domains</h2>
+    <p class="note">These results established the mechanism on question answering, web tasks and games. They show memory can work; they do not predict gains in coding.</p>
     <div class="tw"><table>
       <thead><tr><th>System</th><th>Memory form</th><th>Reported result</th></tr></thead>
       <tbody>
-        <tr><td>Reflexion (2023)</td><td>Verbal reflections on failed episodes</td><td>Better success on coding and decision tasks without weight updates</td></tr>
-        <tr><td>Voyager (2023)</td><td>Library of reusable, verified skills</td><td>Faster learning in Minecraft than a baseline starting from scratch</td></tr>
-        <tr><td>ExpeL (AAAI 2024)</td><td>Experience pool and extracted insights</td><td>HotpotQA: 39% success against 28% for ReAct. Insights alone (36%) beat past trajectories alone (31%)</td></tr>
-        <tr><td>Mem0 (2025)</td><td>Extracted facts with add, update and delete</td><td>LOCOMO: about 26% relative quality gain over OpenAI's memory; about 91% lower p95 latency and over 90% lower token cost than full-context prompting</td></tr>
-        <tr><td>Zep / Graphiti (2025)</td><td>Temporal knowledge graph</td><td>LongMemEval: up to 18.5% accuracy gain and about 90% lower latency</td></tr>
+        <tr><td><a href="https://arxiv.org/abs/2303.11366">Reflexion</a> <span class="tag">NeurIPS 2023</span></td><td>Verbal reflections on failed attempts</td><td>91% pass@1 on HumanEval against 80% for GPT-4 alone</td></tr>
+        <tr><td><a href="https://arxiv.org/abs/2305.16291">Voyager</a> <span class="tag">TMLR 2024</span></td><td>Library of reusable, verified skills</td><td>Minecraft tech-tree milestones up to 15.3× faster than the previous best</td></tr>
+        <tr><td><a href="https://arxiv.org/abs/2308.10144">ExpeL</a> <span class="tag">AAAI 2024</span></td><td>Extracted insights plus retrieved past runs</td><td>HotpotQA: 39% against 28% for ReAct. Insights alone (36%) beat past runs alone (31%)</td></tr>
+        <tr><td><a href="https://arxiv.org/abs/2409.07429">Agent Workflow Memory</a> <span class="tag">ICML 2025</span></td><td>Reusable workflows induced from past successes</td><td>+24.6% and +51.1% relative success on Mind2Web and WebArena, with fewer steps per solved task</td></tr>
+        <tr><td><a href="https://arxiv.org/abs/2304.03442">Generative Agents</a> <span class="tag">UIST 2023</span></td><td>Memory stream scored by recency, importance and relevance</td><td>Consistent behaviour over simulated days; the scoring is now standard practice</td></tr>
+        <tr><td><a href="https://arxiv.org/abs/2504.19413">Mem0</a> <span class="tag">ECAI 2025</span></td><td>Extracted facts with add, update and delete</td><td>LOCOMO: 26% relative gain in LLM-judged quality over OpenAI's memory; 91% lower p95 latency and over 90% fewer tokens than the full conversation</td></tr>
+        <tr><td><a href="https://arxiv.org/abs/2501.13956">Zep / Graphiti</a> <span class="tag">preprint</span></td><td>Temporal knowledge graph</td><td>LongMemEval: up to 18.5% more accurate and about 90% lower latency</td></tr>
+        <tr><td><a href="https://arxiv.org/abs/2601.07978">Independent LoCoMo testbed</a> <span class="tag">COMPSAC 2026</span></td><td>Mem0, Graphiti, cognee, plain RAG, full context</td><td>Mem0, RAG and full context 77–81% accurate; Graphiti and cognee 55–56%. Plain RAG matched Mem0 at 8.4× lower total cost</td></tr>
+        <tr><td><a href="https://arxiv.org/abs/2504.13171">Sleep-time compute</a> (Letta, UC Berkeley) <span class="tag">preprint</span></td><td>Context processed while idle, before the question arrives</td><td>About 5× less compute at question time for the same accuracy on stateful maths tasks</td></tr>
       </tbody>
     </table></div>
-    <p>Three findings carry over to coding work. Distilled lessons help more than replaying past runs. Retrieval must stay small, since the speed and cost gains come from fetching a few facts rather than the whole history. Facts go stale, so a memory needs a way to supersede them.</p>
-    <p class="note">These are question-answering and simulation benchmarks, not repository tasks with tests. They show the mechanism works; they do not predict gains in coding.</p>
 
-    <h2>What we have measured in Commonshell</h2>
-    <p>Our harness compared the same scenario before and after a rework of research reuse:</p>
+    <h2 id="strength">How strong is this evidence?</h2>
+    <ul>
+      <li><strong>Few coding results are peer-reviewed.</strong> Of the eight coding studies, one appeared at a main conference (ReasoningBank, ICLR 2026), two at workshops (REM, CTIM-Rover) and five are preprints.</li>
+      <li><strong>Vendors grade themselves.</strong> Mem0, Zep, Letta and Anthropic each report on their own systems, and Letta disputes Mem0's baseline. The one independent comparison found two graph memories more than 20 points behind plain retrieval on the same benchmark.</li>
+      <li><strong>The benchmarks are built for reuse.</strong> SWE-ContextBench and REM pair each task with a related earlier one taken from linked issues and pull requests. Real sessions will often have no relevant memory, which shrinks the average gain.</li>
+      <li><strong>SWE-bench scores can overstate ability.</strong> <a href="https://arxiv.org/abs/2410.06992">SWE-Bench+</a> found that a third of one top agent's "solved" issues had the fix written in the issue or its comments, and another third passed tests too weak to check the fix. Removing them cut its rate from 12.5% to 4.0%.</li>
+      <li><strong>Variance is rarely reported.</strong> REM reports replicates; most studies give one run per setting, so a 3-point gain on 99 tasks is about three issues.</li>
+      <li><strong>People misjudge their own speed with AI.</strong> In <a href="https://arxiv.org/abs/2507.09089">METR's 2025 randomised trial</a>, 16 experienced developers expected AI tools to save 24% of their time, believed afterwards that they had saved 20%, and were measured 19% slower (confidence interval +2% to +39%). <a href="https://metr.org/blog/2026-02-24-uplift-update/">METR's 2026 follow-up</a> estimated an 18% speed-up for returning developers (interval −38% to +9%), which METR itself calls unreliable because developers who would not work without AI dropped out. Single-task trials found larger gains: 55.8% faster for <a href="https://arxiv.org/abs/2302.06590">GitHub Copilot</a> on one HTTP server task, and about 21% in <a href="https://arxiv.org/abs/2410.12944">Google's enterprise trial</a> with a wide interval. These studies are about AI tools, not memory. They show that speed has to be measured, not asked about.</li>
+    </ul>
+
+    <h2 id="design">What this means for a memory design</h2>
+    <p>Read together, the studies give five rules. Commonshell's learning memory follows each of them; what is missing is evidence that following them pays off in real sessions.</p>
+    <ol>
+      <li><strong>Store lessons, not transcripts.</strong> Summaries beat full runs in SWE-ContextBench, REM, ExpeL and ReasoningBank. Commonshell stores a learning (what worked, what failed, and why), never the session.</li>
+      <li><strong>Recall little.</strong> One or two relevant items within a fixed budget (SWE-Exp, ReasoningBank, Claude Code's 200-line index). Commonshell recalls within 1,800 characters at session start and on the first prompt.</li>
+      <li><strong>Supersede rather than accumulate.</strong> Zep's validity periods, SWE-Exp's saturation at about 300 experiences and Anthropic's dreaming all say that old or wrong items must give way. Commonshell marks a learning as superseded when a newer one on the same topic arrives, and research answers carry their fetch date.</li>
+      <li><strong>Keep both successes and failures.</strong> ReasoningBank's edge over success-only memories came from learning from failed runs, and Anthropic found that keeping <em>only</em> failures took away much of the gain. Commonshell records worked, failed, decision and environment learnings, and a failed learning must say why.</li>
+      <li><strong>Check memory against ground truth.</strong> Self-diagnosis can be confidently wrong ("Honest Lying"), and dreaming corrected notes by rereading transcripts. Commonshell raises a learning's trust only when a hook grades it correct in a turn where the tests pass, and lowers it on a wrong grade.</li>
+    </ol>
+
+    <h2 id="measured">What we have measured in Commonshell</h2>
+    <p class="note">One user's machine, 7 to 20 November 2026. The analysis scripts for the second and third items were not kept, so those figures cannot be reproduced from the files on this page.</p>
+    <h3>Use</h3>
+    <p>In the first three days of use, up to 19 November, agents recorded 123 learnings: 58 decisions, 34 that worked, 17 about the environment and 14 failures. 106 of them were served at least once, 803 times in total (541 recalls at session start, 262 searches). The grading signal was not informative: all 98 grades were "correct", from only two sessions.</p>
+    <h3>Repeated failures</h3>
+    <p>Between 17 and 20 November, 53 of 132 failed shell commands in Claude Code transcripts were the same refusal, hit by 10 subagents; one subagent hit it 16 times. Subagents received no recalled memory at the time. Matching each error's first line against stored failed and environment learnings found the right lesson for 41 of 49 of these errors, with no false matches on 79 other errors. This is the waste memory is meant to stop, but it is an offline match, not a measured saving.</p>
+    <h3>Picking the right memory</h3>
+    <p>On 25 real typed prompts, the embedding model Commonshell used then put the right learning first 76% of the time. The best alternatives we tried scored 88 to 92%. Since the studies above find that selection decides whether memory helps, this is the lever to improve first.</p>
+    <h3>Research reuse, before and after a rework</h3>
     <div class="tw"><table>
       <thead><tr><th>Run</th><th>Requests</th><th>Prompts</th><th>Requests per prompt</th><th>Context read</th><th>Lookups skipped</th></tr></thead>
       <tbody>
@@ -105,34 +230,79 @@
         <tr><td>After</td><td>45</td><td>16</td><td>2.8</td><td>0.98M tokens</td><td>0</td></tr>
       </tbody>
     </table></div>
-    <p>The two runs are the same within noise, and neither exercised the reuse path. Earlier end-to-end cases showed the intended behaviour: a proven research answer caused zero repeat lookups and cited its date and source. That is evidence the mechanism works, not that it saves time. We do not yet measure failed attempts avoided, which matters most.</p>
+    <p>The two runs are the same within noise, and neither exercised the reuse path. Earlier end-to-end cases showed the intended behaviour: a proven research answer caused zero repeat lookups and cited its date and source. That is evidence the mechanism works, not that it saves time.</p>
 
-    <h2>The experiment we are running</h2>
+    <h2 id="experiment">The experiment we are running</h2>
     <p>The claim to test is: with recalled learnings, a coding agent completes the same tasks with fewer requests, fewer tokens and fewer repeated failures.</p>
     <ul>
-      <li><strong>Tasks.</strong> 20 to 30 repository tasks, each with a test that defines success, including held-out tasks from repositories the learnings never saw.</li>
-      <li><strong>Design.</strong> Each task runs with memory off and on, in random order, from the same commit, with the same model and settings.</li>
-      <li><strong>Outcomes.</strong> Task success first; then repeated failures; then requests and tokens per completed task; then time to completion.</li>
-      <li><strong>Reporting.</strong> Paired differences with confidence intervals. No speed-up is claimed unless the interval excludes zero. Every task is reported, including those where memory did not help.</li>
+      <li><strong>Tasks.</strong> 20 to 30 repository tasks, each with a test that defines success, including held-out tasks from repositories the learnings never saw. <a href="https://arxiv.org/abs/2602.08316">SWE-ContextBench</a> and <a href="https://arxiv.org/abs/2507.00014">SWE-Bench-CL</a> provide related-task sequences built for this comparison; we will use their structure where it fits, and add tasks with no related memory so the average is not flattered.</li>
+      <li><strong>Design.</strong> Each task runs with memory off and on, in random order, from the same commit, with the same model and settings, at least three times each.</li>
+      <li><strong>Outcomes.</strong> Task success first; then repeated failures; then time and cost per completed task, taken from the logs and never from self-report; then requests and tokens, with cache reads reported separately.</li>
+      <li><strong>Reporting.</strong> Paired differences with confidence intervals. No speed-up is claimed unless the interval excludes zero. Every task is reported, including those where memory did not help, and the per-run data will be published as a CSV next to this note.</li>
     </ul>
-    <p>We will publish the results here, including if they are negative.</p>
+    <p>Until then Commonshell claims only what it has shown: learnings are recalled, research is reused with its date and source, and failed approaches are remembered.</p>
 
-    <h2>Limitations</h2>
+    <h2 id="limitations">Limitations</h2>
     <ul>
-      <li>Some published figures come from secondary summaries and have not been re-checked.</li>
-      <li>Our baseline is one user's usage, not a population sample.</li>
-      <li>Hook-based signals for reuse and grading can misclassify a turn.</li>
+      <li>Published figures are taken from abstracts, result tables and blog posts, not re-run.</li>
+      <li>Each coding study uses one agent framework, mostly not Claude Code or Kiro; gains may not transfer.</li>
+      <li>Our own data is from one user, and the hook-based signals for reuse and grading can misclassify a turn.</li>
+      <li>This list is not a systematic review. It covers the studies we found that report numbers for memory in coding agents up to 3 December 2026.</li>
     </ul>
 
-    <h2>References</h2>
-    <ul class="note">
-      <li>Shinn, N., Cassano, F., Gopinath, A., Narasimhan, K., Yao, S. (2023). <em>Reflexion: Language Agents with Verbal Reinforcement Learning.</em></li>
-      <li>Wang, G., Xie, Y., Jiang, Y., Mandlekar, A., Xiao, C., Zhu, Y., Fan, L., Anandkumar, A. (2023). <em>Voyager: An Open-Ended Embodied Agent with Large Language Models.</em></li>
-      <li>Zhao, A., Huang, D., Xu, Q., Lin, M., Liu, Y.-J., Huang, G. (2024). <em>ExpeL: LLM Agents Are Experiential Learners.</em> AAAI 2024. <a href="https://arxiv.org/abs/2308.10144">arXiv:2308.10144</a>.</li>
-      <li>Park, J. S., O'Brien, J., Cai, C. J., Morris, M. R., Liang, P., Bernstein, M. S. (2023). <em>Generative Agents: Interactive Simulacra of Human Behavior.</em></li>
-      <li>Packer, C., Wooders, S., Lin, K., Fang, V., Patil, S. G., Stoica, I., Gonzalez, J. E. (2023). <em>MemGPT: Towards LLMs as Operating Systems.</em> <a href="https://arxiv.org/abs/2310.08560">arXiv:2310.08560</a>.</li>
-      <li>Chhikara, P., Khant, D., Aryan, S., Singh, T., Yadav, D. (2025). <em>Mem0: Building Production-Ready AI Agents with Scalable Long-Term Memory.</em> <a href="https://arxiv.org/abs/2504.19413">arXiv:2504.19413</a>.</li>
-      <li>Rasmussen, P., Paliychuk, P., Beauvais, T., Ryan, J., Chalef, D. (2025). <em>Zep: A Temporal Knowledge Graph Architecture for Agent Memory.</em> <a href="https://arxiv.org/abs/2501.13956">arXiv:2501.13956</a>.</li>
+    <h2 id="references">References</h2>
+    <p class="note">Each entry links to the free full text, plus the published version where there is one. All are also in <a href="files/references.bib">references.bib</a>.</p>
+    <h3>Memory for coding agents</h3>
+    <ul class="note refs">
+      <li>Ouyang, S. et al. (2026). <em>ReasoningBank: Scaling Agent Self-Evolving with Reasoning Memory.</em> ICLR 2026. <a href="https://arxiv.org/abs/2509.25140">arXiv:2509.25140</a> · <a href="https://openreview.net/forum?id=jL7fwchScm">OpenReview</a> · <a href="https://github.com/google-research/reasoning-bank">code</a></li>
+      <li>Zhu, J. et al. (2026). <em>SWE Context Bench: A Benchmark for Context Learning in Coding.</em> Preprint. <a href="https://arxiv.org/abs/2602.08316">arXiv:2602.08316</a></li>
+      <li>Chen, X. L. et al. (2026). <em>REM: What to Store, When to Recall, What to Forget in Experience Memory for Coding Agents.</em> NeurIPS 2026 Workshop on Continual Learning for Enterprise AI Agents. <a href="https://arxiv.org/abs/2610.27377">arXiv:2610.27377</a></li>
+      <li>Chen, S. et al. (2025). <em>SWE-Exp: Experience-Driven Software Issue Resolution.</em> Preprint. <a href="https://arxiv.org/abs/2507.23361">arXiv:2507.23361</a> · <a href="https://github.com/YerbaPage/SWE-Exp">code</a></li>
+      <li>Shen, K. et al. (2026). <em>Structurally Aligned Subtask-Level Memory for Software Engineering Agents.</em> Preprint. <a href="https://arxiv.org/abs/2602.21611">arXiv:2602.21611</a></li>
+      <li>Wang, Q. et al. (2026). <em>MemGovern: Enhancing Code Agents through Learning from Governed Human Experiences.</em> Preprint. <a href="https://arxiv.org/abs/2601.06789">arXiv:2601.06789</a></li>
+      <li>Tang, X. et al. (2025). <em>Agent KB: Leveraging Cross-Domain Experience for Agentic Problem Solving.</em> Preprint. <a href="https://arxiv.org/abs/2507.06229">arXiv:2507.06229</a></li>
+      <li>Lindenbauer, T. et al. (2025). <em>From Knowledge to Noise: CTIM-Rover and the Pitfalls of Episodic Memory in Software Engineering Agents.</em> REALM 2025 workshop, ACL. <a href="https://arxiv.org/abs/2505.23422">arXiv:2505.23422</a> · <a href="https://aclanthology.org/2025.realm-1.30/">ACL Anthology</a> · <a href="https://github.com/liqs-v2/ctim-rover">code</a></li>
+      <li>Dixit, P. et al. (2026). <em>Honest Lying: Understanding Memory Confabulation in Reflexive Agents.</em> ICML 2026 Workshop on Failure Modes in Agentic AI. <a href="https://arxiv.org/abs/2605.29463">arXiv:2605.29463</a></li>
+      <li>Wolff, B. et al. (2026). <em>Cost and Accuracy of Long-Term Memory in Distributed Multi-Agent Systems Based on Large Language Models.</em> IEEE COMPSAC 2026. <a href="https://arxiv.org/abs/2601.07978">arXiv:2601.07978</a> · <a href="https://doi.org/10.1109/COMPSAC69091.2026.00015">IEEE (DOI)</a></li>
+    </ul>
+    <h3>Benchmarks</h3>
+    <ul class="note refs">
+      <li>Jimenez, C. E. et al. (2024). <em>SWE-bench: Can Language Models Resolve Real-World GitHub Issues?</em> ICLR 2024. <a href="https://arxiv.org/abs/2310.06770">arXiv:2310.06770</a> · <a href="https://openreview.net/forum?id=VTF8yNQM66">OpenReview</a> · <a href="https://www.swebench.com/">swebench.com</a></li>
+      <li>Aleithan, R. et al. (2024). <em>SWE-Bench+: Enhanced Coding Benchmark for LLMs.</em> Preprint. <a href="https://arxiv.org/abs/2410.06992">arXiv:2410.06992</a></li>
+      <li>Joshi, T. et al. (2025). <em>SWE-Bench-CL: Continual Learning for Coding Agents.</em> Preprint. <a href="https://arxiv.org/abs/2507.00014">arXiv:2507.00014</a></li>
+      <li>Maharana, A. et al. (2024). <em>Evaluating Very Long-Term Conversational Memory of LLM Agents</em> (LoCoMo). ACL 2024. <a href="https://arxiv.org/abs/2402.17753">arXiv:2402.17753</a> · <a href="https://aclanthology.org/2024.acl-long.747/">ACL Anthology</a></li>
+      <li>Wu, D. et al. (2025). <em>LongMemEval: Benchmarking Chat Assistants on Long-Term Interactive Memory.</em> ICLR 2025. <a href="https://arxiv.org/abs/2410.10813">arXiv:2410.10813</a> · <a href="https://openreview.net/forum?id=wIonk5yTDq">OpenReview</a></li>
+    </ul>
+    <h3>Reports from AI labs and memory vendors</h3>
+    <ul class="note refs">
+      <li>Anthropic (2026, 6 November). <em>The components of agent memory.</em> <a href="https://www.anthropic.com/research/components-of-agent-memory">anthropic.com</a></li>
+      <li>Anthropic (2025, 29 September). <em>Managing context on the Claude Developer Platform.</em> <a href="https://claude.com/blog/context-management">claude.com</a></li>
+      <li>Letta (2025, August). <em>Benchmarking AI Agent Memory: Is a Filesystem All You Need?</em> <a href="https://www.letta.com/blog/benchmarking-ai-agent-memory">letta.com</a></li>
+      <li>Google Research (2026). <em>ReasoningBank: Enabling agents to learn from experience.</em> <a href="https://research.google/blog/reasoningbank-enabling-agents-to-learn-from-experience/">research.google</a></li>
+      <li>Lin, K. et al. (2025). <em>Sleep-time Compute: Beyond Inference Scaling at Test-time.</em> Preprint, Letta and UC Berkeley. <a href="https://arxiv.org/abs/2504.13171">arXiv:2504.13171</a> · <a href="https://github.com/letta-ai/sleep-time-compute">code</a></li>
+    </ul>
+    <h3>Developer speed with AI tools (not memory)</h3>
+    <ul class="note refs">
+      <li>Becker, J. et al. (2025). <em>Measuring the Impact of Early-2025 AI on Experienced Open-Source Developer Productivity.</em> METR. <a href="https://arxiv.org/abs/2507.09089">arXiv:2507.09089</a> · <a href="https://metr.org/blog/2025-07-10-early-2025-ai-experienced-os-dev-study/">metr.org</a></li>
+      <li>METR (2026, 24 February). <em>We are Changing our Developer Productivity Experiment Design.</em> <a href="https://metr.org/blog/2026-02-24-uplift-update/">metr.org</a></li>
+      <li>Peng, S., Kalliamvakou, E., Cihon, P., Demirer, M. (2023). <em>The Impact of AI on Developer Productivity: Evidence from GitHub Copilot.</em> Preprint. <a href="https://arxiv.org/abs/2302.06590">arXiv:2302.06590</a></li>
+      <li>Paradis, E. et al. (2024). <em>How much does AI impact development speed? An enterprise-based randomized controlled trial.</em> Google. <a href="https://arxiv.org/abs/2410.12944">arXiv:2410.12944</a></li>
+    </ul>
+    <h3>Memory in other agent domains</h3>
+    <ul class="note refs">
+      <li>Shinn, N., Cassano, F., Berman, E., Gopinath, A., Narasimhan, K., Yao, S. (2023). <em>Reflexion: Language Agents with Verbal Reinforcement Learning.</em> NeurIPS 2023. <a href="https://arxiv.org/abs/2303.11366">arXiv:2303.11366</a> · <a href="https://openreview.net/forum?id=vAElhFcKW6">OpenReview</a></li>
+      <li>Wang, G. et al. (2024). <em>Voyager: An Open-Ended Embodied Agent with Large Language Models.</em> TMLR. <a href="https://arxiv.org/abs/2305.16291">arXiv:2305.16291</a> · <a href="https://voyager.minedojo.org">project site</a></li>
+      <li>Zhao, A., Huang, D., Xu, Q., Lin, M., Liu, Y.-J., Huang, G. (2024). <em>ExpeL: LLM Agents Are Experiential Learners.</em> AAAI 2024. <a href="https://arxiv.org/abs/2308.10144">arXiv:2308.10144</a> · <a href="https://ojs.aaai.org/index.php/AAAI/article/view/29936">AAAI proceedings</a> · <a href="https://github.com/LeapLabTHU/ExpeL">code</a></li>
+      <li>Wang, Z. Z., Mao, J., Fried, D., Neubig, G. (2025). <em>Agent Workflow Memory.</em> ICML 2025. <a href="https://arxiv.org/abs/2409.07429">arXiv:2409.07429</a> · <a href="https://icml.cc/virtual/2025/poster/45496">ICML</a> · <a href="https://github.com/zorazrw/agent-workflow-memory">code</a></li>
+      <li>Park, J. S., O'Brien, J. C., Cai, C. J., Morris, M. R., Liang, P., Bernstein, M. S. (2023). <em>Generative Agents: Interactive Simulacra of Human Behavior.</em> UIST 2023. <a href="https://arxiv.org/abs/2304.03442">arXiv:2304.03442</a> · <a href="https://doi.org/10.1145/3586183.3606763">ACM (DOI)</a></li>
+      <li>Packer, C., Wooders, S., Lin, K., Fang, V., Patil, S. G., Stoica, I., Gonzalez, J. E. (2023). <em>MemGPT: Towards LLMs as Operating Systems.</em> Preprint. <a href="https://arxiv.org/abs/2310.08560">arXiv:2310.08560</a></li>
+      <li>Chhikara, P., Khant, D., Aryan, S., Singh, T., Yadav, D. (2025). <em>Mem0: Building Production-Ready AI Agents with Scalable Long-Term Memory.</em> ECAI 2025. <a href="https://arxiv.org/abs/2504.19413">arXiv:2504.19413</a> · <a href="https://doi.org/10.3233/FAIA251160">IOS Press (DOI)</a></li>
+      <li>Rasmussen, P., Paliychuk, P., Beauvais, T., Ryan, J., Chalef, D. (2025). <em>Zep: A Temporal Knowledge Graph Architecture for Agent Memory.</em> Preprint. <a href="https://arxiv.org/abs/2501.13956">arXiv:2501.13956</a></li>
+    </ul>
+    <h3>Surveys</h3>
+    <ul class="note refs">
+      <li>Zhang, Z. et al. (2024). <em>A Survey on the Memory Mechanism of Large Language Model based Agents.</em> <a href="https://arxiv.org/abs/2404.13501">arXiv:2404.13501</a></li>
+      <li>Du, P. (2026). <em>Memory for Autonomous LLM Agents: Mechanisms, Evaluation, and Emerging Frontiers.</em> <a href="https://arxiv.org/abs/2603.07670">arXiv:2603.07670</a></li>
     </ul>
   </main>
 
