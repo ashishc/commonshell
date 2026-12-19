@@ -33,6 +33,10 @@ def run_check(site):
 muse = next(p for p in seo.PAGES if p["path"] == "/muse/")
 check(muse.get("unlisted") is True, "/muse/ is marked unlisted")
 check('content="noindex, nofollow"' in seo.head(muse, "d" * 60), "head() writes noindex, nofollow for an unlisted page")
+check(seo.ORG["name"] == "Commonshell" and seo.ORG.get("alternateName") == "Common Shell",
+      "subpage JSON-LD Organization is Commonshell with alternateName Common Shell")
+check(all('"alternateName": "Common Shell"' in seo.head(p, "d" * 60) for p in seo.PAGES if "Common Shell" in str(p["ld"])),
+      "head() writes the Common Shell alternate name into every subpage that names the Organization")
 listed = next(p for p in seo.PAGES if not p.get("unlisted"))
 check('content="index, follow' in seo.head(listed, "d" * 60), "head() writes index, follow for a listed page")
 check(all(seo.head(p, "d" * 60).count('data-site-id="commonshell-dp"') == 1 for p in seo.PAGES),

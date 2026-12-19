@@ -1,0 +1,12 @@
+# Cloudflare Pages response headers (not served as a file).
+# Only https://commonshell.com/ should be indexed. The same deployment is also
+# reachable at the Pages hostnames and at www, so keep those out of search
+# results; each page's canonical link already points at commonshell.com.
+https://commonshell.pages.dev/*
+  X-Robots-Tag: noindex
+
+https://:version.commonshell.pages.dev/*
+  X-Robots-Tag: noindex
+
+https://www.commonshell.com/*
+  X-Robots-Tag: noindex

@@ -30,6 +30,7 @@ IMG_ALT = "Commonshell desktop app showing a coding agent session recalling earl
 ORG = {
     "@type": "Organization",
     "name": "Commonshell",
+    "alternateName": "Common Shell",
     "url": BASE + "/",
     "logo": BASE + "/icon-192.png",
     "sameAs": ["https://github.com/ashishc/commonshell"],
