@@ -210,7 +210,7 @@ inst_m = re.search(r'<section[^>]*id="install"[^>]*>(.*?)</section>', src, re.S)
 check(inst_m is not None and "<h3>Linux</h3>" in inst_m.group(1) and "<h3>Windows (early build)</h3>" in inst_m.group(1),
       "install section covers Windows and Linux")
 check("Ctrl+Shift+T" in text, "how-it-works gives the Windows/Linux new-tab shortcut")
-check("on your desktop" in p.meta_name.get("description", ""), "meta description says desktop, not Mac")
+check("desktop app" in p.meta_name.get("description", ""), "meta description says desktop, not Mac")
 
 # SEO metadata checks
 title = "".join(p._title).strip()
@@ -286,8 +286,19 @@ check("Linux" in sw.get("operatingSystem", ""), "JSON-LD operatingSystem include
 check("Which platforms does it run on?" in ans, "JSON-LD FAQ asks which platforms, not which Macs")
 
 # Bring your own coding agent: head, hero, wording
-TITLE = "Commonshell: memory for Claude Code, Kiro and Antigravity"
-check(title == TITLE and p.meta_prop.get("og:title") == TITLE and p.meta_name.get("twitter:title") == TITLE, "title, og:title and twitter:title say memory for Claude Code, Kiro and Antigravity")
+TITLE = "Commonshell: open-source shared memory for coding agents"
+check(title == TITLE and p.meta_prop.get("og:title") == TITLE and p.meta_name.get("twitter:title") == TITLE, "title, og:title and twitter:title lead with Commonshell: open-source shared memory for coding agents")
+check(desc.startswith("Commonshell is an open-source desktop app") and all(a in desc for a in ("Claude Code", "Kiro", "Antigravity", "Codex", "shared learning memory")),
+      "meta description: brand first, open source, bring your own agent (Claude Code, Kiro, Antigravity, Codex), shared learning memory")
+check(p.meta_prop.get("og:description") == desc and p.meta_name.get("twitter:description") == desc, "og/twitter descriptions match the meta description")
+# "Common Shell" alternate name: structured data on WebSite/Organization/SoftwareApplication, and one visible mention (FAQ), no stuffing
+for t in ("WebSite", "Organization", "SoftwareApplication"):
+    check(by_type[t].get("name") == "Commonshell" and by_type[t].get("alternateName") == "Common Shell", f"JSON-LD {t}: name Commonshell, alternateName Common Shell")
+body_text = re.sub(r"<[^>]+>", " ", re.sub(r"<(head|script|style)\b.*?</\1>", " ", src, flags=re.S))
+check(body_text.count("Common Shell") == 1, f"'Common Shell' appears once in visible text (found {body_text.count('Common Shell')})")
+check(ans.get("What is Commonshell?", "").startswith("Commonshell (sometimes written Common Shell) is an open-source"), "FAQ 'What is Commonshell?' gives the Common Shell spelling")
+check(by_type["Organization"].get("founder", {}).get("sameAs") == LI, "JSON-LD founder sameAs is the LinkedIn profile linked on the page")
+check("aggregateRating" not in src and '"offers"' not in src, "no invented ratings or prices in JSON-LD")
 check(not re.search(r"the coding agent that|AI coding agent", src), "Commonshell is not called the coding agent")
 check(sw.get("applicationSubCategory") == "Memory for coding agents", "JSON-LD subcategory is memory for coding agents")
 eyebrow_m = re.search(r'<p class="eyebrow">(.*?)</p>', hero_html)
