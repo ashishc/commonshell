@@ -1,7 +1,7 @@
 //! Sends the usage counts the app has recorded (`cs_core::telemetry`) to Analite.
 //! Off until the person turns usage counts on in Settings, and it stops when they turn
 //! them off. Only the fixed events in that module are ever in the outbox, so this file
-//! only moves them and adds the app version and platform.
+//! only moves them and adds the app version, platform and device type.
 
 use std::collections::HashMap;
 use std::path::Path;
@@ -102,12 +102,23 @@ fn platform() -> &'static str {
     }
 }
 
-/// One outbox line as a collector hit, with the app version, platform and install
-/// ID added. None for a line that does not parse; those are dropped.
+/// Which kind of device sent the count, in every event's props: `desktop-macos`,
+/// `desktop-windows` or `desktop-linux`. The phone app sends `pwa-…` (`src/pwa/track.ts`).
+fn device_type() -> &'static str {
+    match platform() {
+        "macos" => "desktop-macos",
+        "windows" => "desktop-windows",
+        _ => "desktop-linux",
+    }
+}
+
+/// One outbox line as a collector hit, with the app version, platform, device type and
+/// install ID added. None for a line that does not parse; those are dropped.
 fn hit(line: &str, uid: &str) -> Option<Value> {
     let mut hit: Value = serde_json::from_str(line).ok()?;
     let mut props: Value = serde_json::from_str(hit.get("ep")?.as_str()?).ok()?;
     props["v"] = json!(env!("CARGO_PKG_VERSION"));
+    props["device_type"] = json!(device_type());
     hit["ep"] = json!(props.to_string());
     hit["pf"] = json!(platform());
     hit["uid"] = json!(uid);
@@ -289,6 +300,7 @@ mod send_tests {
             assert_eq!(hit["pf"], platform());
             let props: Value = serde_json::from_str(hit["ep"].as_str().unwrap()).unwrap();
             assert_eq!(props["v"], env!("CARGO_PKG_VERSION"));
+            assert_eq!(props["device_type"], device_type(), "every event says which device sent it");
             assert_eq!(hit["uid"], telemetry::install_id_in(dir.path()).unwrap(), "every hit carries the install ID");
         }
         assert!(telemetry::pending_in(dir.path()).unwrap().is_empty());
@@ -315,6 +327,32 @@ mod send_tests {
         assert!(tauri::async_runtime::block_on(flush_in(dir.path(), &url)));
         assert!(bodies.lock().unwrap().is_empty(), "no request");
         assert!(!dir.path().join("telemetry/install-id").exists(), "no ID");
+    }
+
+    #[test]
+    fn the_device_type_names_the_desktop_os() {
+        let expected = if cfg!(target_os = "macos") {
+            "desktop-macos"
+        } else if cfg!(target_os = "windows") {
+            "desktop-windows"
+        } else {
+            "desktop-linux"
+        };
+        assert_eq!(device_type(), expected);
+    }
+
+    #[test]
+    fn every_event_kind_carries_the_device_type_and_keeps_its_own_props() {
+        let line = serde_json::to_string(&json!({ "e": "session_started", "ep": "{\"agent\":\"codex\",\"memory\":true}" })).unwrap();
+        let sent = hit(&line, "0123456789abcdef0123456789abcdef").unwrap();
+        let props: Value = serde_json::from_str(sent["ep"].as_str().unwrap()).unwrap();
+        assert_eq!(props["device_type"], device_type());
+        assert_eq!(props["agent"], "codex");
+        assert_eq!(props["memory"], true);
+        // Props that were empty get it too (app_opened, app_crashed…).
+        let line = serde_json::to_string(&json!({ "e": "app_crashed", "ep": "{}" })).unwrap();
+        let props: Value = serde_json::from_str(hit(&line, "x").unwrap()["ep"].as_str().unwrap()).unwrap();
+        assert_eq!(props["device_type"], device_type());
     }
 
     #[test]
