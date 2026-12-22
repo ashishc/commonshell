@@ -53,6 +53,10 @@ claude mcp add --transport http unreal-mcp http://127.0.0.1:8000/mcp
 
 The two run side by side.
 
+## Starting a game
+
+[`kit/`](kit/README.md) is a starting folder: agent roles, a skill for high-end Unreal work, test patterns, and scripts for Blender and test phones.
+
 ## Security
 
 The plugin listens on 127.0.0.1 only and answers only requests with the token in `Saved/Commonshell/bridge.json` (readable by you alone; new on each editor start). Whoever has the token can run Python in the editor, so as your user: don't share that file, and keep `Saved/` out of git, as Unreal's usual `.gitignore` does. Epic's server has no token.

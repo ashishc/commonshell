@@ -1,0 +1,107 @@
+{
+  "version": "2.0",
+  "name": "Room 1: the bridge",
+  "url": "unreal://LastLight",
+  "tests": [
+    {
+      "name": "The bridge is solid only in the light",
+      "commands": [
+        {
+          "command": "open",
+          "target": "/Game/Maps/Room1",
+          "value": ""
+        },
+        {
+          "command": "play",
+          "target": "",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "actor=Bridge1",
+          "value": ""
+        },
+        {
+          "command": "assertText",
+          "target": "actor=Bridge1@bSolid",
+          "value": "false"
+        },
+        {
+          "command": "console",
+          "target": "MoveLamp 1 200 0 100",
+          "value": ""
+        },
+        {
+          "command": "waitForText",
+          "target": "actor=Bridge1@bSolid",
+          "value": "true"
+        },
+        {
+          "command": "captureScreenshot",
+          "target": "room1-bridge-lit",
+          "value": ""
+        },
+        {
+          "command": "console",
+          "target": "MoveLamp 1 5000 0 100",
+          "value": ""
+        },
+        {
+          "command": "waitForText",
+          "target": "actor=Bridge1@bSolid",
+          "value": "false"
+        },
+        {
+          "command": "stop",
+          "target": "",
+          "value": ""
+        }
+      ]
+    },
+    {
+      "name": "A wall between lamp and bridge keeps it dark",
+      "commands": [
+        {
+          "command": "open",
+          "target": "/Game/Maps/Room1",
+          "value": ""
+        },
+        {
+          "command": "play",
+          "target": "",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "actor=Bridge1",
+          "value": ""
+        },
+        {
+          "command": "console",
+          "target": "MoveLamp 1 -200 0 100",
+          "value": ""
+        },
+        {
+          "command": "pause",
+          "target": "500",
+          "value": ""
+        },
+        {
+          "command": "assertText",
+          "target": "actor=Bridge1@bSolid",
+          "value": "false"
+        },
+        {
+          "command": "assertLogNotPresent",
+          "target": "LogLastLight: Error",
+          "value": ""
+        },
+        {
+          "command": "stop",
+          "target": "",
+          "value": ""
+        }
+      ]
+    }
+  ]
+}

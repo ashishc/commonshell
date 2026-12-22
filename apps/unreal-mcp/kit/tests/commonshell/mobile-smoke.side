@@ -1,0 +1,26 @@
+{
+  "version": "2.0",
+  "name": "Phone smoke",
+  "url": "app://com.example.game",
+  "tests": [
+    {
+      "name": "Starts, takes a tap, and comes back from the background",
+      "commands": [
+        { "command": "store", "target": "com.example.game", "value": "app" },
+        { "command": "executeScript", "target": "mobile: activateApp {\"appId\": \"${app}\"}", "value": "" },
+        { "command": "pause", "target": "5000", "value": "" },
+        { "command": "executeScript", "target": "mobile: queryAppState {\"appId\": \"${app}\"}", "value": "started" },
+        { "command": "assert", "target": "started", "value": "4" },
+        { "command": "executeScript", "target": "mobile: clickGesture {\"x\": 500, \"y\": 500}", "value": "" },
+        { "command": "executeScript", "target": "mobile: pressKey {\"keycode\": 3}", "value": "" },
+        { "command": "pause", "target": "3000", "value": "" },
+        { "command": "executeScript", "target": "mobile: queryAppState {\"appId\": \"${app}\"}", "value": "away" },
+        { "command": "assert", "target": "away", "value": "3" },
+        { "command": "executeScript", "target": "mobile: activateApp {\"appId\": \"${app}\"}", "value": "" },
+        { "command": "pause", "target": "3000", "value": "" },
+        { "command": "executeScript", "target": "mobile: queryAppState {\"appId\": \"${app}\"}", "value": "back" },
+        { "command": "assert", "target": "back", "value": "4" }
+      ]
+    }
+  ]
+}

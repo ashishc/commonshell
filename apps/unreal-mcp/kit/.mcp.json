@@ -1,0 +1,7 @@
+{
+  "mcpServers": {
+    "unreal-mcp": { "type": "http", "url": "http://127.0.0.1:8000/mcp" },
+    "commonshell-unreal": { "command": "node", "args": ["${COMMONSHELL_REPO}/apps/unreal-mcp/server.mjs", "--project", "${UNREAL_PROJECT:-.}"] },
+    "blender": { "command": "sh", "args": ["scripts/blender-mcp.sh", "server"] }
+  }
+}
