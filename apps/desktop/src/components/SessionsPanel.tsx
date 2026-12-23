@@ -1,5 +1,5 @@
 import { SavingsChip } from "./SavingsChip";
-import { Clock, FolderOpen, MoreHorizontal, Plus, Search, Trash2, X } from "lucide-react";
+import { Clock, FolderOpen, Loader2, MoreHorizontal, Plus, Search, Trash2, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { appKeys, prettyPath, timeAgo } from "../format";
 import { sessions, type HistoryEntry } from "../sessions";
@@ -56,8 +56,11 @@ export function SessionRow(props: {
   onHover?: () => void;
   /** Touch: a ⋯ button for session actions (rename, close). */
   onMore?: () => void;
+  /** Phone: a session that is starting or working shows a spinner instead of its dot. */
+  spinner?: boolean;
 }): React.JSX.Element {
   const e = props.entry;
+  const working = props.spinner && e.open && (e.status === "busy" || e.status === "starting");
   return (
     <div
       role="option"
@@ -68,7 +71,16 @@ export function SessionRow(props: {
       className={`group flex cursor-default gap-3 rounded-lg px-3 py-2.5 ${props.selected ? "bg-raised" : "hover:bg-raised/70"}`}
     >
       <div className="mt-1.5 shrink-0">
-        {e.open && e.status ? (
+        {working ? (
+          <Loader2
+            size={14}
+            strokeWidth={2.2}
+            data-testid="session-working"
+            role="img"
+            aria-label={STATUS_LABEL[e.status!]}
+            className="-mt-0.5 animate-spin text-accent-ink motion-reduce:animate-none"
+          />
+        ) : e.open && e.status ? (
           <span className={`block size-2 rounded-full ${STATUS_DOT[e.status]}`} title={STATUS_LABEL[e.status]} />
         ) : (
           <Clock size={13} strokeWidth={1.8} className="-mt-0.5 text-subtle" />
