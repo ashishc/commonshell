@@ -423,6 +423,17 @@ impl McpServer {
                     .await
                     .map_err(anyhow::Error::from)??
             }
+            "memory_delete" => {
+                let id = req_str(args, "id")?.to_string();
+                tokio::task::spawn_blocking(move || -> Result<Value> {
+                    let cfg = cs_memory::Config::load()?;
+                    let ledger = cs_memory::Ledger::open(&cfg.ledger_path())?;
+                    let (e, reach) = cs_memory::forget::delete(&ledger, &id)?;
+                    Ok(json!({"deleted": e.uuid, "text": e.full_text(), "result": reach.describe(&e)}))
+                })
+                .await
+                .map_err(anyhow::Error::from)??
+            }
             "memory_search" => {
                 let query = req_str(args, "query")?;
                 let space = opt_str(args, "space")?
@@ -857,6 +868,16 @@ topic. entities=true also returns entity summaries when the optional memory grap
             &["query"],
         ),
         tool(
+            "memory_delete",
+            "Delete a learning from Commonshell's learning memory, only when the user asks for it. Its text is removed \
+from this machine and won't come back by sync. One the user shared with a team (or any team learning, when they are a \
+team admin) is also removed from teammates at the next team sync; someone else's only from this machine.",
+            json!({
+                "id": {"type": "string", "description": "The learning's id (from memory_search or memory_record)"},
+            }),
+            &["id"],
+        ),
+        tool(
             "prior_work",
             "Before researching something on the web, check whether it was researched before: earlier research \
 (the question, sources and conclusion, dated) from this and other sessions. Use it if it answers the question and is \
@@ -1127,6 +1148,7 @@ mod tests {
                 "run_web_test",
                 "memory_record",
                 "memory_search",
+                "memory_delete",
                 "prior_work",
                 "remote_browser",
                 "notify_user"
@@ -1169,6 +1191,7 @@ mod tests {
                 "search_patterns",
                 "memory_record",
                 "memory_search",
+                "memory_delete",
                 "prior_work",
                 "library_search",
                 "library_read",

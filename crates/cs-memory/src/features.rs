@@ -114,7 +114,7 @@ impl Feature {
     /// Which feature an MCP tool belongs to.
     pub fn of_tool(tool: &str) -> Option<Self> {
         match tool {
-            "memory_record" | "memory_search" | "prior_work" => Some(Feature::MemoryTools),
+            "memory_record" | "memory_search" | "memory_delete" | "prior_work" => Some(Feature::MemoryTools),
             "library_search" | "library_read" | "library_list" => Some(Feature::Library),
             "run_web_test" | "remote_browser" => Some(Feature::WebTests),
             "create_goal" | "plan_goal" | "list_goals" | "get_next_task" | "get_task"

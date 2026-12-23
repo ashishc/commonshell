@@ -272,7 +272,7 @@ fn mcp_session_over_stdio() {
     );
     assert_eq!(init["result"]["serverInfo"]["name"], "commonshell");
     let tools = send("tools/list", json!({}));
-    assert_eq!(tools["result"]["tools"].as_array().unwrap().len(), 18);
+    assert_eq!(tools["result"]["tools"].as_array().unwrap().len(), 19);
     // No run open and no connection code: the remote browser tool says what to do.
     let browsed = send("tools/call", json!({"name": "remote_browser", "arguments": {"action": "screenshot"}}));
     assert_eq!(browsed["result"]["isError"], true);

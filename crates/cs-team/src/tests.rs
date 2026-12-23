@@ -667,3 +667,70 @@ async fn projects_sync_by_themselves() {
     let file = std::fs::read_to_string(bob.teams.path(&t).unwrap()).unwrap();
     assert!(!file.contains("alice/side"));
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn deleted_learnings_leave_the_team() {
+    let (alice, bob, carol) = (dev("alice").await, dev("bob").await, dev("carol").await);
+    let a = alice.learn(Space::Team, "alice: deploy with wrangler");
+    let t = alice.teams.create("Payments", "Alice").unwrap().id;
+    bob.teams.join(bob.ep(), &alice.invite(&t, Role::Member), "Bob").await.unwrap();
+    let b = bob.learn(Space::Team, "bob: tests need --release");
+    let c = carol.learn(Space::Team, "carol: use nextest");
+    carol.teams.join(carol.ep(), &alice.invite(&t, Role::Member), "Carol").await.unwrap();
+    for (from, to) in [(&bob, &alice), (&carol, &alice), (&bob, &alice)] {
+        from.teams.sync_with(from.ep(), &t, to.teams.id()).await.unwrap();
+    }
+    for d in [&alice, &bob, &carol] {
+        assert_eq!(d.team_learnings().len(), 3);
+    }
+    let has = |d: &Dev, e: &Episode| d.ledger().get(&e.uuid).unwrap().is_some();
+    let delete = |d: &Dev, e: &Episode| cs_memory::forget::delete(&d.ledger(), &e.uuid).unwrap().1;
+
+    // Bob deletes his own learning: it leaves Alice when they sync, and
+    // Carol through Alice, without ever talking to Bob.
+    assert_eq!(delete(&bob, &b), cs_memory::forget::Reach::Team { team: t.clone(), mine: true });
+    bob.teams.sync_with(bob.ep(), &t, alice.teams.id()).await.unwrap();
+    assert!(!has(&alice, &b));
+    carol.teams.sync_with(carol.ep(), &t, alice.teams.id()).await.unwrap();
+    assert!(!has(&carol, &b));
+    // And nobody sends it back to Bob.
+    bob.teams.sync_with(bob.ep(), &t, carol.teams.id()).await.unwrap();
+    assert!(!has(&bob, &b));
+
+    // Carol (a member) deletes Alice's learning: gone from Carol only, and
+    // syncing doesn't bring it back.
+    assert_eq!(delete(&carol, &a), cs_memory::forget::Reach::Team { team: t.clone(), mine: false });
+    carol.teams.sync_with(carol.ep(), &t, alice.teams.id()).await.unwrap();
+    bob.teams.sync_with(bob.ep(), &t, carol.teams.id()).await.unwrap();
+    assert!(has(&alice, &a) && has(&bob, &a) && !has(&carol, &a));
+
+    // Alice (an admin) deletes Carol's learning: it leaves everyone, Carol too.
+    delete(&alice, &c);
+    alice.teams.sync_with(alice.ep(), &t, bob.teams.id()).await.unwrap();
+    assert!(!has(&bob, &c));
+    carol.teams.sync_with(carol.ep(), &t, bob.teams.id()).await.unwrap();
+    assert!(!has(&carol, &c));
+    alice.teams.sync_with(alice.ep(), &t, carol.teams.id()).await.unwrap();
+    assert!(!has(&alice, &c));
+    assert_eq!(alice.team_learnings(), [pair("Alice", "alice: deploy with wrangler")]);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_member_cannot_delete_someone_elses_learning_for_the_team() {
+    let (alice, bob) = (dev("alice").await, dev("bob").await);
+    let a = alice.learn(Space::Team, "alice: deploy with wrangler");
+    let t = alice.teams.create("Payments", "Alice").unwrap().id;
+    bob.teams.join(bob.ep(), &alice.invite(&t, Role::Member), "Bob").await.unwrap();
+    // Bob forges a team deletion of Alice's learning, signed with his own key.
+    let at = log::now();
+    let forged = Deletion {
+        sig: log::sign(&bob.teams.key, &Deletion::signed_bytes(&t, &a.uuid, &at)),
+        uuid: a.uuid.clone(),
+        team: t.clone(),
+        at,
+        by: bob.teams.id().to_string(),
+    };
+    cs_memory::forget::apply(&bob.ledger(), &forged).unwrap();
+    bob.teams.sync_with(bob.ep(), &t, alice.teams.id()).await.unwrap();
+    assert!(alice.ledger().get(&a.uuid).unwrap().is_some());
+}

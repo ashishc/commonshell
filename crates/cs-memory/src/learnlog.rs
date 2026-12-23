@@ -1,6 +1,7 @@
 //! The learning log: an append-only record of what was learned and what
 //! happened to it since, from which every count, trust level and "current
-//! answer" is worked out when read. Nothing in it is ever changed or deleted.
+//! answer" is worked out when read. Nothing in it is ever changed or deleted,
+//! except a learning the user deletes (see `deleted` below).
 //!
 //! - `learned`: a learning (an episode or a piece of research), as it was.
 //! - `served`: it was put in front of an agent (recall, a stopped lookup, a tool).
@@ -8,6 +9,9 @@
 //! - `superseded_by`: a newer learning answers the same thing, with one line
 //!   on why the old one no longer stands.
 //! - `retired`: no longer offered (too old, say).
+//! - `deleted`: the one exception to "nothing is deleted": the user deleted an
+//!   episode, so its `learned` event is dropped and this tombstone (no text)
+//!   is left in its place (see `forget`).
 //!
 //! An event's ID is the SHA-256 of its canonical JSON, so the same event made
 //! twice is stored once, and merging two peers' logs is a set union by ID: in
@@ -122,6 +126,18 @@ pub enum Body {
         learning: String,
         why: String,
     },
+    /// A tombstone: the episode was deleted, its text is gone (see `forget`).
+    /// `learning` is the episode's UUID, since its learned event is gone too.
+    Deleted {
+        learning: String,
+        episode: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        team: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        author_by: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        signed: Option<crate::forget::Deletion>,
+    },
 }
 
 impl Body {
@@ -132,6 +148,7 @@ impl Body {
             Body::Graded { .. } => "graded",
             Body::SupersededBy { .. } => "superseded_by",
             Body::Retired { .. } => "retired",
+            Body::Deleted { .. } => "deleted",
         }
     }
 }
@@ -187,7 +204,8 @@ impl Event {
             Body::Served { learning, .. }
             | Body::Graded { learning, .. }
             | Body::SupersededBy { learning, .. }
-            | Body::Retired { learning, .. } => learning,
+            | Body::Retired { learning, .. }
+            | Body::Deleted { learning, .. } => learning,
         }
     }
 
@@ -216,6 +234,7 @@ pub fn device(ledger: &Ledger) -> Result<String> {
 fn insert(ledger: &Ledger, e: &Event) -> Result<bool> {
     let reference = match &e.body {
         Body::Learned { learning: Learning::Episode(ep) } => Some(ep.uuid.clone()),
+        Body::Deleted { episode, .. } => Some(episode.clone()),
         _ => None,
     };
     let n = ledger.conn().execute(

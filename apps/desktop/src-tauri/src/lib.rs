@@ -394,6 +394,7 @@ fn handlers() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static {
         sessions::session,
         memory::team,
         memory::knowledge,
+        memory::memory_delete,
         memory::usage,
         memory::memory_settings,
         memory::memory_set,
