@@ -157,6 +157,7 @@
           mode: "chat", theme: "light", default_cwd: null, claude_path: null, model: null, permission_mode: null,
           auto_titles: true, keep_awake: false, open_at_login: false, permissions: "balanced", phone_web_url: null,
           agent: null, app_url: null, app_start: null,
+          custom_agents: [{ id: "rev", name: "Reviewer", cli: "claude", prompt: "Review-only: never edit files." }],
         },
         emit(event, payload) {
           for (const l of listeners) if (l.event === event) callbacks.get(l.handler)?.({ event, id: l.id, payload });
@@ -270,6 +271,7 @@
               return { agents: [] };
             case "create_agent":
             case "create_worktree":
+            case "create_custom":
             case "create_engine": {
               const a = args.args ?? {};
               fake.createCalls.push({ name, args: structuredClone(a) });

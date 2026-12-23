@@ -1,0 +1,470 @@
+{
+  "id": "custom-agents",
+  "version": "2.0",
+  "name": "New menu: custom agents",
+  "url": "http://127.0.0.1:1437",
+  "tests": [
+    {
+      "id": "CA-1",
+      "name": "CA-1: Custom agents are listed in the New menu",
+      "commands": [
+        {
+          "command": "setWindowSize",
+          "target": "1100x700",
+          "value": "",
+          "id": "CA-1-0"
+        },
+        {
+          "command": "open",
+          "target": "/tests/harness/knowledge.html?show=titlebar",
+          "value": "",
+          "id": "CA-1-1"
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=agent-menu]",
+          "value": "15000",
+          "id": "CA-1-2"
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=agent-menu]",
+          "value": "",
+          "id": "CA-1-3"
+        },
+        {
+          "command": "waitForElementVisible",
+          "target": "css=[data-testid=custom-agents]",
+          "value": "5000",
+          "id": "CA-1-4"
+        },
+        {
+          "command": "assertElementPresent",
+          "target": "xpath=//*[@data-testid='custom-agent-rev'][contains(., 'Reviewer')][contains(., 'Claude Code')]",
+          "value": "",
+          "id": "CA-1-5"
+        }
+      ]
+    },
+    {
+      "id": "CA-2",
+      "name": "CA-2: A custom agent's row opens it",
+      "commands": [
+        {
+          "command": "setWindowSize",
+          "target": "1100x700",
+          "value": "",
+          "id": "CA-2-0"
+        },
+        {
+          "command": "open",
+          "target": "/tests/harness/knowledge.html?show=titlebar",
+          "value": "",
+          "id": "CA-2-1"
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=agent-menu]",
+          "value": "15000",
+          "id": "CA-2-2"
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=agent-menu]",
+          "value": "",
+          "id": "CA-2-3"
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=custom-agent-rev]",
+          "value": "",
+          "id": "CA-2-4"
+        },
+        {
+          "command": "assertElementNotPresent",
+          "target": "css=[data-testid=agent-menu-list]",
+          "value": "",
+          "id": "CA-2-5"
+        },
+        {
+          "command": "executeScript",
+          "target": "return window.__opened.at(-1)",
+          "value": "last",
+          "id": "CA-2-6"
+        },
+        {
+          "command": "assert",
+          "target": "last",
+          "value": "new:custom:rev",
+          "id": "CA-2-7"
+        }
+      ]
+    },
+    {
+      "id": "CA-3",
+      "name": "CA-3: New custom agent asks for a name, the CLI and the start prompt",
+      "commands": [
+        {
+          "command": "setWindowSize",
+          "target": "1100x700",
+          "value": "",
+          "id": "CA-3-0"
+        },
+        {
+          "command": "open",
+          "target": "/tests/harness/knowledge.html?show=titlebar",
+          "value": "",
+          "id": "CA-3-1"
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=agent-menu]",
+          "value": "15000",
+          "id": "CA-3-2"
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=agent-menu]",
+          "value": "",
+          "id": "CA-3-3"
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=custom-agent-add]",
+          "value": "",
+          "id": "CA-3-4"
+        },
+        {
+          "command": "assertElementPresent",
+          "target": "css=[data-testid=custom-agent-name]",
+          "value": "",
+          "id": "CA-3-5"
+        },
+        {
+          "command": "executeScript",
+          "target": "return [...document.querySelectorAll(\"[data-testid=custom-agent-cli] option\")].map(o => o.textContent).join(\", \")",
+          "value": "clis",
+          "id": "CA-3-6"
+        },
+        {
+          "command": "assert",
+          "target": "clis",
+          "value": "Claude Code, Kiro",
+          "id": "CA-3-7"
+        },
+        {
+          "command": "assertElementPresent",
+          "target": "css=[data-testid=custom-agent-prompt]",
+          "value": "",
+          "id": "CA-3-8"
+        },
+        {
+          "command": "assertNotEditable",
+          "target": "css=[data-testid=custom-agent-save]",
+          "value": "",
+          "id": "CA-3-9"
+        }
+      ]
+    },
+    {
+      "id": "CA-4",
+      "name": "CA-4: Save adds the agent with its CLI and prompt",
+      "commands": [
+        {
+          "command": "setWindowSize",
+          "target": "1100x700",
+          "value": "",
+          "id": "CA-4-0"
+        },
+        {
+          "command": "open",
+          "target": "/tests/harness/knowledge.html?show=titlebar",
+          "value": "",
+          "id": "CA-4-1"
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=agent-menu]",
+          "value": "15000",
+          "id": "CA-4-2"
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=agent-menu]",
+          "value": "",
+          "id": "CA-4-3"
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=custom-agent-add]",
+          "value": "",
+          "id": "CA-4-4"
+        },
+        {
+          "command": "type",
+          "target": "css=[data-testid=custom-agent-name]",
+          "value": "Kiro tester",
+          "id": "CA-4-5"
+        },
+        {
+          "command": "select",
+          "target": "css=[data-testid=custom-agent-cli]",
+          "value": "label=Kiro",
+          "id": "CA-4-6"
+        },
+        {
+          "command": "assertNotEditable",
+          "target": "css=[data-testid=custom-agent-save]",
+          "value": "",
+          "id": "CA-4-7"
+        },
+        {
+          "command": "type",
+          "target": "css=[data-testid=custom-agent-prompt]",
+          "value": "Write tests first.",
+          "id": "CA-4-8"
+        },
+        {
+          "command": "assertEditable",
+          "target": "css=[data-testid=custom-agent-save]",
+          "value": "",
+          "id": "CA-4-9"
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=custom-agent-save]",
+          "value": "",
+          "id": "CA-4-10"
+        },
+        {
+          "command": "executeScript",
+          "target": "const l = window.__customAgents; return l.length + \" \" + l[1].cli + \" \" + l[1].prompt",
+          "value": "saved",
+          "id": "CA-4-11"
+        },
+        {
+          "command": "assert",
+          "target": "saved",
+          "value": "2 kiro Write tests first.",
+          "id": "CA-4-12"
+        },
+        {
+          "command": "assertElementPresent",
+          "target": "xpath=//*[starts-with(@data-testid,'custom-agent-ca-')][contains(., 'Kiro tester')][contains(., 'Kiro')]",
+          "value": "",
+          "id": "CA-4-13"
+        }
+      ]
+    },
+    {
+      "id": "CA-5",
+      "name": "CA-5: Delete removes a custom agent",
+      "commands": [
+        {
+          "command": "setWindowSize",
+          "target": "1100x700",
+          "value": "",
+          "id": "CA-5-0"
+        },
+        {
+          "command": "open",
+          "target": "/tests/harness/knowledge.html?show=titlebar",
+          "value": "",
+          "id": "CA-5-1"
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=agent-menu]",
+          "value": "15000",
+          "id": "CA-5-2"
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=agent-menu]",
+          "value": "",
+          "id": "CA-5-3"
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=custom-agent-add]",
+          "value": "",
+          "id": "CA-5-4"
+        },
+        {
+          "command": "type",
+          "target": "css=[data-testid=custom-agent-name]",
+          "value": "Kiro tester",
+          "id": "CA-5-5"
+        },
+        {
+          "command": "select",
+          "target": "css=[data-testid=custom-agent-cli]",
+          "value": "label=Kiro",
+          "id": "CA-5-6"
+        },
+        {
+          "command": "assertNotEditable",
+          "target": "css=[data-testid=custom-agent-save]",
+          "value": "",
+          "id": "CA-5-7"
+        },
+        {
+          "command": "type",
+          "target": "css=[data-testid=custom-agent-prompt]",
+          "value": "Write tests first.",
+          "id": "CA-5-8"
+        },
+        {
+          "command": "assertEditable",
+          "target": "css=[data-testid=custom-agent-save]",
+          "value": "",
+          "id": "CA-5-9"
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=custom-agent-save]",
+          "value": "",
+          "id": "CA-5-10"
+        },
+        {
+          "command": "click",
+          "target": "xpath=//*[starts-with(@data-testid,'custom-agent-delete-ca-')]",
+          "value": "",
+          "id": "CA-5-11"
+        },
+        {
+          "command": "assertElementNotPresent",
+          "target": "xpath=//*[starts-with(@data-testid,'custom-agent-ca-')]",
+          "value": "",
+          "id": "CA-5-12"
+        },
+        {
+          "command": "executeScript",
+          "target": "return String(window.__customAgents.length)",
+          "value": "n",
+          "id": "CA-5-13"
+        },
+        {
+          "command": "assert",
+          "target": "n",
+          "value": "1",
+          "id": "CA-5-14"
+        }
+      ]
+    },
+    {
+      "id": "CA-6",
+      "name": "CA-6: Other agents list Claude Code and Kiro",
+      "commands": [
+        {
+          "command": "setWindowSize",
+          "target": "1100x700",
+          "value": "",
+          "id": "CA-6-0"
+        },
+        {
+          "command": "open",
+          "target": "/tests/harness/knowledge.html?show=titlebar",
+          "value": "",
+          "id": "CA-6-1"
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=agent-menu]",
+          "value": "15000",
+          "id": "CA-6-2"
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=agent-menu]",
+          "value": "",
+          "id": "CA-6-3"
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=engine-kiro]",
+          "value": "5000",
+          "id": "CA-6-4"
+        },
+        {
+          "command": "assertElementPresent",
+          "target": "css=[data-testid=engine-claude]",
+          "value": "",
+          "id": "CA-6-5"
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=custom-agent-add]",
+          "value": "",
+          "id": "CA-6-10"
+        }
+      ]
+    },
+    {
+      "id": "CA-7",
+      "name": "CA-7: The phone's New sheet lists custom agents and starts one",
+      "commands": [
+        {
+          "command": "setWindowSize",
+          "target": "390x844",
+          "value": "",
+          "id": "CA-7-0"
+        },
+        {
+          "command": "open",
+          "target": "/tests/harness/phone.html",
+          "value": "",
+          "id": "CA-7-1"
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[aria-label=\"New session\"]",
+          "value": "15000",
+          "id": "CA-7-2"
+        },
+        {
+          "command": "click",
+          "target": "css=[aria-label=\"New session\"]",
+          "value": "",
+          "id": "CA-7-3"
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=phone-new-custom-rev]",
+          "value": "5000",
+          "id": "CA-7-4"
+        },
+        {
+          "command": "assertElementPresent",
+          "target": "xpath=//*[@data-testid='phone-new-custom-rev'][contains(., 'Reviewer')][contains(., 'Claude Code')]",
+          "value": "",
+          "id": "CA-7-5"
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=phone-new-custom-rev]",
+          "value": "",
+          "id": "CA-7-6"
+        },
+        {
+          "command": "pause",
+          "target": "500",
+          "value": "",
+          "id": "CA-7-7"
+        },
+        {
+          "command": "executeScript",
+          "target": "const c = window.fake.createCalls.at(-1); return c ? c.name + \" \" + c.args.agent : \"none\"",
+          "value": "call",
+          "id": "CA-7-8"
+        },
+        {
+          "command": "assert",
+          "target": "call",
+          "value": "create_custom rev",
+          "id": "CA-7-9"
+        }
+      ]
+    }
+  ]
+}

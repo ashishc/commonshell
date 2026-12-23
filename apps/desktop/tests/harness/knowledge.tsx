@@ -122,6 +122,11 @@ if (params.get("show") === "projects") {
   document.getElementById("root")!.style.cssText = "max-width:none;padding:0;margin:0;width:100%";
   // Settings → Default agent, as the title bar's stars set it (test-only).
   let defaultAgent: string | null = null;
+  // Settings → custom agents, as the New menu saves them (test-only).
+  let customAgents: import("../../src/sessions").CustomAgent[] = [
+    { id: "rev", name: "Reviewer", cli: "claude", prompt: "Review-only: never edit files." },
+  ];
+  (window as unknown as { __customAgents: unknown }).__customAgents = customAgents;
   (window as unknown as { __defaultAgent: string | null }).__defaultAgent = null;
   const launchCommand = (id: string) => {
     opened.push(`new:command:${id}`);
@@ -160,6 +165,13 @@ if (params.get("show") === "projects") {
         onDefaultAgent={(a) => {
           (window as unknown as { __defaultAgent: string | null }).__defaultAgent = a;
           defaultAgent = a;
+          render();
+        }}
+        customAgents={customAgents}
+        onCustomAgent={(id) => opened.push(`new:custom:${id}`)}
+        onCustomAgents={(list) => {
+          (window as unknown as { __customAgents: unknown }).__customAgents = list;
+          customAgents = list;
           render();
         }}
         onShell={rec("new:shell")}
