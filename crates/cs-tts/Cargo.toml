@@ -1,0 +1,24 @@
+[package]
+name = "cs-tts"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Local text-to-speech with Kokoro-82M (English), for the Video Editor plugin"
+
+# No doctests; rustdoc trips over the unhashed libcs_web.rlib that the
+# workspace's other builds overwrite (E0460).
+[lib]
+doctest = false
+
+[dependencies]
+anyhow = "1.0.104"
+cs-core = { path = "../cs-core" }
+# Kokoro runs on ONNX Runtime; the prebuilt runtime is fetched at build time.
+ort = { version = "=2.0.0-rc.12", features = ["download-binaries"] }
+regex = "1"
+reqwest = { version = "0.13.5", default-features = false, features = ["blocking", "rustls"] }
+serde = { version = "1.0.229", features = ["derive"] }
+sha2 = "0.11.1"
+
+[dev-dependencies]
+tempfile = "3"

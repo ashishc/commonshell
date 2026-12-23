@@ -14,11 +14,13 @@ pub mod model;
 pub mod platform;
 mod models;
 pub mod planner;
+pub mod plugins;
 pub mod replica;
 pub mod secrets;
 pub mod store;
 pub mod studio;
 pub mod telemetry;
+pub mod video;
 pub mod webtest;
 
 /// Product name used for the data directory and keychain service.

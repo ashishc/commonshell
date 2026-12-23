@@ -1,6 +1,8 @@
 import {
   Wrench,
   ChevronDown,
+  Clapperboard,
+  Puzzle,
   GitBranch,
   PanelLeft,
   Pencil,
@@ -24,8 +26,10 @@ import { createPortal } from "react-dom";
 import { APPS, loadBrowserPin, loadPins, saveBrowserPin, savePins, type AppId } from "../apps";
 import { appKeys, computer, macWindow, prettyPath } from "../format";
 import { sessions, type AgentInfo, type CustomCommand, type EngineInfo, type SessionInfo, type SessionStatus } from "../sessions";
+import { showPlugin, usePlugins } from "../plugins";
 import { newDefault, saveNewDefault, useNewDefault, type NewDefault } from "../newDefault";
 import { Logo } from "./Logo";
+import { PluginsDialog } from "./PluginsDialog";
 import { ScheduleDialog } from "./ScheduleDialog";
 import { TokensSavedButton } from "./SavingsChip";
 import { UpdateButton } from "./UpdateControl";
@@ -53,7 +57,7 @@ export const STATUS_LABEL: Record<Led, string> = {
   exited: "Stopped",
 };
 
-type View = "session" | "settings" | "tasks" | "projects" | "studio";
+type View = "session" | "settings" | "tasks" | "projects" | "studio" | "plugin";
 
 /**
  * The window's title bar: logo, the sidebar toggle, the session tabs (like Warp), and
@@ -815,6 +819,9 @@ function ToolsMenu(props: {
   onPhone: () => void;
 }): React.JSX.Element {
   const [open, setOpen] = useState(false);
+  const [managing, setManaging] = useState(false);
+  const { plugins } = usePlugins();
+  const installed = plugins.filter((p) => p.installed);
   const ref = useRef<HTMLDivElement>(null);
   // Right-aligned under the button.
   const { menuRef, style } = useDropdown(open, () => setOpen(false), ref, "right", 256);
@@ -913,9 +920,33 @@ function ToolsMenu(props: {
               props.onPhone();
             }}
           />
+          {installed.map((p) => (
+            <MenuTool
+              key={p.id}
+              testid={`tools-plugin-${p.id}`}
+              label={p.name}
+              hint="plugin"
+              icon={p.id === "commonshell-video-editor" ? <Clapperboard size={15} strokeWidth={1.8} /> : <Puzzle size={15} strokeWidth={1.8} />}
+              onClick={() => {
+                setOpen(false);
+                showPlugin(p.id);
+              }}
+            />
+          ))}
+          <MenuTool
+            testid="tools-plugins"
+            label="Plugins…"
+            hint={installed.length ? "install or remove add-ons" : "add-ons such as a video editor"}
+            icon={<Puzzle size={15} strokeWidth={1.8} />}
+            onClick={() => {
+              setOpen(false);
+              setManaging(true);
+            }}
+          />
         </div>,
         document.body,
       )}
+      {managing && createPortal(<PluginsDialog onClose={() => setManaging(false)} />, document.body)}
     </div>
   );
 }

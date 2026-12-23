@@ -28,6 +28,8 @@ mod notify;
 #[cfg(mobile)]
 mod phone;
 #[cfg(desktop)]
+mod plugins;
+#[cfg(desktop)]
 mod schedule;
 mod sessions;
 #[cfg(desktop)]
@@ -206,6 +208,9 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         // Only when a session waits for the person or they asked (`notify`).
         .plugin(tauri_plugin_notification::init());
+    // Plugin windows load their files from `csplugin://` (see `plugins`).
+    #[cfg(desktop)]
+    let builder = builder.register_asynchronous_uri_scheme_protocol(plugins::SCHEME, plugins::protocol);
     platform_plugins(builder)
         .setup(|app| {
             // One copy per data folder: a second one hands off and quits before
@@ -228,6 +233,8 @@ pub fn run() {
                     }
                     Err(e) => eprintln!("couldn't take the app lock: {e}"),
                 }
+                // Open plugins reload when their installed files change.
+                plugins::watch(app.handle().clone());
                 // What this app registered under its names from before the
                 // rename: the Kiro profile, and the old command's link on the PATH.
                 if let Some(agents) = cs_session::kiro::agents_dir()
@@ -381,9 +388,11 @@ pub fn run() {
                     event: tauri::WindowEvent::CloseRequested { api, .. },
                     label,
                     ..
-                } if label != microbrowser::POPOUT => {
+                } if label != microbrowser::POPOUT && !label.starts_with(plugins::LABEL_PREFIX) => {
                     api.prevent_close();
-                    if let Some(w) = _app.get_webview_window(&label) {
+                    // The window, not get_webview_window: with a plugin panel inside it the
+                    // main window holds two webviews, and get_webview_window finds none.
+                    if let Some(w) = _app.get_window(&label) {
                         let _ = w.hide();
                     }
                 }
@@ -397,7 +406,7 @@ pub fn run() {
 
 #[cfg(desktop)]
 fn handlers() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static {
-    tauri::generate_handler![
+    plugins::guard(tauri::generate_handler![
         api,
         sessions::session,
         memory::team,
@@ -422,8 +431,16 @@ fn handlers() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static {
         microbrowser::microbrowser_popout,
         microbrowser::microbrowser_dock,
         microbrowser::microbrowser_replay,
-        microbrowser::microbrowser_browse
-    ]
+        microbrowser::microbrowser_browse,
+        plugins::plugins_list,
+        plugins::plugin_install,
+        plugins::plugin_remove,
+        plugins::plugin_open,
+        plugins::plugin_embed,
+        plugins::plugin_embed_hide,
+        plugins::plugin_embed_close,
+        plugins::plugin_theme
+    ])
 }
 
 #[cfg(mobile)]

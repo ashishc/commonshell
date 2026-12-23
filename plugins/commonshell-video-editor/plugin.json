@@ -1,0 +1,14 @@
+{
+  "id": "commonshell-video-editor",
+  "name": "Video Editor",
+  "version": "0.3.8",
+  "description": "Make a demo video from scenes: record your screen or add images and clips, then narrate each scene yourself or from the script.",
+  "entry": "index.html",
+  "window": {
+    "width": 1240,
+    "height": 800,
+    "minWidth": 900,
+    "minHeight": 600
+  },
+  "license": "Apache-2.0"
+}

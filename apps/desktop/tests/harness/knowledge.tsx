@@ -1,3 +1,5 @@
+import { PluginView } from "../../src/components/PluginView";
+import { onShowPlugin } from "../../src/plugins";
 import { createRoot } from "react-dom/client";
 import "../../src/index.css";
 import { KnowledgePanel } from "../../src/components/KnowledgePanel";
@@ -186,8 +188,27 @@ if (params.get("show") === "projects") {
         filesOpen={false}
         onFiles={rec("files")}
       />
+      {pluginId && (
+        <div className="relative h-[520px] border-t border-line">
+          <PluginView
+            id={pluginId}
+            visible
+            onClose={() => {
+              pluginId = null;
+              render();
+            }}
+          />
+        </div>
+      )}
     </div>,
   );
+  // As App does: a plugin opened from Tools shows as a view below the title bar.
+  let pluginId: string | null = null;
+  onShowPlugin((id) => {
+    opened.push(`show:${id}`);
+    pluginId = id;
+    render();
+  });
   render();
   if (params.get("tabmenu") === "1") {
     setTimeout(() => {

@@ -1,6 +1,7 @@
 mod agent;
 mod mcp;
 mod memory;
+mod plugin;
 mod serve;
 mod skills;
 mod sync;
@@ -339,6 +340,11 @@ enum Command {
     Skills {
         #[command(subcommand)]
         action: skills::SkillsAction,
+    },
+    /// Optional add-ons for the desktop app, such as the Video Editor (`cs plugin list`, `cs plugin install`)
+    Plugin {
+        #[command(subcommand)]
+        action: plugin::PluginAction,
     },
 }
 
@@ -827,6 +833,7 @@ async fn run(cli: Cli) -> Result<()> {
         Command::Usage(args) => usage::run(args)?,
         Command::Agent { action } => agent::run(action)?,
         Command::Skills { action } => skills::run(action)?,
+        Command::Plugin { action } => plugin::run(action)?,
         Command::Relay { action: None } => {
             let addr = cs_core::webtest::local_relay::addr(cs_core::webtest::local_relay::URL).expect("a local URL");
             match cs_core::webtest::local_relay::ensure(addr).await? {

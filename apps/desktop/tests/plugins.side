@@ -1,0 +1,511 @@
+{
+  "version": "2.0",
+  "name": "plugins: Tools → Plugins installs, opens and removes the Video Editor",
+  "url": "http://127.0.0.1:1420",
+  "tests": [
+    {
+      "name": "PLUG-1 install from Tools → Plugins, then open it from Tools (inside Commonshell)",
+      "commands": [
+        {
+          "command": "open",
+          "target": "/tests/harness/knowledge.html?show=titlebar",
+          "value": ""
+        },
+        {
+          "command": "setWindowSize",
+          "target": "1280x800",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=tools-menu]",
+          "value": "15000"
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=tools-menu]",
+          "value": ""
+        },
+        {
+          "command": "waitForElementVisible",
+          "target": "css=[data-testid=tools-plugins]",
+          "value": "5000"
+        },
+        {
+          "command": "assertElementNotPresent",
+          "target": "css=[data-testid=tools-plugin-commonshell-video-editor]",
+          "value": ""
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=tools-plugins]",
+          "value": ""
+        },
+        {
+          "command": "waitForElementVisible",
+          "target": "css=[data-testid=plugins-dialog]",
+          "value": "5000"
+        },
+        {
+          "command": "assertText",
+          "target": "css=[data-testid=plugin-install-commonshell-video-editor]",
+          "value": "Install"
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=plugin-install-commonshell-video-editor]",
+          "value": ""
+        },
+        {
+          "command": "waitForElementVisible",
+          "target": "css=[data-testid=plugin-open-commonshell-video-editor]",
+          "value": "5000"
+        },
+        {
+          "command": "assertElementPresent",
+          "target": "css=[data-testid=plugin-remove-commonshell-video-editor]",
+          "value": ""
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=plugins-dialog] [aria-label=Close]",
+          "value": ""
+        },
+        {
+          "command": "waitForElementNotPresent",
+          "target": "css=[data-testid=plugins-dialog]",
+          "value": "3000"
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=tools-menu]",
+          "value": ""
+        },
+        {
+          "command": "waitForElementVisible",
+          "target": "css=[data-testid=tools-plugin-commonshell-video-editor]",
+          "value": "5000"
+        },
+        {
+          "command": "assertText",
+          "target": "css=[data-testid=tools-plugin-commonshell-video-editor]",
+          "value": "Video Editor plugin"
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=tools-plugin-commonshell-video-editor]",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "return String(window.__opened.includes('show:commonshell-video-editor'))",
+          "value": "opened"
+        },
+        {
+          "command": "assert",
+          "target": "opened",
+          "value": "true"
+        }
+      ]
+    },
+    {
+      "name": "PLUG-2 remove asks first and keeps what you made",
+      "commands": [
+        {
+          "command": "open",
+          "target": "/tests/harness/knowledge.html?show=titlebar",
+          "value": ""
+        },
+        {
+          "command": "setWindowSize",
+          "target": "1280x800",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=tools-menu]",
+          "value": "15000"
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=tools-menu]",
+          "value": ""
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=tools-plugins]",
+          "value": ""
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=plugin-install-commonshell-video-editor]",
+          "value": ""
+        },
+        {
+          "command": "waitForElementVisible",
+          "target": "css=[data-testid=plugin-remove-commonshell-video-editor]",
+          "value": "5000"
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=plugin-remove-commonshell-video-editor]",
+          "value": ""
+        },
+        {
+          "command": "waitForElementVisible",
+          "target": "css=[data-testid=plugin-remove-confirm-commonshell-video-editor]",
+          "value": "3000"
+        },
+        {
+          "command": "assertElementPresent",
+          "target": "xpath=//li[@data-testid='plugin-commonshell-video-editor'][contains(., 'stays on this computer')]",
+          "value": ""
+        },
+        {
+          "command": "assertElementPresent",
+          "target": "css=[data-testid=plugin-open-commonshell-video-editor]",
+          "value": ""
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=plugin-remove-confirm-commonshell-video-editor]",
+          "value": ""
+        },
+        {
+          "command": "waitForElementVisible",
+          "target": "css=[data-testid=plugin-install-commonshell-video-editor]",
+          "value": "5000"
+        },
+        {
+          "command": "assertElementNotPresent",
+          "target": "css=[data-testid=plugin-open-commonshell-video-editor]",
+          "value": ""
+        }
+      ]
+    },
+    {
+      "id": "3",
+      "name": "PLUG-3 opens inside Commonshell, hides under menus, pops out",
+      "commands": [
+        {
+          "id": "8720682876541376786",
+          "command": "open",
+          "target": "/tests/harness/knowledge.html?show=titlebar",
+          "value": ""
+        },
+        {
+          "id": "7877785206361628920",
+          "command": "setWindowSize",
+          "target": "1280x800",
+          "value": ""
+        },
+        {
+          "id": "2162495330814678943",
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=tools-menu]",
+          "value": "15000"
+        },
+        {
+          "id": "6610937387920423715",
+          "command": "click",
+          "target": "css=[data-testid=tools-menu]",
+          "value": ""
+        },
+        {
+          "id": "7186948609084136001",
+          "command": "click",
+          "target": "css=[data-testid=tools-plugins]",
+          "value": ""
+        },
+        {
+          "id": "4333610213079827135",
+          "command": "click",
+          "target": "css=[data-testid=plugin-install-commonshell-video-editor]",
+          "value": ""
+        },
+        {
+          "id": "974239591535422546",
+          "command": "waitForElementVisible",
+          "target": "css=[data-testid=plugin-open-commonshell-video-editor]",
+          "value": "5000"
+        },
+        {
+          "id": "6618305742380063337",
+          "command": "click",
+          "target": "css=[data-testid=plugins-dialog] [aria-label=Close]",
+          "value": ""
+        },
+        {
+          "id": "3596387014401210040",
+          "command": "waitForElementNotPresent",
+          "target": "css=[data-testid=plugins-dialog]",
+          "value": "3000"
+        },
+        {
+          "id": "6610937387920423715",
+          "command": "click",
+          "target": "css=[data-testid=tools-menu]",
+          "value": ""
+        },
+        {
+          "id": "4495192158569768693",
+          "command": "click",
+          "target": "css=[data-testid=tools-plugin-commonshell-video-editor]",
+          "value": ""
+        },
+        {
+          "id": "93202182701018917",
+          "command": "waitForElementVisible",
+          "target": "css=[data-testid=plugin-view-commonshell-video-editor]",
+          "value": "5000"
+        },
+        {
+          "id": "2437499238595890815",
+          "command": "assertText",
+          "target": "css=[data-testid=plugin-view-commonshell-video-editor] span.font-semibold",
+          "value": "Video Editor"
+        },
+        {
+          "id": "1950587738211428731",
+          "command": "pause",
+          "target": "400",
+          "value": ""
+        },
+        {
+          "id": "7153796730896940983",
+          "command": "executeScript",
+          "target": "return String((window.__embeds||[]).some(e=>/^embed:commonshell-video-editor:\\d{3,4}x4\\d\\d$/.test(e)))",
+          "value": "embedded"
+        },
+        {
+          "id": "5705456288195476994",
+          "command": "assert",
+          "target": "embedded",
+          "value": "true"
+        },
+        {
+          "id": "5083715568670450493",
+          "command": "executeScript",
+          "target": "return String(window.__opened.includes('show:commonshell-video-editor'))",
+          "value": "shown"
+        },
+        {
+          "id": "3316907293215499470",
+          "command": "assert",
+          "target": "shown",
+          "value": "true"
+        },
+        {
+          "id": "6610937387920423715",
+          "command": "click",
+          "target": "css=[data-testid=tools-menu]",
+          "value": ""
+        },
+        {
+          "id": "2977009435513568143",
+          "command": "pause",
+          "target": "300",
+          "value": ""
+        },
+        {
+          "id": "7210975351608345090",
+          "command": "executeScript",
+          "target": "return String((window.__embeds||[]).at(-1))",
+          "value": "last"
+        },
+        {
+          "id": "2804685084140566492",
+          "command": "assert",
+          "target": "last",
+          "value": "hide:commonshell-video-editor"
+        },
+        {
+          "id": "6610937387920423715",
+          "command": "click",
+          "target": "css=[data-testid=tools-menu]",
+          "value": ""
+        },
+        {
+          "id": "1950587738211428731",
+          "command": "pause",
+          "target": "400",
+          "value": ""
+        },
+        {
+          "id": "543173454800797914",
+          "command": "executeScript",
+          "target": "return String((window.__embeds||[]).at(-1)).split(':')[0]",
+          "value": "last2"
+        },
+        {
+          "id": "1118209015979539490",
+          "command": "assert",
+          "target": "last2",
+          "value": "embed"
+        },
+        {
+          "id": "7948634066021560424",
+          "command": "click",
+          "target": "css=[data-testid=plugin-view-popout]",
+          "value": ""
+        },
+        {
+          "id": "560659906797618140",
+          "command": "waitForElementNotPresent",
+          "target": "css=[data-testid=plugin-view-commonshell-video-editor]",
+          "value": "3000"
+        },
+        {
+          "id": "3749893514381644622",
+          "command": "executeScript",
+          "target": "return String(window.__opened.includes('plugin:commonshell-video-editor'))",
+          "value": "popped"
+        },
+        {
+          "id": "152281643983130910",
+          "command": "assert",
+          "target": "popped",
+          "value": "true"
+        }
+      ]
+    },
+    {
+      "id": "4",
+      "name": "PLUG-4 already in its own window: bring it here, then close",
+      "commands": [
+        {
+          "id": "8720682876541376786",
+          "command": "open",
+          "target": "/tests/harness/knowledge.html?show=titlebar",
+          "value": ""
+        },
+        {
+          "id": "7877785206361628920",
+          "command": "setWindowSize",
+          "target": "1280x800",
+          "value": ""
+        },
+        {
+          "id": "2162495330814678943",
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=tools-menu]",
+          "value": "15000"
+        },
+        {
+          "id": "6610937387920423715",
+          "command": "click",
+          "target": "css=[data-testid=tools-menu]",
+          "value": ""
+        },
+        {
+          "id": "7186948609084136001",
+          "command": "click",
+          "target": "css=[data-testid=tools-plugins]",
+          "value": ""
+        },
+        {
+          "id": "4333610213079827135",
+          "command": "click",
+          "target": "css=[data-testid=plugin-install-commonshell-video-editor]",
+          "value": ""
+        },
+        {
+          "id": "974239591535422546",
+          "command": "waitForElementVisible",
+          "target": "css=[data-testid=plugin-open-commonshell-video-editor]",
+          "value": "5000"
+        },
+        {
+          "id": "6618305742380063337",
+          "command": "click",
+          "target": "css=[data-testid=plugins-dialog] [aria-label=Close]",
+          "value": ""
+        },
+        {
+          "id": "3596387014401210040",
+          "command": "waitForElementNotPresent",
+          "target": "css=[data-testid=plugins-dialog]",
+          "value": "3000"
+        },
+        {
+          "id": "7108145422780112231",
+          "command": "executeScript",
+          "target": "window.__pluginWindow=true; return 'x'",
+          "value": "x"
+        },
+        {
+          "id": "6610937387920423715",
+          "command": "click",
+          "target": "css=[data-testid=tools-menu]",
+          "value": ""
+        },
+        {
+          "id": "4495192158569768693",
+          "command": "click",
+          "target": "css=[data-testid=tools-plugin-commonshell-video-editor]",
+          "value": ""
+        },
+        {
+          "id": "8850125367379585632",
+          "command": "waitForElementVisible",
+          "target": "css=[data-testid=plugin-view-take]",
+          "value": "5000"
+        },
+        {
+          "id": "1977875188789518512",
+          "command": "assertElementPresent",
+          "target": "xpath=//*[@data-testid='plugin-view-body'][contains(.,'open in its own window')]",
+          "value": ""
+        },
+        {
+          "id": "1721498685621084332",
+          "command": "click",
+          "target": "css=[data-testid=plugin-view-take]",
+          "value": ""
+        },
+        {
+          "id": "3587007893668362153",
+          "command": "waitForElementNotPresent",
+          "target": "css=[data-testid=plugin-view-take]",
+          "value": "3000"
+        },
+        {
+          "id": "5801273566939928871",
+          "command": "executeScript",
+          "target": "return String((window.__embeds||[]).some(e=>e.endsWith(':take')))",
+          "value": "took"
+        },
+        {
+          "id": "826046420571313408",
+          "command": "assert",
+          "target": "took",
+          "value": "true"
+        },
+        {
+          "id": "4070923278756839523",
+          "command": "click",
+          "target": "css=[data-testid=plugin-view-close]",
+          "value": ""
+        },
+        {
+          "id": "560659906797618140",
+          "command": "waitForElementNotPresent",
+          "target": "css=[data-testid=plugin-view-commonshell-video-editor]",
+          "value": "3000"
+        },
+        {
+          "id": "3936176398784299386",
+          "command": "executeScript",
+          "target": "return String((window.__embeds||[]).includes('close:commonshell-video-editor'))",
+          "value": "closed"
+        },
+        {
+          "id": "6988509029276239540",
+          "command": "assert",
+          "target": "closed",
+          "value": "true"
+        }
+      ]
+    }
+  ]
+}

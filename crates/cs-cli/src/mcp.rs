@@ -12,6 +12,9 @@ use cs_memory::{Feature, Features};
 use serde_json::{Map, Value, json};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 
+/// The Video Editor's `video_*` tools.
+mod video;
+
 const PROTOCOL_VERSIONS: [&str; 3] = ["2025-06-18", "2025-03-26", "2024-11-05"];
 const MAX_NEXT: u64 = 20;
 
@@ -30,6 +33,9 @@ pub struct McpServer {
     features: Option<Features>,
     /// The run `remote_browser start` holds open in a paired browser.
     remote: Option<cs_core::webtest::remote::Live>,
+    /// The Video Editor's data folder and whether its tools are on (tests);
+    /// otherwise its plugin data folder, on when the plugin is installed.
+    video: Option<(bool, std::path::PathBuf)>,
 }
 
 enum CallError {
@@ -54,6 +60,7 @@ impl McpServer {
             context,
             features: None,
             remote: None,
+            video: None,
         }
     }
 
@@ -115,6 +122,7 @@ impl McpServer {
                 let tools: Vec<Value> = tools()
                     .into_iter()
                     .filter(|t| on.tool_on(t["name"].as_str().unwrap_or_default()))
+                    .chain(if self.video_on() { video::tools() } else { Vec::new() })
                     .map(defer_unless_memory)
                     .collect();
                 json!({ "tools": tools })
@@ -152,6 +160,17 @@ impl McpServer {
             _ => return Some(error(id, -32601, &format!("method not found: {method}"))),
         };
         Some(json!({"jsonrpc": "2.0", "id": id, "result": result}))
+    }
+
+    fn video_on(&self) -> bool {
+        self.video.as_ref().map_or_else(cs_core::video::installed, |(on, _)| *on)
+    }
+
+    fn video_root(&self) -> Result<std::path::PathBuf> {
+        match &self.video {
+            Some((_, root)) => Ok(root.clone()),
+            None => cs_core::video::root(),
+        }
     }
 
     /// The `remote_browser` tool: a run held open in a paired browser.
@@ -553,6 +572,21 @@ impl McpServer {
                 let args = Value::Object(args.clone());
                 let name = name.to_string();
                 tokio::task::spawn_blocking(move || cs_library::api::dispatch(&name, &args))
+                    .await
+                    .map_err(anyhow::Error::from)??
+            }
+            _ if name.starts_with("video_") && video::is_tool(name) => {
+                if !self.video_on() {
+                    return Err(anyhow!(
+                        "the Video Editor plugin isn't installed: ask the user to install it from Tools → Plugins in \
+                         Commonshell (or run `cs plugin install {}`)",
+                        cs_core::video::PLUGIN_ID
+                    )
+                    .into());
+                }
+                let root = self.video_root()?;
+                let (name, args) = (name.to_string(), args.clone());
+                tokio::task::spawn_blocking(move || video::call(&root, &name, &args))
                     .await
                     .map_err(anyhow::Error::from)??
             }
@@ -1257,6 +1291,7 @@ mod tests {
         );
         let mut s = McpServer::new(Store::open_in_memory().unwrap(), router);
         s.features = Some(Features::default());
+        s.video = Some((false, std::path::PathBuf::new()));
         s
     }
 
@@ -1492,6 +1527,33 @@ mod tests {
             .map(|t| t["name"].as_str().unwrap())
             .collect();
         assert_eq!(loaded, ["memory_record", "memory_search"]);
+    }
+
+    #[tokio::test]
+    async fn video_tools_only_with_the_plugin() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut s = server(vec![]);
+        let names = |r: &Value| -> Vec<String> {
+            r["result"]["tools"].as_array().unwrap().iter().map(|t| t["name"].as_str().unwrap().to_string()).collect()
+        };
+        let r = rpc(&mut s, "tools/list", json!({})).await;
+        assert!(!names(&r).iter().any(|n| n.starts_with("video_")));
+        let r = call(&mut s, "video_list_projects", json!({})).await;
+        assert_eq!(r["isError"], true);
+        assert!(r["content"][0]["text"].as_str().unwrap().contains("isn't installed"), "{r}");
+
+        s.video = Some((true, dir.path().to_path_buf()));
+        let r = rpc(&mut s, "tools/list", json!({})).await;
+        let video: Vec<_> = names(&r).into_iter().filter(|n| n.starts_with("video_")).collect();
+        assert_eq!(video.len(), 14, "{video:?}");
+        let r = call(&mut s, "video_create_project", json!({"name": "Demo"})).await;
+        assert_eq!(r["isError"], false, "{r}");
+        assert_eq!(r["structuredContent"]["name"], "Demo");
+        let r = call(&mut s, "video_list_projects", json!({})).await;
+        assert_eq!(r["structuredContent"]["projects"][0]["name"], "Demo");
+        let r = call(&mut s, "video_delete_project", json!({"project": "Demo", "confirm": false})).await;
+        assert_eq!(r["isError"], true);
+        assert!(rpc(&mut s, "tools/call", json!({"name": "video_nope"})).await["error"]["code"] == -32602);
     }
 
     #[tokio::test]
