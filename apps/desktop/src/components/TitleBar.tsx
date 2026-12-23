@@ -25,7 +25,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { APPS, loadBrowserPin, loadPins, saveBrowserPin, savePins, type AppId } from "../apps";
 import { appKeys, computer, macWindow, prettyPath } from "../format";
-import { sessions, type AgentInfo, type CustomCommand, type EngineInfo, type SessionInfo, type SessionStatus } from "../sessions";
+import { CUSTOM_AGENT_CLIS, sessions, type AgentInfo, type CustomAgent, type CustomCommand, type EngineInfo, type SessionInfo, type SessionStatus } from "../sessions";
 import { showPlugin, usePlugins } from "../plugins";
 import { newDefault, saveNewDefault, useNewDefault, type NewDefault } from "../newDefault";
 import { Logo } from "./Logo";
@@ -81,6 +81,12 @@ export function TitleBar(props: {
   defaultAgent?: string | null;
   /** Make it the default agent (null: none). */
   onDefaultAgent?: (agent: string | null) => void;
+  /** The agents the person made (Settings `custom_agents`). */
+  customAgents?: CustomAgent[];
+  /** Open a tab running one of them, by id. */
+  onCustomAgent?: (id: string) => void;
+  /** Save the list after one is added or deleted. */
+  onCustomAgents?: (list: CustomAgent[]) => void;
   onShell: () => void;
   /** A new Claude tab in its own git worktree of the repo `cwd` is in. */
   onWorktree: (cwd?: string) => void;
@@ -370,6 +376,9 @@ export function TitleBar(props: {
             onClaudeAgent={(a) => props.onClaudeAgent?.(a)}
             defaultAgent={props.defaultAgent ?? null}
             onDefaultAgent={(a) => props.onDefaultAgent?.(a)}
+            customAgents={props.customAgents ?? []}
+            onCustomAgent={(id) => props.onCustomAgent?.(id)}
+            onCustomAgents={(list) => props.onCustomAgents?.(list)}
             onShell={props.onShell}
             onWorktree={() => props.onWorktree(activeCwd || undefined)}
             onSchedule={() => setScheduling(true)}
@@ -416,6 +425,9 @@ function AgentMenu(props: {
   onClaudeAgent: (agent: string) => void;
   defaultAgent: string | null;
   onDefaultAgent: (agent: string | null) => void;
+  customAgents: CustomAgent[];
+  onCustomAgent: (id: string) => void;
+  onCustomAgents: (list: CustomAgent[]) => void;
   onShell: () => void;
   onWorktree: () => void;
   onSchedule: () => void;
@@ -424,6 +436,8 @@ function AgentMenu(props: {
   onConfigureCommands: () => void;
 }): React.JSX.Element {
   const [open, setOpen] = useState(false);
+  // The "New custom agent" form, while it is open.
+  const [adding, setAdding] = useState(false);
   const [engines, setEngines] = useState<EngineInfo[] | null>(null);
   const [agents, setAgents] = useState<AgentInfo[]>([]);
   const ref = useRef<HTMLDivElement>(null);
@@ -434,12 +448,15 @@ function AgentMenu(props: {
     ref,
     "left",
     256,
-    `${engines?.length ?? -1}:${props.customCommands.length}`,
+    `${engines?.length ?? -1}:${props.customCommands.length}:${props.customAgents.length}:${adding}`,
     () => ref.current?.parentElement,
   );
 
   useEffect(() => {
-    if (!open) return;
+    if (!open) {
+      setAdding(false);
+      return;
+    }
     sessions
       .engines()
       .then((list) => {
@@ -650,6 +667,66 @@ function AgentMenu(props: {
             </div>
           ))}
           <div className="my-1 h-px bg-line" />
+          <div data-testid="custom-agents">
+            <p className="px-2 pt-1.5 pb-1 text-[length:calc(11px*var(--cs-text,1))] font-semibold tracking-[0.08em] text-subtle uppercase">
+              Custom agents
+            </p>
+            {props.customAgents.map((a) => (
+              <div key={a.id} className="group flex items-center gap-1 rounded-md pr-1 hover:bg-raised">
+                <button
+                  type="button"
+                  role="menuitem"
+                  data-testid={`custom-agent-${a.id}`}
+                  title={a.prompt}
+                  onClick={() => {
+                    setOpen(false);
+                    props.onCustomAgent(a.id);
+                  }}
+                  className="flex min-w-0 flex-1 items-center gap-2.5 rounded-md px-2 py-1.5 text-left text-[length:calc(13px*var(--cs-text,1))] text-fg"
+                >
+                  <Sparkles size={13} strokeWidth={1.8} className="shrink-0 text-dim" />
+                  <span className="truncate">{a.name}</span>
+                  <span className="shrink-0 text-[length:calc(11px*var(--cs-text,1))] text-subtle">
+                    {CUSTOM_AGENT_CLIS.find((c) => c.id === a.cli)?.label ?? a.cli}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  data-testid={`custom-agent-delete-${a.id}`}
+                  aria-label={`Delete ${a.name}`}
+                  title="Delete"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    props.onCustomAgents(props.customAgents.filter((x) => x.id !== a.id));
+                  }}
+                  className="grid size-6 shrink-0 place-items-center rounded text-subtle hover:bg-canvas hover:text-fg"
+                >
+                  <Trash2 size={12} strokeWidth={2} />
+                </button>
+              </div>
+            ))}
+            {adding ? (
+              <CustomAgentForm
+                onCancel={() => setAdding(false)}
+                onSave={(a) => {
+                  props.onCustomAgents([...props.customAgents, a]);
+                  setAdding(false);
+                }}
+              />
+            ) : (
+              <button
+                type="button"
+                role="menuitem"
+                data-testid="custom-agent-add"
+                onClick={() => setAdding(true)}
+                className="flex w-full items-center gap-2.5 rounded-md px-2 py-1.5 text-left text-[length:calc(13px*var(--cs-text,1))] text-dim hover:bg-raised hover:text-fg"
+              >
+                <Plus size={13} strokeWidth={2} className="shrink-0" />
+                New custom agent…
+              </button>
+            )}
+          </div>
+          <div className="my-1 h-px bg-line" />
           <div data-testid="custom-commands-section">
             <p className="px-2 pt-1 pb-1.5 text-[length:calc(11px*var(--cs-text,1))] font-semibold tracking-[0.08em] text-subtle uppercase">
               Custom commands
@@ -732,6 +809,66 @@ function AgentMenu(props: {
         document.body,
       )}
     </div>
+  );
+}
+
+/** The form for a new custom agent: a name, the CLI it runs on, and its start prompt. */
+function CustomAgentForm(props: { onSave: (a: CustomAgent) => void; onCancel: () => void }): React.JSX.Element {
+  const [name, setName] = useState("");
+  const [cli, setCli] = useState<CustomAgent["cli"]>("claude");
+  const [prompt, setPrompt] = useState("");
+  const ready = name.trim() !== "" && prompt.trim() !== "";
+  const field =
+    "w-full rounded-md border border-line bg-canvas px-1.5 py-1 text-[length:calc(12.5px*var(--cs-text,1))] text-fg";
+  return (
+    <form
+      data-testid="custom-agent-form"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (!ready) return;
+        props.onSave({ id: `ca-${Date.now().toString(36)}`, name: name.trim(), cli, prompt: prompt.trim() });
+      }}
+      className="flex flex-col gap-1.5 rounded-md bg-raised px-2 py-2 text-[length:calc(11.5px*var(--cs-text,1))] text-dim"
+    >
+      <label className="flex flex-col gap-1">
+        <span>Name</span>
+        <input data-testid="custom-agent-name" autoFocus value={name} onChange={(e) => setName(e.target.value)} placeholder="Test writer" className={field} />
+      </label>
+      <label className="flex flex-col gap-1">
+        <span>CLI</span>
+        <select data-testid="custom-agent-cli" value={cli} onChange={(e) => setCli(e.target.value as CustomAgent["cli"])} className={field}>
+          {CUSTOM_AGENT_CLIS.map((c) => (
+            <option key={c.id} value={c.id}>
+              {c.label}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label className="flex flex-col gap-1">
+        <span>Start prompt</span>
+        <textarea
+          data-testid="custom-agent-prompt"
+          value={prompt}
+          onChange={(e) => setPrompt(e.target.value)}
+          rows={4}
+          placeholder="What this agent does and how it should work"
+          className={`${field} resize-y`}
+        />
+      </label>
+      <div className="flex justify-end gap-1.5 pt-0.5">
+        <button type="button" data-testid="custom-agent-cancel" onClick={props.onCancel} className="rounded-md px-2 py-1 text-fg hover:bg-canvas">
+          Cancel
+        </button>
+        <button
+          type="submit"
+          data-testid="custom-agent-save"
+          disabled={!ready}
+          className="rounded-md bg-accent px-2 py-1 font-medium text-white disabled:opacity-40"
+        >
+          Save
+        </button>
+      </div>
+    </form>
   );
 }
 

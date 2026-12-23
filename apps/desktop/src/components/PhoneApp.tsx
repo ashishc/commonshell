@@ -667,6 +667,8 @@ function PhoneSessions(props: {
     try {
       const s = await (how.kind === "engine"
         ? sessions.createEngine(how.engine, cwd)
+        : how.kind === "custom"
+          ? sessions.createCustom(how.agent, cwd)
         : how.kind === "worktree"
           ? sessions.createWorktree(cwd)
           : sessions.createAgent(cwd));

@@ -277,6 +277,24 @@ function SessionsShell(): React.JSX.Element {
     [reconciler],
   );
 
+  // A tab running one of the person's custom agents, in the default folder like New.
+  const createCustom = useCallback(
+    async (id: string) => {
+      setError(null);
+      try {
+        await saveQueueRef.current;
+        ++listSeqRef.current;
+        const s = await sessions.createCustom(id);
+        setList((prev) => reconciler.upsert(prev, s));
+        setActiveId(s.id);
+        setView("session");
+      } catch (e) {
+        setError(String(e));
+      }
+    },
+    [reconciler],
+  );
+
   // "Open a project folder instead" on a tab that would start in home.
   useEffect(() => {
     const open = (e: Event) => void create((e as CustomEvent<string>).detail);
@@ -486,6 +504,9 @@ function SessionsShell(): React.JSX.Element {
         onClaudeAgent={(agent) => void create(undefined, "agent", undefined, agent)}
         defaultAgent={settings?.agent ?? null}
         onDefaultAgent={(agent) => void savePatch({ agent })}
+        customAgents={settings?.custom_agents ?? []}
+        onCustomAgent={(id) => void createCustom(id)}
+        onCustomAgents={(custom_agents) => void savePatch({ custom_agents })}
         onShell={() => void create(undefined, "shell")}
         onWorktree={(cwd) => void create(cwd, "worktree")}
         customCommands={settings?.custom_commands ?? []}
