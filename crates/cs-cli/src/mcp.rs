@@ -123,7 +123,7 @@ impl McpServer {
                 let name = params["name"].as_str().unwrap_or_default();
                 let empty = Map::new();
                 let args = params["arguments"].as_object().unwrap_or(&empty);
-                match self.call(name, args).await {
+                match self.call(name, args).await.map(with_miss_picture) {
                     // A screenshot: the picture itself, and the rest as text.
                     Ok(mut value) if value.get("_image").is_some() => {
                         let image = value.as_object_mut().and_then(|o| o.remove("_image")).unwrap_or_default();
@@ -323,6 +323,10 @@ impl McpServer {
                     headed: false,
                     mobile,
                 })?;
+                let steps = opt_str(args, "steps")?.map(cs_core::webtest::runner::Steps::parse).transpose()?;
+                if steps.is_some() && opt_str(args, "side_path")?.is_none() {
+                    return Err(anyhow!("steps needs side_path (and usually test_name)").into());
+                }
                 let config = cs_core::config::Config::load()?;
                 let req = cs_core::webtest::TestRequest {
                     url: opt_str(args, "url")?.map(String::from),
@@ -337,11 +341,13 @@ impl McpServer {
                     visual: opt_bool(args, "visual")?.unwrap_or(true),
                     save: cs_core::webtest::SaveTo::Auto,
                     headed: false,
-                    reflect: true,
+                    // A few steps aren't a whole test to learn from.
+                    reflect: steps.is_none(),
                     cwd: std::env::current_dir().context("no working directory")?,
                     mobile,
                     live: cs_core::webtest::connect_live(),
                     target,
+                    steps,
                 };
                 let reports =
                     cs_core::webtest::run(store, &self.router, &config.test, &req).await?;
@@ -401,6 +407,94 @@ impl McpServer {
                 })
                 .await
                 .map_err(anyhow::Error::from)??
+            }
+            "exec_step" => {
+                let cmd = cs_core::webtest::side::SideCommand::new(
+                    &req_str(args, "command")?,
+                    opt_str(args, "target")?.unwrap_or_default(),
+                    opt_str(args, "value")?.unwrap_or_default(),
+                );
+                let config = cs_core::config::Config::load()?;
+                let live = cs_core::webtest::connect_live();
+                let out = cs_core::webtest::exec::exec_step(&config.test, &cmd, opt_str(args, "url")?, live.as_ref()).await?;
+                exec_json(&out)?
+            }
+            "exec_test" => {
+                if opt_bool(args, "clear_vars")?.unwrap_or(false) {
+                    cs_core::webtest::exec::clear_vars();
+                }
+                let case = args.get("commands").context("commands is required")?;
+                let cmds = cs_core::webtest::exec::parse_test_case(&case.to_string(), None)?;
+                let config = cs_core::config::Config::load()?;
+                let live = cs_core::webtest::connect_live();
+                let out = cs_core::webtest::exec::exec_test(&config.test, &cmds, opt_str(args, "url")?, live.as_ref()).await?;
+                serde_json::to_value(&out).map_err(anyhow::Error::from)?
+            }
+            "page_snapshot" | "page_find" => {
+                use cs_core::webtest::scan::{Scan, ScanOptions, ScanTarget};
+                let query = if name == "page_find" { Some(req_str(args, "query")?) } else { None };
+                let scan = match &query {
+                    Some(q) => Scan::Find(q),
+                    None if opt_bool(args, "changes")?.unwrap_or(false) => Scan::Changes,
+                    None => Scan::Snapshot,
+                };
+                let target = match opt_str(args, "target")?.unwrap_or("microbrowser") {
+                    "microbrowser" => ScanTarget::Microbrowser,
+                    "android" => ScanTarget::Android {
+                        appium: opt_str(args, "appium")?.unwrap_or(cs_core::webtest::target::DEFAULT_APPIUM_URL).to_string(),
+                    },
+                    other => return Err(anyhow!("target {other:?}: use microbrowser or android").into()),
+                };
+                let default = if query.is_some() { 5 } else { 150 };
+                let opts = ScanOptions {
+                    within: opt_str(args, "within")?.map(String::from),
+                    max: args.get("max").and_then(Value::as_u64).unwrap_or(default).clamp(1, 500) as usize,
+                    text: opt_bool(args, "text")?.unwrap_or(false),
+                    viewport: opt_bool(args, "viewport")?.unwrap_or(false),
+                };
+                let config = cs_core::config::Config::load()?;
+                let live = cs_core::webtest::connect_live();
+                cs_core::webtest::scan::page_scan(scan, &target, &opts, &config.test, live.as_ref()).await?
+            }
+            "page_screenshot" => {
+                let live = cs_core::webtest::connect_live();
+                let (png, url, title) = cs_core::webtest::exec::page_screenshot(live.as_ref()).await?;
+                json!({"url": url, "title": title,
+                    "_image": {"data": png, "mimeType": "image/png"}})
+            }
+            "side_read" => cs_core::webtest::side_edit::side_read(std::path::Path::new(&req_str(args, "side_path")?), opt_str(args, "test_name")?)?,
+            "side_add_step" | "side_update_step" => {
+                let path = std::path::PathBuf::from(req_str(args, "side_path")?);
+                let test = req_str(args, "test_name")?;
+                let cmd = cs_core::webtest::side::SideCommand::new(
+                    &req_str(args, "command")?,
+                    opt_str(args, "target")?.unwrap_or_default(),
+                    opt_str(args, "value")?.unwrap_or_default(),
+                );
+                let step = args.get("step").map(|v| v.as_u64().filter(|n| *n >= 1).context("step must be a step number from 1")).transpose()?;
+                let config = cs_core::config::Config::load()?;
+                let live = cs_core::webtest::connect_live();
+                if name == "side_add_step" {
+                    cs_core::webtest::side_edit::side_add_step(&config.test, &path, &test, cmd, step.map(|n| n as usize), opt_str(args, "url")?, live.as_ref()).await?
+                } else {
+                    let n = step.context("step is required")? as usize;
+                    cs_core::webtest::side_edit::side_update_step(&config.test, &path, &test, n, cmd, live.as_ref()).await?
+                }
+            }
+            "side_remove_step" => {
+                let n = args.get("step").and_then(Value::as_u64).filter(|n| *n >= 1).context("step is required (from 1)")? as usize;
+                cs_core::webtest::side_edit::side_remove_step(std::path::Path::new(&req_str(args, "side_path")?), &req_str(args, "test_name")?, n)?
+            }
+            "exec_js" => {
+                let script = req_str(args, "script")?;
+                let js_args = match args.get("args") {
+                    None | Some(Value::Null) => vec![],
+                    Some(Value::Array(a)) => a.clone(),
+                    Some(_) => return Err(anyhow!("args must be an array").into()),
+                };
+                let live = cs_core::webtest::connect_live();
+                let out = cs_core::webtest::exec::exec_js(&script, js_args, live.as_ref()).await?;
+                exec_json(&out)?
             }
             "remote_browser" => {
                 let action = req_str(args, "action")?;
@@ -808,12 +902,15 @@ fn tools() -> Vec<Value> {
              external (a tab of the user's own Chrome through the Commonshell extension; the user must click Allow \
              in Chrome, so tell them first) or android/ios (through Appium; native apps need \
              side_path). Captures screenshots, console errors and failed requests; with a Claude key, also checks the \
-             screenshots. Results feed the learning loop; with task_id the task is completed as pass/fail.",
+             screenshots. Results feed the learning loop; with task_id the task is completed as pass/fail. \
+             To check a test one step at a time, pass side_path + test_name + steps (e.g. \"3\"): in the microbrowser \
+             or remote the step runs on the page as it is, on a fresh browser the earlier steps run first as setup.",
             json!({
                 "url": {"type": "string"},
                 "verify": {"type": "string", "description": "What must be true on the page"},
                 "side_path": {"type": "string", "description": "Path to a .side file to run instead"},
                 "test_name": {"type": "string", "description": "With side_path: run only this test"},
+                "steps": {"type": "string", "description": "With side_path: run only these steps, numbered as the run prints them: 3, 2-5, 4- or 1,3"},
                 "task_id": id("Task"),
                 "visual": {"type": "boolean", "default": true},
                 "mobile": {"type": "boolean", "default": false, "description": "Test the mobile web: phone-sized screen, touch, mobile user agent"},
@@ -918,6 +1015,145 @@ At most 2000 lines per call; use start_line/end_line for long files.",
             &[],
         ),
         tool(
+            "exec_step",
+            "Run one Selenium IDE .side command in the Commonshell microbrowser (the browser the user watches) on the \
+             page as it is, and return whether it worked, its error, and the page's URL and title. Use it to check each \
+             step of a manual test case before adding it to the .side file. Same commands as run_web_test .side files \
+             (open, click, type, select, assertText, waitForElementVisible, store..., executeScript, ...); variables set by \
+             store commands carry over to the next call as ${name}. open with a full URL opens the microbrowser if it is \
+             closed; open /path is relative to url, else to the page's origin. When its locator finds nothing, the \
+             result has suggestions: the closest elements on the page, each with a locator that works (put one in and \
+             run it again). After 3 misses in a row it also has a screenshot, for when the words don't find it.",
+            json!({
+                "command": {"type": "string", "description": "The command, e.g. click"},
+                "target": {"type": "string", "description": "Locator or URL, as in a .side file (id=go, css=..., xpath=..., linkText=...)"},
+                "value": {"type": "string", "description": "The value, e.g. the text to type or expect"},
+                "url": {"type": "string", "description": "Base URL that open /path is relative to"},
+            }),
+            &["command"],
+        ),
+        tool(
+            "exec_test",
+            "Run a manual test case's steps in order in the Commonshell microbrowser, on the page as it is, as a .side \
+             test runs: a failed verify* goes on, any other failure stops the case. Returns each step's result (numbered \
+             from 1 in the order given), how many didn't run, and the page's URL and title. Use it to check a case's \
+             steps together once each has worked with exec_step, before adding them to the .side file. A locator that \
+             finds nothing comes back with suggestions (the closest elements, each with a locator that works); the 3rd \
+             miss in a row also brings a screenshot.",
+            json!({
+                "commands": {"type": "array", "description": "The steps as .side commands: [{\"command\": \"click\", \"target\": \"id=go\", \"value\": \"\"}, ...]",
+                    "items": {"type": "object", "properties": {"command": {"type": "string"}, "target": {"type": "string"}, "value": {"type": "string"}}, "required": ["command"]}},
+                "url": {"type": "string", "description": "Base URL that open /path is relative to"},
+                "clear_vars": {"type": "boolean", "description": "Forget variables stored by earlier exec calls first"},
+            }),
+            &["commands"],
+        ),
+        tool(
+            "page_snapshot",
+            "Read the screen as text, like a document scanner, instead of a screenshot (far fewer tokens): the \
+             Commonshell microbrowser's page (URL, title) or, with target android, the Android app on the device (app, \
+             screen; a tappable row is one line with the texts in it and its switch state). Then, in reading order, one line per heading, notice (alert, dialog) and visible \
+             element one can act on, e.g. `button \"Sign in\" → id=signin`, `input:email \"Email\" = \"a@b.c\" (required) → name=email`, \
+             `checkbox \"Remember me\" [ ] → id=remember`, `select \"Country\" = \"India\" {India|USA} → name=country`. \
+             The text after → is a locator that finds only that element, ready for exec_step / side_add_step. After a \
+             step, call it with changes=true to get only the lines added and removed since the last read.",
+            json!({
+                "changes": {"type": "boolean", "description": "Only what changed since the last page_snapshot of this screen (added / removed lines)"},
+                "target": {"type": "string", "enum": ["microbrowser", "android"], "description": "microbrowser (default): the page open in the Commonshell microbrowser; android: the Android device's screen through Appium (the open Appium session, else a new one on whatever app is showing)"},
+                "appium": {"type": "string", "description": "Appium server for target android (default http://127.0.0.1:4723)"},
+                "within": {"type": "string", "description": "CSS selector to read only part of the page, e.g. form#signup"},
+                "text": {"type": "boolean", "description": "Also the page's text blocks, in reading order (up to 6000 characters)"},
+                "viewport": {"type": "boolean", "description": "Only what is on screen now, not the whole page"},
+                "max": {"type": "integer", "description": "Most elements to list (default 150)"},
+            }),
+            &[],
+        ),
+        tool(
+            "page_find",
+            "Find the right element or text on the screen (the microbrowser's page, or the Android app with target android) by what it says or is for, e.g. \
+             \"sign in button\", \"email\", \"wrong password\", \"Pay now\". Returns the few best matches (cheapest way to \
+             pick a locator), each as a line with its locator and the heading it is under: \
+             `button \"Pay now\" → id=pay  (under \"Payment\")`. Text matches have locators too, for assertText / verifyText.",
+            json!({
+                "query": {"type": "string", "description": "Words of the label, text, placeholder, name or id to look for"},
+                "target": {"type": "string", "enum": ["microbrowser", "android"], "description": "microbrowser (default): the page open in the Commonshell microbrowser; android: the Android device's screen through Appium (the open Appium session, else a new one on whatever app is showing)"},
+                "appium": {"type": "string", "description": "Appium server for target android (default http://127.0.0.1:4723)"},
+                "within": {"type": "string", "description": "CSS selector to search only part of the page"},
+                "viewport": {"type": "boolean", "description": "Only what is on screen now"},
+                "max": {"type": "integer", "description": "Most matches (default 5)"},
+            }),
+            &["query"],
+        ),
+        tool(
+            "page_screenshot",
+            "A screenshot of the Commonshell microbrowser's page as it is now, with its URL and title.",
+            json!({}),
+            &[],
+        ),
+        tool(
+            "side_read",
+            "Read a .side file: its base URL and tests, each with numbered steps (the numbers side_update_step, \
+             side_remove_step and run_web_test steps use).",
+            json!({
+                "side_path": {"type": "string"},
+                "test_name": {"type": "string", "description": "Only this test"},
+            }),
+            &["side_path"],
+        ),
+        tool(
+            "side_add_step",
+            "Add one checked step to a test in a .side file: the command is run in the Commonshell microbrowser on the \
+             page as it is first, and written only if it worked (comments are written as they are). Starts the file \
+             (give url) or the test if new. This is how a .side file is built: one manual-case step at a time, each seen \
+             to work, never the whole file at once.",
+            json!({
+                "side_path": {"type": "string"},
+                "test_name": {"type": "string", "description": "The test (case), e.g. LOGIN-1 wrong password shows an error"},
+                "command": {"type": "string"},
+                "target": {"type": "string"},
+                "value": {"type": "string"},
+                "step": {"type": "integer", "description": "Insert as this step number (default: at the end)"},
+                "url": {"type": "string", "description": "Base URL for a new .side file"},
+            }),
+            &["side_path", "test_name", "command"],
+        ),
+        tool(
+            "side_update_step",
+            "Replace step N of a test in a .side file. The new command is run in the microbrowser first and written \
+             only if it worked.",
+            json!({
+                "side_path": {"type": "string"},
+                "test_name": {"type": "string"},
+                "step": {"type": "integer"},
+                "command": {"type": "string"},
+                "target": {"type": "string"},
+                "value": {"type": "string"},
+            }),
+            &["side_path", "test_name", "step", "command"],
+        ),
+        tool(
+            "side_remove_step",
+            "Delete step N of a test in a .side file.",
+            json!({
+                "side_path": {"type": "string"},
+                "test_name": {"type": "string"},
+                "step": {"type": "integer"},
+            }),
+            &["side_path", "test_name", "step"],
+        ),
+        tool(
+            "exec_js",
+            "Run JavaScript in the Commonshell microbrowser's page and return its result (JSON), plus the page's URL and \
+             title. The script is a function body (WebDriver execute): use return, arguments[0..] are args, a returned \
+             promise is awaited. A single expression such as document.title is returned as is. Use it to read the page \
+             (element text, attributes, counts) while working out a step.",
+            json!({
+                "script": {"type": "string", "description": "e.g. document.querySelector('#msg').textContent"},
+                "args": {"type": "array", "description": "Arguments for the script"},
+            }),
+            &["script"],
+        ),
+        tool(
             "remote_browser",
             "Use a Chrome on any computer that runs the Commonshell Browser Link extension (end-to-end \
              encrypted, peer to peer), with the connection code from its popup. Actions: \
@@ -945,6 +1181,33 @@ a question: questions and permission prompts notify the user by themselves.",
             &["message"],
         ),
     ]
+}
+
+/// An exec result for the agent; a long return value is cut so it fits.
+/// A step whose locator was the 3rd in a row to find nothing comes with a
+/// screenshot file (`screenshot`, also under `result`): send the picture too.
+fn with_miss_picture(mut v: Value) -> Value {
+    if v.get("_image").is_some() {
+        return v;
+    }
+    let file = v.get("screenshot").or_else(|| v.get("result").and_then(|r| r.get("screenshot"))).and_then(Value::as_str);
+    if let (Some(png), Some(o)) = (file.and_then(cs_core::webtest::exec::miss_picture), v.as_object_mut()) {
+        o.insert("_image".into(), json!({"data": png, "mimeType": "image/png"}));
+    }
+    v
+}
+
+fn exec_json(out: &cs_core::webtest::exec::ExecResult) -> Result<Value> {
+    const MAX: usize = 20_000;
+    let mut v = serde_json::to_value(out)?;
+    if let Some(val) = v.get("value") {
+        let text = val.to_string();
+        if text.len() > MAX {
+            let cut = text.char_indices().take_while(|(i, _)| *i < MAX).last().map_or(0, |(i, _)| i);
+            v["value"] = json!(format!("{}… ({} bytes, cut)", &text[..cut], text.len()));
+        }
+    }
+    Ok(v)
 }
 
 /// Ask the Commonshell app to notify the user (see the app's `notify`). Only
@@ -1150,6 +1413,16 @@ mod tests {
                 "memory_search",
                 "memory_delete",
                 "prior_work",
+                "exec_step",
+                "exec_test",
+                "page_snapshot",
+                "page_find",
+                "page_screenshot",
+                "side_read",
+                "side_add_step",
+                "side_update_step",
+                "side_remove_step",
+                "exec_js",
                 "remote_browser",
                 "notify_user"
             ]
@@ -1196,6 +1469,16 @@ mod tests {
                 "library_search",
                 "library_read",
                 "library_list",
+                "exec_step",
+                "exec_test",
+                "page_snapshot",
+                "page_find",
+                "page_screenshot",
+                "side_read",
+                "side_add_step",
+                "side_update_step",
+                "side_remove_step",
+                "exec_js",
                 "remote_browser",
                 "notify_user"
             ]

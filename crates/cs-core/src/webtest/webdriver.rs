@@ -125,6 +125,16 @@ impl Session {
         self.cmd(reqwest::Method::POST, path, Some(body)).await
     }
 
+    /// The page source: HTML, or a native app's element tree (XML) under Appium.
+    pub async fn source(&self) -> Result<String> {
+        Ok(self.get("/source").await?.as_str().unwrap_or_default().to_string())
+    }
+
+    /// A GET of Appium's own endpoints under the session, e.g. `/appium/device/current_activity`.
+    pub async fn appium_get(&self, path: &str) -> Result<Value> {
+        self.get(path).await
+    }
+
     pub async fn close(&self) -> Result<()> {
         if let Some(x) = &self.ext {
             x.close().await;

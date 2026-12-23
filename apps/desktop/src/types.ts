@@ -69,6 +69,8 @@ export interface StepResult {
   ok: boolean;
   error: string | null;
   ms: number;
+  /** Ran only to reach the selected steps (`cs test --steps` on a fresh browser). */
+  setup?: boolean;
 }
 
 export interface TestRun {

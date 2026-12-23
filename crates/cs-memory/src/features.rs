@@ -116,7 +116,8 @@ impl Feature {
         match tool {
             "memory_record" | "memory_search" | "memory_delete" | "prior_work" => Some(Feature::MemoryTools),
             "library_search" | "library_read" | "library_list" => Some(Feature::Library),
-            "run_web_test" | "remote_browser" => Some(Feature::WebTests),
+            "run_web_test" | "exec_step" | "exec_test" | "exec_js" | "page_snapshot" | "page_find" | "page_screenshot"
+            | "side_read" | "side_add_step" | "side_update_step" | "side_remove_step" | "remote_browser" => Some(Feature::WebTests),
             "create_goal" | "plan_goal" | "list_goals" | "get_next_task" | "get_task"
             | "set_task_status" | "complete_task" | "add_pattern" | "search_patterns" => {
                 Some(Feature::Goals)

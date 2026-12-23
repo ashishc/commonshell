@@ -38,6 +38,7 @@ async fn run(target: AppiumTarget, commands: Value) -> cs_core::webtest::TestRep
         mobile: false,
         live: None,
         target: cs_core::webtest::Target::Appium(target),
+        steps: None,
     };
     // CS_APPIUM_UDID: which device, when more than one is attached (Appium takes the first).
     let capabilities = std::env::var("CS_APPIUM_UDID").ok().map(|u| json!({"appium:udid": u}));
