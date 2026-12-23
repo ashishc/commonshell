@@ -53,7 +53,7 @@ export const STATUS_LABEL: Record<Led, string> = {
   exited: "Stopped",
 };
 
-type View = "session" | "settings" | "tasks" | "projects";
+type View = "session" | "settings" | "tasks" | "projects" | "studio";
 
 /**
  * The window's title bar: logo, the sidebar toggle, the session tabs (like Warp), and
@@ -88,7 +88,7 @@ export function TitleBar(props: {
   onSaveCustomCommands?: (commands: CustomCommand[]) => void;
   onClose: (id: string) => void;
   onRename: (id: string, title: string) => void;
-  onView: (view: "settings" | "tasks" | "projects") => void;
+  onView: (view: "settings" | "tasks" | "projects" | "studio") => void;
   /** Opens Settings on the Phone section (pairing the phone app). */
   onPhone: () => void;
   /** Opens Settings on the Memory and Teams sections. */
@@ -131,6 +131,7 @@ export function TitleBar(props: {
     });
   const open: Record<AppId, () => void> = {
     projects: () => props.onView("projects"),
+    studio: () => props.onView("studio"),
     schedule: () => setScheduling(true),
     memory: props.onMemory,
     team: props.onTeam,
@@ -140,6 +141,7 @@ export function TitleBar(props: {
   };
   const pressed: Partial<Record<AppId, boolean>> = {
     projects: props.view === "projects",
+    studio: props.view === "studio",
     files: props.filesOpen,
     settings: props.view === "settings",
   };

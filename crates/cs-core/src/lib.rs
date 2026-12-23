@@ -17,6 +17,7 @@ pub mod planner;
 pub mod replica;
 pub mod secrets;
 pub mod store;
+pub mod studio;
 pub mod telemetry;
 pub mod webtest;
 

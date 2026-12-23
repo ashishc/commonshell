@@ -64,6 +64,10 @@ async fn api(
     {
         return r.map_err(|e| format!("{e:#}"));
     }
+    // Before the store lock: these run `gs check`, which takes a moment.
+    if let Some(r) = cs_core::studio::dispatch(&name, &args).await {
+        return r.map_err(|e| format!("{e:#}"));
+    }
     let result =
         match cs_sync::api::dispatch(state.sync.get().map(|n| n.as_ref()), &name, &args).await {
             Some(r) => r,
@@ -111,6 +115,10 @@ fn projects_remote(app: tauri::AppHandle) -> cs_remote::Projects {
     Arc::new(move |name: &str, args: &Value| {
         let (app, name, args) = (app.clone(), name.to_string(), args.clone());
         Box::pin(async move {
+            // Game Studio's calls only reach game folders in the Studio folder (see `cs_core::studio`).
+            if let Some(r) = cs_core::studio::dispatch(&name, &args).await {
+                return r;
+            }
             if !PHONE_PROJECTS.contains(&name.as_str()) {
                 anyhow::bail!("`{name}` is not available from a phone");
             }

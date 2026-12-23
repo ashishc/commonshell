@@ -30,6 +30,7 @@ const loadPhone = () => import("./components/PhoneApp");
 const FilesPanel = lazy(() => loadFiles().then((m) => ({ default: m.FilesPanel })));
 const SettingsPanel = lazy(() => loadSettings().then((m) => ({ default: m.SettingsPanel })));
 const ProjectsPanel = lazy(() => loadProjects().then((m) => ({ default: m.ProjectsPanel })));
+const StudioApp = lazy(() => import("./components/StudioApp").then((m) => ({ default: m.StudioApp })));
 const TasksApp = lazy(() => loadTasks().then((m) => ({ default: m.TasksApp })));
 const PhoneApp = lazy(() => loadPhone().then((m) => ({ default: m.PhoneApp })));
 // The terminal (xterm) is only needed by terminal tabs; chat-mode windows never load it.
@@ -66,7 +67,7 @@ export default function App(): React.JSX.Element {
   );
 }
 
-type View = "session" | "settings" | "tasks" | "projects";
+type View = "session" | "settings" | "tasks" | "projects" | "studio";
 
 const isPhone = /Android|iPhone|iPad/i.test(navigator.userAgent);
 
@@ -585,6 +586,18 @@ function SessionsShell(): React.JSX.Element {
           <div className="cs-no-scrollbar absolute inset-0 overflow-y-auto bg-canvas">
             <Suspense fallback={null}>
               <ProjectsPanel />
+            </Suspense>
+          </div>
+        )}
+        {view === "studio" && (
+          <div className="absolute inset-0 overflow-hidden bg-canvas">
+            <Suspense fallback={null}>
+              <StudioApp
+                onOpenSession={(id) => {
+                  setActiveId(id);
+                  setView("session");
+                }}
+              />
             </Suspense>
           </div>
         )}

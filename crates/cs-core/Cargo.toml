@@ -26,6 +26,7 @@ tokenizers = { version = "0.23.2", default-features = false, features = ["fancy-
 tokio = { version = "1.54.1", features = ["io-util", "macros", "net", "process", "rt", "sync", "time"] }
 toml = "1.2.1"
 quick-xml = "0.42"
+toml_edit = "0.25"
 
 [target.'cfg(windows)'.dependencies]
 # Unix domain sockets on Windows 10+ (the app's live.sock; see platform.rs).
