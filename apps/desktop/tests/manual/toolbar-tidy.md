@@ -18,7 +18,7 @@ Fixture: `npx vite` in apps/desktop (port 1420), title bar harness at `/tests/ha
 |---|---|---|---|
 | TIDY-1 | S1 | Open the title bar harness. | No `sessions-button`. The sidebar toggle is in the sidebar harness (`?show=sidebar`). |
 | TIDY-2 | S2 | Look at the toolbar. | No `microbrowser-toggle` and no `toolbar-phone` in the toolbar. |
-| TIDY-3 | S2 | Click Tools. | After the apps comes a "This Mac" heading, then Browser and Phone access. |
+| TIDY-3 | S2 | Click Tools. | After the apps comes a "This Mac" heading, then Browser and Phone access (then any installed plugins and "Plugins…", see plugins.md). |
 | TIDY-4 | S2 | Click Browser in the menu. | The menu closes and the browser opens (`window.__opened` has `browser`). |
 | TIDY-5 | S2 | Open Tools, click Phone access. | The menu closes and phone pairing opens (`phone`). |
 | TIDY-6 | S3 | Open the harness with `&busy=1`. | The Tools button is highlighted (`bg-accent-soft`), has `tools-menu-busy` and a pulsing light (`tools-menu-led[data-led=pulse]`). In the menu, Browser says "a test is running". |

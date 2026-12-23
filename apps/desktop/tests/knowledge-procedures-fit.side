@@ -1,0 +1,117 @@
+{
+  "version": "2.0",
+  "name": "procedures learned fit",
+  "url": "http://127.0.0.1:1420",
+  "tests": [
+    {
+      "name": "procedures: long commands stay inside the card (1280px)",
+      "commands": [
+        {
+          "command": "setWindowSize",
+          "target": "1280x900",
+          "value": ""
+        },
+        {
+          "command": "open",
+          "target": "/tests/harness/knowledge.html",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "xpath=//*[@data-testid='knowledge-procedures']//li[contains(., 'Run the cs-memory tests in the agent worktree')]",
+          "value": "5000"
+        },
+        {
+          "command": "assertElementPresent",
+          "target": "xpath=//*[@data-testid='knowledge-procedures']//li[contains(., 'Run the tests and get them passing')]",
+          "value": ""
+        },
+        {
+          "command": "assertElementPresent",
+          "target": "xpath=//*[@data-testid='knowledge-procedures']//li[contains(., 'Run the cs-memory tests in the agent worktree')]//dt[.='Instead of']",
+          "value": ""
+        },
+        {
+          "command": "assertElementPresent",
+          "target": "xpath=//*[@data-testid='knowledge-procedures']//li[contains(., 'Run the cs-memory tests in the agent worktree')]//dt[.='Run']",
+          "value": ""
+        },
+        {
+          "command": "assertElementPresent",
+          "target": "xpath=//*[@data-testid='knowledge-procedures']//li[contains(., 'Run the cs-memory tests in the agent worktree')]//dt[.='Check with']",
+          "value": ""
+        },
+        {
+          "command": "assertElementPresent",
+          "target": "xpath=//*[@data-testid='knowledge-procedures']//li[contains(., 'Run the cs-memory tests in the agent worktree')]//code[contains(., 'commonshell-desktop --locked')]",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "const c=document.querySelector('[data-testid=knowledge-procedures]');const r=c.getBoundingClientRect().right;let m=0;c.querySelectorAll('*').forEach(e=>m=Math.max(m,e.getBoundingClientRect().right-r));document.title='over='+Math.round(m)+' scroll='+(document.documentElement.scrollWidth>innerWidth?1:0);return 1;",
+          "value": ""
+        },
+        {
+          "command": "assertTitle",
+          "target": "over=0 scroll=0",
+          "value": ""
+        }
+      ]
+    },
+    {
+      "name": "procedures: long commands stay inside the card (one column, 560px)",
+      "commands": [
+        {
+          "command": "setWindowSize",
+          "target": "560x900",
+          "value": ""
+        },
+        {
+          "command": "open",
+          "target": "/tests/harness/knowledge.html",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "xpath=//*[@data-testid='knowledge-procedures']//li[contains(., 'Run the cs-memory tests in the agent worktree')]",
+          "value": "5000"
+        },
+        {
+          "command": "assertElementPresent",
+          "target": "xpath=//*[@data-testid='knowledge-procedures']//li[contains(., 'Run the tests and get them passing')]",
+          "value": ""
+        },
+        {
+          "command": "assertElementPresent",
+          "target": "xpath=//*[@data-testid='knowledge-procedures']//li[contains(., 'Run the cs-memory tests in the agent worktree')]//dt[.='Instead of']",
+          "value": ""
+        },
+        {
+          "command": "assertElementPresent",
+          "target": "xpath=//*[@data-testid='knowledge-procedures']//li[contains(., 'Run the cs-memory tests in the agent worktree')]//dt[.='Run']",
+          "value": ""
+        },
+        {
+          "command": "assertElementPresent",
+          "target": "xpath=//*[@data-testid='knowledge-procedures']//li[contains(., 'Run the cs-memory tests in the agent worktree')]//dt[.='Check with']",
+          "value": ""
+        },
+        {
+          "command": "assertElementPresent",
+          "target": "xpath=//*[@data-testid='knowledge-procedures']//li[contains(., 'Run the cs-memory tests in the agent worktree')]//code[contains(., 'commonshell-desktop --locked')]",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "const c=document.querySelector('[data-testid=knowledge-procedures]');const r=c.getBoundingClientRect().right;let m=0;c.querySelectorAll('*').forEach(e=>m=Math.max(m,e.getBoundingClientRect().right-r));document.title='over='+Math.round(m)+' scroll='+(document.documentElement.scrollWidth>innerWidth?1:0);return 1;",
+          "value": ""
+        },
+        {
+          "command": "assertTitle",
+          "target": "over=0 scroll=0",
+          "value": ""
+        }
+      ]
+    }
+  ]
+}

@@ -144,6 +144,23 @@ pub fn knowledge_now() -> anyhow::Result<serde_json::Value> {
     Ok(v)
 }
 
+/// Delete a learning (Settings → Knowledge): from this machine, and from the
+/// team at the next sync when it is yours or you are a team admin.
+#[tauri::command]
+pub async fn memory_delete(id: String) -> Result<serde_json::Value, String> {
+    tauri::async_runtime::spawn_blocking(move || -> anyhow::Result<serde_json::Value> {
+        let cfg = Config::load()?;
+        let ledger = cs_memory::Ledger::open(&cfg.ledger_path())?;
+        let (e, reach) = cs_memory::forget::delete(&ledger, &id)?;
+        // The Knowledge summary is cached on a ledger fingerprint: drop it so the next read is fresh.
+        *KNOWLEDGE_LAST.lock().unwrap_or_else(|e| e.into_inner()) = None;
+        Ok(serde_json::json!({"deleted": e.uuid, "result": reach.describe(&e)}))
+    })
+    .await
+    .map_err(|e| e.to_string())?
+    .map_err(|e| format!("{e:#}"))
+}
+
 /// How long a token report is reused for background polls (incremental file
 /// caching makes refreshes cheap too, and the mutex coalesces concurrent calls).
 const USAGE_TTL: std::time::Duration = std::time::Duration::from_secs(60);

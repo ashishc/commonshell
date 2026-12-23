@@ -32,19 +32,19 @@
         },
         {
           "command": "executeScript",
-          "target": "if(window.innerWidth<960)throw new Error('width '+window.innerWidth);const u=document.querySelector('ul.features.tray'),cs=getComputedStyle(u);if(cs.display!=='grid')throw new Error('not grid');const cols=cs.gridTemplateColumns.split(' ').length;if(cols!==4)throw new Error('cols '+cols);if(cs.backgroundColor==='rgba(0, 0, 0, 0)'||parseFloat(cs.borderTopLeftRadius)<16)throw new Error('no tray look');const li=[...u.children];if(li.length!==12)throw new Error('items '+li.length);const tiles=li.filter(l=>!l.classList.contains('ext'));if(tiles.length!==12)throw new Error('tiles '+tiles.length);const rows=new Set(tiles.map(l=>Math.round(l.getBoundingClientRect().top))).size;if(rows!==3)throw new Error('rows '+rows);for(const l of tiles){const s=getComputedStyle(l);if(s.backgroundColor!=='rgb(255, 255, 255)'||s.borderTopWidth!=='1px'||parseFloat(s.borderTopLeftRadius)<8)throw new Error('tile style '+l.textContent.slice(0,20));}return 1;",
+          "target": "if(window.innerWidth<960)throw new Error('width '+window.innerWidth);const u=document.querySelector('ul.features.tray'),cs=getComputedStyle(u);if(cs.display!=='grid')throw new Error('not grid');const cols=cs.gridTemplateColumns.split(' ').length;if(cols!==4)throw new Error('cols '+cols);if(cs.backgroundColor==='rgba(0, 0, 0, 0)'||parseFloat(cs.borderTopLeftRadius)<16)throw new Error('no tray look');const li=[...u.children];if(li.length!==13)throw new Error('items '+li.length);if(!li[0].classList.contains('modes'))throw new Error('first is not li.modes');const tiles=li.filter(l=>!l.classList.contains('ext')&&!l.classList.contains('modes'));if(tiles.length!==12)throw new Error('tiles '+tiles.length);const rows=new Set(tiles.map(l=>Math.round(l.getBoundingClientRect().top))).size;if(rows!==3)throw new Error('rows '+rows);for(const l of tiles){const s=getComputedStyle(l);if(s.backgroundColor!=='rgb(255, 255, 255)'||s.borderTopWidth!=='1px'||parseFloat(s.borderTopLeftRadius)<8)throw new Error('tile style '+l.textContent.slice(0,20));}return 1;",
           "value": "",
           "id": "SF1-4"
         },
         {
           "command": "executeScript",
-          "target": "const want=['Agents in tabs','Learning memory','Research reuse','Fewer tokens','Phone access','Projects and task plans','Files beside the chat','Worktrees','Permissions you control','Custom agents','MCP API','Open source'];const got=[...document.querySelectorAll('ul.features.tray > li strong')].map(s=>s.textContent.trim());if(JSON.stringify(got)!==JSON.stringify(want))throw new Error('titles '+got.join(', '));const u=document.querySelector('ul.features.tray');if(!u.querySelector('a[href=\"/docs/mcp/\"]'))throw new Error('tile links');if(!u.querySelector('a[href=\"https://github.com/ashishc/commonshell\"]'))throw new Error('no GitHub tile link');if(/muse/i.test(u.textContent))throw new Error('muse still in tray');return 1;",
+          "target": "const want=['Terminal or chat, switched at once','Agents in tabs','Learning memory','Research reuse','Fewer tokens','Phone access','Projects and task plans','Files beside the chat','Worktrees','Permissions you control','Custom agents','MCP API','Open source'];const got=[...document.querySelectorAll('ul.features.tray > li strong')].map(s=>s.textContent.trim());if(JSON.stringify(got)!==JSON.stringify(want))throw new Error('titles '+got.join(', '));const u=document.querySelector('ul.features.tray');if(!u.querySelector('a[href=\"/docs/mcp/\"]'))throw new Error('tile links');if(!u.querySelector('a[href=\"https://github.com/ashishc/commonshell\"]'))throw new Error('no GitHub tile link');if(/muse/i.test(u.textContent))throw new Error('muse still in tray');return 1;",
           "value": "",
           "id": "SF1-5"
         },
         {
           "command": "executeScript",
-          "target": "for(const l of document.querySelectorAll('ul.features.tray > li:not(.ext)')){const t=l.querySelector(':scope > .ico'),svg=t&&t.querySelector('svg'),h=l.querySelector('strong'),p=l.querySelector('div > span');if(!svg||svg.getAttribute('aria-hidden')!=='true')throw new Error('icon '+h.textContent);if(Math.round(t.getBoundingClientRect().width)!==44)throw new Error('ico size '+t.getBoundingClientRect().width);if(!(t.getBoundingClientRect().bottom<=h.getBoundingClientRect().top&&h.getBoundingClientRect().bottom<=p.getBoundingClientRect().top+1))throw new Error('order '+h.textContent);}return 1;",
+          "target": "for(const l of document.querySelectorAll('ul.features.tray > li:not(.ext):not(.modes)')){const t=l.querySelector(':scope > .ico'),svg=t&&t.querySelector('svg'),h=l.querySelector('strong'),p=l.querySelector('div > span');if(!svg||svg.getAttribute('aria-hidden')!=='true')throw new Error('icon '+h.textContent);if(Math.round(t.getBoundingClientRect().width)!==44)throw new Error('ico size '+t.getBoundingClientRect().width);if(!(t.getBoundingClientRect().bottom<=h.getBoundingClientRect().top&&h.getBoundingClientRect().bottom<=p.getBoundingClientRect().top+1))throw new Error('order '+h.textContent);}return 1;",
           "value": "",
           "id": "SF1-6"
         },
@@ -92,7 +92,7 @@
         },
         {
           "command": "executeScript",
-          "target": "const u=document.querySelector('ul.features.tray'),cs=getComputedStyle(u);if(cs.display==='grid')throw new Error('still a grid');if(cs.backgroundColor!=='rgba(0, 0, 0, 0)')throw new Error('tray background on phone');const ur=u.getBoundingClientRect();const li=[...u.children];if(li.length!==12)throw new Error('items '+li.length);let prev=-1;for(const l of li){const r=l.getBoundingClientRect(),s=getComputedStyle(l);if(Math.abs(r.width-ur.width)>1)throw new Error('not full width');if(r.top<prev)throw new Error('not stacked');prev=r.bottom-1;if(s.backgroundColor!=='rgba(0, 0, 0, 0)')throw new Error('tile bg on phone');if(s.borderBottomWidth!=='1px')throw new Error('no hairline');}return 1;",
+          "target": "const u=document.querySelector('ul.features.tray'),cs=getComputedStyle(u);if(cs.display==='grid')throw new Error('still a grid');if(cs.backgroundColor!=='rgba(0, 0, 0, 0)')throw new Error('tray background on phone');const ur=u.getBoundingClientRect();const li=[...u.children];if(li.length!==13)throw new Error('items '+li.length);let prev=-1;for(const l of li){const r=l.getBoundingClientRect(),s=getComputedStyle(l);if(Math.abs(r.width-ur.width)>1)throw new Error('not full width');if(r.top<prev)throw new Error('not stacked');prev=r.bottom-1;if(s.backgroundColor!=='rgba(0, 0, 0, 0)')throw new Error('tile bg on phone');if(s.borderBottomWidth!=='1px')throw new Error('no hairline');}return 1;",
           "value": "",
           "id": "SF2-4"
         },
@@ -108,6 +108,11 @@
           "value": "",
           "id": "SF2-6",
           "comment": "4: last item is Open source"
+        },
+        {
+          "command": "executeScript",
+          "target": "if(window.innerWidth!==390)throw new Error('width '+window.innerWidth);const l=document.querySelector('li.modes'),f=l.querySelector('figure.modes-shot').getBoundingClientRect(),d=l.querySelector(':scope > div').getBoundingClientRect(),lr=l.getBoundingClientRect();if(f.top<d.bottom-1)throw new Error('shot not below text');if(f.width<lr.width-2)throw new Error('shot width '+f.width+' of '+lr.width);if(f.height<40)throw new Error('shot height '+f.height);const e=document.documentElement;if(e.scrollWidth>window.innerWidth)throw new Error('sideways '+e.scrollWidth);return 1;",
+          "value": ""
         },
         {
           "command": "executeScript",
@@ -148,6 +153,52 @@
         {
           "command": "executeScript",
           "target": "const c=[...document.querySelectorAll('.privacy code')].map(x=>x.textContent);if(!c.includes('~/.commonshell'))throw new Error('codes '+c);if(/\\.pathfinder/.test(document.querySelector('.privacy').textContent))throw new Error('old folder in privacy');return 1;",
+          "value": ""
+        }
+      ]
+    },
+    {
+      "id": "sf-4",
+      "name": "SF-4 terminal or chat tile at 1280x900",
+      "commands": [
+        {
+          "command": "open",
+          "target": "/",
+          "value": ""
+        },
+        {
+          "command": "setWindowSize",
+          "target": "1280x900",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=#features-h",
+          "value": "10000"
+        },
+        {
+          "command": "executeScript",
+          "target": "const l=document.querySelector('ul.features.tray').firstElementChild,u=l.parentElement;if(!l.classList.contains('modes'))throw new Error('first '+l.className);const t=l.querySelector('strong').textContent;if(t!=='Terminal or chat, switched at once')throw new Error(t);if(getComputedStyle(l).gridColumnEnd!=='-1')throw new Error('span '+getComputedStyle(l).gridColumnEnd);const lr=l.getBoundingClientRect(),ur=u.getBoundingClientRect();if(lr.width<ur.width-40)throw new Error('width '+lr.width+' of '+ur.width);const i=l.querySelector(':scope > .ico').getBoundingClientRect(),d=l.querySelector(':scope > div').getBoundingClientRect(),f=l.querySelector('figure.modes-shot').getBoundingClientRect();if(!(i.right<=d.left&&d.right<=f.left))throw new Error('order '+[i.right,d.left,d.right,f.left]);return 1;",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "const t=document.querySelector('li.modes').textContent;for(const w of ['Switching restarts open tabs in the new mode, and their conversations carry over.','Start Claude or Kiro in a shell and your phone still shows it as a chat.'])if(!t.includes(w))throw new Error('missing '+w);return 1;",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "document.querySelector('li.modes').scrollIntoView({block:'center'});return 1;",
+          "value": ""
+        },
+        {
+          "command": "pause",
+          "target": "1000",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "const f=document.querySelector('li.modes figure.modes-shot'),im=[...f.querySelectorAll('img')];if(im.length!==2)throw new Error('imgs '+im.length);const src=im.map(i=>new URL(i.src).pathname);if(src.join()!=='/img/app-mode-terminal.png,/img/app-mode-chat.png')throw new Error(src.join());for(const i of im)if(!i.complete||i.naturalWidth!==1300)throw new Error('not loaded '+i.src+' '+i.naturalWidth);if(!/Terminal and Chat/.test(im[0].alt))throw new Error('alt '+im[0].alt);if(im[1].getAttribute('aria-hidden')!=='true')throw new Error('2nd not hidden');const a=im[0].getBoundingClientRect(),b=im[1].getBoundingClientRect();if(Math.abs(a.top-b.top)>1||Math.abs(a.left-b.left)>1)throw new Error('not stacked');if(getComputedStyle(im[1]).animationName!=='modes-flip')throw new Error('anim '+getComputedStyle(im[1]).animationName);return 1;",
           "value": ""
         }
       ]

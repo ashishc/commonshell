@@ -272,7 +272,11 @@ fn mcp_session_over_stdio() {
     );
     assert_eq!(init["result"]["serverInfo"]["name"], "commonshell");
     let tools = send("tools/list", json!({}));
-    assert_eq!(tools["result"]["tools"].as_array().unwrap().len(), 18);
+    assert_eq!(tools["result"]["tools"].as_array().unwrap().len(), 29);
+    // No microbrowser in this home: exec_js says how to open one.
+    let js = send("tools/call", json!({"name": "exec_js", "arguments": {"script": "document.title"}}));
+    assert_eq!(js["result"]["isError"], true);
+    assert!(js["result"]["content"][0]["text"].as_str().unwrap().contains("no Commonshell microbrowser"), "{js}");
     // No run open and no connection code: the remote browser tool says what to do.
     let browsed = send("tools/call", json!({"name": "remote_browser", "arguments": {"action": "screenshot"}}));
     assert_eq!(browsed["result"]["isError"], true);

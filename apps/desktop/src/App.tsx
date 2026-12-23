@@ -6,6 +6,8 @@ import { MicrobrowserPip, readMinimized, useBrowserOpen, useLiveRun, writeMinimi
 import { SessionRow, SessionsPanel, useHistory } from "./components/SessionsPanel";
 import type { Tab as SettingsTab } from "./components/SettingsPanel";
 import { TitleBar } from "./components/TitleBar";
+import { PluginView } from "./components/PluginView";
+import { onShowPlugin } from "./plugins";
 import { SessionsSidebar, useSidebar } from "./components/SessionsSidebar";
 import { DashboardStrip } from "./components/DashboardStrip";
 import { openKnowledgeOn } from "./components/KnowledgePanel";
@@ -30,6 +32,7 @@ const loadPhone = () => import("./components/PhoneApp");
 const FilesPanel = lazy(() => loadFiles().then((m) => ({ default: m.FilesPanel })));
 const SettingsPanel = lazy(() => loadSettings().then((m) => ({ default: m.SettingsPanel })));
 const ProjectsPanel = lazy(() => loadProjects().then((m) => ({ default: m.ProjectsPanel })));
+const StudioApp = lazy(() => import("./components/StudioApp").then((m) => ({ default: m.StudioApp })));
 const TasksApp = lazy(() => loadTasks().then((m) => ({ default: m.TasksApp })));
 const PhoneApp = lazy(() => loadPhone().then((m) => ({ default: m.PhoneApp })));
 // The terminal (xterm) is only needed by terminal tabs; chat-mode windows never load it.
@@ -66,7 +69,7 @@ export default function App(): React.JSX.Element {
   );
 }
 
-type View = "session" | "settings" | "tasks" | "projects";
+type View = "session" | "settings" | "tasks" | "projects" | "studio" | "plugin";
 
 const isPhone = /Android|iPhone|iPad/i.test(navigator.userAgent);
 
@@ -92,6 +95,18 @@ function SessionsShell(): React.JSX.Element {
   const [settings, setSettings] = useState<Settings | null>(null);
   const [activeId, setActiveId] = useState<string | null>(readActive);
   const [view, setView] = useState<View>("session");
+  // The plugin shown in a panel on the right of the window, beside the session.
+  const [pluginId, setPluginId] = useState<string | null>(null);
+  // Half the window at first; the person drags its left edge to change it (kept).
+  const [pluginWidth, setPluginWidth] = useState(() => {
+    const saved = Number(localStorage.getItem("cs.plugin.width"));
+    return saved >= PLUGIN_MIN ? saved : Math.round(window.innerWidth / 2);
+  });
+  useEffect(
+    () =>
+      onShowPlugin((id) => setPluginId(id)),
+    [],
+  );
   /** The Settings section to open on; `n` changes each time, so an open panel moves to it. */
   const [settingsOpen, setSettingsOpen] = useState<{ tab?: SettingsTab; n: number }>({ n: 0 });
   const openSettings = (tab: SettingsTab) => {
@@ -252,6 +267,24 @@ function SessionsShell(): React.JSX.Element {
                 : kind === "worktree"
                   ? sessions.createWorktree(cwd)
                   : sessions.create(cwd));
+        setList((prev) => reconciler.upsert(prev, s));
+        setActiveId(s.id);
+        setView("session");
+      } catch (e) {
+        setError(String(e));
+      }
+    },
+    [reconciler],
+  );
+
+  // A tab running one of the person's custom agents, in the default folder like New.
+  const createCustom = useCallback(
+    async (id: string) => {
+      setError(null);
+      try {
+        await saveQueueRef.current;
+        ++listSeqRef.current;
+        const s = await sessions.createCustom(id);
         setList((prev) => reconciler.upsert(prev, s));
         setActiveId(s.id);
         setView("session");
@@ -471,6 +504,9 @@ function SessionsShell(): React.JSX.Element {
         onClaudeAgent={(agent) => void create(undefined, "agent", undefined, agent)}
         defaultAgent={settings?.agent ?? null}
         onDefaultAgent={(agent) => void savePatch({ agent })}
+        customAgents={settings?.custom_agents ?? []}
+        onCustomAgent={(id) => void createCustom(id)}
+        onCustomAgents={(custom_agents) => void savePatch({ custom_agents })}
         onShell={() => void create(undefined, "shell")}
         onWorktree={(cwd) => void create(cwd, "worktree")}
         customCommands={settings?.custom_commands ?? []}
@@ -588,6 +624,18 @@ function SessionsShell(): React.JSX.Element {
             </Suspense>
           </div>
         )}
+        {view === "studio" && (
+          <div className="absolute inset-0 overflow-hidden bg-canvas">
+            <Suspense fallback={null}>
+              <StudioApp
+                onOpenSession={(id) => {
+                  setActiveId(id);
+                  setView("session");
+                }}
+              />
+            </Suspense>
+          </div>
+        )}
         {view === "tasks" && (
           <div className="absolute inset-0 overflow-hidden">
             <Suspense fallback={null}>
@@ -622,6 +670,24 @@ function SessionsShell(): React.JSX.Element {
           )}
         </div>
       )}
+      {pluginId && (
+        <div
+          data-testid="plugin-panel"
+          style={{ width: `min(${pluginWidth}px, calc(100vw - ${FILES_LEAVE}px))` }}
+          className="relative shrink-0 border-l border-line"
+        >
+          <WidthHandle
+            width={pluginWidth}
+            onWidth={setPluginWidth}
+            storageKey="cs.plugin.width"
+            label="Resize the plugin panel"
+            testid="plugin-width-handle"
+            min={PLUGIN_MIN}
+            usual={() => Math.round(window.innerWidth / 2)}
+          />
+          <PluginView id={pluginId} visible onClose={() => setPluginId(null)} />
+        </div>
+      )}
       {microbrowser && !mbMinimized && (
         <MicrobrowserPip
           runs={live.runs}
@@ -638,14 +704,27 @@ function SessionsShell(): React.JSX.Element {
 /** The Files panel is at least this wide, and leaves this much of the window to the session. */
 const FILES_MIN = 320;
 const FILES_LEAVE = 280;
+/** A plugin panel (the Video Editor) is at least this wide. */
+const PLUGIN_MIN = 420;
 
 /** The Files panel's left edge: drag to resize, double-click for the usual width. */
-function WidthHandle(props: { width: number; onWidth: (w: number) => void }): React.JSX.Element {
-  const clamp = (w: number) => Math.round(Math.max(FILES_MIN, Math.min(w, window.innerWidth - FILES_LEAVE)));
+function WidthHandle(props: {
+  width: number;
+  onWidth: (w: number) => void;
+  /** Defaults: the Files panel. */
+  storageKey?: string;
+  label?: string;
+  testid?: string;
+  min?: number;
+  /** The width a double-click puts back. */
+  usual?: () => number;
+}): React.JSX.Element {
+  const min = props.min ?? FILES_MIN;
+  const clamp = (w: number) => Math.round(Math.max(min, Math.min(w, window.innerWidth - FILES_LEAVE)));
   const save = (w: number) => {
     props.onWidth(w);
     try {
-      localStorage.setItem("cs.files.width", String(w));
+      localStorage.setItem(props.storageKey ?? "cs.files.width", String(w));
     } catch {
       /* not kept */
     }
@@ -654,9 +733,9 @@ function WidthHandle(props: { width: number; onWidth: (w: number) => void }): Re
     <div
       role="separator"
       aria-orientation="vertical"
-      aria-label="Resize the Files panel"
-      data-testid="files-width-handle"
-      onDoubleClick={() => save(760)}
+      aria-label={props.label ?? "Resize the Files panel"}
+      data-testid={props.testid ?? "files-width-handle"}
+      onDoubleClick={() => save(clamp(props.usual ? props.usual() : 760))}
       onPointerDown={(e) => {
         e.preventDefault();
         const startX = e.clientX;

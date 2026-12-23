@@ -1,0 +1,511 @@
+{
+  "version": "2.0",
+  "name": "Video Editor plugin (dev host: CS_PLUGIN_DATA=<empty> CS_TTS_READY=1 node plugins/dev-host.mjs commonshell-video-editor 8978)",
+  "url": "http://127.0.0.1:8978",
+  "tests": [
+    {
+      "name": "VE-1 first run: add an image and a video as scenes",
+      "commands": [
+        {
+          "command": "open",
+          "target": "/commonshell-video-editor/index.html",
+          "value": ""
+        },
+        {
+          "command": "setWindowSize",
+          "target": "1280x820",
+          "value": ""
+        },
+        {
+          "command": "executeAsyncScript",
+          "target": "const done=arguments[arguments.length-1]; localStorage.clear(); fetch('__data/projects',{method:'DELETE'}).then(()=>fetch('__data/jobs',{method:'DELETE'})).then(()=>done('ok'))",
+          "value": "x"
+        },
+        {
+          "command": "open",
+          "target": "/commonshell-video-editor/index.html",
+          "value": ""
+        },
+        {
+          "command": "waitForText",
+          "target": "css=.welcome h2",
+          "value": "Make a demo video in three steps"
+        },
+        {
+          "command": "executeScript",
+          "target": "const p=document.getElementById('picker'); p.hidden=false; p.style.cssText='display:block;position:fixed;left:0;top:0;opacity:0.01;width:10px;height:10px'",
+          "value": ""
+        },
+        {
+          "command": "type",
+          "target": "id=picker",
+          "value": "<repo>/tests/commonshell/fixtures/video-editor/still.png\n<repo>/tests/commonshell/fixtures/video-editor/clip.mp4"
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=.scene:nth-of-type(2)",
+          "value": "10000"
+        },
+        {
+          "command": "assertText",
+          "target": "css=.scene:nth-of-type(1) .kind",
+          "value": "Image"
+        },
+        {
+          "command": "assertText",
+          "target": "css=.scene:nth-of-type(2) .kind",
+          "value": "Video"
+        },
+        {
+          "command": "assertText",
+          "target": "css=#bar .pill",
+          "value": "2 scenes need narration"
+        }
+      ]
+    },
+    {
+      "name": "VE-2 trim and speed a clip, refuse a bad end, undo and redo",
+      "commands": [
+        {
+          "command": "open",
+          "target": "/commonshell-video-editor/index.html",
+          "value": ""
+        },
+        {
+          "command": "setWindowSize",
+          "target": "1280x820",
+          "value": ""
+        },
+        {
+          "command": "executeAsyncScript",
+          "target": "const done=arguments[arguments.length-1]; localStorage.clear(); fetch('__data/projects',{method:'DELETE'}).then(()=>fetch('__data/jobs',{method:'DELETE'})).then(()=>done('ok'))",
+          "value": "x"
+        },
+        {
+          "command": "open",
+          "target": "/commonshell-video-editor/index.html",
+          "value": ""
+        },
+        {
+          "command": "waitForText",
+          "target": "css=.welcome h2",
+          "value": "Make a demo video in three steps"
+        },
+        {
+          "command": "executeScript",
+          "target": "const p=document.getElementById('picker'); p.hidden=false; p.style.cssText='display:block;position:fixed;left:0;top:0;opacity:0.01;width:10px;height:10px'",
+          "value": ""
+        },
+        {
+          "command": "type",
+          "target": "id=picker",
+          "value": "<repo>/tests/commonshell/fixtures/video-editor/clip.mp4"
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=#clipbar .trim",
+          "value": "10000"
+        },
+        {
+          "id": "ve2-assertText-27",
+          "comment": "",
+          "command": "assertText",
+          "target": "css=[data-act='start-time']",
+          "targets": [],
+          "value": "0:00.0"
+        },
+        {
+          "id": "ve2-assertText-25",
+          "comment": "",
+          "command": "assertText",
+          "target": "css=[data-act='end-time']",
+          "targets": [],
+          "value": "0:06.0"
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=#clipbar .film img",
+          "value": "10000"
+        },
+        {
+          "id": "ve2-doubleClick-27",
+          "comment": "",
+          "command": "doubleClick",
+          "target": "css=[data-act='start-time']",
+          "targets": [],
+          "value": ""
+        },
+        {
+          "id": "ve2-executeScript-152",
+          "comment": "",
+          "command": "executeScript",
+          "target": "const e=document.querySelector(\"[aria-label='Start time']\"); e.value='0:01.0'; e.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}));",
+          "targets": [],
+          "value": ""
+        },
+        {
+          "id": "ve2-doubleClick-25",
+          "comment": "",
+          "command": "doubleClick",
+          "target": "css=[data-act='end-time']",
+          "targets": [],
+          "value": ""
+        },
+        {
+          "id": "ve2-executeScript-150",
+          "comment": "",
+          "command": "executeScript",
+          "target": "const e=document.querySelector(\"[aria-label='End time']\"); e.value='0:05.0'; e.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}));",
+          "targets": [],
+          "value": ""
+        },
+        {
+          "id": "ve2-waitForText-20",
+          "comment": "",
+          "command": "waitForText",
+          "target": "css=#clipbar .length",
+          "targets": [],
+          "value": "4.0 s"
+        },
+        {
+          "command": "click",
+          "target": "xpath=//div[@aria-label='Speed']/button[.='2\u00d7']",
+          "value": ""
+        },
+        {
+          "id": "ve2-waitForText-20",
+          "comment": "",
+          "command": "waitForText",
+          "target": "css=#clipbar .length",
+          "targets": [],
+          "value": "2.0 s"
+        },
+        {
+          "id": "ve2-doubleClick-25",
+          "comment": "",
+          "command": "doubleClick",
+          "target": "css=[data-act='end-time']",
+          "targets": [],
+          "value": ""
+        },
+        {
+          "id": "ve2-executeScript-150",
+          "comment": "",
+          "command": "executeScript",
+          "target": "const e=document.querySelector(\"[aria-label='End time']\"); e.value='0:00.5'; e.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}));",
+          "targets": [],
+          "value": ""
+        },
+        {
+          "command": "waitForText",
+          "target": "css=#toast span",
+          "value": "End must be after the start and within 0:06.0"
+        },
+        {
+          "id": "ve2-assertText-20",
+          "comment": "",
+          "command": "assertText",
+          "target": "css=#clipbar .length",
+          "targets": [],
+          "value": "2.0 s"
+        },
+        {
+          "command": "click",
+          "target": "css=#stage",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "window.__videoEditor.undo()",
+          "value": ""
+        },
+        {
+          "id": "ve2-waitForText-20",
+          "comment": "",
+          "command": "waitForText",
+          "target": "css=#clipbar .length",
+          "targets": [],
+          "value": "4.0 s"
+        },
+        {
+          "command": "executeScript",
+          "target": "window.__videoEditor.redo()",
+          "value": ""
+        },
+        {
+          "id": "ve2-waitForText-20",
+          "comment": "",
+          "command": "waitForText",
+          "target": "css=#clipbar .length",
+          "targets": [],
+          "value": "2.0 s"
+        }
+      ]
+    },
+    {
+      "name": "VE-3 the script is saved and comes back; Record without a mic explains how to allow it",
+      "commands": [
+        {
+          "command": "open",
+          "target": "/commonshell-video-editor/index.html",
+          "value": ""
+        },
+        {
+          "command": "setWindowSize",
+          "target": "1280x820",
+          "value": ""
+        },
+        {
+          "command": "executeAsyncScript",
+          "target": "const done=arguments[arguments.length-1]; localStorage.clear(); fetch('__data/projects',{method:'DELETE'}).then(()=>fetch('__data/jobs',{method:'DELETE'})).then(()=>done('ok'))",
+          "value": "x"
+        },
+        {
+          "command": "open",
+          "target": "/commonshell-video-editor/index.html",
+          "value": ""
+        },
+        {
+          "command": "waitForText",
+          "target": "css=.welcome h2",
+          "value": "Make a demo video in three steps"
+        },
+        {
+          "command": "executeScript",
+          "target": "const p=document.getElementById('picker'); p.hidden=false; p.style.cssText='display:block;position:fixed;left:0;top:0;opacity:0.01;width:10px;height:10px'",
+          "value": ""
+        },
+        {
+          "command": "type",
+          "target": "id=picker",
+          "value": "<repo>/tests/commonshell/fixtures/video-editor/still.png\n<repo>/tests/commonshell/fixtures/video-editor/clip.mp4"
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=.scene:nth-of-type(2)",
+          "value": "10000"
+        },
+        {
+          "command": "click",
+          "target": "css=.scene:nth-of-type(1)",
+          "value": ""
+        },
+        {
+          "command": "type",
+          "target": "css=#dock textarea",
+          "value": "Here is the Commonshell desktop app."
+        },
+        {
+          "command": "waitForText",
+          "target": "xpath=//textarea/following-sibling::div[contains(@class,'note')]",
+          "value": "6 words \u00b7 about 2.3 s to read"
+        },
+        {
+          "command": "pause",
+          "target": "800",
+          "value": ""
+        },
+        {
+          "command": "open",
+          "target": "/commonshell-video-editor/index.html",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=.scene:nth-of-type(2)",
+          "value": "10000"
+        },
+        {
+          "command": "click",
+          "target": "css=.scene:nth-of-type(1)",
+          "value": ""
+        },
+        {
+          "command": "assertValue",
+          "target": "css=#dock textarea",
+          "value": "Here is the Commonshell desktop app."
+        },
+        {
+          "command": "click",
+          "target": "xpath=//*[@id='dock']//button[contains(.,'Record')]",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "xpath=//*[@id='dock']//*[contains(@class,'error')][contains(.,'System Settings')]",
+          "value": "10000"
+        }
+      ]
+    },
+    {
+      "name": "VE-5 make narration from the script with a voice, then undo",
+      "commands": [
+        {
+          "command": "open",
+          "target": "/commonshell-video-editor/index.html",
+          "value": ""
+        },
+        {
+          "command": "setWindowSize",
+          "target": "1280x820",
+          "value": ""
+        },
+        {
+          "command": "executeAsyncScript",
+          "target": "const done=arguments[arguments.length-1]; localStorage.clear(); fetch('__data/projects',{method:'DELETE'}).then(()=>fetch('__data/jobs',{method:'DELETE'})).then(()=>done('ok'))",
+          "value": "x"
+        },
+        {
+          "command": "open",
+          "target": "/commonshell-video-editor/index.html",
+          "value": ""
+        },
+        {
+          "command": "waitForText",
+          "target": "css=.welcome h2",
+          "value": "Make a demo video in three steps"
+        },
+        {
+          "command": "executeScript",
+          "target": "const p=document.getElementById('picker'); p.hidden=false; p.style.cssText='display:block;position:fixed;left:0;top:0;opacity:0.01;width:10px;height:10px'",
+          "value": ""
+        },
+        {
+          "command": "type",
+          "target": "id=picker",
+          "value": "<repo>/tests/commonshell/fixtures/video-editor/still.png"
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=.scene:nth-of-type(1)",
+          "value": "10000"
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=select[aria-label=Voice]",
+          "value": "10000"
+        },
+        {
+          "command": "assertElementPresent",
+          "target": "xpath=//button[contains(.,'Make narration from script')][@disabled]",
+          "value": ""
+        },
+        {
+          "command": "type",
+          "target": "css=#dock textarea",
+          "value": "One two three four five six seven eight nine ten eleven twelve"
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "xpath=//button[contains(.,'Make narration from script')][not(@disabled)]",
+          "value": "5000"
+        },
+        {
+          "command": "click",
+          "target": "xpath=//button[contains(.,'Make narration from script')]",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "xpath=//div[@id='toast']//span[starts-with(.,'Narration made')]",
+          "value": "20000"
+        },
+        {
+          "command": "waitForText",
+          "target": "css=#bar .pill",
+          "value": "\u2713 All scenes narrated"
+        },
+        {
+          "command": "assertElementPresent",
+          "target": "xpath=//button[contains(.,'Make it again from script')]",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "window.__videoEditor.undo()",
+          "value": ""
+        },
+        {
+          "command": "waitForText",
+          "target": "css=#bar .pill",
+          "value": "1 scene needs narration"
+        }
+      ]
+    },
+    {
+      "name": "VE-15 an HTML page with CSS animation becomes a scene that plays",
+      "commands": [
+        {
+          "command": "open",
+          "target": "/commonshell-video-editor/index.html",
+          "value": ""
+        },
+        {
+          "command": "executeAsyncScript",
+          "target": "const done=arguments[arguments.length-1]; localStorage.clear(); fetch('__data/projects',{method:'DELETE'}).then(()=>done(1));",
+          "value": ""
+        },
+        {
+          "command": "open",
+          "target": "/commonshell-video-editor/index.html",
+          "value": ""
+        },
+        {
+          "command": "waitForText",
+          "target": "css=.welcome h2",
+          "value": "Make a demo video in three steps"
+        },
+        {
+          "command": "executeScript",
+          "target": "const p=document.getElementById('picker'); p.hidden=false; p.style.cssText='display:block;position:fixed;left:0;top:0;opacity:0.01;width:10px;height:10px'",
+          "value": ""
+        },
+        {
+          "command": "type",
+          "target": "id=picker",
+          "value": "<repo>/tests/commonshell/fixtures/video-editor/anim.html"
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=#rail .scene",
+          "value": "10000"
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=#stage canvas.htmlstage",
+          "value": "10000"
+        },
+        {
+          "command": "assertText",
+          "target": "css=#clipbar .length",
+          "value": "3.5 s"
+        },
+        {
+          "command": "assertElementPresent",
+          "target": "css=[data-act='play-scene']",
+          "value": ""
+        },
+        {
+          "command": "click",
+          "target": "css=[data-act='play-scene']",
+          "value": ""
+        },
+        {
+          "command": "pause",
+          "target": "1200",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "return window.__videoEditor.state.play !== null",
+          "value": "playing"
+        },
+        {
+          "command": "assert",
+          "target": "playing",
+          "value": "true"
+        }
+      ]
+    }
+  ]
+}

@@ -16,6 +16,7 @@ const PhoneMemory = lazy(() => import("./PhoneMemory").then((m) => ({ default: m
 const PhoneTeam = lazy(() => import("./PhoneTeam").then((m) => ({ default: m.PhoneTeam })));
 const PhoneSchedule = lazy(() => import("./PhoneSchedule").then((m) => ({ default: m.PhoneSchedule })));
 const ProjectsPanel = lazy(() => import("./ProjectsPanel").then((m) => ({ default: m.ProjectsPanel })));
+const StudioApp = lazy(() => import("./StudioApp").then((m) => ({ default: m.StudioApp })));
 const SettingsPanel = lazy(() => import("./SettingsPanel").then((m) => ({ default: m.SettingsPanel })));
 
 interface Ctx {
@@ -27,6 +28,14 @@ interface Ctx {
 /** How each app opens on the phone. `full` screens bring their own title. */
 const SCREENS: Record<AppId, { full?: boolean; render: (c: Ctx) => React.ReactNode }> = {
   projects: { render: () => <ProjectsPanel phone /> },
+  studio: {
+    full: true,
+    render: () => (
+      <div className="absolute inset-0 pt-1">
+        <StudioApp phone />
+      </div>
+    ),
+  },
   schedule: { full: true, render: (c) => <PhoneSchedule onOpenSettings={() => c.open("settings")} /> },
   memory: { full: true, render: () => <PhoneMemory /> },
   team: { full: true, render: () => <PhoneTeam /> },

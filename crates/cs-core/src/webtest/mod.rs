@@ -6,6 +6,7 @@ pub mod appium;
 pub mod browse;
 pub mod cdp;
 pub mod driver;
+pub mod exec;
 pub mod local_relay;
 pub mod tunnel_host;
 pub mod remote;
@@ -14,6 +15,8 @@ mod fake_webdriver;
 pub mod movie;
 pub mod runner;
 pub mod side;
+pub mod scan;
+pub mod side_edit;
 mod store;
 pub mod target;
 pub mod webdriver;
@@ -100,6 +103,8 @@ pub struct TestRequest {
     pub live: Option<Live>,
     /// Where the test runs (`--target`).
     pub target: Target,
+    /// With `side`: run only these steps (`--steps`), to check them one at a time.
+    pub steps: Option<runner::Steps>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -236,22 +241,12 @@ async fn run_tests(store: &mut Store, router: &Router, cfg: &TestConfig, req: &T
     };
     if matches!(req.target, Target::Microbrowser) {
         // The app owns that browser; leave it open when done.
-        let shared = match browse::shared() {
-            Ok(s) => s,
-            Err(e) => open_shared(req).await.map_err(|_| e)?,
+        let url = match (&req.url, &req.side) {
+            (Some(u), _) => Some(u.clone()),
+            (None, Some((path, _))) => Some(SideProject::load(path)?.url),
+            _ => None,
         };
-        let mut session = Session::attach(&shared.webdriver, &shared.session)?;
-        if session.current_url().await.is_err() {
-            // Left over from a browser that's gone (the app restarted): open a new one.
-            let _ = std::fs::remove_file(browse::shared_path()?);
-            let shared = open_shared(req).await.map_err(|_| {
-                anyhow::anyhow!("the shared browser was closed; open it again in Commonshell (Microbrowser → Browse)")
-            })?;
-            session = Session::attach(&shared.webdriver, &shared.session)?;
-            session.current_url().await.map_err(|_| {
-                anyhow::anyhow!("the shared browser was closed; open it again in Commonshell (Microbrowser → Browse)")
-            })?;
-        }
+        let session = microbrowser_session(url.as_deref(), req.live.as_ref()).await?;
         return run_in_session(store, router, cfg, req, &session, Mode::Web).await;
     }
     if let Some(target) = phone {
@@ -295,13 +290,29 @@ fn run_name(req: &TestRequest) -> Result<String> {
 
 /// Ask the Commonshell app (over the live socket) to open its browser on the
 /// site under test, and wait for it.
-async fn open_shared(req: &TestRequest) -> Result<browse::Shared> {
-    let live = req.live.as_ref().context("the Commonshell app isn't running")?;
-    let url = match (&req.url, &req.side) {
-        (Some(u), _) => u.clone(),
-        (None, Some((path, _))) => SideProject::load(path)?.url,
-        _ => bail!("no URL to open"),
+/// The Commonshell microbrowser's WebDriver session, opening the browser (on
+/// `url`) through the app when it isn't open.
+pub(crate) async fn microbrowser_session(url: Option<&str>, live: Option<&Live>) -> Result<Session> {
+    const GONE: &str = "the shared browser was closed; open it again in Commonshell (Microbrowser → Browse)";
+    let shared = match browse::shared() {
+        Ok(s) => s,
+        Err(e) => open_shared(url, live).await.map_err(|_| e)?,
     };
+    let session = Session::attach(&shared.webdriver, &shared.session)?;
+    if session.current_url().await.is_ok() {
+        return Ok(session);
+    }
+    // Left over from a browser that's gone (the app restarted): open a new one.
+    let _ = std::fs::remove_file(browse::shared_path()?);
+    let shared = open_shared(url, live).await.map_err(|_| anyhow::anyhow!(GONE))?;
+    let session = Session::attach(&shared.webdriver, &shared.session)?;
+    session.current_url().await.map_err(|_| anyhow::anyhow!(GONE))?;
+    Ok(session)
+}
+
+async fn open_shared(url: Option<&str>, live: Option<&Live>) -> Result<browse::Shared> {
+    let live = live.context("the Commonshell app isn't running")?;
+    let url = url.context("no URL to open")?;
     (live.0)(serde_json::json!({"type": "open_browser", "url": url}));
     let deadline = std::time::Instant::now() + Duration::from_secs(45);
     while std::time::Instant::now() < deadline {
@@ -338,6 +349,9 @@ async fn run_in_session(
                 Runner::new(wd, &base, timeout, &shots)
                     .in_context(mode)
                     .with_live(req.live.clone(), &run_id)
+                    // The microbrowser and your own tab keep the page between runs, so the
+                    // selected steps go on from it; a fresh browser replays the steps before.
+                    .with_steps(req.steps.clone(), !matches!(req.target, Target::Microbrowser | Target::Remote { .. }))
                     .run(test)
                     .await?;
             let verify = if req.verify.is_empty() {
@@ -354,7 +368,10 @@ async fn run_in_session(
                         run_id,
                         url: base.clone(),
                         verify,
-                        name: test.name.clone(),
+                        name: match &req.steps {
+                            Some(st) => format!("{} (steps {st})", test.name),
+                            None => test.name.clone(),
+                        },
                         side_path: Some(path.clone()),
                         outcome,
                         project: None,
@@ -592,6 +609,7 @@ fn summarize(f: &Finished, passed: bool, visual: Option<&VisualVerdict>) -> Stri
     );
     for st in f.outcome.steps.iter().take(40) {
         match &st.error {
+            None if st.setup => s.push_str(&format!("  {}. {} ok (setup)\n", st.index + 1, describe_step(st))),
             None => s.push_str(&format!("  {}. {} ok\n", st.index + 1, describe_step(st))),
             Some(e) => s.push_str(&format!(
                 "  {}. {} FAILED: {}\n",

@@ -139,6 +139,7 @@ async fn use_it_by_hand_then_claude_runs_a_side_file_in_it() {
         mobile: false,
         live: None,
         target: cs_core::webtest::Target::Microbrowser,
+        steps: None,
     };
     let reports = cs_core::webtest::run(&mut store, &router, &TestConfig::default(), &req).await.unwrap();
     let failed: Vec<_> = reports[0].run.outcome.steps.iter().filter(|s| !s.ok).collect();

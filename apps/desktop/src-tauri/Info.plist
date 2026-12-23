@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- Merged into the app's Info.plist by Tauri. The Video Editor plugin records narration. -->
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Commonshell uses the microphone only when you press Record in the Video Editor, to record narration for your video.</string>
+</dict>
+</plist>

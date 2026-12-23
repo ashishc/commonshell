@@ -51,7 +51,8 @@
     "longDescription": "Commonshell is a macOS app for software builders who use Claude Code. It records what worked, what failed and why on each project, and gives it back to the next session. Learnings are stored on your Mac.",
     "createUpdaterArtifacts": true,
     "macOS": {
-      "minimumSystemVersion": "13.0"
+      "minimumSystemVersion": "13.0",
+      "entitlements": "./Entitlements.plist"
     },
     "resources": {
       "resources/bin/cs": "bin/cs",

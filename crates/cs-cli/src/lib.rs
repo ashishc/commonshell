@@ -1,6 +1,7 @@
 mod agent;
 mod mcp;
 mod memory;
+mod plugin;
 mod serve;
 mod skills;
 mod sync;
@@ -132,6 +133,11 @@ enum Command {
         /// Only run the test with this name from the .side file
         #[arg(long = "test", requires = "side")]
         test_name: Option<String>,
+        /// Only run these steps of the test, to check them one at a time: 3, 2-5, 4- or 1,3.
+        /// Numbered as the run prints them. In the microbrowser or --target remote they go
+        /// on from the page as it is; a fresh browser runs the earlier steps first as setup.
+        #[arg(long, requires = "side", value_parser = webtest::runner::Steps::parse)]
+        steps: Option<webtest::runner::Steps>,
         /// Also record the result on this task
         #[arg(long)]
         task: Option<String>,
@@ -177,6 +183,73 @@ enum Command {
         /// (else COMMONSHELL_BROWSER_CODE)
         #[arg(long)]
         browser: Option<String>,
+    },
+    /// Run one .side command in the Commonshell microbrowser, on the page as it is:
+    /// `cs exec-step click id=go`, or the command as in a .side file:
+    /// `cs exec-step '{"command":"type","target":"id=name","value":"sam"}'`
+    ExecStep {
+        /// The command (`open`, `click`, `assertText`, ...) or a JSON command object
+        command: String,
+        target: Option<String>,
+        value: Option<String>,
+        /// The URL `open /path` is relative to (default: the page's origin)
+        #[arg(long)]
+        url: Option<String>,
+    },
+    /// Run a test case of several steps in the microbrowser, on the page as it is, and
+    /// print each step's result. The case is JSON: a list of .side commands, a test
+    /// (`{"name", "commands"}`) or a .side file (with --test to pick one):
+    /// `cs exec-test '[{"command":"click","target":"id=go"},{"command":"assertText","target":"id=msg","value":"Hi"}]'`
+    ExecTest {
+        /// The case as JSON, or a path to a JSON / .side file, or - for stdin
+        case: String,
+        /// With a .side file of several tests: which one
+        #[arg(long = "test")]
+        test_name: Option<String>,
+        /// The URL `open /path` is relative to (default: the page's origin)
+        #[arg(long)]
+        url: Option<String>,
+    },
+    /// Run JavaScript in the microbrowser's page and print what it returns:
+    /// `cs exec-js document.title`, or a function body with `return`
+    ExecJs {
+        script: String,
+        /// An argument for the script (JSON; `arguments[0]`, ...). Repeat for more.
+        #[arg(long = "arg")]
+        args: Vec<String>,
+    },
+    /// Read the microbrowser's screen as text instead of a screenshot: `cs page`
+    /// (every heading, notice and element one can act on, each with a locator),
+    /// `cs page --changes` (what changed since the last read) or
+    /// `cs page find "sign in"` (the few best matches). `--target android` reads the
+    /// Android app on screen instead, through Appium
+    Page {
+        #[command(subcommand)]
+        find: Option<PageFind>,
+        /// Only the lines added and removed since the last read of this page
+        #[arg(long, global = true)]
+        changes: bool,
+        /// Also the page's text blocks, in reading order
+        #[arg(long, global = true)]
+        text: bool,
+        /// Only part of the page (a CSS selector)
+        #[arg(long, global = true)]
+        within: Option<String>,
+        /// Only what is on screen now
+        #[arg(long, global = true)]
+        viewport: bool,
+        /// Most elements (default 150) or matches (default 5)
+        #[arg(long, global = true)]
+        max: Option<usize>,
+        /// Print JSON instead of lines
+        #[arg(long, global = true)]
+        json: bool,
+        /// microbrowser (default) or android (the device's screen, through Appium)
+        #[arg(long, global = true, default_value = "microbrowser")]
+        target: String,
+        /// Appium server for --target android
+        #[arg(long, global = true, default_value = webtest::target::DEFAULT_APPIUM_URL)]
+        appium: String,
     },
     /// Recent web test runs, or one run in detail
     Runs {
@@ -268,6 +341,11 @@ enum Command {
         #[command(subcommand)]
         action: skills::SkillsAction,
     },
+    /// Optional add-ons for the desktop app, such as the Video Editor (`cs plugin list`, `cs plugin install`)
+    Plugin {
+        #[command(subcommand)]
+        action: plugin::PluginAction,
+    },
 }
 
 #[derive(Subcommand)]
@@ -315,6 +393,12 @@ enum PatternAction {
         #[arg(long)]
         force: bool,
     },
+}
+
+#[derive(Subcommand)]
+enum PageFind {
+    /// The elements and text that best match what you look for: `cs page find "pay now"`
+    Find { query: String },
 }
 
 #[derive(Subcommand)]
@@ -569,6 +653,7 @@ async fn run(cli: Cli) -> Result<()> {
             verify,
             side,
             test_name,
+            steps,
             task,
             no_visual,
             no_save,
@@ -616,6 +701,7 @@ async fn run(cli: Cli) -> Result<()> {
                 // Shown live in the Commonshell app's microbrowser when it's open.
                 live: webtest::connect_live(),
                 target,
+                steps,
             };
             if req.side.is_none() {
                 eprintln!("Reading the page and writing a test…");
@@ -632,6 +718,75 @@ async fn run(cli: Cli) -> Result<()> {
             }
             if failed {
                 std::process::exit(1);
+            }
+        }
+        Command::ExecStep { command, target, value, url } => {
+            let cmd: webtest::side::SideCommand = if command.trim_start().starts_with('{') {
+                serde_json::from_str(&command).context("the command is not a .side command object")?
+            } else {
+                webtest::side::SideCommand::new(&command, target.as_deref().unwrap_or(""), value.as_deref().unwrap_or(""))
+            };
+            let config = Config::load()?;
+            let live = webtest::connect_live();
+            let out = webtest::exec::exec_step(&config.test, &cmd, url.as_deref(), live.as_ref()).await?;
+            print_exec(&out)?;
+        }
+        Command::ExecTest { case, test_name, url } => {
+            let text = if case == "-" {
+                std::io::read_to_string(std::io::stdin())?
+            } else if case.trim_start().starts_with(['[', '{']) {
+                case
+            } else {
+                std::fs::read_to_string(&case).with_context(|| format!("reading {case}"))?
+            };
+            let cmds = webtest::exec::parse_test_case(&text, test_name.as_deref())?;
+            let config = Config::load()?;
+            let live = webtest::connect_live();
+            let out = webtest::exec::exec_test(&config.test, &cmds, url.as_deref(), live.as_ref()).await?;
+            for s in &out.steps {
+                let line = webtest::runner::describe_step(s);
+                match &s.error {
+                    None => eprintln!("  {:>2}. {line}  ok ({} ms)", s.index + 1, s.ms),
+                    Some(e) => eprintln!("  {:>2}. {line}  FAILED: {}", s.index + 1, first_line(e)),
+                }
+            }
+            if out.not_run > 0 {
+                eprintln!("  {} step(s) after the failure didn't run", out.not_run);
+            }
+            println!("{}", serde_json::to_string_pretty(&out)?);
+            if !out.ok {
+                std::process::exit(1);
+            }
+        }
+        Command::ExecJs { script, args } => {
+            let args = args
+                .iter()
+                .map(|a| serde_json::from_str(a).with_context(|| format!("--arg {a:?} is not JSON")))
+                .collect::<Result<Vec<serde_json::Value>>>()?;
+            let live = webtest::connect_live();
+            let out = webtest::exec::exec_js(&script, args, live.as_ref()).await?;
+            print_exec(&out)?;
+        }
+        Command::Page { find, changes, text, within, viewport, max, json, target, appium } => {
+            use webtest::scan::{Scan, ScanOptions, ScanTarget};
+            let scan = match &find {
+                Some(PageFind::Find { query }) => Scan::Find(query),
+                None if changes => Scan::Changes,
+                None => Scan::Snapshot,
+            };
+            let target = match target.as_str() {
+                "microbrowser" => ScanTarget::Microbrowser,
+                "android" => ScanTarget::Android { appium },
+                other => anyhow::bail!("--target {other}: use microbrowser or android"),
+            };
+            let opts = ScanOptions { within, max: max.unwrap_or(if find.is_some() { 5 } else { 150 }).clamp(1, 500), text, viewport };
+            let config = Config::load()?;
+            let live = webtest::connect_live();
+            let out = webtest::scan::page_scan(scan, &target, &opts, &config.test, live.as_ref()).await?;
+            if json {
+                println!("{}", serde_json::to_string_pretty(&out)?);
+            } else {
+                print_scan(&out);
             }
         }
         Command::Runs { id, count } => {
@@ -678,6 +833,7 @@ async fn run(cli: Cli) -> Result<()> {
         Command::Usage(args) => usage::run(args)?,
         Command::Agent { action } => agent::run(action)?,
         Command::Skills { action } => skills::run(action)?,
+        Command::Plugin { action } => plugin::run(action)?,
         Command::Relay { action: None } => {
             let addr = cs_core::webtest::local_relay::addr(cs_core::webtest::local_relay::URL).expect("a local URL");
             match cs_core::webtest::local_relay::ensure(addr).await? {
@@ -852,6 +1008,7 @@ fn print_run(r: &webtest::TestRun, detail: bool) {
     for s in &r.outcome.steps {
         let line = webtest::runner::describe_step(s);
         match &s.error {
+            None if s.setup => println!("  {:>2}. {line}  ok ({} ms, setup)", s.index + 1, s.ms),
             None => println!("  {:>2}. {line}  ok ({} ms)", s.index + 1, s.ms),
             Some(e) => println!("  {:>2}. {line}  FAILED: {}", s.index + 1, first_line(e)),
         }
@@ -1225,6 +1382,37 @@ async fn relay(action: RelayAction) -> Result<()> {
             let home = cs_sync::check_relay(&Config::load()?.sync).await?;
             println!("ok: connected to {home}");
         }
+    }
+    Ok(())
+}
+
+/// `cs page` output: the URL and title, then one line per heading, element or text.
+fn print_scan(out: &serde_json::Value) {
+    let head = |a: &str, b: &str| format!("{}  {}", out[a].as_str().unwrap_or(""), out[b].as_str().unwrap_or(""));
+    println!("{}", if out.get("app").is_some() { head("app", "screen") } else { head("title", "url") });
+    let lines = |key: &str, mark: &str| {
+        for l in out[key].as_array().into_iter().flatten().filter_map(|l| l.as_str()) {
+            println!("{mark}{l}");
+        }
+    };
+    if out.get("added").is_some() {
+        lines("added", "+ ");
+        lines("removed", "- ");
+        println!("({} lines unchanged)", out["unchanged"].as_u64().unwrap_or(0));
+    } else {
+        lines("lines", "");
+        lines("matches", "");
+    }
+    if let Some(n) = out["more"].as_u64().filter(|n| *n > 0) {
+        println!("… {n} more (use --max)");
+    }
+}
+
+/// Print an exec result as JSON; a failed command exits non-zero.
+fn print_exec(out: &webtest::exec::ExecResult) -> Result<()> {
+    println!("{}", serde_json::to_string_pretty(out)?);
+    if !out.ok {
+        std::process::exit(1);
     }
     Ok(())
 }

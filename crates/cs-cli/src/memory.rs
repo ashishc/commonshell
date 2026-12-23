@@ -44,6 +44,9 @@ pub enum MemoryAction {
         #[arg(long)]
         supersedes: Vec<String>,
     },
+    /// Delete a learning (its ID, or the first 8+ characters shown by `episodes`).
+    /// One you shared also leaves your teammates at the next team sync.
+    Delete { id: String },
     /// Search learnings (local: no network, no LLM)
     Search {
         query: String,
@@ -346,6 +349,12 @@ fn run_blocking(action: MemoryAction) -> Result<()> {
             let q = query.unwrap_or_else(|| project.clone());
             let d = recall::digest(&cfg, &ledger, &project, &q, "session", &[])?;
             println!("{}", d.text);
+        }
+        MemoryAction::Delete { id } => {
+            let ledger = Ledger::open(&cfg.ledger_path())?;
+            let (e, reach) = cs_memory::forget::delete(&ledger, &id)?;
+            println!("{}  {}", &e.uuid[..8], e.full_text());
+            println!("{}", reach.describe(&e));
         }
         MemoryAction::Episodes { space, json } => {
             let ledger = Ledger::open(&cfg.ledger_path())?;

@@ -4,7 +4,7 @@ import type { Device, Goal, Pattern, PatternScope, Task, TaskAttempt, TaskStatus
 
 const inTauri = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 
-async function call<T>(name: string, args: Record<string, unknown> = {}): Promise<T> {
+export async function call<T>(name: string, args: Record<string, unknown> = {}): Promise<T> {
   if (inTauri) {
     const { invoke } = await import("@tauri-apps/api/core");
     return invoke<T>("api", { name, args });

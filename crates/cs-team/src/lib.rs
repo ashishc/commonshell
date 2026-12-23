@@ -30,6 +30,7 @@ use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use iroh::endpoint::Connection;
 use iroh::protocol::{AcceptError, ProtocolHandler};
 use iroh::{Endpoint, EndpointAddr, EndpointId, SecretKey};
+use cs_memory::forget::Deletion;
 use cs_memory::{Episode, Ledger, Space, ledger::Origin};
 use cs_sync::{read_frame, write_frame};
 use serde::{Deserialize, Serialize};
@@ -209,6 +210,9 @@ struct Request {
     /// What the sender works on ([`project_code`]); `None` from older versions.
     #[serde(default)]
     projects: Option<BTreeSet<String>>,
+    /// Signed deletions of team learnings the sender knows.
+    #[serde(default)]
+    deleted: Vec<Deletion>,
 }
 
 #[derive(Debug, Default, Serialize, Deserialize)]
@@ -226,6 +230,9 @@ struct Reply {
     projects: Option<BTreeSet<String>>,
     #[serde(default)]
     episodes: Vec<Episode>,
+    /// Signed deletions of team learnings the responder knows.
+    #[serde(default)]
+    deleted: Vec<Deletion>,
     /// Backup keys, once the asker is known to be a member.
     #[serde(default)]
     keys: BTreeMap<String, BackupKey>,
@@ -257,6 +264,7 @@ impl Request {
             addrs: BTreeMap::new(),
             have: Vec::new(),
             projects: None,
+            deleted: Vec::new(),
         }
     }
 }
@@ -704,6 +712,7 @@ impl Teams {
             )
         });
         let mine = self.prepare(team, &file.log.state())?;
+        let deleted = self.deletions(team, &file.log.state())?;
         let mut addrs = file.addrs.clone();
         addrs.insert(self.id.clone(), endpoint.addr());
         let req = Request {
@@ -711,6 +720,7 @@ impl Teams {
             addrs,
             have: mine.iter().map(|e| e.uuid.clone()).collect(),
             projects: Some(self.my_projects(team)?),
+            deleted,
             ..Request::empty(team)
         };
 
@@ -733,6 +743,8 @@ impl Teams {
             bail!("that device is no longer in the team");
         }
         self.works_on(team, peer, reply.projects)?;
+        // Deletions first, so a learning deleted elsewhere isn't stored again.
+        self.absorb_deletions(team, &state, reply.deleted)?;
         let received = self.import(team, &state, reply.episodes)?;
         self.add_keys(team, reply.keys)?;
         let keys = self.load(team)?.keys;
@@ -936,8 +948,10 @@ impl Teams {
             bail!("you are not a member of this team");
         }
         self.works_on(&req.team, peer, req.projects.clone())?;
+        self.absorb_deletions(&req.team, &state, req.deleted.clone())?;
         let file = self.load(&req.team)?;
         let mine = self.prepare(&req.team, &state)?;
+        let deleted = self.deletions(&req.team, &state)?;
         let have: std::collections::HashSet<&String> = req.have.iter().collect();
         Ok(Reply {
             ok: true,
@@ -948,6 +962,7 @@ impl Teams {
                 .into_iter()
                 .filter(|e| !have.contains(&e.uuid))
                 .collect(),
+            deleted,
             entries: file.log.entries,
             addrs: file.addrs,
             keys: file.keys,
@@ -1135,11 +1150,89 @@ impl Teams {
                 continue;
             }
             e.author = author.name.clone();
+            if Self::admin_deleted(&ledger, state, &e.uuid)? {
+                continue;
+            }
             if ledger.insert(&e, Origin::Pulled, None)? {
                 added += 1;
             }
         }
         Ok(added)
+    }
+
+    // ---- Deleted learnings ---------------------------------------------
+
+    /// The signed deletions to send for `team`. A learning deleted here is
+    /// signed for the team first when this device signed the learning (its
+    /// author) or is an admin; otherwise it was deleted on this device only.
+    fn deletions(&self, team: &str, state: &State) -> Result<Vec<Deletion>> {
+        let ledger = Ledger::open(&self.ledger)?;
+        let stones = cs_memory::forget::tombstones(&ledger)?;
+        let signed: BTreeSet<String> =
+            stones.iter().filter_map(|t| t.signed.as_ref()).map(|d| d.uuid.clone()).collect();
+        if state.current(&self.id).is_some() {
+            for t in stones.iter().filter(|t| t.signed.is_none() && t.team.as_deref() == Some(team)) {
+                let mine = t.author_by.as_deref() == Some(self.id.as_str());
+                if signed.contains(&t.uuid) || !(mine || state.is_admin(&self.id)) {
+                    continue;
+                }
+                let at = log::now();
+                let d = Deletion {
+                    sig: log::sign(&self.key, &Deletion::signed_bytes(team, &t.uuid, &at)),
+                    uuid: t.uuid.clone(),
+                    team: team.to_string(),
+                    at,
+                    by: self.id.clone(),
+                };
+                cs_memory::forget::sign_for_team(&ledger, t, d)?;
+            }
+        }
+        let mut out: Vec<Deletion> = Vec::new();
+        for d in cs_memory::forget::tombstones(&ledger)?.into_iter().filter_map(|t| t.signed) {
+            if d.team == team && !out.contains(&d) {
+                out.push(d);
+            }
+        }
+        Ok(out)
+    }
+
+    /// Apply other members' deletions: each must be signed by someone who has
+    /// been in the team, and that signer must be the learning's author (the
+    /// device that signed it) or an admin. A deletion of a learning this
+    /// device doesn't have is kept, to pass on and to keep it out later.
+    /// Returns how many learnings were deleted here.
+    fn absorb_deletions(&self, team: &str, state: &State, deleted: Vec<Deletion>) -> Result<usize> {
+        if deleted.is_empty() {
+            return Ok(0);
+        }
+        let ledger = Ledger::open(&self.ledger)?;
+        let mut removed = 0;
+        for d in deleted {
+            if d.team != team || state.ever(&d.by).is_none() || !log::verify(&d.by, &d.bytes(), &d.sig) {
+                continue;
+            }
+            let here = ledger.get(&d.uuid)?;
+            if let Some(e) = &here {
+                let allowed = e.team.as_deref() == Some(team)
+                    && (e.by.as_deref() == Some(d.by.as_str()) || state.is_admin(&d.by));
+                if !allowed {
+                    continue;
+                }
+            }
+            if cs_memory::forget::apply(&ledger, &d)? && here.is_some() {
+                removed += 1;
+            }
+        }
+        Ok(removed)
+    }
+
+    /// Whether a team admin deleted the learning (author deletions are kept
+    /// out by the ledger itself).
+    fn admin_deleted(ledger: &Ledger, state: &State, uuid: &str) -> Result<bool> {
+        Ok(cs_memory::forget::tombstones(ledger)?
+            .into_iter()
+            .filter_map(|t| t.signed)
+            .any(|d| d.uuid == uuid && state.is_admin(&d.by)))
     }
 
     // ---- Files ---------------------------------------------------------

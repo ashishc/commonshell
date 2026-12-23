@@ -1,3 +1,5 @@
+import { PluginView } from "../../src/components/PluginView";
+import { onShowPlugin } from "../../src/plugins";
 import { createRoot } from "react-dom/client";
 import "../../src/index.css";
 import { KnowledgePanel } from "../../src/components/KnowledgePanel";
@@ -107,7 +109,10 @@ if (params.get("show") === "projects") {
     { id: "b", title: "Docs site", cwd: "/Users/me/code/docs", status: "ready", mode: "terminal", shell: false, agent: false, engine: null, created_at: now, updated_at: now },
     { id: "c", title: "zsh", cwd: "/Users/me", status: "exited", mode: "terminal", shell: true, agent: false, engine: null, created_at: now, updated_at: now },
   ] as unknown as import("../../src/sessions").SessionInfo[];
-  let activeId = "a";
+  // ?tabs=N: more sample tabs, enough to overflow the tab strip.
+  for (let i = sessions.length; i < Number(params.get("tabs") ?? 0); i++)
+    sessions.push({ ...sessions[1], id: `t${i}`, title: `Tab ${i + 1}` });
+  let activeId = sessions[Number(params.get("active") ?? 0)]?.id ?? "a";
   let customCommands: import("../../src/sessions").CustomCommand[] = [];
   (window as unknown as { __customCommands: import("../../src/sessions").CustomCommand[] }).__customCommands = customCommands;
   const noop = () => {};
@@ -117,6 +122,11 @@ if (params.get("show") === "projects") {
   document.getElementById("root")!.style.cssText = "max-width:none;padding:0;margin:0;width:100%";
   // Settings → Default agent, as the title bar's stars set it (test-only).
   let defaultAgent: string | null = null;
+  // Settings → custom agents, as the New menu saves them (test-only).
+  let customAgents: import("../../src/sessions").CustomAgent[] = [
+    { id: "rev", name: "Reviewer", cli: "claude", prompt: "Review-only: never edit files." },
+  ];
+  (window as unknown as { __customAgents: unknown }).__customAgents = customAgents;
   (window as unknown as { __defaultAgent: string | null }).__defaultAgent = null;
   const launchCommand = (id: string) => {
     opened.push(`new:command:${id}`);
@@ -157,6 +167,13 @@ if (params.get("show") === "projects") {
           defaultAgent = a;
           render();
         }}
+        customAgents={customAgents}
+        onCustomAgent={(id) => opened.push(`new:custom:${id}`)}
+        onCustomAgents={(list) => {
+          (window as unknown as { __customAgents: unknown }).__customAgents = list;
+          customAgents = list;
+          render();
+        }}
         onShell={rec("new:shell")}
         customCommands={customCommands}
         onCommand={launchCommand}
@@ -183,8 +200,27 @@ if (params.get("show") === "projects") {
         filesOpen={false}
         onFiles={rec("files")}
       />
+      {pluginId && (
+        <div className="relative h-[520px] border-t border-line">
+          <PluginView
+            id={pluginId}
+            visible
+            onClose={() => {
+              pluginId = null;
+              render();
+            }}
+          />
+        </div>
+      )}
     </div>,
   );
+  // As App does: a plugin opened from Tools shows as a view below the title bar.
+  let pluginId: string | null = null;
+  onShowPlugin((id) => {
+    opened.push(`show:${id}`);
+    pluginId = id;
+    render();
+  });
   render();
   if (params.get("tabmenu") === "1") {
     setTimeout(() => {

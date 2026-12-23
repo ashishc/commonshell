@@ -31,6 +31,8 @@ export interface SessionInfo {
   cli_agent?: { engine: "claude" | "kiro" | "antigravity" };
   /** The custom command id this tab runs (`settings.custom_commands`). */
   custom_command?: string;
+  /** A custom agent's name and start prompt, when the tab runs one. */
+  instructions?: { name: string; prompt: string };
   /** Monotonic per-session revision bumped on status/prompt/title changes. */
   rev?: number;
 }
@@ -41,6 +43,20 @@ export interface CustomCommand {
   command: string;
   cwd?: string;
 }
+
+/** An agent made in the New menu: it runs on `cli` with `prompt` as its instructions. */
+export interface CustomAgent {
+  id: string;
+  name: string;
+  cli: "claude" | "kiro";
+  prompt: string;
+}
+
+/** The CLIs a custom agent can run on. */
+export const CUSTOM_AGENT_CLIS: { id: CustomAgent["cli"]; label: string }[] = [
+  { id: "claude", label: "Claude Code" },
+  { id: "kiro", label: "Kiro" },
+];
 
 export type GradingMode = "shadow" | "careful" | "balanced" | "autonomous" | "yolo";
 
@@ -119,6 +135,8 @@ export interface Settings {
   allow_home: boolean;
   /** User-configured shell commands shown in the New ▾ menu. */
   custom_commands: CustomCommand[];
+  /** Agents the person made in the New menu: a CLI and the prompt it starts with. Not sent by an older Mac. */
+  custom_agents?: CustomAgent[];
   /** Rules for tasks from paired AI agents. Only the Mac can change them. Not sent by an older Mac. */
   agent_tasks: AgentTasks;
 }
@@ -397,6 +415,9 @@ export const sessions = {
   /** A Commonshell agent tab; with `agent`, it runs that Claude Code agent instead of the default one. */
   createAgent: (cwd?: string, agent?: string) =>
     call<{ session: SessionInfo }>("create_agent", { cwd: cwd ?? null, agent: agent ?? null }).then((r) => r.session),
+  /** A tab running one of the person's custom agents (Settings `custom_agents`, by id). */
+  createCustom: (agent: string, cwd?: string) =>
+    call<{ session: SessionInfo }>("create_custom", { agent, cwd: cwd ?? null }).then((r) => r.session),
   /** Remembers the tab in front, so it is in front after a restart. */
   setActive: (id: string) => call<object>("set_active", { id }),
   /** Starts a tab restored from the last run, if it has not started yet. */
