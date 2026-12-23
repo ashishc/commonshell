@@ -413,8 +413,8 @@ enum Proc {
         master: Box<dyn MasterPty + Send>,
         writer: Box<dyn Write + Send>,
         killer: Box<dyn ChildKiller + Send + Sync>,
-        /// The program the tab started (its shell, in a shell tab).
-        #[cfg_attr(not(windows), allow(dead_code))]
+        /// The program the tab started (its shell, in a shell tab); its pid,
+        /// to stop what it started too (see `stop`).
         pid: Option<u32>,
     },
     Chat {
@@ -3678,8 +3678,15 @@ fn stop(proc: Option<Proc>) {
             mut killer,
             master,
             writer,
-            ..
+            pid,
         }) => {
+            // Closing the terminal hangs up only its foreground group; an
+            // agent's engine in a group of its own (Kiro's) would live on and
+            // keep its conversation locked against chat mode.
+            #[cfg(unix)]
+            if let Some(pid) = pid {
+                acp::stop_process_tree(pid, || true); // the hang-up below ends a shell
+            }
             let _ = killer.kill();
             drop(writer);
             drop(master);

@@ -145,6 +145,11 @@ export function TitleBar(props: {
   };
   // Settings keeps its place at the right end; other pinned apps follow Tools.
   const pinnedApps = APPS.filter((a) => pins.includes(a.id) && a.id !== "settings");
+  const tabsRef = useRef<HTMLDivElement>(null);
+  // Keep the active tab in view when it changes (⌘1…9, a new tab, the sidebar).
+  useEffect(() => {
+    tabsRef.current?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }, [props.activeId, props.view, props.sessions.length]);
 
   return (
     <>
@@ -237,7 +242,17 @@ export function TitleBar(props: {
               icon={<PanelLeft size={15} strokeWidth={1.8} />}
             />
           )}
-          <div data-tauri-drag-region role="tablist" className="flex min-w-0 shrink items-center gap-1 overflow-x-auto overflow-y-hidden py-1 cs-no-scrollbar">
+          <div
+            ref={tabsRef}
+            data-tauri-drag-region
+            role="tablist"
+            data-testid="session-tablist"
+            // A mouse wheel only scrolls up and down; turn that into left-right so the tabs scroll.
+            onWheel={(e) => {
+              if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) e.currentTarget.scrollLeft += e.deltaY;
+            }}
+            className="flex min-w-0 shrink items-center gap-1 overflow-x-auto overflow-y-hidden py-1 cs-no-scrollbar"
+          >
             {props.sessions.map((s, i) => {
               const active = props.view === "session" && s.id === props.activeId;
               const led: Led = s.status === "ready" && props.done.has(s.id) ? "done" : s.status;

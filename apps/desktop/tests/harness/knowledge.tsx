@@ -107,7 +107,10 @@ if (params.get("show") === "projects") {
     { id: "b", title: "Docs site", cwd: "/Users/me/code/docs", status: "ready", mode: "terminal", shell: false, agent: false, engine: null, created_at: now, updated_at: now },
     { id: "c", title: "zsh", cwd: "/Users/me", status: "exited", mode: "terminal", shell: true, agent: false, engine: null, created_at: now, updated_at: now },
   ] as unknown as import("../../src/sessions").SessionInfo[];
-  let activeId = "a";
+  // ?tabs=N: more sample tabs, enough to overflow the tab strip.
+  for (let i = sessions.length; i < Number(params.get("tabs") ?? 0); i++)
+    sessions.push({ ...sessions[1], id: `t${i}`, title: `Tab ${i + 1}` });
+  let activeId = sessions[Number(params.get("active") ?? 0)]?.id ?? "a";
   let customCommands: import("../../src/sessions").CustomCommand[] = [];
   (window as unknown as { __customCommands: import("../../src/sessions").CustomCommand[] }).__customCommands = customCommands;
   const noop = () => {};

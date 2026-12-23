@@ -14,9 +14,9 @@ Fixtures: `npx vite --host 127.0.0.1 --port <free>` in apps/desktop. Desktop: `/
 
 | Case | Spec | Steps | Expected |
 |---|---|---|---|
-| SB-1 | S1 | Open the sidebar harness with empty localStorage. | The sidebar (`sessions-sidebar`) is on the left at 260 px, under the title bar. The title bar has a sidebar button (`sidebar-toggle`, pressed). |
+| SB-1 | S1 | Open the sidebar harness with empty localStorage. | The sidebar (`sessions-sidebar`) is on the left at 260 px, under the title bar. The tab row starts with a sidebar button (`sidebar-toggle`, pressed), before the tabs. |
 | SB-2 | S1 | Press ⌘B (in a .side test: a dispatched `keydown` with `metaKey`, since the runner has no Meta key). | The sidebar hides; the main area takes the width. `cs.sidebar.open` is `0`. Press ⌘B again: it is back, `1`. |
-| SB-3 | S1 | Click the sidebar button in the title bar, then the hide button inside the sidebar (`sidebar-hide`). | Each toggles it the same way. |
+| SB-3 | S1 | Click the sidebar button at the start of the tab row, then the hide button inside the sidebar (`sidebar-hide`). | Each toggles it the same way. |
 | SB-4 | S1 | Drag the right edge (`sidebar-resize`) 80 px to the right. | The sidebar is about 340 px wide; `cs.sidebar.width` holds it. It never goes under 200 or over 440 px. Double-click the edge: back to 260. |
 | SB-5 | S1 | Hide the sidebar, set width 320, reload. | It stays hidden; shown again it is 320 px wide. |
 | SB-6 | S2 | Look at Active. | "Active · 4". Rows in tab order, each with an LED: Orders API `data-led=busy`, Docs site `done`, Fix login `waiting`, zsh `ready`. Docs site has a KIRO badge, Fix login a branch `cs/fix-login`, zsh a terminal icon. Each shows its folder (`~`-style). |
