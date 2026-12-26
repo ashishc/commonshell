@@ -10,8 +10,9 @@
 use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
 
-use anyhow::Result;
+use anyhow::{Result, bail};
 use serde_json::{Value, json};
 
 use crate::config::data_dir;
@@ -20,6 +21,11 @@ use crate::config::data_dir;
 /// the old on-by-default switch saved here (`{"enabled": …}`): that wasn't an opt-in.
 const CONSENT_FILE: &str = "telemetry.json";
 const OUTBOX_FILE: &str = "telemetry/outbox.jsonl";
+/// Held while the outbox is changed, so two processes never overwrite each other's change.
+const LOCK_FILE: &str = "telemetry/outbox.lock";
+/// How long to wait for another process's change, which takes milliseconds. Never without
+/// end: a count is also recorded from the panic hook, where the lock may be held already.
+const LOCK_WAIT: Duration = Duration::from_secs(2);
 /// The random install ID sent with every count, so Analite can tell installs apart.
 const INSTALL_ID_FILE: &str = "telemetry/install-id";
 
@@ -206,19 +212,47 @@ pub fn enabled_in(dir: &Path) -> bool {
         .is_some_and(|v| v["opted_in"] == json!(true))
 }
 
+/// Run `change` while no other process (or thread) changes the outbox. The app, each `cs`
+/// command and agent hook write it, and trimming or dropping sent events rewrites the
+/// whole file: without this, an event added in between is lost.
+fn with_outbox_lock<T>(dir: &Path, change: impl FnOnce() -> Result<T>) -> Result<T> {
+    let path = dir.join(LOCK_FILE);
+    fs::create_dir_all(path.parent().unwrap_or(dir))?;
+    let lock = fs::OpenOptions::new().create(true).truncate(false).write(true).open(&path)?;
+    let give_up = Instant::now() + LOCK_WAIT;
+    loop {
+        match lock.try_lock() {
+            Ok(()) => break,
+            Err(fs::TryLockError::WouldBlock) if Instant::now() < give_up => {
+                std::thread::sleep(Duration::from_millis(2));
+            }
+            Err(fs::TryLockError::WouldBlock) => bail!("the usage counts are in use by another process"),
+            Err(fs::TryLockError::Error(e)) => return Err(e.into()),
+        }
+    }
+    // Closing the file releases the lock.
+    change()
+}
+
 /// Turn usage counts on or off. Off also forgets the install ID and what was waiting to be sent.
 pub fn set_enabled_in(dir: &Path, on: bool) -> Result<()> {
     fs::create_dir_all(dir)?;
     fs::write(dir.join(CONSENT_FILE), json!({ "opted_in": on }).to_string())?;
-    if !on {
+    // Never counted: nothing to forget, and no folder to make.
+    if on || !outbox_path(dir).parent().is_some_and(Path::exists) {
+        return Ok(());
+    }
+    let forget = || {
         for file in [OUTBOX_FILE, INSTALL_ID_FILE] {
             match fs::remove_file(dir.join(file)) {
                 Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(e.into()),
                 _ => {}
             }
         }
-    }
-    Ok(())
+        Ok(())
+    };
+    // Turning it off must forget even when the lock can't be had.
+    with_outbox_lock(dir, forget).or_else(|_| forget())
 }
 
 /// Store one event for sending. Does nothing unless usage counts are on.
@@ -231,11 +265,16 @@ pub fn record_in(dir: &Path, event: Event) -> Result<()> {
     };
     let line = json!({ "e": event.name(), "ep": props.to_string() }).to_string();
     let path = outbox_path(dir);
-    fs::create_dir_all(path.parent().unwrap_or(dir))?;
-    let mut file = fs::OpenOptions::new().create(true).append(true).open(&path)?;
-    writeln!(file, "{line}")?;
-    drop(file);
-    trim(&path)
+    with_outbox_lock(dir, || {
+        // Turned off while waiting for the lock: keep nothing.
+        if !enabled_in(dir) {
+            return Ok(());
+        }
+        let mut file = fs::OpenOptions::new().create(true).append(true).open(&path)?;
+        writeln!(file, "{line}")?;
+        drop(file);
+        trim(&path)
+    })
 }
 
 /// Keep only the newest `MAX_QUEUED` lines.
@@ -274,8 +313,14 @@ pub fn pending_in(dir: &Path) -> Result<Vec<String>> {
 /// Forget the first `n` pending events, once they have been sent.
 pub fn drop_sent_in(dir: &Path, n: usize) -> Result<()> {
     let path = outbox_path(dir);
-    let lines = read_lines(&path)?;
-    write_lines(&path, &lines[n.min(lines.len())..])
+    with_outbox_lock(dir, || {
+        // Turned off while they were being sent: the outbox is already gone.
+        if !path.exists() {
+            return Ok(());
+        }
+        let lines = read_lines(&path)?;
+        write_lines(&path, &lines[n.min(lines.len())..])
+    })
 }
 
 /// Record an event in the app's data folder. Failures are ignored: counting must never break the work it counts.
@@ -445,5 +490,66 @@ mod tests {
         let left = pending_in(d.path()).unwrap();
         assert_eq!(left.len(), 1);
         assert!(left[0].contains("app_opened"));
+    }
+
+    /// Not a test by itself: the other process of the test below, which runs this test
+    /// binary again with `CS_TEST_OUTBOX` set to the data folder.
+    #[test]
+    #[ignore = "run by events_from_other_processes_survive_a_send"]
+    fn child_records_events() {
+        let Some(dir) = std::env::var_os("CS_TEST_OUTBOX") else { return };
+        for _ in 0..150 {
+            record_in(Path::new(&dir), Event::ResearchReused).unwrap();
+        }
+    }
+
+    #[test]
+    fn events_from_other_processes_survive_a_send() {
+        let d = dir();
+        for _ in 0..200 {
+            record_in(d.path(), Event::AppOpened).unwrap();
+        }
+        let mut children: Vec<_> = (0..3)
+            .map(|_| {
+                std::process::Command::new(std::env::current_exe().unwrap())
+                    .args(["--ignored", "--exact", "telemetry::tests::child_records_events"])
+                    .env("CS_TEST_OUTBOX", d.path())
+                    .stdout(std::process::Stdio::null())
+                    .spawn()
+                    .unwrap()
+            })
+            .collect();
+        // The sender, forgetting what it sent while the others record.
+        for _ in 0..200 {
+            drop_sent_in(d.path(), 1).unwrap();
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        for child in &mut children {
+            assert!(child.wait().unwrap().success());
+        }
+        let left = pending_in(d.path()).unwrap();
+        assert_eq!(left.iter().filter(|l| l.contains("research_reused")).count(), 450, "none lost");
+        assert_eq!(left.len(), 450, "and every sent event is gone");
+    }
+
+    #[test]
+    fn a_lock_held_by_someone_else_is_given_up_on_not_waited_for_forever() {
+        let d = dir();
+        record_in(d.path(), Event::AppOpened).unwrap();
+        let held = fs::OpenOptions::new().write(true).open(d.path().join(LOCK_FILE)).unwrap();
+        held.lock().unwrap();
+        assert!(record_in(d.path(), Event::AppCrashed).is_err());
+        // Turning it off still forgets everything.
+        set_enabled_in(d.path(), false).unwrap();
+        assert!(!d.path().join(OUTBOX_FILE).exists() && !d.path().join(INSTALL_ID_FILE).exists());
+    }
+
+    #[test]
+    fn forgetting_sent_events_after_turning_off_brings_nothing_back() {
+        let d = dir();
+        record_in(d.path(), Event::AppOpened).unwrap();
+        set_enabled_in(d.path(), false).unwrap();
+        drop_sent_in(d.path(), 1).unwrap();
+        assert!(!d.path().join(OUTBOX_FILE).exists());
     }
 }
