@@ -70,6 +70,9 @@ jobs:
         run: node --test apps/browser-extension/*.test.mjs apps/browser-extension/client/*.test.mjs apps/browser-extension/tests/*.test.mjs apps/browser-mcp/server.test.mjs && sh scripts/package-extension.test.sh
       - name: phone app usage counts (track.ts)
         run: node --test apps/desktop/src/pwa/track.test.mjs
+      - name: Team panel sharing switch (teams.ts, TeamPanel.tsx)
+        run: npm ci && node --test src/teams.test.mjs src/components/TeamPanel.test.mjs
+        working-directory: apps/desktop
       - name: side-file gate self-test
         run: bash scripts/check-sidefile-tests.test.sh
       - name: test runner self-tests

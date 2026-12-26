@@ -543,3 +543,24 @@ fn print_team(t: &TeamView) {
         println!("  {:<20} {:<7} {}", m.name, m.role.as_str(), status);
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use cs_memory::{Feature, Ledger, Space};
+
+    #[test]
+    fn a_learning_without_a_space_stays_private_and_says_when_it_syncs() {
+        let dir = tempfile::tempdir().unwrap();
+        let ledger = Ledger::open(&dir.path().join("ledger.db")).unwrap();
+        let mut cfg = cs_memory::Config::from_vars(dir.path().into(), dir.path().join(".env"), &Default::default());
+        let (space, team, sync) = route(&cfg, &ledger, None, None, "x").unwrap();
+        assert_eq!((space, team), (Space::Private, None));
+        assert!(!sync.contains("syncs with your team"), "{sync}");
+
+        cfg.features.set(Feature::AutoShare, true);
+        let (space, _, sync) = route(&cfg, &ledger, None, None, "x").unwrap();
+        assert_eq!(space, Space::Private);
+        assert!(sync.contains("syncs with your team"), "{sync}");
+    }
+}

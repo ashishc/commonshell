@@ -4,7 +4,7 @@
 # directory, same base name, e.g. foo.ts -> foo.test.ts / foo.spec.ts, or a
 # tests/ file naming the module). Fails (exit 1) if any changed source file
 # lacks one. Docs, configs, and the test files themselves are exempt (including
-# .side files, any tests/ folder, and the test runners scripts/test-*.sh). A Rust
+# .side files, any tests/ folder, a crate's src/tests.rs, and the runners scripts/test-*.sh). A Rust
 # file with its own #[cfg(test)] module has its tests beside it.
 # Usage: bash scripts/check-sidefile-tests.sh [BASE] [HEAD]
 set -euo pipefail
@@ -15,7 +15,7 @@ FAIL=0
 for f in $CHANGED; do
   case "$f" in
     *.md|*.yml|*.yaml|*.json|*.toml|*.lock|*.txt|LICENSE*|CHANGELOG*|.github/*|docs/*|skills/*) continue ;;
-    *.test.*|*.spec.*|tests/*|*/tests/*|__tests__/*|*/__tests__/*|test_*.py|*_test.go|*.side|scripts/test-*.sh) continue ;;
+    *.test.*|*.spec.*|tests/*|*/tests/*|__tests__/*|*/__tests__/*|test_*.py|*_test.go|*.side|scripts/test-*.sh|crates/*/src/tests.rs) continue ;;
   esac
   dir=$(dirname "$f"); base=$(basename "$f"); stem="${base%.*}"
   found=0

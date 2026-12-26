@@ -112,3 +112,25 @@ pub fn results_json(results: &[(String, String, Result<SyncReport>)]) -> Value {
         })
         .collect::<Vec<_>>()})
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use cs_memory::{Episode, Kind, Ledger, Space, ledger::Origin};
+
+    #[tokio::test]
+    async fn says_how_many_would_be_shared_and_shares_none() {
+        let dir = tempfile::tempdir().unwrap();
+        let ledger = dir.path().join("ledger.db");
+        let teams = Teams::open(dir.path(), ledger.clone()).unwrap();
+        let team = teams.create("Shop", "Alice").unwrap().id;
+        let e = Episode::new("me", Space::Private, Kind::Worked, Some("shop".into()), "npm test");
+        Ledger::open(&ledger).unwrap().insert(&e, Origin::Local, None).unwrap();
+
+        let r = dispatch(Some(&teams), None, "teams_shareable", &json!({"team": team})).await.unwrap().unwrap();
+        assert_eq!(r, json!({"count": 1}));
+        assert_eq!(Ledger::open(&ledger).unwrap().count(Some(Space::Team)).unwrap(), 0);
+        // Which way to switch must be said.
+        assert!(dispatch(Some(&teams), None, "teams_auto_share", &json!({})).await.unwrap().is_err());
+    }
+}
