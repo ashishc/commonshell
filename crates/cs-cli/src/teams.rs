@@ -156,6 +156,17 @@ pub async fn start(teams: &Arc<Teams>) -> Result<Node> {
     .await
 }
 
+/// The team once it has more than `before` members and the new one has been
+/// sent everything: they are in the log before they have the learnings.
+async fn joined(teams: &Teams, team: &str, before: usize) -> Result<Option<TeamView>> {
+    let now = teams.view(team)?;
+    if now.members.len() <= before {
+        return Ok(None);
+    }
+    teams.finish_answering().await;
+    Ok(Some(now))
+}
+
 pub async fn run(action: TeamAction) -> Result<()> {
     if let TeamAction::Cloud { action } = action {
         return crate::team::cloud(action).await;
@@ -209,15 +220,12 @@ pub async fn run(action: TeamAction) -> Result<()> {
                         _ = tokio::time::sleep(Duration::from_millis(500)) => {}
                         _ = tokio::signal::ctrl_c() => break,
                     }
-                    let now = teams.view(&t.id)?;
-                    if now.members.len() > before {
+                    if let Some(now) = joined(&teams, &t.id, before).await? {
                         let new = now
                             .members
                             .last()
                             .map(|m| m.name.clone())
                             .unwrap_or_default();
-                        // They're in the log before they have the learnings.
-                        teams.finish_answering().await;
                         println!("✓ {new} joined {}.", now.name);
                         break;
                     }
@@ -543,5 +551,73 @@ fn print_team(t: &TeamView) {
                 .map_or("never synced".into(), |at| format!("synced {at}"))
         };
         println!("  {:<20} {:<7} {}", m.name, m.role.as_str(), status);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use cs_core::config::SyncConfig;
+    use cs_core::store::Store;
+    use cs_sync::{connect_compat, read_frame, write_frame};
+
+    use super::*;
+
+    async fn device(home: &std::path::Path) -> (Arc<Teams>, Node) {
+        let teams = Arc::new(Teams::open(home, home.join("ledger.db")).unwrap());
+        let store = Arc::new(Mutex::new(Store::open_in_memory().unwrap()));
+        let cfg = SyncConfig {
+            relay: false,
+            ..Default::default()
+        };
+        let handler = teams.handler();
+        let node = Node::start_with(store, home, &cfg, move |router, _| {
+            cs_sync::accept_compat(router, cs_team::ALPN, handler)
+        })
+        .await
+        .unwrap();
+        (teams, node)
+    }
+
+    /// `cs team invite` exits once someone has joined, so `joined` must not
+    /// say so while they are still being sent the learnings.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn joined_waits_until_the_new_member_has_been_answered() {
+        let (a, b) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        let (alice, alice_node) = device(a.path()).await;
+        let (bob, bob_node) = device(b.path()).await;
+        let t = alice.create("Payments", "Alice").unwrap().id;
+        assert!(joined(&alice, &t, 1).await.unwrap().is_none(), "only Alice");
+        let link = alice
+            .invite(&t, Role::Member, alice_node.endpoint().addr())
+            .unwrap();
+        bob.join(bob_node.endpoint(), &link, "Bob").await.unwrap();
+
+        // Bob is in the log, and in the middle of a session.
+        let conn = connect_compat(
+            bob_node.endpoint(),
+            alice_node.endpoint().addr(),
+            cs_team::ALPN,
+        )
+        .await
+        .unwrap();
+        let (mut send, mut recv) = conn.open_bi().await.unwrap();
+        let ask = serde_json::json!({ "team": t }).to_string();
+        write_frame(&mut send, ask.as_bytes()).await.unwrap();
+        read_frame(&mut recv).await.unwrap();
+        let wait = Duration::from_millis(300);
+        assert!(
+            tokio::time::timeout(wait, joined(&alice, &t, 1))
+                .await
+                .is_err(),
+            "still answering Bob"
+        );
+
+        conn.close(0u32.into(), b"done");
+        let now = tokio::time::timeout(Duration::from_secs(20), joined(&alice, &t, 1))
+            .await
+            .expect("nobody left to answer")
+            .unwrap()
+            .unwrap();
+        assert_eq!(now.members.last().unwrap().name, "Bob");
     }
 }
