@@ -61,7 +61,7 @@ async function call<T>(name: string, args: Record<string, unknown> = {}): Promis
 }
 
 export const teams = {
-  list: () => call<{ id: string; teams: Team[] }>("teams_list"),
+  list: () => call<{ id: string; teams: Team[]; auto_share: boolean }>("teams_list"),
   create: (name: string, memberName: string) =>
     call<{ team: Team }>("teams_create", { name, member_name: memberName }).then((r) => r.team),
   /** Admins only. Works once, for 7 days. */
@@ -85,6 +85,10 @@ export const teams = {
       key,
       member_name: memberName,
     }),
+  /** How many learnings automatic sharing would send this team now. */
+  shareable: (team: string) => call<{ count: number }>("teams_shareable", { team }).then((r) => r.count),
+  /** Share what is learned on projects by itself, with every team this device is in. */
+  setAutoShare: (on: boolean) => call<{ auto_share: boolean }>("teams_auto_share", { on }),
   sync: (team?: string) =>
     call<{ results: TeamSyncResult[] }>("teams_sync", team ? { team } : {}).then((r) => r.results),
 };

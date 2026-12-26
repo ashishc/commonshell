@@ -323,7 +323,7 @@
       "name": "search_patterns"
     },
     {
-      "description": "Record a learning in Commonshell's learning memory: an approach that worked, one that failed and why, a decision, or an environment fact. A failed learning must give `why` (what made it fail) and should give `instead` when known; it is kept even after a later fix. Use space=private by default; team only for learnings the whole team should reuse (team episodes are shared with your teammates peer to peer).",
+      "description": "Record a learning in Commonshell's learning memory: an approach that worked, one that failed and why, a decision, or an environment fact. A failed learning must give `why` (what made it fail) and should give `instead` when known; it is kept even after a later fix. Use space=private by default; team only when the user asked to share it (it goes to teammates peer to peer and can't be taken back).",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {

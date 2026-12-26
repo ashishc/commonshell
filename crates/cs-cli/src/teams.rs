@@ -71,12 +71,12 @@ pub enum TeamAction {
         #[arg(long)]
         team: Option<String>,
     },
-    /// What team sync shares by itself: everything learned on a project, but not
-    /// in personal tasks. Lists what is not shared yet
+    /// Everything learned on a project but not shared yet; personal tasks stay.
+    /// Lists it; --yes shares it. With `auto_share` on, sync does this by itself
     Share {
         #[arg(long)]
         team: Option<String>,
-        /// Share them now, also with `auto_share` off (they can't be taken back)
+        /// Share them now (they can't be taken back)
         #[arg(long)]
         yes: bool,
     },
@@ -292,7 +292,7 @@ pub async fn run(action: TeamAction) -> Result<()> {
             if yes {
                 println!("{:>5} shared with {}; they go out with the next sync.", teams.share(&t.id)?, t.name);
             } else {
-                println!("{:>5} to share with {}: by themselves with the next sync while `auto_share` is on, or with --yes.", plan.share.len(), t.name);
+                println!("{:>5} to share with {}: with --yes (they can't be taken back), or by themselves while `auto_share` is on.", plan.share.len(), t.name);
             }
         }
         TeamAction::Sync { team } => {
@@ -473,7 +473,7 @@ pub fn team_for_learning(
 
 /// Before recording a learning: the space it goes in, its team, and a line on
 /// where it goes. `space` is `None` when whoever records it didn't say: it is
-/// private, and team sync shares it unless it is from a personal task. One said to be private never is.
+/// private, and team sync shares it only with `auto_share` on, unless it is from a personal task. One said to be private never is.
 pub fn route(
     cfg: &cs_memory::Config,
     ledger: &cs_memory::Ledger,
@@ -558,6 +558,7 @@ fn print_team(t: &TeamView) {
 mod tests {
     use cs_core::config::SyncConfig;
     use cs_core::store::Store;
+    use cs_memory::{Feature, Ledger, Space};
     use cs_sync::{connect_compat, read_frame, write_frame};
 
     use super::*;
@@ -619,5 +620,20 @@ mod tests {
             .unwrap()
             .unwrap();
         assert_eq!(now.members.last().unwrap().name, "Bob");
+    }
+
+    #[test]
+    fn a_learning_without_a_space_stays_private_and_says_when_it_syncs() {
+        let dir = tempfile::tempdir().unwrap();
+        let ledger = Ledger::open(&dir.path().join("ledger.db")).unwrap();
+        let mut cfg = cs_memory::Config::from_vars(dir.path().into(), dir.path().join(".env"), &Default::default());
+        let (space, team, sync) = route(&cfg, &ledger, None, None, "x").unwrap();
+        assert_eq!((space, team), (Space::Private, None));
+        assert!(!sync.contains("syncs with your team"), "{sync}");
+
+        cfg.features.set(Feature::AutoShare, true);
+        let (space, _, sync) = route(&cfg, &ledger, None, None, "x").unwrap();
+        assert_eq!(space, Space::Private);
+        assert!(sync.contains("syncs with your team"), "{sync}");
     }
 }

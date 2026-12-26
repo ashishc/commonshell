@@ -61,7 +61,7 @@ export const inputClass =
   "w-72 max-w-full rounded-lg border border-line bg-canvas px-2.5 py-1.5 text-[length:calc(13px*var(--cs-text,1))] text-fg outline-none placeholder:text-subtle focus:border-accent";
 
 /** A small on/off switch for a settings row. */
-function RowSwitch(props: { id: string; on: boolean; label?: string; disabled?: boolean; onChange: (on: boolean) => void }): React.JSX.Element {
+export function RowSwitch(props: { id: string; on: boolean; label?: string; disabled?: boolean; onChange: (on: boolean) => void }): React.JSX.Element {
   return (
     <button
       id={props.id}

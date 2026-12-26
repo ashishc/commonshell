@@ -613,11 +613,41 @@ async fn library_shared_peer_to_peer() {
     assert_eq!(bob.teams.lib_apply(&t, &state, vec![m], vec![]).unwrap(), 0);
 }
 
-/// What is learned on projects reaches the team, old and new; personal tasks
-/// don't. Someone in two teams shares with each what its members work on.
+/// Until someone chooses to share, joining a team and syncing sends none of what
+/// they learned, old or new.
 #[tokio::test(flavor = "multi_thread")]
-async fn projects_sync_by_themselves() {
+async fn nothing_is_shared_until_chosen() {
     let (alice, bob) = (dev("alice").await, dev("bob").await);
+    let learn = |d: &Dev, text: &str| {
+        let e = Episode::new("me", Space::Private, Kind::Worked, Some("shop".into()), text);
+        d.ledger().insert(&e, Origin::Local, None).unwrap();
+    };
+    learn(&alice, "old, from before the team");
+    learn(&bob, "bob's old one");
+    let t = alice.teams.create("Shop", "Alice").unwrap().id;
+    bob.teams.join(bob.ep(), &alice.invite(&t, Role::Member), "Bob").await.unwrap();
+    learn(&alice, "new");
+    alice.teams.sync_with(alice.ep(), &t, bob.teams.id()).await.unwrap();
+    assert!(alice.team_learnings().is_empty() && bob.team_learnings().is_empty());
+
+    // Listing changes nothing; sharing is a choice, and only for whoever makes it.
+    assert_eq!(alice.teams.shareable(&t).unwrap().share.len(), 2);
+    alice.teams.sync_with(alice.ep(), &t, bob.teams.id()).await.unwrap();
+    assert!(bob.team_learnings().is_empty());
+    assert_eq!(alice.teams.share(&t).unwrap(), 2);
+    alice.teams.sync_with(alice.ep(), &t, bob.teams.id()).await.unwrap();
+    let got: Vec<_> = bob.team_learnings().into_iter().map(|(_, t)| t).collect();
+    assert_eq!(got, ["new", "old, from before the team"]);
+}
+
+/// With automatic sharing on, what is learned on projects reaches the team, old
+/// and new; personal tasks don't. Someone in two teams shares with each what its members work on.
+#[tokio::test(flavor = "multi_thread")]
+async fn projects_sync_by_themselves_when_turned_on() {
+    let (alice, bob) = (dev("alice").await, dev("bob").await);
+    for d in [&alice, &bob] {
+        d.teams.sharing.store(true, std::sync::atomic::Ordering::Relaxed);
+    }
     let works_on = |d: &Dev, folder: &str, url: &str| {
         let dir = d.dir.join(folder);
         std::fs::create_dir_all(dir.join(".git")).unwrap();
