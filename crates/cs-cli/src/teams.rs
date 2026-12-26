@@ -211,6 +211,8 @@ pub async fn run(action: TeamAction) -> Result<()> {
                     }
                     let now = teams.view(&t.id)?;
                     if now.members.len() > before {
+                        // They are listed before their reply is sent.
+                        teams.idle(Duration::from_secs(30)).await;
                         let new = now
                             .members
                             .last()

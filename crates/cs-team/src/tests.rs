@@ -89,6 +89,26 @@ fn pair(a: &str, b: &str) -> (String, String) {
     (a.to_string(), b.to_string())
 }
 
+/// `cs team invite` stops its endpoint once someone joined: not while their
+/// connection is still being answered.
+#[tokio::test(flavor = "multi_thread")]
+async fn idle_waits_for_a_teammate_being_answered() {
+    let (alice, bob) = (dev("alice").await, dev("bob").await);
+    let quick = Duration::from_millis(200);
+    let waited = async |d: &Dev| tokio::time::timeout(quick, d.teams.idle(Duration::from_secs(30))).await.is_err();
+    assert!(!waited(&alice).await);
+    let conn = connect(bob.ep(), alice.ep().addr()).await.unwrap();
+    let (mut send, _recv) = conn.open_bi().await.unwrap();
+    send.write_all(&[0]).await.unwrap();
+    let deadline = std::time::Instant::now() + Duration::from_secs(10);
+    while alice.teams.answering.load(Ordering::SeqCst) == 0 && std::time::Instant::now() < deadline {
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    assert!(waited(&alice).await, "a half-sent request is still being answered");
+    conn.close(0u32.into(), b"done");
+    tokio::time::timeout(Duration::from_secs(10), alice.teams.idle(Duration::from_secs(30))).await.unwrap();
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn create_invite_join_share_and_remove() {
     let (alice, bob, carol) = (dev("alice").await, dev("bob").await, dev("carol").await);

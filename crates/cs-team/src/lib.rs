@@ -21,6 +21,7 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -297,6 +298,8 @@ pub struct Teams {
     /// Per team, what automatic sharing last looked at: the projects (see
     /// `projects_for`) and how many private learnings there were.
     looked: Mutex<HashMap<String, (BTreeMap<String, String>, bool, usize)>>,
+    /// Connections from teammates being answered now (see [`Self::idle`]).
+    answering: AtomicUsize,
 }
 
 impl std::fmt::Debug for Teams {
@@ -324,6 +327,7 @@ impl Teams {
             id: key.public().to_string(),
             key,
             looked: Mutex::default(),
+            answering: AtomicUsize::new(0),
         })
     }
 
@@ -808,6 +812,18 @@ impl Teams {
         Ok(taken)
     }
 
+    /// Wait until no teammate is being answered, at most `limit`. Someone who
+    /// joins is in the member list before their reply is sent: whoever stops the
+    /// endpoint on seeing them must wait here first, or their join fails.
+    pub async fn idle(&self, limit: Duration) {
+        let _ = tokio::time::timeout(limit, async {
+            while self.answering.load(Ordering::SeqCst) > 0 {
+                tokio::time::sleep(Duration::from_millis(20)).await;
+            }
+        })
+        .await;
+    }
+
     /// Answer another device: one request per stream, until it closes the
     /// connection.
     async fn respond(&self, conn: &Connection) -> Result<()> {
@@ -1223,8 +1239,19 @@ async fn connect(endpoint: &Endpoint, addr: EndpointAddr) -> Result<Connection> 
 #[derive(Debug, Clone)]
 pub struct Handler(Arc<Teams>);
 
+/// Counts a connection as answered when dropped, also if it is cancelled.
+struct Answering<'a>(&'a Teams);
+
+impl Drop for Answering<'_> {
+    fn drop(&mut self) {
+        self.0.answering.fetch_sub(1, Ordering::SeqCst);
+    }
+}
+
 impl ProtocolHandler for Handler {
     async fn accept(&self, conn: Connection) -> Result<(), AcceptError> {
+        self.0.answering.fetch_add(1, Ordering::SeqCst);
+        let _done = Answering(&self.0);
         let result = tokio::time::timeout(SESSION_TIMEOUT, self.0.respond(&conn))
             .await
             .unwrap_or_else(|_| Err(anyhow::anyhow!("team sync timed out")));
