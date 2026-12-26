@@ -300,6 +300,24 @@ pub struct Teams {
     /// Tests turn automatic sharing on per device, not in this user's settings.
     #[cfg(test)]
     sharing: std::sync::atomic::AtomicBool,
+    /// How many devices this one is answering right now.
+    answering: tokio::sync::watch::Sender<usize>,
+}
+
+/// Counts one device as being answered until dropped (also on a timeout).
+struct Answering<'a>(&'a tokio::sync::watch::Sender<usize>);
+
+impl<'a> Answering<'a> {
+    fn start(count: &'a tokio::sync::watch::Sender<usize>) -> Self {
+        count.send_modify(|n| *n += 1);
+        Self(count)
+    }
+}
+
+impl Drop for Answering<'_> {
+    fn drop(&mut self) {
+        self.0.send_modify(|n| *n -= 1);
+    }
 }
 
 impl std::fmt::Debug for Teams {
@@ -329,6 +347,7 @@ impl Teams {
             looked: Mutex::default(),
             #[cfg(test)]
             sharing: cs_memory::Features::default().on(cs_memory::Feature::AutoShare).into(),
+            answering: tokio::sync::watch::Sender::new(0),
         })
     }
 
@@ -1209,6 +1228,13 @@ impl Teams {
         Handler(self.clone())
     }
 
+    /// Wait until no device is being answered. A new member is in the log
+    /// before it has received the learnings, so shut the node down only after
+    /// this. Each session ends by itself within `SESSION_TIMEOUT`.
+    pub async fn finish_answering(&self) {
+        let _ = self.answering.subscribe().wait_for(|n| *n == 0).await;
+    }
+
     /// Ask one member something and read its reply (one stream).
     async fn ask(&self, endpoint: &Endpoint, addr: &EndpointAddr, req: &Request) -> Result<Reply> {
         let conn = connect(endpoint, addr.clone()).await?;
@@ -1239,6 +1265,7 @@ pub struct Handler(Arc<Teams>);
 
 impl ProtocolHandler for Handler {
     async fn accept(&self, conn: Connection) -> Result<(), AcceptError> {
+        let _answering = Answering::start(&self.0.answering);
         let result = tokio::time::timeout(SESSION_TIMEOUT, self.0.respond(&conn))
             .await
             .unwrap_or_else(|_| Err(anyhow::anyhow!("team sync timed out")));
