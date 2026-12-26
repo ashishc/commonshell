@@ -12,9 +12,10 @@ const SRC = readFileSync(new URL("./analite-uid.js", import.meta.url), "utf8");
 const COLLECT = "https://app.analite.dev/collect?p=%2F&h=https%3A%2F%2Fcommonshell.com&r=&sid=commonshell-dp&ht=1";
 const DAY = 24 * 60 * 60 * 1000;
 
-/** A fake page: runs analite-uid.js, then returns what each XHR.open was given. */
+/** A fake page: runs analite-uid.js, then returns what each XHR.open and fetch was given. */
 function page({ store = new Map(), nav = {}, now = Date.now(), storageThrows = false } = {}) {
   const opened = [];
+  const fetched = [];
   class XMLHttpRequest {
     open(method, url) {
       opened.push(url);
@@ -26,10 +27,15 @@ function page({ store = new Map(), nav = {}, now = Date.now(), storageThrows = f
     removeItem: (k) => { if (storageThrows) throw new Error("blocked"); store.delete(k); },
   };
   const window = { navigator: nav, localStorage, crypto: webcrypto, XMLHttpRequest };
+  window.fetch = function (url, init) {
+    assert.equal(this, window, "called as the browser requires (else: Illegal invocation)");
+    fetched.push({ url, init });
+    return Promise.resolve("reply");
+  };
   const DateStub = { now: () => now };
   vm.runInNewContext(SRC, { window, Date: DateStub, Uint8Array, Number });
   const send = (url) => new window.XMLHttpRequest().open("GET", url, true);
-  return { opened, send, store };
+  return { opened, send, fetched, fetch: (...a) => window.fetch(...a), store };
 }
 
 const uidOf = (url) => new URL(url).searchParams.get("uid");
@@ -43,6 +49,28 @@ test("a page view gets a 32-hex uid, and the same one on the next visit", () => 
   const b = page({ store: a.store, now: Date.now() + 10 * DAY });
   b.send(COLLECT);
   assert.equal(uidOf(b.opened[0]), id, "returning visitor keeps the ID");
+});
+
+test("a hit sent with fetch gets the same uid as one sent with XMLHttpRequest, options and reply untouched", async () => {
+  const p = page();
+  p.send(COLLECT);
+  const init = { keepalive: true };
+  assert.equal(await p.fetch(COLLECT, init), "reply");
+  assert.match(uidOf(p.fetched[0].url), /^[0-9a-f]{32}$/);
+  assert.equal(uidOf(p.fetched[0].url), uidOf(p.opened[0]));
+  assert.equal(p.fetched[0].init, init, "keepalive is what keeps a download click from being lost");
+});
+
+test("fetch: other requests, and visitors who opted out, are left alone", async () => {
+  const p = page();
+  const request = { url: COLLECT };
+  await p.fetch("https://example.com/collect?x=1");
+  await p.fetch(request);
+  assert.deepEqual(p.fetched.map((f) => f.url), ["https://example.com/collect?x=1", request]);
+  assert.equal(p.store.size, 0, "no ID made without a page view");
+  const out = page({ nav: { globalPrivacyControl: true } });
+  await out.fetch(COLLECT);
+  assert.equal(out.fetched[0].url, COLLECT, "sent unchanged");
 });
 
 test("the ID is replaced after 90 days", () => {
