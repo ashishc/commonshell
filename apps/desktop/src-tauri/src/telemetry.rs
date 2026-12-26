@@ -102,6 +102,13 @@ fn platform() -> &'static str {
     }
 }
 
+/// The installed app's version: the one in tauri.conf.json, which a release bumps and the
+/// updater compares. (`CARGO_PKG_VERSION` is the workspace's, always 0.1.0.)
+static APP_VERSION: LazyLock<String> = LazyLock::new(|| {
+    let conf: Value = serde_json::from_str(include_str!("../tauri.conf.json")).unwrap_or_default();
+    conf["version"].as_str().unwrap_or("unknown").to_string()
+});
+
 /// Which kind of device sent the count, in every event's props: `desktop-macos`,
 /// `desktop-windows` or `desktop-linux`. The phone app sends `pwa-…` (`src/pwa/track.ts`).
 fn device_type() -> &'static str {
@@ -117,7 +124,7 @@ fn device_type() -> &'static str {
 fn hit(line: &str, uid: &str) -> Option<Value> {
     let mut hit: Value = serde_json::from_str(line).ok()?;
     let mut props: Value = serde_json::from_str(hit.get("ep")?.as_str()?).ok()?;
-    props["v"] = json!(env!("CARGO_PKG_VERSION"));
+    props["v"] = json!(*APP_VERSION);
     props["device_type"] = json!(device_type());
     hit["ep"] = json!(props.to_string());
     hit["pf"] = json!(platform());
@@ -299,7 +306,7 @@ mod send_tests {
         for hit in hits {
             assert_eq!(hit["pf"], platform());
             let props: Value = serde_json::from_str(hit["ep"].as_str().unwrap()).unwrap();
-            assert_eq!(props["v"], env!("CARGO_PKG_VERSION"));
+            assert_eq!(props["v"], *APP_VERSION);
             assert_eq!(props["device_type"], device_type(), "every event says which device sent it");
             assert_eq!(hit["uid"], telemetry::install_id_in(dir.path()).unwrap(), "every hit carries the install ID");
         }
@@ -353,6 +360,13 @@ mod send_tests {
         let line = serde_json::to_string(&json!({ "e": "app_crashed", "ep": "{}" })).unwrap();
         let props: Value = serde_json::from_str(hit(&line, "x").unwrap()["ep"].as_str().unwrap()).unwrap();
         assert_eq!(props["device_type"], device_type());
+    }
+
+    #[test]
+    fn events_say_the_released_version_not_the_crates() {
+        let package: Value = serde_json::from_str(include_str!("../../package.json")).unwrap();
+        assert_eq!(*APP_VERSION, package["version"], "a release bumps both files");
+        assert_ne!(*APP_VERSION, env!("CARGO_PKG_VERSION"));
     }
 
     #[test]
