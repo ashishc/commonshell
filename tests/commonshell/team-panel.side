@@ -169,6 +169,81 @@
       ]
     },
     {
+      "name": "desktop: automatic sharing is off until turned on and confirmed",
+      "commands": [
+        {
+          "command": "open",
+          "target": "/tests/harness/team.html?bridge=4891",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=team-auto-share]",
+          "value": "30000"
+        },
+        {
+          "command": "assertElementPresent",
+          "target": "css=[data-testid=team-auto-share][aria-checked=false]",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "window.confirm = (m) => { document.body.dataset.asked = m; return false; }; return true",
+          "value": "set"
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=team-auto-share]",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=body[data-asked*='0 with Payments'][data-asked*='be taken back']",
+          "value": "10000"
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=team-auto-share][aria-checked=false]:not([disabled])",
+          "value": "10000"
+        },
+        {
+          "command": "executeScript",
+          "target": "window.confirm = () => true; return true",
+          "value": "set"
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=team-auto-share]",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=team-auto-share][aria-checked=true]",
+          "value": "10000"
+        },
+        {
+          "command": "open",
+          "target": "/tests/harness/team.html?bridge=4891",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=team-auto-share][aria-checked=true]",
+          "value": "30000"
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=team-auto-share]",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=team-auto-share][aria-checked=false]",
+          "value": "10000"
+        }
+      ]
+    },
+    {
       "name": "desktop: library add and search",
       "commands": [
         {
@@ -273,7 +348,7 @@
         },
         {
           "command": "waitForElementPresent",
-          "target": "xpath=//*[@data-testid='team-backup-status'][starts-with(., 'To /tmp/cs-ui-backup \u00b7 last ')]",
+          "target": "xpath=//*[@data-testid='team-backup-status'][starts-with(., 'To /tmp/cs-ui-backup · last ')]",
           "value": "30000"
         },
         {
@@ -389,6 +464,11 @@
         {
           "command": "executeScript",
           "target": "const R=document.getElementById('root');if(R.scrollWidth>R.clientWidth)throw new Error('the Team screen is '+R.scrollWidth+'px wide in a '+R.clientWidth+'px phone');return 1;",
+          "value": ""
+        },
+        {
+          "command": "assertElementNotPresent",
+          "target": "css=[data-testid=team-auto-share]",
           "value": ""
         }
       ]

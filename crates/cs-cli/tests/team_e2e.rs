@@ -185,6 +185,32 @@ fn create_invite_join_and_share_through_the_cli() {
     );
 }
 
+/// The setting as people meet it: off after joining, on only when they say so.
+#[test]
+fn project_learnings_stay_until_sharing_is_turned_on() {
+    let (alice, bob) = (Home::new("alice-mac"), Home::new("bob-mac"));
+    let sharing = |h: &Home| h.cs(&["team", "api", "teams_list"]).contains("\"auto_share\":true");
+    bob.cs(&["memory", "record", "--project", "app", "bob learned this before joining"]);
+    alice.cs(&["team", "create", "Payments", "--as", "Alice"]);
+    let (mut invite, link, _rest) = alice.spawn_until(&["team", "invite"], "cs://team/");
+    bob.cs(&["team", "join", &format!("cs://team/{link}"), "--as", "Bob"]);
+    assert!(invite.wait().unwrap().success());
+    assert!(!sharing(&bob));
+
+    let (mut listen, _, _) = alice.spawn_until(&["team", "listen"], "Listening for teammates");
+    let synced = bob.cs(&["team", "sync"]);
+    assert!(synced.contains("0 received, 0 sent"), "{synced}");
+    assert!(!alice.cs(&["memory", "episodes"]).contains("before joining"));
+
+    bob.cs(&["team", "api", "teams_auto_share", r#"{"on":true}"#]);
+    assert!(sharing(&bob) && !sharing(&alice));
+    let synced = bob.cs(&["team", "sync"]);
+    assert!(synced.contains("0 received, 1 sent"), "{synced}");
+    listen.kill().unwrap();
+    listen.wait().unwrap();
+    assert!(alice.cs(&["memory", "episodes"]).contains("bob learned this before joining"));
+}
+
 #[test]
 fn backup_to_a_folder_and_restore_on_a_new_mac() {
     let (alice, carol) = (Home::new("alice-mac"), Home::new("carol-mac"));

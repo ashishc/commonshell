@@ -299,9 +299,15 @@ cs library sync | list | remove <id>
 
 ## Sharing learnings automatically
 
-When you are in a team, everything learned on a project syncs with it by itself,
-old learnings included. It is on by default: `cs agent off auto_share` (or
-Settings → Memory) turns it off. Teammates recall it for their own copy of the
+In a team, only the learnings you choose to share go to it: ask your agent to
+share one, or run `cs team share` to list everything learned on projects, and
+`cs team share --yes` to share it.
+
+To share by itself, turn on "Share project learnings automatically" in Settings →
+Team, or run `cs agent on auto_share`. It is off by default. Once on, everything
+learned on a project goes with the next sync, old learnings included. Up to 0.1.5
+it was on by default; from 0.1.6 it is off unless you had turned it on yourself.
+What was already shared stays with your teammates. Teammates recall it for their own copy of the
 project, whatever its folder is called, when both have the same git `origin`.
 
 These stay on your machine: personal tasks (work in the home folder or in an

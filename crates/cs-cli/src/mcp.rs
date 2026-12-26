@@ -828,9 +828,9 @@ fn tools() -> Vec<Value> {
             "memory_record",
             "Record a learning in Commonshell's learning memory: an approach that worked, one that failed and why, \
 a decision, or an environment fact. A failed learning must give `why` (what made it fail) and should give `instead` \
-when known; it is kept even after a later fix. Leave out space by default: what is learned on a project then syncs with the \
-team, if there is one, and personal tasks stay private. Use team for learnings the whole team should reuse (shared with \
-your teammates peer to peer), private for what must stay on this machine.",
+when known; it is kept even after a later fix. Leave out space by default: it stays on this machine unless the user turned on sharing project \
+learnings with their team. Use team only when the user asked to share it (it goes to teammates peer to peer and can't be \
+taken back), private for what must never leave this machine.",
             json!({
                 "text": {"type": "string", "description": "Self-contained: approach taken, outcome, and why"},
                 "why": {"type": "string", "description": "kind=failed (required): what made the approach fail"},
