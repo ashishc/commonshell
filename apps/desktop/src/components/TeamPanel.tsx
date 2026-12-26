@@ -3,7 +3,7 @@ import { useCallback, useEffect, useState } from "react";
 import { computer, timeAgo } from "../format";
 import { library, teamAvailable, type Collection, type Hit } from "../team";
 import { teams, type Role, type Team, type TeamInvite, type TeamMember } from "../teams";
-import { Card, Row, inputClass } from "./SettingsPanel";
+import { Card, Row, RowSwitch, inputClass } from "./SettingsPanel";
 
 const buttonClass =
   "flex shrink-0 items-center gap-1.5 rounded-lg bg-ink px-3 py-1.5 text-[length:calc(13px*var(--cs-text,1))] font-medium text-ink-fg hover:opacity-90 disabled:opacity-40";
@@ -33,12 +33,15 @@ export function TeamPanel(props: { phone?: boolean }): React.JSX.Element | null 
 
 function Teams(props: { phone?: boolean }): React.JSX.Element {
   const [list, setList] = useState<Team[] | null>(null);
+  const [autoShare, setAutoShare] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
 
   const load = useCallback(async () => {
     try {
-      setList((await teams.list()).teams);
+      const now = await teams.list();
+      setList(now.teams);
+      setAutoShare(now.auto_share);
       setError(null);
     } catch (e) {
       setError(message(e));
@@ -67,6 +70,9 @@ function Teams(props: { phone?: boolean }): React.JSX.Element {
       {list.map((t) => (
         <TeamCard key={t.id} team={t} onChange={load} phone={props.phone} />
       ))}
+      {!props.phone && list.some((t) => t.role !== null) && (
+        <SharingCard teams={list.filter((t) => t.role !== null)} on={autoShare} onChange={load} />
+      )}
       {list.some((t) => t.role !== null) && (
         <LibraryCard teams={list.filter((t) => t.role !== null)} phone={props.phone} />
       )}
@@ -272,6 +278,44 @@ function StartCard(props: {
   );
 }
 
+/** Automatic sharing: off until the person turns it on here, told how many learnings go. */
+function SharingCard(props: { teams: Team[]; on: boolean; onChange: () => Promise<void> }): React.JSX.Element {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const change = async (on: boolean) => {
+    setBusy(true);
+    setError(null);
+    try {
+      if (on) {
+        const counts = await Promise.all(props.teams.map((t) => teams.shareable(t.id)));
+        const now = props.teams.map((t, i) => `${counts[i]} with ${t.name}`).join(", ");
+        const ok = window.confirm(
+          `Share everything learned on your projects? Learnings already on this ${computer} go too (${now}), then new ones as they are recorded. What is shared can't be taken back.`,
+        );
+        if (!ok) return;
+      }
+      await teams.setAutoShare(on);
+      await props.onChange();
+    } catch (e) {
+      setError(message(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Card title="Sharing">
+      <Row
+        label="Share project learnings automatically"
+        hint="Off: only learnings you ask an agent to share go to your team. On: everything learned on projects goes, old learnings included, and can't be taken back. Personal tasks stay on this device."
+        htmlFor="team-auto-share"
+      >
+        <RowSwitch id="team-auto-share" on={props.on} disabled={busy} onChange={(on) => void change(on)} />
+      </Row>
+      {error && <p className="px-4 py-3 text-[length:calc(12.5px*var(--cs-text,1))] text-danger">{error}</p>}
+    </Card>
+  );
+}
+
 function TeamCard({
   team,
   onChange,
@@ -382,7 +426,7 @@ function TeamCard({
             <label htmlFor={`invite-role-${team.id}`} className="block text-[length:calc(13px*var(--cs-text,1))] font-medium text-fg">
               Invite a teammate
             </label>
-            <p className="mt-0.5 text-[length:calc(12px*var(--cs-text,1))] text-dim">Admins can invite and remove people. What is learned on projects syncs with the team by itself; personal tasks (in your home folder or an agent task&apos;s own folder) stay on this device. Turn it off in Settings → Memory.</p>
+            <p className="mt-0.5 text-[length:calc(12px*var(--cs-text,1))] text-dim">Admins can invite and remove people. Teammates get only the learnings you choose to share.</p>
           </div>
           <div className="flex gap-2">
             <select

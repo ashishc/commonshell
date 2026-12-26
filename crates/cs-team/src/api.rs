@@ -29,7 +29,18 @@ pub async fn dispatch(
     Some(
         async {
             Ok(match name {
-                "teams_list" => json!({"id": teams.id(), "teams": teams.list()?}),
+                "teams_list" => {
+                    let auto = cs_memory::Config::load()?.features.on(cs_memory::Feature::AutoShare);
+                    json!({"id": teams.id(), "teams": teams.list()?, "auto_share": auto})
+                }
+                // How many learnings automatic sharing would send this team now.
+                "teams_shareable" => json!({"count": teams.shareable(s("team")?)?.share.len()}),
+                "teams_auto_share" => {
+                    let on = args.get("on").and_then(Value::as_bool).context("missing argument \"on\"")?;
+                    let cfg = cs_memory::Config::load()?;
+                    cs_memory::features::save(&cfg.env_file, &[(cs_memory::Feature::AutoShare, on)])?;
+                    json!({"auto_share": cs_memory::Config::load()?.features.on(cs_memory::Feature::AutoShare)})
+                }
                 "teams_create" => json!({"team": teams.create(s("name")?, s("member_name")?)?}),
                 "teams_invite" => {
                     let role = Role::parse(args.get("role").and_then(Value::as_str).unwrap_or("member"))?;

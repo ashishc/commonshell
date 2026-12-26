@@ -102,8 +102,10 @@ YOLO mode there is none. A learning recorded from such text would be recalled
 later. Settings → Memory shows what is recorded; there is no button to delete a
 learning yet, but asking an agent to record a correction replaces it.
 
-**A teammate.** In a team, what is learned on projects you share is sent to the
-members by default (`cs agent off auto_share` stops it). Text that looks like it
+**A teammate.** Members get only the learnings you choose to share, unless you turn
+on automatic sharing (`auto_share`, off by default), which sends everything learned
+on projects. An agent can also mark a learning for the team; it is told to do that
+only when you ask. Text that looks like it
 holds a key or password is held back, but that check can miss things. What was
 shared can't be taken back. A malicious member could share a misleading learning.
 

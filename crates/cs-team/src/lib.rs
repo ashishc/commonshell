@@ -297,6 +297,9 @@ pub struct Teams {
     /// Per team, what automatic sharing last looked at: the projects (see
     /// `projects_for`) and how many private learnings there were.
     looked: Mutex<HashMap<String, (BTreeMap<String, String>, bool, usize)>>,
+    /// Tests turn automatic sharing on per device, not in this user's settings.
+    #[cfg(test)]
+    sharing: std::sync::atomic::AtomicBool,
 }
 
 impl std::fmt::Debug for Teams {
@@ -324,6 +327,8 @@ impl Teams {
             id: key.public().to_string(),
             key,
             looked: Mutex::default(),
+            #[cfg(test)]
+            sharing: cs_memory::Features::default().on(cs_memory::Feature::AutoShare).into(),
         })
     }
 
@@ -993,10 +998,19 @@ impl Teams {
         })
     }
 
+    /// Whether the person turned on automatic sharing (off by default, and when
+    /// the settings can't be read).
+    fn shares_by_itself(&self) -> bool {
+        #[cfg(test)]
+        return self.sharing.load(std::sync::atomic::Ordering::Relaxed);
+        #[cfg(not(test))]
+        cs_memory::Config::load().is_ok_and(|c| c.features.on(cs_memory::Feature::AutoShare))
+    }
+
     /// What this device works on, for teammates to compare with theirs. Nothing
     /// while automatic sharing is off.
     fn my_projects(&self, team: &str) -> Result<BTreeSet<String>> {
-        if !cs_memory::Config::load()?.features.on(cs_memory::Feature::AutoShare) {
+        if !self.shares_by_itself() {
             return Ok(BTreeSet::new());
         }
         let ledger = Ledger::open(&self.ledger)?;
@@ -1083,7 +1097,7 @@ impl Teams {
     fn prepare(&self, team: &str, state: &State) -> Result<Vec<Episode>> {
         let ledger = Ledger::open(&self.ledger)?;
         if let Some(me) = state.current(&self.id) {
-            if cs_memory::Config::load().is_ok_and(|c| c.features.on(cs_memory::Feature::AutoShare)) {
+            if self.shares_by_itself() {
                 // Whatever goes wrong here, what is already shared still syncs.
                 let _ = self.auto_share(team, state, &ledger);
             }

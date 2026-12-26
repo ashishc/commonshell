@@ -1,6 +1,7 @@
 //! What a Commonshell agent session does, picked at run time. Each feature is
 //! `CS_AGENT_<NAME>=on|off` in the memory `.env` (all on by default except the
-//! memory graph, which needs Docker and LLM keys), and the
+//! memory graph, which needs Docker and LLM keys, and automatic team sharing,
+//! which can't be undone), and the
 //! process environment overrides the file, so one launch can differ:
 //! `CS_AGENT_RECALL=off cs ...`.
 //!
@@ -41,7 +42,8 @@ pub enum Feature {
     /// output kept in a file (`stack::TOKEN_SETTINGS`).
     SaveTokens,
     /// What is learned on a project goes to the team without being asked;
-    /// personal tasks stay (see `share`).
+    /// personal tasks stay (see `share`). Off by default: it sends old
+    /// learnings too, and what is shared can't be taken back.
     AutoShare,
 }
 
@@ -90,7 +92,7 @@ impl Feature {
                 "Save tokens in every Claude tab: keep the cache warm across breaks, compact long conversations early, shorten the skill list"
             }
             Feature::AutoShare => {
-                "Sync what is learned on projects with your team; personal tasks (in the home folder or an agent task's own folder) stay on this device"
+                "Share everything learned on projects with your team, old learnings included; it can't be taken back. Off: only what you choose to share goes"
             }
         }
     }
@@ -133,10 +135,10 @@ pub struct Features {
 }
 
 impl Default for Features {
-    /// Everything on but the memory graph.
+    /// Everything on but the memory graph and automatic team sharing.
     fn default() -> Self {
         Self {
-            off: bit(Feature::MemoryGraph),
+            off: bit(Feature::MemoryGraph) | bit(Feature::AutoShare),
         }
     }
 }
@@ -215,15 +217,17 @@ mod tests {
     use super::*;
 
     #[test]
-    fn on_by_default_but_the_graph_and_switchable_by_key() {
+    fn on_by_default_but_the_graph_and_team_sharing_and_switchable_by_key() {
         let f = Features::from_vars(&HashMap::new());
         assert!(
             Feature::ALL
                 .iter()
-                .all(|x| f.on(*x) == (*x != Feature::MemoryGraph))
+                .all(|x| f.on(*x) == !matches!(x, Feature::MemoryGraph | Feature::AutoShare))
         );
         let graph = HashMap::from([("CS_AGENT_MEMORY_GRAPH".to_string(), "on".to_string())]);
         assert!(Features::from_vars(&graph).on(Feature::MemoryGraph));
+        let share = HashMap::from([("CS_AGENT_AUTO_SHARE".to_string(), "on".to_string())]);
+        assert!(Features::from_vars(&share).on(Feature::AutoShare), "a choice already made is kept");
 
         let vars = HashMap::from([
             ("CS_AGENT_PROMPT_RECALL".to_string(), "off".to_string()),

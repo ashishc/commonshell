@@ -71,12 +71,12 @@ pub enum TeamAction {
         #[arg(long)]
         team: Option<String>,
     },
-    /// What team sync shares by itself: everything learned on a project, but not
-    /// in personal tasks. Lists what is not shared yet
+    /// Everything learned on a project but not shared yet; personal tasks stay.
+    /// Lists it; --yes shares it. With `auto_share` on, sync does this by itself
     Share {
         #[arg(long)]
         team: Option<String>,
-        /// Share them now, also with `auto_share` off (they can't be taken back)
+        /// Share them now (they can't be taken back)
         #[arg(long)]
         yes: bool,
     },
@@ -282,7 +282,7 @@ pub async fn run(action: TeamAction) -> Result<()> {
             if yes {
                 println!("{:>5} shared with {}; they go out with the next sync.", teams.share(&t.id)?, t.name);
             } else {
-                println!("{:>5} to share with {}: by themselves with the next sync while `auto_share` is on, or with --yes.", plan.share.len(), t.name);
+                println!("{:>5} to share with {}: with --yes (they can't be taken back), or by themselves while `auto_share` is on.", plan.share.len(), t.name);
             }
         }
         TeamAction::Sync { team } => {
@@ -463,7 +463,7 @@ pub fn team_for_learning(
 
 /// Before recording a learning: the space it goes in, its team, and a line on
 /// where it goes. `space` is `None` when whoever records it didn't say: it is
-/// private, and team sync shares it unless it is from a personal task. One said to be private never is.
+/// private, and team sync shares it only with `auto_share` on, unless it is from a personal task. One said to be private never is.
 pub fn route(
     cfg: &cs_memory::Config,
     ledger: &cs_memory::Ledger,

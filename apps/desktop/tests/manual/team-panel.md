@@ -24,6 +24,13 @@ they are in `apps/desktop/tests/team.side` (`scripts/test-team-ui.sh`, `--with-n
    "Alice (you)" with the role Admin; the invite role picker and Invite button show;
    Leave team shows.
 
+## B2. Automatic sharing (desktop)
+
+- "Share project learnings automatically" is off. Turn it on: it asks first, saying how
+  many learnings go to each team and that they can't be taken back. Cancel: still off.
+- Turn it on and confirm: on, also after a reload. Turn it off: off, without asking.
+- The phone's Team screen doesn't have the switch.
+
 ## C. Library (desktop)
 
 5. Add a folder with two files as `payments`. It says "Added payments: 2 files" and the
