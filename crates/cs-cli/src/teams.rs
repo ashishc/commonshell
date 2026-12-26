@@ -216,6 +216,8 @@ pub async fn run(action: TeamAction) -> Result<()> {
                             .last()
                             .map(|m| m.name.clone())
                             .unwrap_or_default();
+                        // They're in the log before they have the learnings.
+                        teams.finish_answering().await;
                         println!("✓ {new} joined {}.", now.name);
                         break;
                     }

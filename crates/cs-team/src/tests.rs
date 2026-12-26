@@ -667,3 +667,32 @@ async fn projects_sync_by_themselves() {
     let file = std::fs::read_to_string(bob.teams.path(&t).unwrap()).unwrap();
     assert!(!file.contains("alice/side"));
 }
+
+/// `cs team invite` exits once someone has joined: it must not cut them off
+/// between being in the member log and having the learnings.
+#[tokio::test(flavor = "multi_thread")]
+async fn finish_answering_waits_for_the_session_to_end() {
+    let (alice, bob) = (dev("alice").await, dev("bob").await);
+    let t = alice.teams.create("Payments", "Alice").unwrap().id;
+    let link = alice.invite(&t, Role::Member);
+    bob.teams.join(bob.ep(), &link, "Bob").await.unwrap();
+
+    // Bob asks to sync, gets the reply, and is slow with his half.
+    let conn = connect(bob.ep(), alice.ep().addr()).await.unwrap();
+    let (mut send, mut recv) = conn.open_bi().await.unwrap();
+    let req = serde_json::to_vec(&Request::empty(&t)).unwrap();
+    write_frame(&mut send, &req).await.unwrap();
+    read_frame(&mut recv).await.unwrap();
+    let wait = Duration::from_millis(300);
+    assert!(
+        tokio::time::timeout(wait, alice.teams.finish_answering())
+            .await
+            .is_err(),
+        "still answering Bob"
+    );
+
+    conn.close(0u32.into(), b"done");
+    tokio::time::timeout(Duration::from_secs(20), alice.teams.finish_answering())
+        .await
+        .expect("nobody left to answer");
+}
