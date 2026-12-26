@@ -4,7 +4,9 @@
 // kept in this site's localStorage and replaced after 90 days. It is never made when
 // the browser sends Global Privacy Control or Do Not Track, or when storage is blocked;
 // the page view is then counted without one, as before.
-// tracker.js has no uid option, so this adds &uid= to its /collect request. Load it
+// tracker.js has no uid option, so this adds &uid= to its /collect request, whether it
+// sends that with fetch (keepalive: a click that leaves the page still counts) or, in
+// an older tracker.js or browser, with XMLHttpRequest. Load it
 // before tracker.js (scripts/site-seo.py TRACKER does). Tests: analite-uid.test.mjs.
 (function () {
   var KEY = "cs.site.uid";
@@ -41,14 +43,26 @@
     }
   }
 
+  // `url` with the uid added, when it is a /collect request without one.
+  function withUid(url) {
+    if (typeof url !== "string" || url.indexOf(COLLECT) !== 0 || /[?&]uid=/.test(url)) return url;
+    var id = uid();
+    return id ? url + "&uid=" + id : url;
+  }
+
+  var fetch = window.fetch;
+  if (typeof fetch === "function") {
+    window.fetch = function (url) {
+      arguments[0] = withUid(url);
+      return fetch.apply(this, arguments);
+    };
+  }
+
   var XHR = window.XMLHttpRequest;
   if (!XHR || !XHR.prototype) return;
   var open = XHR.prototype.open;
   XHR.prototype.open = function (method, url) {
-    if (typeof url === "string" && url.indexOf(COLLECT) === 0 && !/[?&]uid=/.test(url)) {
-      var id = uid();
-      if (id) arguments[1] = url + "&uid=" + id;
-    }
+    arguments[1] = withUid(url);
     return open.apply(this, arguments);
   };
 })();
