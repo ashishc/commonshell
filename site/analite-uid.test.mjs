@@ -33,7 +33,7 @@ function page({ store = new Map(), nav = {}, now = Date.now(), storageThrows = f
     return Promise.resolve("reply");
   };
   const DateStub = { now: () => now };
-  vm.runInNewContext(SRC, { window, Date: DateStub, Uint8Array, Number });
+  vm.runInNewContext(SRC, { window, Date: DateStub, Uint8Array, Number, URL });
   const send = (url) => new window.XMLHttpRequest().open("GET", url, true);
   return { opened, send, fetched, fetch: (...a) => window.fetch(...a), store };
 }
@@ -103,6 +103,31 @@ test("blocked storage: page view sent without a uid", () => {
   const p = page({ storageThrows: true });
   p.send(COLLECT);
   assert.equal(p.opened[0], COLLECT);
+});
+
+test("a download click says where its page view came from: referrer and campaign tags", async () => {
+  const p = page();
+  const click = COLLECT.replace("&ht=1", "&e=download_click&ep=%7B%7D");
+  await p.fetch(click);
+  assert.equal(new URL(p.fetched[0].url).searchParams.has("us"), false, "nothing to copy before the page view");
+  await p.fetch(COLLECT.replace("&r=&", "&r=https%3A%2F%2Fwww.linkedin.com%2F&") + "&us=linkedin&um=social&uc=a%20b%26c&uco=x");
+  await p.fetch(click);
+  const q = new URL(p.fetched[2].url).searchParams;
+  assert.deepEqual(
+    ["r", "us", "um", "uc", "ut", "uco", "e"].map((k) => q.getAll(k)),
+    [["https://www.linkedin.com/"], ["linkedin"], ["social"], ["a b&c"], [], ["x"], ["download_click"]],
+  );
+  await p.fetch(COLLECT);
+  assert.equal(new URL(p.fetched[3].url).searchParams.has("us"), false, "page views are never given another's tags");
+});
+
+test("a click by someone who opted out still says where it came from, without an ID", async () => {
+  const p = page({ nav: { globalPrivacyControl: true } });
+  await p.fetch(COLLECT + "&us=linkedin");
+  await p.fetch(COLLECT + "&e=download_click");
+  const q = new URL(p.fetched[1].url).searchParams;
+  assert.equal(q.get("us"), "linkedin");
+  assert.equal(q.has("uid"), false);
 });
 
 test("sets no cookie", () => {
