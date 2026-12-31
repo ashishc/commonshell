@@ -21,7 +21,7 @@ Setup: on the Chrome computer load `apps/browser-extension` unpacked
    debugging bar shows, and Claude reports the page title.
 4. Ask for a screenshot, then "record a video while you scroll the page".
    **Expect:** the picture in Claude; an MP4 path that plays.
-5. Ask it to stop. **Expect:** the TEST badge goes; the tab stays.
+5. Ask it to stop. **Expect:** the USE badge goes; the tab stays.
 6. `cs test https://example.com --side <a test>.side --target remote --browser <code>`.
    **Expect:** "Waiting for Chrome on …", Allow page, the test passes.
 7. Run it again and click Deny. **Expect:** "denied the test run"; nothing

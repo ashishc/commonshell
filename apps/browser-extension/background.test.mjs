@@ -37,3 +37,10 @@ test("the tab an agent uses gets a blinking border that CSP can't block and that
   const ms = (name) => Number(new RegExp(`${name} = (\\d+)`).exec(bg)[1]);
   assert.ok(ms("MARK_EXPIRES_MS") > 2 * ms("MARK_RENEW_MS"), "renewed well before it expires");
 });
+
+test("the toolbar icon says the browser is in use, and stops saying it", () => {
+  assert.ok(bg.includes('from ? "USE" : ""') && bg.includes("`In use by ${from}`"));
+  assert.equal(bg.match(/\binUse\(run\.from\)/g)?.length, 1);
+  assert.equal(bg.match(/\binUse\(null\)/g)?.length, 2, "cleared when a run ends and when the worker restarts");
+  assert.doesNotMatch(bg, /"TEST"/);
+});

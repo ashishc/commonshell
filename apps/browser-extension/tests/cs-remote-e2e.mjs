@@ -392,6 +392,9 @@ const cases = {
       await openPopup(env);
       await env.d.waitFor(() => env.d.exec(`return /^Connected · \\d+ clients?$/.test(document.querySelector('#agents h2')?.textContent) && [...document.querySelectorAll('#agents .agent')].some((e) => e.querySelector('.where').textContent === 'This computer' && e.querySelector('.who').textContent === ${JSON.stringify(` E2E agent on ${os.hostname()}`)} && e.querySelector('.ip').textContent === '127.0.0.1' && !!e.querySelector('.remove'))`), 5000, "the popup counts and names the agent, on this computer, with its IP")
         .catch(async (e) => { throw new Error(e.message + ": " + await env.d.exec("return document.getElementById('agents').textContent")); });
+      const icon = async () => JSON.parse(await env.d.execAsync("const done = arguments[arguments.length - 1]; Promise.all([chrome.action.getBadgeText({}), chrome.action.getTitle({})]).then((r) => done(JSON.stringify(r)))"));
+      const used = await icon();
+      assert(used[0] === "USE" && used[1] === "In use by E2E agent", "the icon says it's in use: " + used);
       await closePopup(env);
       await mcp.tool("browser_navigate", { url: `${env.fixtures.url}/form.html` });
       await mcp.tool("browser_press_key", { key: "Shift" });
@@ -439,6 +442,10 @@ const cases = {
       log(`video ${rec.frames} frames in ${rec.seconds} s -> ${path.basename(rec.video)}`);
       assert(JSON.parse(mcp.text(await mcp.tool("browser_stop"))).stopped, "stops");
       assert(await env.d.exec("return !document.getElementById('__cs_run')"), "the border goes when the session ends");
+      await withPopup(env, async () => {
+        const free = await icon();
+        assert(free[0] === "" && free[1] === "Commonshell Browser Link", "the icon goes back: " + free);
+      });
     } finally {
       mcp.kill();
     }

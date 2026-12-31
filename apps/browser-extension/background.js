@@ -481,6 +481,14 @@ const BANNER = `(t) => {
   window.__csRunTimer = setTimeout(() => h.remove(), ${MARK_EXPIRES_MS});
 }`;
 
+// The toolbar icon while an agent has a tab. Chrome cuts badges at 23px, so
+// "In use" doesn't fit: the badge says USE and the tooltip says it in full.
+function inUse(from) {
+  chrome.action.setBadgeText({ text: from ? "USE" : "" });
+  chrome.action.setBadgeBackgroundColor({ color: "#b97f05" });
+  chrome.action.setTitle({ title: from ? `In use by ${from}` : chrome.runtime.getManifest().action.default_title });
+}
+
 function banner(r, text) {
   if (text && !settings.showRuns) return;
   r.banner = text;
@@ -638,8 +646,7 @@ async function start(agent, args) {
   await chrome.storage.session.set({ activeTab: tab.id });
   await watch(run);
   count("session_allowed", { agent: run.from === "Commonshell" ? "commonshell" : "mcp" });
-  chrome.action.setBadgeText({ text: "TEST" });
-  chrome.action.setBadgeBackgroundColor({ color: "#b97f05" });
+  inUse(run.from);
   if (settings.showRuns) {
     chrome.tabs.update(tab.id, { active: true }).catch(() => {});
     chrome.windows.update(tab.windowId, { focused: true }).catch(() => {});
@@ -685,7 +692,7 @@ async function endRun(why) {
   if (ended.size > 20) ended.delete(ended.keys().next().value);
   await chrome.debugger.detach({ tabId: r.tab }).catch(() => {});
   await chrome.storage.session.remove("activeTab");
-  chrome.action.setBadgeText({ text: "" });
+  inUse(null);
 }
 
 // What happened to tabs lately, to explain a lost tab ("target_closed; …").
@@ -849,7 +856,7 @@ chrome.alarms.onAlarm.addListener(() => { if (!accepting && link.state !== "off"
 chrome.storage.session.get("activeTab").then(({ activeTab }) => {
   if (activeTab != null) chrome.debugger.detach({ tabId: activeTab }).catch(() => {});
   chrome.storage.session.remove("activeTab");
-  chrome.action.setBadgeText({ text: "" });
+  inUse(null);
 });
 
 listen();
