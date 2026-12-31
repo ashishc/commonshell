@@ -49,6 +49,10 @@ Anything else: `unknown action: <action>`.
 | `wait_load` | `{"before"?,"ms"?}` | Waits on Chrome's tab events until the tab has finished loading a page whose URL isn't `before` (any page with `before` null), or `ms` passed (default 60000, at most 180000): `{"url","title","status","timedOut","reattached"}`, where the tab really is. |
 | `screenshot` | `{}` | `{"format":"png","data":"<base64>"}` |
 | `info` | `{}` | `{"tab","url","title","status","reattached"}` (`reattached`: how often a page load cost the debugger and it was attached again) |
+| `state` | `{}` | `{"dialog":null\|{"type","message","default"?},"tabs":[{"tab","url","title","current"}]}`: the open dialog, and the session's tabs (its own and those its pages opened). |
+| `use_tab` | `{"tab"}` | Moves the session to one of those tabs. When a tab a page opened closes, the session goes back to the one before. |
+| `logs` | `{}` | `{"logs":[{"level","text","where"?,"at"}]}`: console messages and uncaught exceptions, the last 300. |
+| `requests` | `{}` | `{"requests":[{"method","url","type","status","ms"?,"error"?}]}`, the last 300. |
 | `detach` | `{}` | `{"detached":true}`; the debugger detaches and the tab stays. |
 | `progress` | a runner event: `{"type":"run_start","name","steps":[{"index","command","target","value"}]}`, `{"type":"step","index","state":"running"\|"ok"\|"fail","error"?,"ms"?}`, `{"type":"run_end","passed"}` | `{}`. The popup lists the .side's steps and marks each (`cs test --target remote` sends these; no CDP). |
 | `recording` | `{}` | `{"recording","url","steps":[{"command","target","value"}]}`: what the person did after clicking Record in the popup, as Selenium IDE commands (passwords become `${PASSWORD}`). |
@@ -58,6 +62,11 @@ a page swaps the tab's process (a cross-site navigation, a sign-in redirect)
 and Chrome detaches the debugger, the extension attaches to the same tab again
 (for up to 15 s) and the session carries on; a command cut off by it waits for
 that and runs again (a navigation counts as done).
+
+`state`'s dialog, `logs`, `requests` and opened tabs need `"watch": true` in
+`test_start` (the MCP server sends it). With it, a command that a dialog holds
+up fails at once with `dialog: {"type","message"}`; answer it with `cdp`
+`Page.handleJavaScriptDialog`. They are kept in memory for the session only.
 
 `detached` reasons: `tab_closed`, `canceled_by_user` (Cancel on Chrome's
 debugging bar), `target_closed` (attaching again failed: the reason says which

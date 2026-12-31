@@ -38,8 +38,15 @@ screenshots and videos go; default the temp folder).
 | `browser_navigate {url}` | Go to a URL. |
 | `browser_snapshot` | URL, title, visible text and numbered interactive elements, from the DOM (no picture). Each element has its `.side` locator (`id=save`, `name=user`, `linkText=Show more`, …), unique on the page. |
 | `browser_locate` | Check a `.side` locator: how many elements it matches (a step needs 1), visible or not, and a steadier locator for each. |
-| `browser_click {ref \| target \| selector}` | Click an element (real mouse events). |
+| `browser_click {ref \| target \| selector}` | Click an element (real mouse events). Waits until it can be clicked; fails when it is disabled or covered; says which page, tab or dialog it led to. |
 | `browser_type {ref \| target \| selector, text, submit?}` | Replace a field's text; `submit` presses Enter. |
+| `browser_select {…, option}` | Pick an option of a dropdown. |
+| `browser_hover` / `browser_upload {…, files}` | Point at an element; put files in a file field. |
+| `browser_handle_dialog {accept?, text?}` | Answer an alert, confirm, prompt or "Leave site?" box. |
+| `browser_wait {text \| gone \| target \| url}` | Wait for the page instead of pausing. |
+| `browser_tabs {use?}` | Tabs the page opened: list them, switch. |
+| `browser_console` / `browser_network {failed?}` | Console errors; requests with status and time. |
+| `browser_resize {width, height, mobile?}` | A phone or other screen size; `reset` undoes it. |
 | `browser_press_key {key}` | Enter, Tab, Escape, arrows, … or one character. |
 | `browser_evaluate {expression}` | Run JavaScript in the page; its JSON value. |
 | `browser_cdp {method, params?}` | Any DevTools command in the tab. |

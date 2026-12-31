@@ -445,40 +445,119 @@ const cases = {
   },
 
   // The on/off switch at the top right, and the .side commands the agent tried.
+  // Pages that trip up browser agents: what a tool says must be what happened.
+  async hard(env) {
+    const pages = {
+      "/iframe": '<h1>Outer</h1><iframe src="/inner" width=400 height=200></iframe>',
+      "/inner": '<title>Inner</title><button id=pay onclick="this.textContent=\'Paid\'">Pay</button>',
+      "/shadow": '<x-a></x-a><script>customElements.define("x-a",class extends HTMLElement{connectedCallback(){this.attachShadow({mode:"open"}).innerHTML="<button onclick=\\"this.textContent=\'Did it\'\\">Shadow buy</button>"}})</script>',
+      "/covered": '<button id=b onclick="window.hit=1">Go</button><div style="position:fixed;inset:0">Cookie wall</div>',
+      "/disabled": '<button id=b disabled>Go</button>',
+      "/late": '<div id=r></div><script>setTimeout(()=>{r.innerHTML="<button id=late onclick=\\"window.hit=1\\">Late</button>"},1500)</script>',
+      "/fields": '<input id=d type=date><input id=ro readonly><input id=pw type=password><label><input id=c type=checkbox style="display:none"><span>Agree</span></label>',
+      "/opens": '<a id=a href="/closes" target=_blank>Open</a>',
+      "/closes": '<title>Popup</title><button id=x onclick="window.close()">Done</button>',
+      "/ask": '<button id=b onclick="window.ans=confirm(\'Sure?\')">Ask</button>',
+      "/broken": '<script>console.error("boom-log");fetch("/fail");setTimeout(()=>{throw new Error("boom-throw")})</script>',
+      "/big": Array.from({ length: 400 }, (_, i) => `<p>Row ${i}</p><button id=b${i}x>Do ${i}</button>`).join(""),
+    };
+    const srv = (await import("node:http")).createServer((q, r) => { const b = pages[q.url]; r.writeHead(b ? 200 : 500, { "content-type": "text/html" }); r.end(b ?? ""); }).listen(0, "127.0.0.1");
+    await new Promise((r) => srv.once("listening", r));
+    const mcp = startMcp(env);
+    const T = async (n, a) => mcp.text(await mcp.tool(n, a));
+    const no = (n, a) => mcp.tool(n, a).then((r) => { throw new Error(`${n} should have failed: ${mcp.text(r)}`); }, (e) => String(e.message));
+    const ev = async (expression) => JSON.parse(await T("browser_evaluate", { expression }));
+    const go = (p) => T("browser_navigate", { url: `http://127.0.0.1:${srv.address().port}${p}` });
+    const ref = (snap, label) => Number(new RegExp(`\\[(\\d+)\\] \\w+ "${label}"`).exec(snap)?.[1]);
+    try {
+      await mcp.send("initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "Hard pages", version: "1" } });
+      for (const [page, label, after] of [["/iframe", "Pay", "Paid"], ["/shadow", "Shadow buy", "Did it"]]) {
+        await go(page);
+        await T("browser_click", { ref: ref(await T("browser_snapshot"), label) });
+        const snap = await T("browser_snapshot");
+        assert(snap.includes(after), `${page}: seen and clicked:\n${snap}`);
+        assert(!snap.includes("Hard pages"), "our own label isn't part of the page:\n" + snap);
+      }
+      await go("/covered");
+      assert(/covered by <div>.*Cookie wall/.test(await no("browser_click", { target: "id=b" })) && (await ev("window.hit ?? 0")) === 0, "a covered click fails");
+      await T("browser_click", { target: "id=b", force: true });
+      await go("/disabled");
+      assert(/disabled/.test(await no("browser_click", { target: "id=b" })), "a disabled click fails");
+      await go("/late");
+      await T("browser_click", { target: "id=late" });
+      assert((await ev("window.hit")) === 1, "waits for a late button");
+      await go("/fields");
+      assert(/YYYY-MM-DD/.test(await no("browser_type", { target: "id=d", text: "31/12/2026" })), "a wrong date fails, with the format");
+      assert(/2026-12-31/.test(await T("browser_type", { target: "id=d", text: "2026-12-31" })), "a date");
+      assert(/read-only/.test(await no("browser_type", { target: "id=ro", text: "x" })), "a read-only field fails");
+      const pw = await T("browser_type", { target: "id=pw", text: "s3cret-word" });
+      assert(!pw.includes("s3cret") && !(await T("browser_snapshot")).includes("s3cret"), "a password isn't repeated: " + pw);
+      await T("browser_click", { target: "id=c" });
+      assert((await ev("document.getElementById('c').checked")) === true, "a styled checkbox, by its label");
+      await go("/opens");
+      const opened = await T("browser_click", { target: "id=a" });
+      const id = Number(/use: (\d+)/.exec(opened)?.[1]);
+      assert(id, "says it opened a tab: " + opened);
+      await T("browser_tabs", { use: id });
+      await T("browser_wait", { url: "/closes" });
+      assert(await ev("!!document.getElementById('__cs_run')"), "the border follows");
+      await T("browser_click", { target: "id=x" }).catch(() => {});
+      await sleep(800);
+      assert((await ev("location.pathname")) === "/opens", "back when it closes");
+      assert(/isn't one of this session/.test(await no("browser_tabs", { use: 1 })), "only this session's tabs");
+      await go("/ask");
+      assert(/confirm box is open: "Sure\?"/.test(await T("browser_click", { target: "id=b" })), "says a dialog opened");
+      assert(/handle_dialog/.test(await no("browser_snapshot")), "and so do other tools, at once");
+      await T("browser_handle_dialog", { accept: false });
+      assert((await ev("window.ans")) === false, "dismissed");
+      await go("/broken");
+      await sleep(400);
+      const logs = await T("browser_console"), net = await T("browser_network", { failed: true });
+      assert(/boom-log/.test(logs) && /boom-throw/.test(logs), "console: " + logs);
+      assert(/GET .*\/fail 500/.test(net) && !/favicon/.test(net), "network: " + net);
+      await go("/big");
+      const big = await T("browser_snapshot");
+      assert(/Elements 1 to 300 of 400/.test(big), "says it was cut");
+      assert(/Do 399/.test(await T("browser_snapshot", { from: 301 })) && /Do 399/.test(await T("browser_snapshot", { find: "do 399" })), "and gives the rest");
+      // An agent that is killed mid-session doesn't block the next one.
+      mcp.kill();
+      await sleep(1500);
+      const next = startMcp(env);
+      try { await next.tool("browser_start", { name: "Next agent" }); await next.tool("browser_stop"); } finally { next.kill(); }
+    } finally { mcp.kill(); srv.close(); srv.closeAllConnections(); }
+  },
+
   // Every recipe browser_help gives, done as it says.
   async guide(env) {
     const mcp = startMcp(env);
     const ev = async (expression) => JSON.parse(mcp.text(await mcp.tool("browser_evaluate", { expression })));
-    const cdp = async (method, params) => JSON.parse(mcp.text(await mcp.tool("browser_cdp", { method, params })));
     try {
       await mcp.send("initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "Guide check", version: "1" } });
       assert(/^You are using a real Chrome/.test(mcp.text(await mcp.tool("browser_help"))), "browser_help works before a session");
       await mcp.tool("browser_navigate", { url: `${env.fixtures.url}/form.html` });
       await ev(`(() => { document.body.innerHTML = '<select id="s"><option value="a">A<option value="b">B</select><button id="hov">Hover</button><input id="up" type="file"><div style="height:3000px"></div>';
         window.got = {}; document.getElementById('s').addEventListener('change', (e) => { got.select = e.target.value; }); document.getElementById('hov').addEventListener('mouseover', () => { got.hover = true; }); document.getElementById('up').addEventListener('change', (e) => { got.file = e.target.files[0]?.name; }); return 1; })()`);
-      await ev("(() => { const e = document.getElementById('s'); e.value = 'b'; for (const t of ['input', 'change']) e.dispatchEvent(new Event(t, { bubbles: true })); return 1; })()");
-      const at = await ev("(() => { const r = document.getElementById('hov').getBoundingClientRect(); return { x: r.x + 5, y: r.y + 5 }; })()");
-      await cdp("Input.dispatchMouseEvent", { type: "mouseMoved", ...at });
+      const T = async (n, a) => mcp.text(await mcp.tool(n, a));
+      await T("browser_select", { target: "id=s", option: "B" });
+      await T("browser_hover", { target: "id=hov" });
       const file = path.join(env.home, "upload.txt");
       fs.writeFileSync(file, "hi");
-      const { root } = await cdp("DOM.getDocument");
-      const { nodeId } = await cdp("DOM.querySelector", { nodeId: root.nodeId, selector: "#up" });
-      await cdp("DOM.setFileInputFiles", { nodeId, files: [file] });
+      await T("browser_upload", { target: "css=input[type=file]", files: [file] });
       const got = await ev("got");
       assert(got.select === "b" && got.hover && got.file === "upload.txt", "dropdown, hover, upload: " + JSON.stringify(got));
+      assert((await ev("document.getElementById('up').files[0].text()")) === "hi", "with its content");
       await ev("scrollBy(0, 600)");
       assert((await ev("scrollY")) > 300, "scrolls");
-      await cdp("Page.enable");
-      await ev("(setTimeout(() => { got.confirm = confirm('Sure?'); }, 100), 1)");
-      await sleep(600);
-      await cdp("Page.handleJavaScriptDialog", { accept: true });
-      assert((await ev("got.confirm")) === true, "answers a dialog");
       const wide = await ev("innerWidth");
-      await cdp("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 3, mobile: true });
+      await T("browser_resize", { width: 390, height: 844, mobile: true });
       assert((await ev("screen.width")) === 390, "phone size");
-      await cdp("Emulation.clearDeviceMetricsOverride");
+      await T("browser_resize", { reset: true });
       await sleep(300);
       assert((await ev("innerWidth")) === wide, "and back");
+      await ev("(setTimeout(() => { document.body.insertAdjacentHTML('beforeend', '<p id=late>All done</p>'); }, 800), 1)");
+      await T("browser_wait", { text: "All done" });
+      await ev("(setTimeout(() => document.getElementById('late').remove(), 500), 1)");
+      await T("browser_wait", { gone: "All done" });
       await mcp.tool("browser_stop");
       // An open tab, by its URL.
       const r = JSON.parse(mcp.text(await mcp.tool("browser_start", { urlContains: "/form.html" })));
