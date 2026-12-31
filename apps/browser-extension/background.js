@@ -345,35 +345,60 @@ function showProgress(r, e) {
 
 // ---------------------------------------------------------- show what runs
 //
-// With "Show what runs" on (popup), the test tab comes to the front and a
-// banner at the bottom of the page says what is being done. Off: the tab
-// stays in the background and the page is left alone.
+// With "Show what runs" on (popup), the test tab comes to the front, the page
+// gets a blinking border for as long as an agent has the tab, and a banner at
+// the bottom says what is being done. Off: the tab stays in the background and
+// the page is left alone.
+//
+// Built without innerHTML or <style>: pages with Trusted Types or a strict
+// style-src would block those. The page removes it by itself when the worker
+// stops renewing it (Cancel on Chrome's debugging bar detaches before we can).
+
+const MARK_RENEW_MS = 2000;
+const MARK_EXPIRES_MS = 7000;
 
 const BANNER = `(t) => {
   let h = document.getElementById('__cs_run');
+  clearTimeout(window.__csRunTimer);
   if (!t) { h?.remove(); return; }
   if (!h) {
     h = document.createElement('cs-run'); h.id = '__cs_run';
     const root = h.attachShadow({ mode: 'open' });
-    root.innerHTML = '<div style="position:fixed;left:12px;bottom:12px;z-index:2147483647;max-width:min(640px,90vw);padding:7px 12px;border-radius:8px;background:#161c19;color:#fff;border-left:3px solid #f0b232;font:600 13px/1.35 system-ui,sans-serif;box-shadow:0 2px 10px #0004;pointer-events:none;overflow-wrap:anywhere"></div>';
+    const add = (part, css) => { const e = document.createElement('div'); e.setAttribute('part', part); e.style.cssText = css; root.append(e); return e; };
+    const border = add('border', 'position:fixed;inset:0;z-index:2147483647;box-sizing:border-box;border:4px solid #f0b232;box-shadow:inset 0 0 18px #f0b232;pointer-events:none');
+    add('label', 'position:fixed;left:12px;bottom:12px;z-index:2147483647;max-width:min(640px,90vw);padding:7px 12px;border-radius:8px;background:#161c19;color:#fff;border-left:3px solid #f0b232;font:600 13px/1.35 system-ui,sans-serif;box-shadow:0 2px 10px #0004;pointer-events:none;overflow-wrap:anywhere');
     document.documentElement.append(h);
+    if (!matchMedia('(prefers-reduced-motion: reduce)').matches) border.animate([{ opacity: 1 }, { opacity: 0.2 }, { opacity: 1 }], { duration: 1400, iterations: Infinity, easing: 'ease-in-out' });
   }
-  h.shadowRoot.firstChild.textContent = 'Commonshell · ' + t;
+  h.style.display = '';
+  h.shadowRoot.lastChild.textContent = 'Commonshell · ' + t;
+  window.__csRunTimer = setTimeout(() => h.remove(), ${MARK_EXPIRES_MS});
 }`;
 
 function banner(r, text) {
   if (text && !settings.showRuns) return;
   r.banner = text;
+  if (text && r.capturing) return; // drawn again after the screenshot
   const expression = `(${BANNER})(${JSON.stringify(text ? text.slice(0, 200) : null)})`;
   chrome.debugger.sendCommand({ tabId: r.tab }, "Runtime.evaluate", { expression }).catch(() => {});
 }
 
-// Screenshots are of the page, not of the banner.
+// Draw it again: on a new page, and to keep it from expiring.
+function markTab(r) { banner(r, r.banner ?? `${r.from} is using this tab`); }
+setInterval(() => { if (run) markTab(run); }, MARK_RENEW_MS);
+chrome.tabs.onUpdated.addListener((id, c) => { if (run && id === run.tab && c.status) markTab(run); });
+
+// Screenshots are of the page, not of the border and banner.
 async function withoutBanner(r, capture) {
   if (!r.banner) return capture();
-  const set = (v) => chrome.debugger.sendCommand({ tabId: r.tab }, "Runtime.evaluate", { expression: `{ const h = document.getElementById('__cs_run'); if (h) h.style.display = '${v}'; }` }).catch(() => {});
-  await set("none");
-  try { return await capture(); } finally { await set(""); }
+  r.capturing = (r.capturing ?? 0) + 1;
+  try {
+    await chrome.debugger.sendCommand({ tabId: r.tab }, "Runtime.evaluate", { expression: "{ const h = document.getElementById('__cs_run'); if (h) h.style.display = 'none'; }" }).catch(() => {});
+    return await capture();
+  } finally {
+    r.capturing--;
+    if (run === r && r.banner) banner(r, r.banner);
+  }
 }
 
 // What an agent's DevTools command does, in words (null: not worth showing).
@@ -487,7 +512,7 @@ async function pickTab(args) {
 
 // A run starts at once: in a new tab, the active tab (tab: "active") or the tab with url_contains.
 async function start(agent, args) {
-  if (run) throw new Error(`another session is already running in this browser (${run.runName})`);
+  if (run) throw new Error(`another session is already running in this browser (${run.runName}): wait for it, or ask the person to press Stop in the Browser Link popup`);
   let tab = await pickTab(args);
   let created = false;
   if (!tab) {
@@ -512,6 +537,7 @@ async function start(agent, args) {
     chrome.tabs.update(tab.id, { active: true }).catch(() => {});
     chrome.windows.update(tab.windowId, { focused: true }).catch(() => {});
   }
+  markTab(run);
   return { type: "hello", version: 1, nonce: args.nonce, tab: tab.id, url: tab.pendingUrl || tab.url || "about:blank", full_access: true, domains: [] };
 }
 
@@ -653,6 +679,12 @@ async function handle(msg) {
       return { settings };
     }
     case "stop": return endRun("stopped_by_user");
+    case "show-tab": { // bring the agent's tab to the front
+      if (!run) throw new Error("no agent is using a tab now");
+      const t = await chrome.tabs.update(run.tab, { active: true });
+      await chrome.windows.update(t.windowId, { focused: true });
+      return {};
+    }
     case "record-start": await recordStart(); return {};
     case "record-stop": await recordStop(); return {};
     case "connection": { // how agents reach this browser: local, public or custom

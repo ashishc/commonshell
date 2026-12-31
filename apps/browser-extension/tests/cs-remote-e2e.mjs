@@ -397,6 +397,15 @@ const cases = {
       await mcp.tool("browser_press_key", { key: "Shift" });
       const shown = JSON.parse(mcp.text(await mcp.tool("browser_evaluate", { expression: "document.getElementById('__cs_run')?.shadowRoot.textContent ?? ''" })));
       assert(shown.includes("E2E agent: press Shift"), "the page shows what the agent does: " + shown);
+      // A blinking border for as long as the agent has the tab, also on a page
+      // it loaded without doing anything since, and past the mark's expiry.
+      const border = async () => JSON.parse(mcp.text(await mcp.tool("browser_evaluate", { expression: "(() => { const b = document.getElementById('__cs_run')?.shadowRoot.querySelector('[part=border]'); return { width: b ? getComputedStyle(b).borderTopWidth : null, blinking: b?.getAnimations()[0]?.playState ?? null }; })()" })));
+      await mcp.tool("browser_navigate", { url: `${env.fixtures.url}/form.html?again` });
+      await sleep(8000);
+      const b = await border();
+      assert(b.width === "4px" && b.blinking === "running", "the tab has a blinking border: " + JSON.stringify(b));
+      await env.d.switchToUrl((x) => x.includes("/form.html?again"), 10_000);
+      await shot(env, "agent-border");
       const snap = mcp.text(await mcp.tool("browser_snapshot"));
       const ref = (re) => { const m = new RegExp("\\[(\\d+)\\] " + re).exec(snap); assert(m, `snapshot has ${re}:\n${snap}`); return Number(m[1]); };
       // Locators from the DOM, ready for a .side step, and checked before use.
@@ -419,22 +428,117 @@ const cases = {
       await mcp.tool("browser_type", { selector: "#enter", text: "go", submit: true });
       const entered = JSON.parse(mcp.text(await mcp.tool("browser_evaluate", { expression: "document.getElementById('entered').textContent" })));
       assert(entered === "Entered go", "submit presses Enter: " + entered);
-      const shot = await mcp.tool("browser_screenshot");
-      const img = shot.content.find((c) => c.type === "image");
+      const png = await mcp.tool("browser_screenshot");
+      const img = png.content.find((c) => c.type === "image");
       assert(img?.mimeType === "image/png" && img.data.length > 1000, "returns a PNG");
-      const shotPath = mcp.text(shot).replace(/^Saved /, "");
+      const shotPath = mcp.text(png).replace(/^Saved /, "");
       assert(fs.readFileSync(shotPath).subarray(1, 4).toString() === "PNG", "saves the PNG: " + shotPath);
       await sleep(1500);
       const rec = JSON.parse(mcp.text(await mcp.tool("browser_record_stop")));
       assert(rec.frames >= 3 && fs.statSync(rec.video).size > 1000, "saves a video: " + JSON.stringify(rec));
       log(`video ${rec.frames} frames in ${rec.seconds} s -> ${path.basename(rec.video)}`);
       assert(JSON.parse(mcp.text(await mcp.tool("browser_stop"))).stopped, "stops");
+      assert(await env.d.exec("return !document.getElementById('__cs_run')"), "the border goes when the session ends");
     } finally {
       mcp.kill();
     }
   },
 
   // The on/off switch at the top right, and the .side commands the agent tried.
+  // Every recipe browser_help gives, done as it says.
+  async guide(env) {
+    const mcp = startMcp(env);
+    const ev = async (expression) => JSON.parse(mcp.text(await mcp.tool("browser_evaluate", { expression })));
+    const cdp = async (method, params) => JSON.parse(mcp.text(await mcp.tool("browser_cdp", { method, params })));
+    try {
+      await mcp.send("initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "Guide check", version: "1" } });
+      assert(/^You are using a real Chrome/.test(mcp.text(await mcp.tool("browser_help"))), "browser_help works before a session");
+      await mcp.tool("browser_navigate", { url: `${env.fixtures.url}/form.html` });
+      await ev(`(() => { document.body.innerHTML = '<select id="s"><option value="a">A<option value="b">B</select><button id="hov">Hover</button><input id="up" type="file"><div style="height:3000px"></div>';
+        window.got = {}; document.getElementById('s').addEventListener('change', (e) => { got.select = e.target.value; }); document.getElementById('hov').addEventListener('mouseover', () => { got.hover = true; }); document.getElementById('up').addEventListener('change', (e) => { got.file = e.target.files[0]?.name; }); return 1; })()`);
+      await ev("(() => { const e = document.getElementById('s'); e.value = 'b'; for (const t of ['input', 'change']) e.dispatchEvent(new Event(t, { bubbles: true })); return 1; })()");
+      const at = await ev("(() => { const r = document.getElementById('hov').getBoundingClientRect(); return { x: r.x + 5, y: r.y + 5 }; })()");
+      await cdp("Input.dispatchMouseEvent", { type: "mouseMoved", ...at });
+      const file = path.join(env.home, "upload.txt");
+      fs.writeFileSync(file, "hi");
+      const { root } = await cdp("DOM.getDocument");
+      const { nodeId } = await cdp("DOM.querySelector", { nodeId: root.nodeId, selector: "#up" });
+      await cdp("DOM.setFileInputFiles", { nodeId, files: [file] });
+      const got = await ev("got");
+      assert(got.select === "b" && got.hover && got.file === "upload.txt", "dropdown, hover, upload: " + JSON.stringify(got));
+      await ev("scrollBy(0, 600)");
+      assert((await ev("scrollY")) > 300, "scrolls");
+      await cdp("Page.enable");
+      await ev("(setTimeout(() => { got.confirm = confirm('Sure?'); }, 100), 1)");
+      await sleep(600);
+      await cdp("Page.handleJavaScriptDialog", { accept: true });
+      assert((await ev("got.confirm")) === true, "answers a dialog");
+      const wide = await ev("innerWidth");
+      await cdp("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 3, mobile: true });
+      assert((await ev("screen.width")) === 390, "phone size");
+      await cdp("Emulation.clearDeviceMetricsOverride");
+      await sleep(300);
+      assert((await ev("innerWidth")) === wide, "and back");
+      await mcp.tool("browser_stop");
+      // An open tab, by its URL.
+      const r = JSON.parse(mcp.text(await mcp.tool("browser_start", { urlContains: "/form.html" })));
+      assert(r.url.includes("/form.html"), "uses the open tab: " + JSON.stringify(r));
+      await mcp.tool("browser_stop");
+    } finally { mcp.kill(); }
+  },
+
+  // The popup's prompt: per task, with what the person typed, kept when it closes.
+  async prompt(env) {
+    const read = () => env.d.exec("return { task: document.getElementById('task').value, what: document.getElementById('what').value, prompt: document.getElementById('prompt').textContent, mcp: document.getElementById('client-mcp').textContent }");
+    await withPopup(env, async () => {
+      await env.d.waitFor(async () => (await read()).prompt.includes("csb1."), 5000, "the prompt");
+      await env.d.exec("const t = document.getElementById('task'), w = document.getElementById('what'); t.value = 'bug'; t.dispatchEvent(new Event('input')); w.value = 'the total is $& wrong'; w.dispatchEvent(new Event('input')); return 1");
+      const p = await read();
+      assert(p.prompt.startsWith("Reproduce this bug in my browser: the total is $& wrong") && p.prompt.includes("browser_help"), "the bug prompt: " + p.prompt);
+      assert(!p.prompt.includes(env.code) && p.mcp.includes(env.code) && p.mcp.endsWith("--mcp"), "the code is short on screen, whole in the MCP command");
+      await sleep(300);
+    });
+    await withPopup(env, async () => {
+      await env.d.waitFor(async () => (await read()).what === "the total is $& wrong", 5000, "the draft is still there");
+      assert((await read()).task === "bug", "and the task");
+    });
+  },
+
+  // After Stop in the popup, the agent's next call must not open a new session.
+  async stop_stays(env) {
+    const mcp = startMcp(env);
+    try {
+      await mcp.send("initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "Stopped agent", version: "1" } });
+      await mcp.tool("browser_navigate", { url: `${env.fixtures.url}/form.html` });
+      await openPopup(env);
+      await env.d.waitFor(() => env.d.exec("return !document.getElementById('active').hidden"), 5000, "the popup shows the run");
+      // Show the tab: from the popup to the agent's page (the popup then closes).
+      const ask = (js) => env.d.execAsync(`const done = arguments[arguments.length - 1]; (async () => { ${js} })().then(done, (e) => done(String(e)))`);
+      const shown = () => ask("return (await chrome.tabs.query({})).find((t) => t.url.includes('/form.html'))?.active");
+      await ask("await chrome.tabs.update((await chrome.tabs.getCurrent()).id, { active: true }); return 1");
+      assert((await shown()) === false, "the popup's tab is in front");
+      assert((await ask("return chrome.runtime.sendMessage({ type: 'show-tab' })")).ok, "show-tab answers");
+      assert((await shown()) === true, "Show the tab brings the agent's tab to the front");
+      await env.d.exec("document.getElementById('stop').click(); return 1");
+      await env.d.waitFor(() => env.d.exec("return document.getElementById('active').hidden"), 5000, "the run stopped");
+      const said = [];
+      for (let i = 0; i < 2; i++) said.push(await mcp.tool("browser_snapshot").then((r) => mcp.text(r), (e) => String(e?.message ?? e)));
+      assert(said.every((t) => /pressed Stop.*ask the person/s.test(t)), "both calls say to ask first: " + said);
+      assert(await env.d.exec("return document.getElementById('active').hidden"), "no new session");
+      await closePopup(env);
+      await mcp.tool("browser_start", { name: "Allowed again" });
+      await mcp.tool("browser_navigate", { url: `${env.fixtures.url}/form.html?closing` });
+      // Closing the tab ends it the same way.
+      await env.d.switchToUrl((x) => x.includes("?closing"), 10_000);
+      await closePopup(env);
+      await sleep(500);
+      const closed = await mcp.tool("browser_snapshot").then((r) => mcp.text(r), (e) => String(e?.message ?? e));
+      assert(/tab was closed.*ask the person/s.test(closed), "says to ask after the tab was closed: " + closed);
+      await mcp.tool("browser_start", { name: "Allowed again" });
+      await mcp.tool("browser_stop");
+    } finally { mcp.kill(); }
+  },
+
   async switch_tried(env) {
     await openPopup(env);
     await env.d.exec("document.getElementById('tried-clear').click(); return 1");
@@ -661,7 +765,7 @@ const cases = {
       assert(mode === "relay", "the old setting reads as Over relay: " + mode);
       log("warning:", (await env.d.exec("return document.getElementById('notice').textContent")).trim().replace(/\s+/g, " "));
       await env.d.exec("document.getElementById('notice-act').click(); return 1");
-      await env.d.waitFor(() => env.d.exec("return document.getElementById('notice').hidden && document.querySelector('input[name=mode]:checked')?.value === 'local' && /127\\.0\\.0\\.1/.test(document.getElementById('relay-now').textContent)"), 30_000, "on this computer only");
+      await env.d.waitFor(() => env.d.exec("return /run cs relay/.test(document.getElementById('notice').textContent) && document.querySelector('input[name=mode]:checked')?.value === 'local' && /127\\.0\\.0\\.1/.test(document.getElementById('relay-now').textContent)"), 30_000, "on this computer only");
     });
     await removeRelay(env).then((g) => { env.code = g.code; });
   },

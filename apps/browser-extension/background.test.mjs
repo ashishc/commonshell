@@ -27,3 +27,13 @@ test("v0.6.0 protocol actions and controls are wired", () => {
     assert.ok(bg.includes(token), `background.js includes ${token}`);
   }
 });
+
+test("the tab an agent uses gets a blinking border that CSP can't block and that expires", () => {
+  const mark = bg.slice(bg.indexOf("const BANNER = `"), bg.indexOf("function banner("));
+  assert.match(mark, /border\.animate\(/);
+  assert.match(mark, /prefers-reduced-motion/);
+  assert.doesNotMatch(mark, /innerHTML|<style/);
+  assert.match(mark, /setTimeout\(\(\) => h\.remove\(\)/);
+  const ms = (name) => Number(new RegExp(`${name} = (\\d+)`).exec(bg)[1]);
+  assert.ok(ms("MARK_EXPIRES_MS") > 2 * ms("MARK_RENEW_MS"), "renewed well before it expires");
+});
