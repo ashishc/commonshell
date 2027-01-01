@@ -55,7 +55,8 @@ Setup: on the Chrome computer load `apps/browser-extension` unpacked
     banner naming each step, which goes when it ends; ticked, it runs in a
     background tab with no banner, and still passes. Both ways the toolbar
     icon pulses amber with a USE badge during the run, then goes back.
-17. After a test, click its steps in the popup. **Expect:** the editor opens
+17. After a test, open the popup's Commands tab (it is there only once a
+    command has run) and click the steps. **Expect:** the editor opens
     with every step marked ✓/✗ (errors under failed ones). Change a target,
     add a step, delete one and click Undo, Alt+↓ to move one, ⌘S. **Expect:**
     each works; the download is `<test-name>.side` and `cs test --side` runs it.

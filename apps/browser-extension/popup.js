@@ -108,6 +108,7 @@ async function render() {
   const tried = s?.tried?.steps ?? [];
   lastTried = tried;
   $("tried").hidden = !tried.length;
+  showCommands(tried.length + (side ? side.steps.filter((c) => c.state !== "waiting").length : 0));
   const good = tried.filter((c) => c.ok).length;
   $("tried-count").textContent = `· ${tried.length}${good < tried.length ? ` (${tried.length - good} failed)` : ""}`;
   $("tried-copy").disabled = !good;
@@ -239,12 +240,17 @@ $("record").addEventListener("click", async () => {
   if (!res?.ok) $("copied").textContent = `Could not record: ${res?.error}`;
   render();
 });
-// Tabs: Connect | Agent | About.
-const TABS = ["connect", "agent", "about"];
-for (const t of TABS) {
-  $(`tab-${t}`).addEventListener("click", () => {
-    for (const u of TABS) { $(`tab-${u}`).setAttribute("aria-selected", String(u === t)); $(`pane-${u}`).hidden = u !== t; }
-  });
+// Tabs: Connect | Agent | Commands | About. Commands is there once an agent or
+// a test has run one.
+const TABS = ["connect", "agent", "commands", "about"];
+function openTab(t) {
+  for (const u of TABS) { $(`tab-${u}`).setAttribute("aria-selected", String(u === t)); $(`pane-${u}`).hidden = u !== t; }
+}
+for (const t of TABS) $(`tab-${t}`).addEventListener("click", () => openTab(t));
+function showCommands(n) {
+  $("tab-commands").hidden = !n;
+  $("commands-count").textContent = n || "";
+  if (!n && !$("pane-commands").hidden) openTab("connect"); // cleared while open
 }
 
 // ------------------------------------------------- where the agent runs

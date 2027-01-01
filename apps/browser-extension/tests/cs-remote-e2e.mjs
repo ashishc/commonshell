@@ -188,6 +188,9 @@ const cases = {
       name: document.getElementById('side-name').textContent, result: document.getElementById('side-result').textContent,
       steps: document.querySelectorAll('#side-steps li').length, ok: document.querySelectorAll('#side-steps li.ok').length,
       first: document.querySelector('#side-steps li')?.textContent, usage: document.getElementById('usage').textContent }`), 5000, "the popup's test steps");
+    const cmds = await env.d.exec("const t = document.getElementById('tab-commands'); const shown = !t.hidden; t.click(); return [shown, document.getElementById('side').getClientRects().length > 0, document.getElementById('pane-connect').hidden, t.textContent]");
+    assert(cmds[0] && cmds[1] && cmds[2] && cmds[3].includes(String(side.steps)), "a test's steps are in the Commands tab: " + JSON.stringify(cmds));
+    await shot(env, "popup-commands-test");
     await closePopup(env);
     assert(side.name.includes("External form") && /passed/.test(side.result), "names the test and its result: " + JSON.stringify(side));
     assert(side.steps >= 5 && side.ok === side.steps && side.first.startsWith("open"), "lists every step as passed: " + JSON.stringify(side));
@@ -677,9 +680,12 @@ const cases = {
     const got = await env.d.exec(`return ${rows}`);
     log("tried:", got.join(" | "));
     assert(/^ok open\s+http.*form\.html/.test(got[0]) && /^ok type\s+id=user\s+ana/.test(got[1]) && /^ok click\s+id=agree/.test(got[2]) && /^fail click\s+id=nope/.test(got[3]), "lists open, type, click and the failed click: " + got.join(" | "));
+    assert(await env.d.exec("const t = document.getElementById('tab-commands'); if (t.hidden) return false; t.click(); return document.getElementById('tried-steps').getClientRects().length > 0"), "they are in the Commands tab");
     await shot(env, "popup-tried");
+    const test = await env.d.exec("return !document.getElementById('side').hidden"); // an earlier case's test
     await env.d.exec("document.getElementById('tried-clear').click(); return 1");
     await env.d.waitFor(() => env.d.exec("return document.getElementById('tried').hidden"), 5000, "Clear empties it");
+    if (!test) assert(await env.d.exec("return document.getElementById('tab-commands').hidden && !document.getElementById('pane-connect').hidden"), "with no commands left the tab goes, back to Connect");
     await closePopup(env);
   },
 

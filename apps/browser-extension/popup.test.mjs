@@ -17,6 +17,16 @@ function pngSize(filePath) {
   return [buf.readUInt32BE(16), buf.readUInt32BE(20)];
 }
 
+test("commands have their own tab, hidden until one has run", () => {
+  assert.match(popupHtml, /id="tab-commands"[^>]*aria-controls="pane-commands" hidden>/);
+  const pane = popupHtml.slice(popupHtml.indexOf('id="pane-commands"'), popupHtml.indexOf('id="pane-about"'));
+  const connect = popupHtml.slice(popupHtml.indexOf('id="pane-connect"'), popupHtml.indexOf('id="pane-commands"'));
+  for (const id of ["side-steps", "tried-steps", "tried-copy", "tried-clear"]) {
+    assert.ok(pane.includes(`id="${id}"`) && !connect.includes(`id="${id}"`), `${id} is in Commands only`);
+  }
+  assert.match(popupJs, /\$\("tab-commands"\)\.hidden = !n/);
+});
+
 test("manifest meets Chrome Web Store requirements", () => {
   assert.equal(manifest.manifest_version, 3);
   assert.equal(manifest.name, "Commonshell Browser Link");
