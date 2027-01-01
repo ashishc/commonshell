@@ -395,20 +395,30 @@ const cases = {
       const icon = async () => JSON.parse(await env.d.execAsync("const done = arguments[arguments.length - 1]; Promise.all([chrome.action.getBadgeText({}), chrome.action.getTitle({})]).then((r) => done(JSON.stringify(r)))"));
       const used = await icon();
       assert(used[0] === "USE" && used[1] === "In use by E2E agent", "the icon says it's in use: " + used);
+      // Chrome has no getIcon: run icon.js in the popup and see that Chrome takes its frames.
+      const pulse = JSON.parse(await env.d.execAsync(`const done = arguments[arguments.length - 1]; (async () => {
+        const set = chrome.action.setIcon.bind(chrome.action), seen = new Set(); let failed = null, sheet = [];
+        chrome.action.setIcon = (d) => { if (d.imageData) { const k = d.imageData[32].data.join(); if (!seen.has(k)) { seen.add(k); sheet.push(d.imageData[32]); } } return set(d).catch((e) => { failed = String(e); }); };
+        const { inUse } = await import(chrome.runtime.getURL("icon.js"));
+        await inUse("E2E agent"); await new Promise((r) => setTimeout(r, 1700)); await inUse(null); chrome.action.setIcon = set;
+        const c = document.createElement("canvas"); c.width = 32 * sheet.length; c.height = 32; sheet.forEach((f, i) => c.getContext("2d").putImageData(f, 32 * i, 0));
+        return { frames: seen.size, failed, png: c.toDataURL().split(",")[1] };
+      })().then((r) => done(JSON.stringify(r)), (e) => done(JSON.stringify({ failed: String(e) })))`));
+      assert(pulse.frames >= 4 && !pulse.failed, "the icon pulses: " + JSON.stringify({ ...pulse, png: 0 }));
+      if (process.env.CS_ICON_SHEET) fs.writeFileSync(process.env.CS_ICON_SHEET, Buffer.from(pulse.png, "base64"));
       await closePopup(env);
       await mcp.tool("browser_navigate", { url: `${env.fixtures.url}/form.html` });
       await mcp.tool("browser_press_key", { key: "Shift" });
       const shown = JSON.parse(mcp.text(await mcp.tool("browser_evaluate", { expression: "document.getElementById('__cs_run')?.shadowRoot.textContent ?? ''" })));
       assert(shown.includes("E2E agent: press Shift"), "the page shows what the agent does: " + shown);
-      // A blinking border for as long as the agent has the tab, also on a page
-      // it loaded without doing anything since, and past the mark's expiry.
-      const border = async () => JSON.parse(mcp.text(await mcp.tool("browser_evaluate", { expression: "(() => { const b = document.getElementById('__cs_run')?.shadowRoot.querySelector('[part=border]'); return { width: b ? getComputedStyle(b).borderTopWidth : null, blinking: b?.getAnimations()[0]?.playState ?? null }; })()" })));
+      // A label for as long as the agent has the tab, also on a page it loaded
+      // without doing anything since; nothing on the page blinks (the icon does).
       await mcp.tool("browser_navigate", { url: `${env.fixtures.url}/form.html?again` });
       await sleep(8000);
-      const b = await border();
-      assert(b.width === "4px" && b.blinking === "running", "the tab has a blinking border: " + JSON.stringify(b));
+      const mark = JSON.parse(mcp.text(await mcp.tool("browser_evaluate", { expression: "(() => { const r = document.getElementById('__cs_run')?.shadowRoot; return { text: r?.textContent, parts: r?.childElementCount, moving: r?.getAnimations().length }; })()" })));
+      assert(mark.text && mark.parts === 1 && mark.moving === 0, "a still label: " + JSON.stringify(mark));
       await env.d.switchToUrl((x) => x.includes("/form.html?again"), 10_000);
-      await shot(env, "agent-border");
+      await shot(env, "agent-label");
       const snap = mcp.text(await mcp.tool("browser_snapshot"));
       const ref = (re) => { const m = new RegExp("\\[(\\d+)\\] " + re).exec(snap); assert(m, `snapshot has ${re}:\n${snap}`); return Number(m[1]); };
       // Locators from the DOM, ready for a .side step, and checked before use.
@@ -441,7 +451,7 @@ const cases = {
       assert(rec.frames >= 3 && fs.statSync(rec.video).size > 1000, "saves a video: " + JSON.stringify(rec));
       log(`video ${rec.frames} frames in ${rec.seconds} s -> ${path.basename(rec.video)}`);
       assert(JSON.parse(mcp.text(await mcp.tool("browser_stop"))).stopped, "stops");
-      assert(await env.d.exec("return !document.getElementById('__cs_run')"), "the border goes when the session ends");
+      assert(await env.d.exec("return !document.getElementById('__cs_run')"), "the label goes when the session ends");
       await withPopup(env, async () => {
         const free = await icon();
         assert(free[0] === "" && free[1] === "Commonshell Browser Link", "the icon goes back: " + free);
@@ -507,7 +517,7 @@ const cases = {
       assert(id, "says it opened a tab: " + opened);
       await T("browser_tabs", { use: id });
       await T("browser_wait", { url: "/closes" });
-      assert(await ev("!!document.getElementById('__cs_run')"), "the border follows");
+      assert(await ev("!!document.getElementById('__cs_run')"), "the label follows");
       await T("browser_click", { target: "id=x" }).catch(() => {});
       await sleep(800);
       assert((await ev("location.pathname")) === "/opens", "back when it closes");

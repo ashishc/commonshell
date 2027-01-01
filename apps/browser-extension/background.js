@@ -13,6 +13,7 @@
 //    and runs the agent's calls (test_call) there, with full access to that tab.
 
 import init, { CsDevice } from "./pkg/cs_web.js";
+import { inUse } from "./icon.js";
 import { checkNonce, checkRunName, checkFrom, checkHereUrl, checkMachine, checkIps, checkRelayUrl } from "./policy.js";
 import { BINDING, RECORDER, RECORDER_OFF, RECORDER_ON, addStep } from "./recorder.js";
 
@@ -451,9 +452,9 @@ function showProgress(r, e) {
 
 // ---------------------------------------------------------- show what runs
 //
-// With "Show what runs" on (popup), the test tab comes to the front, the page
-// gets a blinking border for as long as an agent has the tab, and a banner at
-// the bottom says what is being done. Off: the tab stays in the background and
+// With "Show what runs" on (popup), the test tab comes to the front, and a
+// still banner at the bottom of the page says what is being done for as long
+// as an agent has the tab. The toolbar icon pulses either way (icon.js). Off: the tab stays in the background and
 // the page is left alone.
 //
 // Built without innerHTML or <style>: pages with Trusted Types or a strict
@@ -471,23 +472,13 @@ const BANNER = `(t) => {
     h = document.createElement('cs-run'); h.id = '__cs_run';
     const root = h.attachShadow({ mode: 'open' });
     const add = (part, css) => { const e = document.createElement('div'); e.setAttribute('part', part); e.style.cssText = css; root.append(e); return e; };
-    const border = add('border', 'position:fixed;inset:0;z-index:2147483647;box-sizing:border-box;border:4px solid #f0b232;box-shadow:inset 0 0 18px #f0b232;pointer-events:none');
     add('label', 'position:fixed;left:12px;bottom:12px;z-index:2147483647;max-width:min(640px,90vw);padding:7px 12px;border-radius:8px;background:#161c19;color:#fff;border-left:3px solid #f0b232;font:600 13px/1.35 system-ui,sans-serif;box-shadow:0 2px 10px #0004;pointer-events:none;overflow-wrap:anywhere');
     document.documentElement.append(h);
-    if (!matchMedia('(prefers-reduced-motion: reduce)').matches) border.animate([{ opacity: 1 }, { opacity: 0.2 }, { opacity: 1 }], { duration: 1400, iterations: Infinity, easing: 'ease-in-out' });
   }
   h.style.display = '';
   h.shadowRoot.lastChild.textContent = 'Commonshell · ' + t;
   window.__csRunTimer = setTimeout(() => h.remove(), ${MARK_EXPIRES_MS});
 }`;
-
-// The toolbar icon while an agent has a tab. Chrome cuts badges at 23px, so
-// "In use" doesn't fit: the badge says USE and the tooltip says it in full.
-function inUse(from) {
-  chrome.action.setBadgeText({ text: from ? "USE" : "" });
-  chrome.action.setBadgeBackgroundColor({ color: "#b97f05" });
-  chrome.action.setTitle({ title: from ? `In use by ${from}` : chrome.runtime.getManifest().action.default_title });
-}
 
 function banner(r, text) {
   if (text && !settings.showRuns) return;
@@ -502,7 +493,7 @@ function markTab(r) { banner(r, r.banner ?? `${r.from} is using this tab`); }
 setInterval(() => { if (run && !run.dialog) markTab(run); }, MARK_RENEW_MS);
 chrome.tabs.onUpdated.addListener((id, c) => { if (run && id === run.tab && c.status) markTab(run); });
 
-// Screenshots are of the page, not of the border and banner.
+// Screenshots are of the page, not of the banner.
 async function withoutBanner(r, capture) {
   if (!r.banner) return capture();
   r.capturing = (r.capturing ?? 0) + 1;

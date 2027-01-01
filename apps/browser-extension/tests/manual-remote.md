@@ -52,9 +52,9 @@ Setup: on the Chrome computer load `apps/browser-extension` unpacked
     commonshell.com opens in a new tab.
 16. Run a test with "Do not show the working tab (Headless run)" unticked,
     then ticked. **Expect:** unticked, the test tab comes to the front with a
-    blinking amber border for the whole run and a banner naming each step, and
-    both go when it ends; ticked, it runs in a background tab with no border
-    or banner, and still passes.
+    banner naming each step, which goes when it ends; ticked, it runs in a
+    background tab with no banner, and still passes. Both ways the toolbar
+    icon pulses amber with a USE badge during the run, then goes back.
 17. After a test, click its steps in the popup. **Expect:** the editor opens
     with every step marked ✓/✗ (errors under failed ones). Change a target,
     add a step, delete one and click Undo, Alt+↓ to move one, ⌘S. **Expect:**

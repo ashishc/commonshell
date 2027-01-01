@@ -91,8 +91,8 @@ The extension adds nothing for these, so the same rules apply.
   (address + secret token) can start a run. The popup lists every connected
   agent as on "This computer" (it answered the 127.0.0.1 check) or "Remote
   machine", with the computer name it gives. New code cuts every agent off.
-  One run at a time; the tab shows Chrome's debugging bar and the icon a USE
-  badge ("In use by …" on hover); Stop is in the popup.
+  One run at a time; the tab shows Chrome's debugging bar and the icon pulses
+  with a USE badge ("In use by …" on hover); Stop is in the popup.
 - **One tab only.** Calls go to the run's tab, only for that run's nonce and
   only from the connection that asked.
 - **Full access in that tab.** Any DevTools command and any page, including

@@ -203,7 +203,7 @@ const LOCATE = `if (!window.__csIn) { window.__csIn = (document) => {
       if (out.length >= 200) return;
       out.push({ root, frame, shadow });
       for (const e of root.querySelectorAll('*')) {
-        if (e.id === '__cs_run') continue; // our own border and label
+        if (e.id === '__cs_run') continue; // our own label
         if (e.shadowRoot) add(e.shadowRoot, frame, true);
         else if (e.tagName === 'IFRAME' || e.tagName === 'FRAME') {
           let d = null; try { d = e.contentDocument; } catch (_) {}
@@ -483,7 +483,7 @@ const REF = { ref: { type: "number", description: "Element number from browser_s
 
 // How to work in the person's browser: sent to MCP clients when they connect
 // (initialize: instructions) and returned by browser_help for scripts.
-export const GUIDE = `You are using a real Chrome that belongs to a person, through Commonshell Browser Link. They may be watching: the tab has a blinking border and shows what you do.
+export const GUIDE = `You are using a real Chrome that belongs to a person, through Commonshell Browser Link. They may be watching: the extension's icon pulses and the tab shows what you do.
 
 START
 - browser_start {name}: a new tab; name says what you are doing. The person's sign-ins work in it.

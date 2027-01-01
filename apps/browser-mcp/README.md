@@ -61,9 +61,9 @@ screenshots and videos go; default the temp folder).
 The code is the address of that browser plus a secret; share it only with
 agents you trust, and make a new one in the popup to cut them off. An agent
 with the code has full control of its tab (any page and DevTools command,
-cookies included) without asking. While it does, the tab has a blinking border
-(unless Headless run is on), and the popup shows it with Stop and Remove. See
-the extension's PROTOCOL.md.
+cookies included) without asking. While it does, the toolbar icon
+pulses with a USE badge, and the popup shows it with Stop and Remove. See the
+extension's PROTOCOL.md.
 
 ## Relays
 
