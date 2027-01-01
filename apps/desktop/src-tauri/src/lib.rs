@@ -10,6 +10,8 @@ use std::time::Duration;
 use cs_core::config::{self, Config};
 use cs_core::llm::Router;
 use cs_core::store::Store;
+#[cfg(desktop)]
+use cs_core::webtest::local_relay;
 use cs_sync::{Node, SharedStore};
 use serde_json::Value;
 use tauri::Manager;
@@ -270,6 +272,9 @@ pub fn run() {
                 memory::spawn_upkeep();
                 telemetry::spawn();
                 schedule::spawn(manager.clone());
+                // Browser Link's "This computer": agents here reach Chrome through it.
+                let relay = local_relay::addr(local_relay::URL).expect("a local URL");
+                tauri::async_runtime::spawn(local_relay::keep(relay, Duration::from_secs(5)));
                 if let Err(e) = microbrowser::start(app, feed.clone()) {
                     eprintln!("microbrowser is off: {e:#}");
                 }

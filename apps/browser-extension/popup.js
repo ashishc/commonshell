@@ -281,8 +281,8 @@ function status(s) {
   else if (s.state === "offline") { [chip, text] = ["bad", "Not connected"]; note = ["bad", s.error ?? "Couldn't start."]; }
   else if (s.relayUp) [chip, text] = ["ok", n ? `${n} agent${n > 1 ? "s" : ""} connected` : "Ready"];
   else if (mode === "local") {
-    [chip, text] = ["wait", "Waiting for cs relay"];
-    note = ["", "Agents can't connect yet. Open a terminal on this computer, run cs relay, and leave it open. This turns to Ready by itself."];
+    [chip, text] = ["wait", "Waiting for Commonshell"];
+    note = ["", "Agents can't connect yet. Open the Commonshell app on this computer, or run cs relay in a terminal and leave it open. This turns to Ready by itself."];
     act = ["Copy command", () => copy("cs relay", "the command")];
   } else if (mode === "custom") {
     [chip, text] = ["bad", "Relay not answering"];

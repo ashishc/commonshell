@@ -28,7 +28,7 @@ Package: `sh scripts/package-extension.sh` → `target/commonshell-browser-link-
   • Record steps when an agent gets stuck. Click Record in the popup, perform the steps yourself in the session tab, and the agent reads them (`browser_get_recording`) as Selenium IDE steps—or copy them as a `.side` test. Password fields are never recorded (replaced with `${PASSWORD}`).
   • End-to-end encrypted peer-to-peer link. Uses QUIC with TLS 1.3 (iroh) and a per-browser Ed25519 key. When a relay carries traffic through firewalls, it forwards encrypted packets only and cannot read them.
   • Two connection modes:
-    1. This computer (default — uses `cs relay` on `127.0.0.1`, nothing leaves your computer)
+    1. This computer (default — uses the relay the Commonshell app runs on `127.0.0.1`, nothing leaves your computer)
     2. Over relay — choose either the public iroh relay (operated by n0, forwarding ciphertext only) or your own self-hosted relay URL (nothing is contacted until you pick one)
 
   Open source under Apache 2.0 (`https://github.com/ashishc/commonshell/tree/main/apps/browser-extension`). No ads, no affiliate code, and no analytics sent by default (optional anonymous session/test counts are off unless you opt in under About → Privacy).

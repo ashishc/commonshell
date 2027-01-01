@@ -74,12 +74,13 @@ the extension's popup shows how), its URL is in the connection code and
 this server dials through it on its own.
 
 "On this computer" (the popup's first choice) uses a relay on 127.0.0.1:3340,
-so nothing goes over the internet. `cs test` starts it by itself; for this
-server, keep `cs relay` running on the same computer.
+so nothing goes over the internet. The Commonshell app runs it while it is open,
+and `cs test` starts it by itself; without either, keep `cs relay` running on
+the same computer.
 
 "On a computer I SSH into" lets an agent on a dev desktop or server use this
-browser with no relay on the internet: keep `cs relay` running next to
-Chrome, SSH there with `ssh -R 127.0.0.1:3340:127.0.0.1:3340 <host>` (or
+browser with no relay on the internet: keep the Commonshell app open (or
+`cs relay` running) next to Chrome, SSH there with `ssh -R 127.0.0.1:3340:127.0.0.1:3340 <host>` (or
 `RemoteForward 127.0.0.1:3340 127.0.0.1:3340` in `~/.ssh/config`), and run
 the agent or `cs test` in that session with the code. Both ends stay on
 127.0.0.1.

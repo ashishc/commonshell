@@ -763,7 +763,7 @@ const cases = {
       const mine = await useMode(env, "local");
       assert(/^Using this computer only/.test(mine.msg), "switches: " + mine.msg);
       assert(mine.code !== env.code && JSON.stringify(mine.addr).includes("127.0.0.1:3340"), "the code names the local relay: " + JSON.stringify(mine.addr));
-      assert(/Waiting for cs relay/.test(mine.chip), "waits for cs relay: " + mine.chip);
+      assert(/Waiting for Commonshell/.test(mine.chip), "waits for a relay: " + mine.chip);
       const run = startCs(env, "external.side", { code: mine.code });
       const code = await run.exit();
       assert(code === 0, `cs test passes on this computer (exit ${code})\n${run.output}`);
@@ -933,7 +933,7 @@ try {
   const t0 = Date.now();
   await openPopup(env);
   const first = await d.waitFor(() => d.exec("const c = document.getElementById('code').value; return c.startsWith('csb1.') && {code: c, mode: document.querySelector('input[name=mode]:checked')?.value, chip: document.getElementById('chip-text').textContent}"), 30_000, "the first code");
-  assert(first.mode === "local" && first.code.length && !/iroh/.test(atob(first.code.slice(5).replace(/-/g, "+").replace(/_/g, "/"))) && /Waiting for cs relay/.test(first.chip), "starts on this computer only: " + JSON.stringify(first));
+  assert(first.mode === "local" && first.code.length && !/iroh/.test(atob(first.code.slice(5).replace(/-/g, "+").replace(/_/g, "/"))) && /Waiting for Commonshell/.test(first.chip), "starts on this computer only: " + JSON.stringify(first));
   assert(!(await d.exec("return document.getElementById('relay-now').textContent")).includes("n0"), "no public relay");
   await closePopup(env);
   // The cases below use the public relay, as after clicking Anywhere.

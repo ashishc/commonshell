@@ -64,8 +64,8 @@ Setup: on the Chrome computer load `apps/browser-extension` unpacked
 19. Open the popup. Under "Where does your agent run?" pick **On this
     computer**. **Expect:** at once a new code; the chip says "Waiting for
     Commonshell". Run `cs test --side … --target remote --browser <code>`:
-    it connects and passes with no internet relay. Run `cs relay`:
-    **Expect:** the chip says Ready.
+    it connects and passes with no internet relay. Open the
+    Commonshell app, or run `cs relay`: **Expect:** the chip says Ready.
 20. Pick **Anywhere, through my relay**, put in a relay you host
     (`iroh-relay --config-path relay.toml`, steps under "How to host a
     relay") and click Use. **Expect:** used at once (no wait), a new code

@@ -59,7 +59,7 @@ async function connect(code) {
   // The relay the browser is on: its own (a URL in the code) or the public ones.
   const device = await m.CsDevice.start(undefined, m.CsDevice.relay_of(code) ?? undefined);
   const [session, name] = await device.dial(code, clientName(), 30_000).catch((e) => {
-    throw new Error(`can't reach the browser (${e?.message ?? e}). Ask the person to open the Browser Link popup and check that it is on and says Ready, and that this is its current code. With "This computer", run on the same computer as that Chrome and keep "cs relay" running there.`);
+    throw new Error(`can't reach the browser (${e?.message ?? e}). Ask the person to open the Browser Link popup and check that it is on and says Ready, and that this is its current code. With "This computer", run on the same computer as that Chrome, with the Commonshell app open there (or "cs relay" running).`);
   });
   conn = { device, session, name, code };
   // Say where this agent runs (older extensions don't know whoami: fine).
@@ -525,7 +525,7 @@ WRITE TESTS
 
 WHEN IT FAILS
 - "no element" or "nothing matches": the page changed; take a new snapshot.
-- Can't connect: ask the person to open the popup and check that it is on and says Ready, and that you have its current code. With "This computer", you must run on the same computer and "cs relay" must be running there.
+- Can't connect: ask the person to open the popup and check that it is on and says Ready, and that you have its current code. With "This computer", you must run on the same computer, with the Commonshell app open there (or "cs relay" running).
 - "another session is already running": another agent has the browser; ask the person to wait for it or press Stop.
 - A call times out: the page is busy. Take a snapshot, then try once more.
 
