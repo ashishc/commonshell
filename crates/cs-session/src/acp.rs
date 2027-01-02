@@ -249,9 +249,77 @@ impl Conn {
         )
     }
 
+    /// Stop the agent and everything it started, and wait (briefly) until
+    /// they are gone. Wrappers such as `aim sandbox` run the real agent as a
+    /// grandchild (Kiro's node engine even in its own process group); killing
+    /// only the direct child left those running, and Kiro's engine kept its
+    /// session lock, so `kiro-cli chat --resume-id` refused the conversation
+    /// ("This session is loaded in another program") after a chat → terminal
+    /// switch.
     pub fn kill(&self) {
-        let _ = self.child.lock().unwrap_or_else(|e| e.into_inner()).kill();
+        let mut child = self.child.lock().unwrap_or_else(|e| e.into_inner());
+        #[cfg(unix)]
+        stop_tree(&mut child);
+        let _ = child.kill();
+        let _ = child.try_wait();
     }
+}
+
+/// SIGTERM `child` and its descendants (found before any of them dies, as
+/// orphans are re-parented), give them up to 3 s to exit and release what
+/// they hold, then SIGKILL whatever is left.
+#[cfg(unix)]
+fn stop_tree(child: &mut Child) {
+    stop_process_tree(child.id(), || matches!(child.try_wait(), Ok(Some(_))));
+}
+
+/// [`stop_tree`] for a process we know only by pid (a terminal tab's
+/// program); `root_done` says whether the root itself has exited (a child of
+/// ours stays a zombie until reaped, so the caller knows best).
+#[cfg(unix)]
+pub(crate) fn stop_process_tree(root: u32, mut root_done: impl FnMut() -> bool) {
+    let root = root as libc::pid_t;
+    let pids = descendants(root);
+    let signal = |pids: &[libc::pid_t], sig| {
+        for &p in pids {
+            // SAFETY: plain kill(2) on pids we just listed.
+            unsafe { libc::kill(p, sig) };
+        }
+    };
+    signal(&[root], libc::SIGTERM);
+    signal(&pids, libc::SIGTERM);
+    let alive = |p: libc::pid_t| unsafe { libc::kill(p, 0) } == 0;
+    for _ in 0..30 {
+        if root_done() && !pids.iter().any(|&p| alive(p)) {
+            return;
+        }
+        thread::sleep(Duration::from_millis(100));
+    }
+    signal(&pids, libc::SIGKILL);
+}
+
+/// Every process below `root`, from one `ps` listing.
+#[cfg(unix)]
+fn descendants(root: libc::pid_t) -> Vec<libc::pid_t> {
+    let Ok(out) = Command::new("/bin/ps").args(["-axo", "pid=,ppid="]).output() else {
+        return Vec::new();
+    };
+    let pairs: Vec<(libc::pid_t, libc::pid_t)> = String::from_utf8_lossy(&out.stdout)
+        .lines()
+        .filter_map(|l| {
+            let mut it = l.split_whitespace().map(str::parse);
+            Some((it.next()?.ok()?, it.next()?.ok()?))
+        })
+        .collect();
+    let mut found = vec![root];
+    let mut i = 0;
+    while i < found.len() {
+        let parent = found[i];
+        found.extend(pairs.iter().filter(|&&(_, pp)| pp == parent).map(|&(p, _)| p));
+        i += 1;
+    }
+    found.remove(0);
+    found
 }
 
 /// What the client offers the agent in `initialize`: files go through us,
@@ -713,5 +781,43 @@ mod tests {
         let w = dir.path().join("new/b.txt");
         write_text_file(&json!({"path": w.to_str().unwrap(), "content": "hi"})).unwrap();
         assert_eq!(std::fs::read_to_string(w).unwrap(), "hi");
+    }
+
+    /// A wrapped agent (wrapper → agent in its own process group, as with
+    /// `aim sandbox` and Kiro's engine) must go away with the wrapper, or it
+    /// keeps the conversation locked.
+    #[cfg(unix)]
+    #[test]
+    fn kill_stops_the_whole_agent_tree() {
+        let dir = tempfile::tempdir().unwrap();
+        let pidfile = dir.path().join("pid");
+        let script = format!(
+            "perl -e 'setpgrp(0,0); exec \"sleep\", \"300\"' & echo $! > {}; wait",
+            pidfile.display()
+        );
+        let argv = vec!["/bin/sh".to_string(), "-c".to_string(), script];
+        let handler: Handler = Arc::new(|_, _| {});
+        let conn = Conn::spawn(&argv, dir.path(), &std::env::var_os("PATH").unwrap(), handler)
+            .unwrap();
+        let mut pid = None;
+        for _ in 0..50 {
+            if let Some(p) = std::fs::read_to_string(&pidfile).ok().and_then(|s| s.trim().parse().ok()) {
+                pid = Some(p);
+                break;
+            }
+            thread::sleep(Duration::from_millis(50));
+        }
+        let pid: libc::pid_t = pid.expect("the agent started its child");
+        thread::sleep(Duration::from_millis(200)); // let it leave the group
+        conn.kill();
+        let mut gone = false;
+        for _ in 0..20 {
+            if unsafe { libc::kill(pid, 0) } != 0 {
+                gone = true;
+                break;
+            }
+            thread::sleep(Duration::from_millis(50));
+        }
+        assert!(gone, "grandchild {pid} still running after kill");
     }
 }

@@ -6,8 +6,11 @@
 import { Link, showNotification } from "./link";
 import { subscribePush } from "./push";
 
+/** Game Studio's calls, answered the same way (see `cs_core::studio::CALLS`). */
+const STUDIO_CALLS = ["studio_games", "studio_game", "studio_set", "studio_seen", "studio_new"];
+
 /** The project calls the Mac answers for this phone (see `PHONE_PROJECTS` in the desktop). */
-const PROJECT_CALLS = new Set(["goals", "add_goal", "add_task", "set_status", "update_task", "task_history", "complete_task", "plan_goal", "set_goal_status"]);
+const PROJECT_CALLS = new Set(["goals", "add_goal", "add_task", "set_status", "update_task", "task_history", "complete_task", "plan_goal", "set_goal_status", ...STUDIO_CALLS]);
 
 type Callback = (message: unknown) => void;
 

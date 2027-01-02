@@ -1,9 +1,10 @@
-import { BookOpenCheck, Brain, Globe, Lightbulb, RefreshCw, Search, ShieldAlert, Users, X } from "lucide-react";
+import { BookOpenCheck, Brain, Globe, Lightbulb, RefreshCw, Search, ShieldAlert, Trash2, Users, X } from "lucide-react";
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   type Kind,
   type Knowledge,
   type KnowledgeNode,
+  deleteLearning,
   loadKnowledge,
   loadKnowledgeSummary,
   loadMemorySettings,
@@ -154,6 +155,7 @@ function LearningsView(props: { onTeams?: () => void; phone?: boolean }): React.
     },
     [props.phone],
   );
+  const reload = useCallback(() => load(true), [load]);
   useEffect(() => {
     load(false);
     // Start loading memory settings after knowledge is queued so it never races ahead on serial Macs.
@@ -331,7 +333,7 @@ function LearningsView(props: { onTeams?: () => void; phone?: boolean }): React.
 
       <div className={props.phone ? "[content-visibility:auto] [contain-intrinsic-size:auto_140px]" : ""}>
         <Card title="Knowledge graph">
-          {props.phone ? <PhoneKnowledgeGraph data={data} /> : <Graph data={data} phone={props.phone} />}
+          {props.phone ? <PhoneKnowledgeGraph data={data} /> : <Graph data={data} phone={props.phone} onChanged={reload} />}
         </Card>
       </div>
 
@@ -863,7 +865,7 @@ const GraphLayer = memo(function GraphLayer(props: {
   );
 });
 
-const Graph = memo(function Graph({ data, phone }: { data: Knowledge; phone?: boolean }): React.JSX.Element {
+const Graph = memo(function Graph({ data, phone, onChanged }: { data: Knowledge; phone?: boolean; onChanged?: () => void }): React.JSX.Element {
   const placed = useMemo(() => layout(data.graph), [data.graph]);
   const byId = useMemo(() => new Map(placed.map((n) => [n.id, n])), [placed]);
   const haystack = useMemo(() => {
@@ -901,6 +903,7 @@ const Graph = memo(function Graph({ data, phone }: { data: Knowledge; phone?: bo
   const [query, setQuery] = useState("");
   const [hover, setHover] = useState<string | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
+  const [deleted, setDeleted] = useState<string | null>(null);
   const [transformed, setTransformed] = useState(false);
   const viewRef = useRef({ k: 1, x: 0, y: 0 });
   const viewportRef = useRef<SVGGElement>(null);
@@ -1158,7 +1161,22 @@ const Graph = memo(function Graph({ data, phone }: { data: Knowledge; phone?: bo
       </div>
       <p className="px-1 text-[length:calc(11.5px*var(--cs-text,1))] text-subtle">Click a dot for the lesson. Bigger dots were used more; crossed ones failed.</p>
 
-      {sel && <Details node={sel} onClose={() => setSelected(null)} />}
+      {deleted && (
+        <p data-testid="knowledge-deleted" className="px-1 text-[length:calc(12px*var(--cs-text,1))] text-dim">
+          {deleted}
+        </p>
+      )}
+      {sel && (
+        <Details
+          node={sel}
+          onClose={() => setSelected(null)}
+          onDeleted={(result) => {
+            setSelected(null);
+            setDeleted(result);
+            onChanged?.();
+          }}
+        />
+      )}
     </div>
   );
 });
@@ -1172,7 +1190,32 @@ function Legend({ color, label }: { color: string; label: string }): React.JSX.E
   );
 }
 
-const Details = memo(function Details({ node, onClose }: { node: KnowledgeNode; onClose: () => void }): React.JSX.Element {
+const Details = memo(function Details({
+  node,
+  onClose,
+  onDeleted,
+}: {
+  node: KnowledgeNode;
+  onClose: () => void;
+  onDeleted: (result: string) => void;
+}): React.JSX.Element {
+  const [confirming, setConfirming] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    setConfirming(false);
+    setError(null);
+  }, [node.id]);
+  const uuid = node.type === "learning" && node.id.startsWith("learning:") ? node.id.slice("learning:".length) : null;
+  const remove = () => {
+    if (!uuid) return;
+    setBusy(true);
+    setError(null);
+    deleteLearning(uuid)
+      .then(onDeleted)
+      .catch((e) => setError(/command memory_delete not found/i.test(String(e)) ? "Restart Commonshell to delete learnings." : String(e)))
+      .finally(() => setBusy(false));
+  };
   const meta = [
     node.type === "learning" ? KIND_LABEL[node.kind ?? "note"] : node.type === "research" ? "Research" : node.type === "topic" ? "Topic" : "Project",
     node.project && node.type !== "project" ? node.project : null,
@@ -1209,6 +1252,45 @@ const Details = memo(function Details({ node, onClose }: { node: KnowledgeNode; 
             <li key={s}>{s}</li>
           ))}
         </ul>
+      )}
+      {uuid && !confirming && (
+        <div className="flex justify-end">
+          <button
+            type="button"
+            data-testid="knowledge-delete"
+            onClick={() => setConfirming(true)}
+            className="flex items-center gap-1.5 rounded px-2 py-1 text-[length:calc(12px*var(--cs-text,1))] text-subtle hover:bg-raised hover:text-fg"
+          >
+            <Trash2 size={13} />
+            Delete
+          </button>
+        </div>
+      )}
+      {uuid && confirming && (
+        <div className="flex flex-col gap-2 rounded-lg border border-line bg-raised px-3 py-2 text-[length:calc(12px*var(--cs-text,1))]">
+          <span className="text-dim">
+            {node.from_team
+              ? `Delete this learning from this machine? ${node.author ?? "A teammate"} shared it, so teammates keep their copies unless you are a team admin.`
+              : node.team
+                ? "Delete this learning? It is also removed from your teammates at the next team sync. This can't be undone."
+                : "Delete this learning? This can't be undone."}
+          </span>
+          {error && <span className="text-danger">{error}</span>}
+          <div className="flex justify-end gap-2">
+            <button type="button" onClick={() => setConfirming(false)} className="rounded px-2 py-1 text-subtle hover:bg-surface hover:text-fg">
+              Cancel
+            </button>
+            <button
+              type="button"
+              data-testid="knowledge-delete-confirm"
+              disabled={busy}
+              onClick={remove}
+              className="rounded bg-fg px-2 py-1 text-surface hover:opacity-90 disabled:opacity-50"
+            >
+              {busy ? "Deleting…" : "Delete"}
+            </button>
+          </div>
+        </div>
       )}
     </div>
   );

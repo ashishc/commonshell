@@ -349,6 +349,10 @@ pub fn proc_cwd(pid: i32) -> Option<PathBuf> {
 /// A process's working folder (the person may have `cd`'d before starting the agent).
 #[cfg(all(not(windows), not(target_os = "linux")))]
 pub fn proc_cwd(pid: i32) -> Option<PathBuf> {
+    // Linux says it in /proc (lsof is often not installed there, and not in /usr/sbin).
+    if cfg!(target_os = "linux") {
+        return fs::read_link(format!("/proc/{pid}/cwd")).ok();
+    }
     let out = std::process::Command::new("/usr/sbin/lsof")
         .args(["-a", "-p", &pid.to_string(), "-d", "cwd", "-Fn"])
         .stdin(std::process::Stdio::null())

@@ -1,0 +1,64 @@
+# Builds the Commonshell Linux installers (.deb and AppImage) for x86_64 with
+# scripts/release-linux.sh, on Ubuntu 22.04 so they run on 22.04 and later.
+# Run it by hand (Actions → Linux installers → Run workflow) or by pushing a
+# version tag (v0.1.4). The installers are kept as the run's artifacts, for
+# scripts/publish-linux.sh to put on dl.commonshell.com. (The repository is
+# private: GitHub's arm64 runners aren't free for it, so arm64 is built on an
+# arm64 Linux machine with the same script.)
+#
+# The in-app updater needs the AppImage signed: add the repository secret
+# TAURI_SIGNING_PRIVATE_KEY (the text of ~/.tauri/commonshell-updater.key) and,
+# if it has one, TAURI_SIGNING_PRIVATE_KEY_PASSWORD. Without them the installers
+# are built unsigned for updates (the script skips the signature).
+name: Linux installers
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-22.04
+            arch: x86_64
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: System libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev build-essential curl wget file \
+            libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev patchelf
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: apps/desktop/package-lock.json
+
+      - name: Build the installers
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: sh scripts/release-linux.sh
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: commonshell-linux-${{ matrix.arch }}
+          path: |
+            target/release/bundle/deb/*.deb
+            target/release/bundle/appimage/*.AppImage
+            target/release/bundle/appimage/*.AppImage.sig
+          if-no-files-found: error

@@ -141,7 +141,7 @@ return { x, y, target: window.__csLocate(el), editable: el.matches(FIELD) };
 "#;
 
 /// Defines `window.__csLocate` on the page (again after each navigation).
-const LOCATOR: &str = r#"
+pub(crate) const LOCATOR: &str = r#"
 if (!window.__csLocate) {
 const uniq = (s) => { try { return document.querySelectorAll(s).length === 1; } catch (_) { return false; } };
 const xuniq = (x) => document.evaluate('count(' + x + ')', document, null, XPathResult.NUMBER_TYPE, null).numberValue === 1;

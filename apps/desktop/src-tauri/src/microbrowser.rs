@@ -239,8 +239,10 @@ with \"url\" and \"tests\": [{{\"name\", \"commands\": [{{\"command\", \"target\
 in the project, run with `{cs} test --side <file> --no-visual --no-reflect` (--test <name> runs one test; `{cs} runs` lists \
 past runs). For any test work, use the Commonshell skills: cs-spec-testing (this workflow), cs-web-testing, \
 cs-selenium-testing (every command and locator) and cs-appium-testing (Android and iOS). How to work: first write the manual test cases (numbered steps with the expected result) in a .md file next to \
-the .side file, then run each step on its own against the target and check it, and only then add the checked steps to the \
-.side file. Never write a whole .side file in one go. \
+the .side file, then run each step on its own against the target and check it (`--steps <n>` runs only step n of the \
+test; in the microbrowser it goes on from the page as it is, on a fresh browser the earlier steps run first), and only \
+then keep the checked steps in the .side file; `{cs} exec-step <command> [target] [value]` runs one command in the \
+microbrowser on the page as it is, `{cs} exec-test '<JSON list of commands>'` runs a case's steps in order there, and `{cs} exec-js \"<js>\"` reads the page. Read the screen as text, not screenshots: `{cs} page` lists headings and elements with locators, `{cs} page find \"<words>\"` the best matches, `{cs} page --changes` what a step changed (MCP: page_snapshot, page_find; exec_step, exec_test, exec_js; page_snapshot gives locators; side_add_step runs a step and writes it only if it worked). Never write a whole .side file in one go. \
 Where it runs (--target): --target microbrowser runs it in the Commonshell microbrowser, the browser the user watches live and can take over \
 (opened on the test's site if it isn't open; if they are already on a page there, it runs from that page); use it for web \
 tests unless told otherwise. --target headless (the default) is a fresh headless browser (--headed shows it, --mobile is a phone-sized screen). \

@@ -3,7 +3,7 @@ name: cs-spec-testing
 description: Use for any test work in a Commonshell session (writing, running or fixing integration, end-to-end, UI, web or phone tests, or Selenium IDE .side files) and whenever there is a spec to verify (requirements, acceptance criteria, an issue or a PR description). Turns the spec into manual test cases, checks each step against the real target, then builds and runs the .side file and reports coverage.
 metadata:
   managed-by: commonshell
-  version: "2"
+  version: "3"
 ---
 
 # Spec-based testing
@@ -20,9 +20,28 @@ step is proven on the real target before it goes into the file.
    (`<FEATURE>-<n>`, e.g. `LOGIN-1`) and names the spec item(s) it covers. Each step is one
    action with its expected result. Template: [references/case-template.md](references/case-template.md).
 3. **Run each manual step on its own** against the target, and check the result before
-   writing the next one: a one-step (or few-step) .side file run with `cs test --side`,
-   or reading the page (`curl`) for selectors. Record what you saw next to the step.
-4. **Only then add the checked steps to the .side file.** One .side test per case; its name
+   writing the next one. In the microbrowser, run the step's command by itself on the page
+   as it is: `cs exec-step click id=go` (MCP: `exec_step`), and read the page to pick
+   locators or check a result with `cs exec-js "document.querySelector('#msg').textContent"`
+   (MCP: `exec_js`). Fix and rerun the command until it does what the case says, record what
+   you saw next to the step. When every step of the case works, run them together on the
+   page they start from: `cs exec-test '[{"command":"open","target":"/"}, ...]'` (MCP:
+   `exec_test`), then add the commands to the case's .side test.
+
+   Read the screen as text, not as an image: `cs page` (every heading, notice and element
+   one can act on, one line each, ending in a locator that finds only it), `cs page find
+   "sign in"` (just the few best matches) and, after a step, `cs page --changes` (only the
+   lines added and removed). `--target android` reads the Android app on screen the same way.
+   Take a screenshot only when how it looks is what you are checking.
+
+   Over MCP the whole loop is: `page_find` or `page_snapshot` (lines with ready locators;
+   `changes: true` after a step) → `exec_step` until the step works → `side_add_step` (runs it again
+   and writes it only if it worked; starts the file with `url`) → next step. Use `side_read`
+   to see the numbered steps, `side_update_step` / `side_remove_step` to change one, and
+   `exec_test` or `run_web_test` with `steps` to rerun them. To rerun a
+   step already in the file: `cs test --side <file> --test "<case>" --steps <n>` (on a
+   fresh browser the earlier steps run first as setup).
+4. **Keep only checked steps in the .side file.** One .side test per case; its name
    starts with the case ID (`LOGIN-1 wrong password shows an error`).
 5. **Run the whole file**: `cs test --side <file> --target <target> --no-visual --no-reflect`,
    with `microbrowser`, `headless` (the default), `android` or `ios` (see `cs-web-testing`,

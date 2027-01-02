@@ -419,6 +419,18 @@ export function clearKnowledgeCaches(): void {
   settingsInFlight = null;
 }
 
+/** Delete a learning (its UUID). Returns what happened, in a sentence. */
+export async function deleteLearning(id: string): Promise<string> {
+  const { invoke } = await import("@tauri-apps/api/core");
+  const r = await invoke<{ result: string }>("memory_delete", { id });
+  // The deleted learning must not come back from a cached summary or graph.
+  knowledgeCache = null;
+  knowledgeSummaryCache = null;
+  graphCache = null;
+  nodeDetailCache.clear();
+  return r.result;
+}
+
 export async function loadKnowledge(opts?: { force?: boolean }): Promise<Knowledge> {
   const force = opts?.force ?? false;
   if (!force && knowledgeCache && Date.now() - knowledgeCache.at < KNOWLEDGE_TTL_MS) {

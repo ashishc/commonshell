@@ -14,6 +14,7 @@
 pub mod antigravity;
 pub mod config;
 pub mod features;
+pub mod forget;
 pub mod grading;
 pub mod graphiti;
 pub mod guidance;

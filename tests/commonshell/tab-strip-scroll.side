@@ -1,0 +1,92 @@
+{
+  "version": "2.0",
+  "name": "Tab strip scroll",
+  "url": "http://127.0.0.1:1420",
+  "tests": [
+    {
+      "name": "wheel scrolls tabs",
+      "commands": [
+        {
+          "command": "open",
+          "target": "/tests/harness/knowledge.html?show=titlebar&tabs=20",
+          "value": ""
+        },
+        {
+          "command": "setWindowSize",
+          "target": "900x600",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=session-tab-19]",
+          "value": "15000"
+        },
+        {
+          "command": "executeScript",
+          "target": "const t=document.querySelector('[data-testid=session-tablist]');if(!(t.scrollWidth>t.clientWidth))throw new Error('no overflow '+t.scrollWidth+' '+t.clientWidth);if(t.scrollLeft!==0)throw new Error('start '+t.scrollLeft);return 1;",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "document.querySelector('[data-testid=session-tablist]').dispatchEvent(new WheelEvent('wheel',{deltaY:300,bubbles:true,cancelable:true}));return 1;",
+          "value": ""
+        },
+        {
+          "command": "pause",
+          "target": "200",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "const l=document.querySelector('[data-testid=session-tablist]').scrollLeft;if(!(l>0))throw new Error('scrollLeft '+l);return l;",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "document.querySelector('[data-testid=session-tablist]').dispatchEvent(new WheelEvent('wheel',{deltaY:-1000,bubbles:true,cancelable:true}));return 1;",
+          "value": ""
+        },
+        {
+          "command": "pause",
+          "target": "200",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "const l=document.querySelector('[data-testid=session-tablist]').scrollLeft;if(l!==0)throw new Error('scrollLeft '+l);return 1;",
+          "value": ""
+        }
+      ]
+    },
+    {
+      "name": "active tab in view",
+      "commands": [
+        {
+          "command": "open",
+          "target": "/tests/harness/knowledge.html?show=titlebar&tabs=20&active=19",
+          "value": ""
+        },
+        {
+          "command": "setWindowSize",
+          "target": "900x600",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=session-tab-19][aria-selected=true]",
+          "value": "15000"
+        },
+        {
+          "command": "pause",
+          "target": "300",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "const s=document.querySelector('[data-testid=session-tablist]').getBoundingClientRect();const t=document.querySelector('[data-testid=session-tab-19]').getBoundingClientRect();if(t.left<s.left-1||t.right>s.right+1)throw new Error('tab '+Math.round(t.left)+'..'+Math.round(t.right)+' strip '+Math.round(s.left)+'..'+Math.round(s.right));return 1;",
+          "value": ""
+        }
+      ]
+    }
+  ]
+}

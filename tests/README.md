@@ -70,8 +70,9 @@ Don't write a whole `.side` file in one go.
 
 1. Write the cases as a numbered list in a markdown file next to the tests
    (`apps/desktop/tests/manual/<feature>.md`): what to do and what you should see.
-2. Run each step on its own against the real thing (a scratch `.side` file with the steps
-   so far, or by hand) and check that it does what the case says. Check that a check can
+2. Run each step on its own against the real thing (`cs exec-step <command> [target] [value]`
+   runs one command in the microbrowser, `cs exec-test` runs several in order, `cs exec-js` reads the page, `cs test --side <file>
+   --test <name> --steps <n>` reruns step n of a test, or check it by hand) and check that it does what the case says. Check that a check can
    fail, too: break the condition once and see it fail.
 3. Then add the steps to the `.side` file, and a runner (or a line in
    `scripts/test-all.sh`) so the suite runs it.

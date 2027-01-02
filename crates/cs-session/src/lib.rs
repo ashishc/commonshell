@@ -135,7 +135,22 @@ pub struct Settings {
     /// Tasks from paired AI agents: who may send them, what they are billed
     /// to, and how many (see [`tasks`]).
     pub agent_tasks: tasks::AgentTasks,
+    /// Agents the person made in the New menu: a CLI and a start prompt.
+    pub custom_agents: Vec<CustomAgent>,
 }
+
+/// An agent the person made: which CLI runs it (`claude` or `kiro`) and the
+/// prompt it starts with, given to the agent as its instructions.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct CustomAgent {
+    pub id: String,
+    pub name: String,
+    pub cli: String,
+    pub prompt: String,
+}
+
+/// The CLIs a custom agent can run on.
+pub const CUSTOM_AGENT_CLIS: &[&str] = &[engines::CLAUDE, "kiro"];
 
 impl Default for Settings {
     fn default() -> Self {
@@ -159,6 +174,7 @@ impl Default for Settings {
             app_start: None,
             allow_home: false,
             agent_tasks: tasks::AgentTasks::default(),
+            custom_agents: Vec::new(),
         }
     }
 }
@@ -218,9 +234,19 @@ pub struct SessionInfo {
     /// The custom command id this tab runs (`settings.custom_commands`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub custom_command: Option<String>,
+    /// A custom agent's start prompt (and its name), given to the agent as
+    /// instructions every time this tab starts.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub instructions: Option<Instructions>,
     /// Monotonic per-session revision bumped on every status, prompt or title change,
     /// so UI snapshots (`list`/`create`/`reopen`) never overwrite newer live events.
     pub rev: u64,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Instructions {
+    pub name: String,
+    pub prompt: String,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -363,6 +389,8 @@ struct SavedSession {
     claude_agent: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     custom_command: Option<String>,
+    #[serde(default)]
+    instructions: Option<Instructions>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -383,6 +411,8 @@ struct RecentSession {
     worktree: Option<worktree::Worktree>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     claude_agent: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    instructions: Option<Instructions>,
 }
 
 /// Called with (session id, cwd) after an agent tab is closed.
@@ -413,8 +443,8 @@ enum Proc {
         master: Box<dyn MasterPty + Send>,
         writer: Box<dyn Write + Send>,
         killer: Box<dyn ChildKiller + Send + Sync>,
-        /// The program the tab started (its shell, in a shell tab).
-        #[cfg_attr(not(windows), allow(dead_code))]
+        /// The program the tab started (its shell, in a shell tab); its pid,
+        /// to stop what it started too (see `stop`).
         pid: Option<u32>,
     },
     Chat {
@@ -554,6 +584,7 @@ impl Manager {
                     cli_agent: None,
                     claude_agent: s.claude_agent,
                     custom_command: s.custom_command,
+                    instructions: s.instructions,
                     rev: 0,
                 })
             })
@@ -598,6 +629,7 @@ impl Manager {
                 "id": s.info.id, "title": s.info.title, "title_source": s.info.title_source, "cwd": s.info.cwd, "agent": s.info.agent, "shell": s.info.shell,
                 "engine": s.info.engine, "engine_session": s.info.engine_session, "worktree": s.info.worktree,
                 "claude_agent": s.info.claude_agent, "custom_command": s.info.custom_command,
+                "instructions": s.info.instructions,
             })).collect::<Vec<_>>(),
             "recent": inner.recent,
             "active": inner.active,
@@ -658,7 +690,7 @@ impl Manager {
         let custom = self.lock().settings.engines.clone();
         engines::find(&custom, engine)
             .with_context(|| format!("no coding agent called {engine}"))?;
-        self.create_with(cwd, true, false, Some(engine.to_string()), None, None, None)
+        self.create_with(cwd, true, false, Some(engine.to_string()), None, None, None, None)
     }
 
     /// The coding agents a tab can run, and which are installed here.
@@ -669,7 +701,7 @@ impl Manager {
 
     /// Open a tab running the login shell instead of Claude.
     pub fn create_shell(&self, cwd: Option<String>) -> Result<SessionInfo> {
-        self.create_with(cwd, false, true, None, None, None, None)
+        self.create_with(cwd, false, true, None, None, None, None, None)
     }
 
     /// Open a tab running a user-configured custom shell command.
@@ -688,13 +720,13 @@ impl Manager {
         let effective_cwd = cwd
             .filter(|c| !c.trim().is_empty())
             .or_else(|| cmd.cwd.filter(|c| !c.trim().is_empty()));
-        self.create_with(effective_cwd, false, false, None, None, None, Some(cmd.id))
+        self.create_with(effective_cwd, false, false, None, None, None, Some(cmd.id), None)
     }
 
     /// Open a Commonshell agent tab: Claude with learning memory (recall at
     /// start, write-back at end) wired in through [`Manager::set_agent`].
     pub fn create_agent(&self, cwd: Option<String>) -> Result<SessionInfo> {
-        self.create_with(cwd, true, false, None, None, None, None)
+        self.create_with(cwd, true, false, None, None, None, None, None)
     }
 
     /// Open a Commonshell agent tab running one of the Claude Code agents
@@ -704,7 +736,41 @@ impl Manager {
         if agent.is_empty() {
             bail!("no agent named");
         }
-        self.create_with(cwd, true, false, None, None, Some(agent.to_string()), None)
+        self.create_with(cwd, true, false, None, None, Some(agent.to_string()), None, None)
+    }
+
+    /// Open a tab running one of the person's custom agents (settings): its
+    /// CLI, with its start prompt as the agent's instructions.
+    pub fn create_custom(&self, cwd: Option<String>, agent_id: &str) -> Result<SessionInfo> {
+        let agent = self
+            .lock()
+            .settings
+            .custom_agents
+            .iter()
+            .find(|a| a.id == agent_id)
+            .cloned()
+            .with_context(|| format!("no custom agent {agent_id}"))?;
+        let instructions = Some(Instructions { name: agent.name.clone(), prompt: agent.prompt.clone() });
+        let engine = match agent.cli.as_str() {
+            engines::CLAUDE => None,
+            "kiro" => Some("kiro".to_string()),
+            other => bail!("custom agents run on Claude Code or Kiro, not {other}"),
+        };
+        let info = self.create_with(cwd, true, false, engine, None, None, None, instructions)?;
+        // Named after the agent, so its tab says what it is.
+        self.rename(&info.id, &agent.name)?;
+        Ok(self.info(&info.id).unwrap_or(info))
+    }
+
+    /// This tab's custom-agent instructions added to the note agents get.
+    fn with_instructions(&self, id: &str, note: Option<String>) -> Option<String> {
+        let extra = self.lock().get(id).ok().and_then(|s| s.info.instructions.clone()).map(|i| {
+            format!("You are the custom agent \"{}\". Its start prompt, from the person:\n\n{}", i.name, i.prompt.trim())
+        });
+        match (note, extra) {
+            (Some(n), Some(e)) => Some(format!("{n}\n\n{e}")),
+            (n, e) => n.or(e),
+        }
     }
 
     /// The folder a new tab opens in: the one asked for, else the default
@@ -732,7 +798,7 @@ impl Manager {
             None => worktree::root()?,
         };
         let wt = worktree::create_in(&root, Path::new(&dir), &uuid::Uuid::new_v4().to_string())?;
-        self.create_with(Some(wt.path.clone()), true, false, None, Some(wt), None, None)
+        self.create_with(Some(wt.path.clone()), true, false, None, Some(wt), None, None, None)
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -745,6 +811,7 @@ impl Manager {
         worktree: Option<worktree::Worktree>,
         claude_agent: Option<String>,
         custom_command: Option<String>,
+        instructions: Option<Instructions>,
     ) -> Result<SessionInfo> {
         let cwd = self.resolve_cwd(cwd)?;
         let info = {
@@ -775,6 +842,7 @@ impl Manager {
                 cli_agent: None,
                 claude_agent,
                 custom_command,
+                instructions,
                 rev: 0,
             };
             inner.sessions.push(new_session(info.clone()));
@@ -902,6 +970,7 @@ impl Manager {
                         engine_session: s.info.engine_session.clone(),
                         worktree: s.info.worktree.clone(),
                         claude_agent: s.info.claude_agent.clone(),
+                        instructions: s.info.instructions.clone(),
                     },
                 );
             }
@@ -1077,6 +1146,7 @@ impl Manager {
                 cli_agent: None,
                 claude_agent: r.claude_agent,
                 custom_command: None,
+                instructions: r.instructions,
                 rev: 0,
             };
             inner.sessions.push(new_session(info.clone()));
@@ -2206,6 +2276,7 @@ impl Manager {
             (None, Some(a)) => Some(a.note.clone()),
             (n, None) => n.clone(),
         };
+        let note = self.with_instructions(id, note);
         let launched = spawn::claude_bin(&settings).and_then(|bin| {
             let env = if self.is_agent_task(&cwd) { self.agent_task_env()? } else { Vec::new() };
             let mut args =
@@ -2697,7 +2768,7 @@ impl Manager {
                     let bin = engines::resolve(bin, spawn::login_path()).with_context(|| {
                         format!("{} is not installed ({bin} not found)", engine.label)
                     })?;
-                    let args = self.engine_pty_args(&engine, args);
+                    let args = self.engine_pty_args(id, &engine, args);
                     match engine.id.as_str() {
                         "kiro" if args.first().map(String::as_str) == Some("chat") => {
                             // Kiro's UI picks up this tab's conversation again after a
@@ -2853,7 +2924,7 @@ impl Manager {
     /// Terminal-mode arguments for another coding agent. Kiro and Antigravity
     /// get learning memory through their agent/plugin profiles (`--agent commonshell`);
     /// if a profile can't be written, they start as they would on their own.
-    fn engine_pty_args(&self, engine: &engines::Engine, args: &[String]) -> Vec<String> {
+    fn engine_pty_args(&self, id: &str, engine: &engines::Engine, args: &[String]) -> Vec<String> {
         let yolo = self.lock().settings.permissions == grade::Mode::Yolo;
         if engine.id == "antigravity" {
             let args = antigravity::with_yolo(args, yolo);
@@ -2871,6 +2942,7 @@ impl Manager {
         }
         let args = &kiro::with_yolo(args, yolo);
         let (note, mcp) = self.agent_note_and_mcp();
+        let note = self.with_instructions(id, Some(note).filter(|n| !n.is_empty())).unwrap_or_default();
         if note.is_empty() && mcp.is_empty() {
             return args.to_vec();
         }
@@ -3057,6 +3129,7 @@ impl Manager {
         } else {
             note
         };
+        let note = self.with_instructions(id, note);
         let params = |extra: serde_json::Value| {
             let engine = self
                 .lock()
@@ -3678,8 +3751,15 @@ fn stop(proc: Option<Proc>) {
             mut killer,
             master,
             writer,
-            ..
+            pid,
         }) => {
+            // Closing the terminal hangs up only its foreground group; an
+            // agent's engine in a group of its own (Kiro's) would live on and
+            // keep its conversation locked against chat mode.
+            #[cfg(unix)]
+            if let Some(pid) = pid {
+                acp::stop_process_tree(pid, || true); // the hang-up below ends a shell
+            }
             let _ = killer.kill();
             drop(writer);
             drop(master);
@@ -3799,6 +3879,7 @@ mod tests {
             cli_agent: None,
             claude_agent: None,
             custom_command: None,
+            instructions: None,
             rev: 0,
         };
         use cli::Convo;
@@ -3890,6 +3971,43 @@ esac
     }
 
     #[cfg(unix)] // runs the shell-script `fake_claude`
+    #[test]
+    fn custom_agent_starts_with_its_prompt_and_keeps_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let claude = fake_claude(dir.path());
+        let settings = Settings {
+            claude_path: Some(claude),
+            custom_agents: vec![CustomAgent {
+                id: "rev".into(),
+                name: "Reviewer".into(),
+                cli: "claude".into(),
+                prompt: "Review-only: never edit files.".into(),
+            }],
+            ..Settings::default()
+        };
+        let id = {
+            let (m, _) = manager(dir.path());
+            m.set_settings(settings.clone()).unwrap();
+            assert!(m.create_custom(None, "nope").is_err());
+            let s = m.create_custom(Some(dir.path().to_string_lossy().into()), "rev").unwrap();
+            assert_eq!(s.title, "Reviewer");
+            assert_eq!(s.instructions.as_ref().unwrap().name, "Reviewer");
+            wait_for(|| pty_text(&m, &s.id).contains("never edit files"));
+            assert!(pty_text(&m, &s.id).contains("--append-system-prompt"));
+            s.id
+        };
+        // Saved with the tab: it comes back after a restart.
+        let (m, _) = manager(dir.path());
+        let back = m.list().into_iter().find(|s| s.id == id).unwrap();
+        assert_eq!(back.instructions.unwrap().prompt, "Review-only: never edit files.");
+        // A Kiro one opens a Kiro tab; another CLI is refused.
+        let mut s2 = settings;
+        s2.custom_agents.push(CustomAgent { id: "k".into(), name: "K".into(), cli: "kiro".into(), prompt: "p".into() });
+        s2.custom_agents.push(CustomAgent { id: "x".into(), name: "X".into(), cli: "codex".into(), prompt: "p".into() });
+        m.set_settings(s2).unwrap();
+        assert!(m.create_custom(None, "x").is_err());
+    }
+
     #[test]
     fn terminal_session_runs_and_takes_input() {
         let dir = tempfile::tempdir().unwrap();
@@ -4476,6 +4594,7 @@ esac
             cli_agent: None,
             claude_agent: None,
             custom_command: None,
+            instructions: None,
             rev: 0,
         }
     }

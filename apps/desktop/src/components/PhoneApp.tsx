@@ -1,4 +1,4 @@
-import { AppWindow, Check, ChevronDown, FileCode2, Globe, Laptop, LayoutGrid, ListChecks, MessageSquare, MoreHorizontal, Pencil, Plus, RotateCw, Search, SquareTerminal, X, XCircle } from "lucide-react";
+import { AppWindow, Check, ChevronDown, FileCode2, Globe, Laptop, LayoutGrid, ListChecks, Loader2, MessageSquare, MoreHorizontal, Pencil, Plus, RotateCw, Search, SquareTerminal, X, XCircle } from "lucide-react";
 import { Suspense, lazy, useCallback, useEffect, useRef, useState } from "react";
 import { APPS, type AppId } from "../apps";
 import type { NewKind } from "./PhoneNewSession";
@@ -667,6 +667,8 @@ function PhoneSessions(props: {
     try {
       const s = await (how.kind === "engine"
         ? sessions.createEngine(how.engine, cwd)
+        : how.kind === "custom"
+          ? sessions.createCustom(how.agent, cwd)
         : how.kind === "worktree"
           ? sessions.createWorktree(cwd)
           : sessions.createAgent(cwd));
@@ -992,16 +994,25 @@ function SessionPicker(props: {
   // fail while the link is down. Show what is known at once: the open sessions
   // this phone already has, and the history from last time.
   const [past, setPast] = useState(() => readJson<HistoryEntry[]>(props.historyKey));
+  // Until the Mac answers, History's count isn't known: a spinner shows, not a 0
+  // (or last time's count) that jumps when the answer comes.
+  const [historyLoading, setHistoryLoading] = useState(true);
   useEffect(() => {
     let alive = true;
+    setHistoryLoading(true);
     sessions.history().then(
       (fresh) => {
         if (!alive) return;
         setPast(fresh);
+        setHistoryLoading(false);
         writeJson(props.historyKey, fresh);
       },
       // Unreachable: keep what is shown (the open sessions, last history).
-      () => alive && setPast((p) => p ?? []),
+      () => {
+        if (!alive) return;
+        setPast((p) => p ?? []);
+        setHistoryLoading(false);
+      },
     );
     return () => {
       alive = false;
@@ -1059,10 +1070,10 @@ function SessionPicker(props: {
           <div role="tablist" aria-label="Sessions" className="flex gap-1 rounded-xl bg-raised p-1">
             {(
               [
-                ["active", `Active · ${activeList.length}`],
-                ["history", `History · ${historyList.length}`],
+                ["active", "Active", entries === null ? null : activeList.length],
+                ["history", "History", historyLoading ? null : historyList.length],
               ] as const
-            ).map(([id, label]) => (
+            ).map(([id, label, count]) => (
               <button
                 key={id}
                 type="button"
@@ -1074,7 +1085,19 @@ function SessionPicker(props: {
                   which === id ? "bg-surface text-fg shadow-sm" : "text-dim"
                 }`}
               >
-                {label}
+                {label} ·{" "}
+                {count === null ? (
+                  <Loader2
+                    size={13}
+                    strokeWidth={2.2}
+                    data-testid={`sessions-tab-${id}-loading`}
+                    role="img"
+                    aria-label="Loading"
+                    className="inline-block -mt-0.5 animate-spin align-middle text-subtle motion-reduce:animate-none"
+                  />
+                ) : (
+                  count
+                )}
               </button>
             ))}
           </div>
@@ -1109,8 +1132,13 @@ function SessionPicker(props: {
             <HistoryResults query={query} {...search} phone onOpen={(id) => props.onOpen(id, false)} />
           ) : (
           <>
-          {entries === null && <p className="px-3 py-6 text-center text-[length:calc(13px*var(--cs-text,1))] text-subtle">Loading…</p>}
-          {entries !== null && shown.length === 0 && (
+          {(entries === null || (which === "history" && historyLoading && shown.length === 0)) && (
+            <div data-testid="sessions-loading" role="status" className="flex items-center justify-center gap-2 px-3 py-8 text-[length:calc(13px*var(--cs-text,1))] text-subtle">
+              <Loader2 size={16} strokeWidth={2.2} className="animate-spin motion-reduce:animate-none" aria-hidden="true" />
+              Loading sessions…
+            </div>
+          )}
+          {entries !== null && shown.length === 0 && !(which === "history" && historyLoading) && (
             <p className="px-3 py-8 text-center text-[length:calc(13px*var(--cs-text,1))] leading-relaxed text-subtle">
               {which === "active"
                 ? "Nothing is open on your Mac. Start a session, or open one from History."
@@ -1121,6 +1149,7 @@ function SessionPicker(props: {
             <SessionRow
               key={e.id}
               entry={e}
+              spinner
               onOpen={() => props.onOpen(e.id, e.open)}
               onMore={e.open ? () => props.onMore(e.id, e.title) : undefined}
             />

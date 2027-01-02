@@ -72,6 +72,15 @@ pub const SHIPPED: &[(&str, u32, &str, &str)] = &[
     ("cs-web-testing", 4, "references/web-recipes.md", "debe71632a660c4b872ffc3f5cc63e404e9af1db0938d0b3bb10713abdb528f4"),
     ("cs-web-testing", 5, "SKILL.md", "3bebd6ecfb2cccb672dcd64e5e8903cbeffb42ce70bbef0550b1ed2d8dbd3d39"),
     ("cs-web-testing", 5, "references/web-recipes.md", "debe71632a660c4b872ffc3f5cc63e404e9af1db0938d0b3bb10713abdb528f4"),
+    ("cs-spec-testing", 3, "SKILL.md", "8dc13709005446ffeabe88ee810b08346025da564cd1766f2ea131fe6f1597d0"),
+    ("cs-spec-testing", 3, "references/case-template.md", "8e0de6fe14a82301ab20c33225f9796df3ca5a2c7328e16d88fda652b77cbc0a"),
+    ("cs-spec-testing", 3, "references/coverage-report.md", "42e071dd10273cfe51e51c3b407c070fe30353160db7b17ba47656d108f43edf"),
+    ("cs-selenium-testing", 4, "SKILL.md", "96d00e030a9298c6764538638ca3ecde16c592f4b8bf587f673746181aa30d3e"),
+    ("cs-appium-testing", 3, "SKILL.md", "e964dd78e32677097e67d3be5c3185d7b5592da53a0b978b1d253bda40aa3932"),
+    ("cs-appium-testing", 3, "references/phone-commands.md", "13d53743d5093d3ddfc4449fd984064b289fb95b29e61de5b644d8825f7d4851"),
+    ("cs-appium-testing", 3, "references/setup.md", "18976e5139f0ccc1a8e9c02dc7f336cdeab3feb589dc7305149d74deb79e64f8"),
+    ("cs-selenium-testing", 4, "references/commands.md", "df2b87a64f88f11b0c90b5415f3c716d2ed8329af2a732ad92ce4d90134bc96a"),
+    ("cs-selenium-testing", 4, "references/locators.md", "008a8f2b556515b62787dd9bc76bd2edc0e446980a98a67045638fb3860fb114"),
 ];
 
 /// The value `metadata.managed-by` holds in Commonshell's skills.

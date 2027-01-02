@@ -201,45 +201,48 @@ export const ProceduresCard = memo(function ProceduresCard(props: { procedures: 
 function ProcedureRow(props: { p: Procedure }): React.JSX.Element {
   const p = props.p;
   return (
-    <li className="flex flex-col gap-1.5 px-4 py-3 text-[length:calc(12.5px*var(--cs-text,1))]">
+    <li className="flex min-w-0 flex-col gap-2 px-4 py-3 text-[length:calc(12.5px*var(--cs-text,1))]">
       <span className="flex items-center gap-1.5 text-[length:calc(11.5px*var(--cs-text,1))] text-subtle">
         <ListChecks size={13} className="shrink-0" />
         <span className="min-w-0 truncate">{p.request || p.project || "Learned in a session"}</span>
         {p.uses > 0 && <span className="ml-auto shrink-0 tabular-nums">{p.uses}×</span>}
       </span>
-      {p.failed ? (
-        <p className="leading-snug">
-          Instead of <Code>{p.failed}</Code>, run {p.steps.map((s, i) => (
-            <span key={i}>
-              {i > 0 && " then "}
-              <Code>{s}</Code>
-            </span>
-          ))}
-          .
-        </p>
-      ) : (
-        <p className="leading-snug">
-          Run {p.steps.map((s, i) => (
-            <span key={i}>
-              {i > 0 && " then "}
-              <Code>{s}</Code>
-            </span>
-          ))}
-          : it passed, and the settings in front of it are needed.
-        </p>
-      )}
-      {p.error && <p className="line-clamp-1 text-[length:calc(11.5px*var(--cs-text,1))] text-subtle">It failed with: {p.error}</p>}
-      {p.verify && (
-        <p className="text-[length:calc(11.5px*var(--cs-text,1))] text-dim">
-          Check with <Code>{p.verify}</Code>
-        </p>
+      {/* Label on the left, the command on the right: a long command wraps in its own column, never past the card. */}
+      <dl className="grid min-w-0 grid-cols-[auto_minmax(0,1fr)] items-baseline gap-x-3 gap-y-1.5">
+        {p.failed && <Step label="Instead of">{p.failed}</Step>}
+        {p.steps.map((s, i) => (
+          <Step key={i} label={i === 0 ? "Run" : "Then"}>
+            {s}
+          </Step>
+        ))}
+        {p.error && (
+          <>
+            <dt className="text-[length:calc(11.5px*var(--cs-text,1))] text-subtle">Failed with</dt>
+            <dd className="line-clamp-2 min-w-0 text-[length:calc(11.5px*var(--cs-text,1))] [overflow-wrap:anywhere] text-subtle">
+              {p.error}
+            </dd>
+          </>
+        )}
+        {p.verify && <Step label="Check with">{p.verify}</Step>}
+      </dl>
+      {!p.failed && (
+        <p className="text-[length:calc(11.5px*var(--cs-text,1))] text-dim">It passed, and the settings in front of it are needed.</p>
       )}
     </li>
   );
 }
 
-function Code(props: { children: React.ReactNode }): React.JSX.Element {
-  return <code className="rounded bg-raised px-1 py-px font-mono text-[length:calc(11.5px*var(--cs-text,1))] text-fg">{props.children}</code>;
+function Step(props: { label: string; children: string }): React.JSX.Element {
+  return (
+    <>
+      <dt className="text-[length:calc(11.5px*var(--cs-text,1))] text-subtle">{props.label}</dt>
+      <dd className="min-w-0">
+        <code className="block rounded bg-raised px-1.5 py-0.5 font-mono text-[length:calc(11.5px*var(--cs-text,1))] leading-snug whitespace-pre-wrap [overflow-wrap:anywhere] text-fg select-text">
+          {props.children.trim()}
+        </code>
+      </dd>
+    </>
+  );
 }
 
 /** Corrections: lessons that were wrong when used, and what showed it. */

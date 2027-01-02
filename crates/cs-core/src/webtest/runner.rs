@@ -133,6 +133,73 @@ pub struct StepResult {
     pub ok: bool,
     pub error: Option<String>,
     pub ms: u64,
+    /// Run only to reach the selected steps (`--steps` on a fresh browser).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub setup: bool,
+}
+
+/// Which steps of a test to run (`cs test --side f --steps 3`), numbered as the
+/// runner prints them: step N is the test's Nth command, comments included.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Steps {
+    /// Inclusive ranges; `None` is "to the end".
+    ranges: Vec<(usize, Option<usize>)>,
+}
+
+impl Steps {
+    /// `3`, `2-5`, `4-` or a comma list of those.
+    pub fn parse(s: &str) -> Result<Self> {
+        let num = |t: &str| -> Result<usize> {
+            match t.trim().parse::<usize>() {
+                Ok(n) if n >= 1 => Ok(n),
+                _ => anyhow::bail!("{t:?} is not a step number (steps start at 1)"),
+            }
+        };
+        let mut ranges = vec![];
+        for part in s.split(',').map(str::trim).filter(|p| !p.is_empty()) {
+            let range = match part.split_once('-') {
+                None => (num(part)?, Some(num(part)?)),
+                Some((a, b)) if b.trim().is_empty() => (num(a)?, None),
+                Some((a, b)) => {
+                    let (a, b) = (num(a)?, num(b)?);
+                    if b < a {
+                        anyhow::bail!("step range {part:?} runs backwards");
+                    }
+                    (a, Some(b))
+                }
+            };
+            ranges.push(range);
+        }
+        if ranges.is_empty() {
+            anyhow::bail!("no steps given (use e.g. 3, 2-5 or 4-)");
+        }
+        Ok(Self { ranges })
+    }
+
+    /// Is step `n` (1-based) selected?
+    pub fn contains(&self, n: usize) -> bool {
+        self.ranges.iter().any(|&(a, b)| n >= a && b.is_none_or(|b| n <= b))
+    }
+
+    /// The first selected step.
+    pub fn first(&self) -> usize {
+        self.ranges.iter().map(|r| r.0).min().unwrap_or(1)
+    }
+}
+
+impl std::fmt::Display for Steps {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let parts: Vec<String> = self
+            .ranges
+            .iter()
+            .map(|&(a, b)| match b {
+                Some(b) if b == a => a.to_string(),
+                Some(b) => format!("{a}-{b}"),
+                None => format!("{a}-"),
+            })
+            .collect();
+        f.write_str(&parts.join(","))
+    }
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -166,6 +233,8 @@ pub struct Runner<'a> {
     vars: HashMap<String, Value>,
     out: RunOutcome,
     context: Mode,
+    /// Only these steps, and whether to run the ones before them first.
+    steps: Option<(Steps, bool)>,
 }
 
 /// Map a Selenium IDE locator to a W3C strategy, in a web page.
@@ -351,6 +420,58 @@ impl<'a> Runner<'a> {
             live: None,
             last_frame: std::sync::Mutex::new(None),
             context: Mode::Web,
+            steps: None,
+        }
+    }
+
+    /// Run only `steps`. With `setup`, the steps before the first selected one
+    /// run first (a fresh browser); without it the selected steps start from
+    /// wherever the page is (the microbrowser or your own tab).
+    pub fn with_steps(mut self, steps: Option<Steps>, setup: bool) -> Self {
+        self.steps = steps.map(|s| (s, setup));
+        self
+    }
+
+    /// Start with these stored variables (`store`, `storeText`, ...).
+    pub fn with_vars(mut self, vars: HashMap<String, Value>) -> Self {
+        self.vars = vars;
+        self
+    }
+
+    /// The stored variables now.
+    pub fn vars(&self) -> &HashMap<String, Value> {
+        &self.vars
+    }
+
+    /// Console errors and failed requests seen on the page so far.
+    pub async fn diagnostics(&mut self) -> (Vec<String>, Vec<String>) {
+        self.collect_diagnostics().await;
+        (self.out.console_errors.clone(), self.out.network_failures.clone())
+    }
+
+    /// Run one command on the page as it is, outside a test.
+    pub async fn exec(&mut self, cmd: &SideCommand) -> StepResult {
+        let started = Instant::now();
+        let result = self.step(cmd).await;
+        StepResult {
+            index: 0,
+            command: cmd.command.clone(),
+            target: cmd.target.clone(),
+            value: cmd.value.clone(),
+            ok: result.is_ok(),
+            error: result.err().map(|e| format!("{e:#}")),
+            ms: started.elapsed().as_millis() as u64,
+            setup: false,
+        }
+    }
+
+    /// Run step `index` (0-based)? `Some(true)` as setup, `Some(false)` as selected.
+    fn plan(&self, index: usize) -> Option<bool> {
+        match &self.steps {
+            None => Some(false),
+            Some((s, _)) if s.contains(index + 1) => Some(false),
+            Some((s, true)) if index + 1 < s.first() => Some(true),
+            Some(_) => None,
         }
     }
 
@@ -402,13 +523,21 @@ impl<'a> Runner<'a> {
     }
 
     pub async fn run(mut self, test: &SideTest) -> Result<RunOutcome> {
+        let runnable = |c: &super::side::SideCommand| !c.command.trim().is_empty() && !c.command.starts_with("//");
+        if let Some((steps, _)) = &self.steps {
+            let any = test.commands.iter().enumerate().any(|(i, c)| runnable(c) && steps.contains(i + 1));
+            if !any {
+                let n = test.commands.len();
+                anyhow::bail!("test {:?} has no step {steps} to run (it has steps 1-{n}; comments and blank commands don't run)", test.name);
+            }
+        }
         std::fs::create_dir_all(&self.shots)?;
         self.emit(serde_json::json!({
             "type": "run_start",
             "name": test.name,
             "base_url": self.base_url,
             "steps": test.commands.iter().enumerate()
-                .filter(|(_, c)| !c.command.trim().is_empty() && !c.command.starts_with("//"))
+                .filter(|(i, c)| runnable(c) && self.plan(*i).is_some())
                 .map(|(i, c)| serde_json::json!({"index": i, "command": c.command, "target": c.target, "value": c.value}))
                 .collect::<Vec<_>>(),
         }));
@@ -417,6 +546,7 @@ impl<'a> Runner<'a> {
             if cmd.command.trim().is_empty() || cmd.command.starts_with("//") {
                 continue;
             }
+            let Some(setup) = self.plan(index) else { continue };
             self.emit(serde_json::json!({"type": "step", "index": index, "state": "running"}));
             let started = Instant::now();
             let result = self.step(cmd).await;
@@ -436,8 +566,11 @@ impl<'a> Runner<'a> {
                 target: cmd.target.clone(),
                 value: cmd.value.clone(),
                 ok,
-                error: result.err().map(|e| format!("{e:#}")),
+                error: result.err().map(|e| {
+                    if setup { format!("setup step failed, so the selected steps didn't run: {e:#}") } else { format!("{e:#}") }
+                }),
                 ms,
+                setup,
             });
             if !ok {
                 if self.out.steps.iter().filter(|s| !s.ok).count() == 1 {
@@ -1337,5 +1470,58 @@ mod tests {
         assert!(out.passed, "{:?}", out.first_failure());
         assert_eq!(fallback.bodies("POST", "/element/e1/clear").len(), 1);
         assert_eq!(fallback.bodies("POST", "/element/e1/value"), vec![json!({"text": "hello"})]);
+    }
+
+    #[test]
+    fn parses_step_selections() {
+        let s = Steps::parse("3").unwrap();
+        assert!(s.contains(3) && !s.contains(2) && !s.contains(4));
+        let s = Steps::parse(" 2-4, 7 ,9-").unwrap();
+        assert_eq!(s.first(), 2);
+        assert!([2, 3, 4, 7, 9, 50].iter().all(|&n| s.contains(n)));
+        assert!([1, 5, 6, 8].iter().all(|&n| !s.contains(n)));
+        assert_eq!(s.to_string(), "2-4,7,9-");
+        for bad in ["", "0", "x", "5-2", "-3", "1,,a"] {
+            assert!(Steps::parse(bad).is_err(), "{bad:?}");
+        }
+    }
+
+    async fn run_steps(steps: &str, setup: bool) -> Result<RunOutcome> {
+        let fake = FakeWebDriver::start(|_, _, _| None);
+        let shots = tempfile::tempdir().unwrap();
+        let wd = Session::attach(&fake.url, "s1").unwrap();
+        let test = test_of(&[
+            ("open", "/", ""),
+            ("click", "id=a", ""),
+            ("// a note", "", ""),
+            ("type", "id=b", "x"),
+            ("click", "id=c", ""),
+        ]);
+        Runner::new(&wd, "http://shop.test", Duration::from_millis(300), shots.path())
+            .with_steps(Some(Steps::parse(steps).unwrap()), setup)
+            .run(&test)
+            .await
+    }
+
+    #[tokio::test]
+    async fn runs_only_the_selected_steps_on_a_kept_page() {
+        let out = run_steps("4", false).await.unwrap();
+        let ran: Vec<_> = out.steps.iter().map(|s| (s.index, s.setup)).collect();
+        assert_eq!(ran, [(3, false)]);
+        assert!(out.passed);
+    }
+
+    #[tokio::test]
+    async fn replays_earlier_steps_as_setup_on_a_fresh_browser() {
+        let out = run_steps("4", true).await.unwrap();
+        let ran: Vec<_> = out.steps.iter().map(|s| (s.index, s.setup)).collect();
+        assert_eq!(ran, [(0, true), (1, true), (3, false)], "the comment is skipped, step 5 isn't run");
+    }
+
+    #[tokio::test]
+    async fn a_selection_with_nothing_to_run_is_an_error() {
+        let err = run_steps("3", true).await.unwrap_err().to_string();
+        assert!(err.contains("no step 3"), "{err}");
+        assert!(run_steps("9", false).await.is_err());
     }
 }

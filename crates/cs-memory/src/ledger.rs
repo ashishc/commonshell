@@ -156,6 +156,10 @@ impl Ledger {
 
     /// Store an episode unless its UUID is already known. Returns whether it was new.
     pub fn insert(&self, e: &Episode, origin: Origin, session_id: Option<&str>) -> Result<bool> {
+        // A deleted learning stays deleted, whoever sends it again.
+        if crate::forget::keeps_out(self, e)? {
+            return Ok(false);
+        }
         let n = self.conn.execute(
             "INSERT OR IGNORE INTO episodes (uuid, space, author, created_at, project, json, origin, session_id)
              VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",

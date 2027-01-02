@@ -40,6 +40,9 @@ pub fn dispatch(m: &Manager, name: &str, args: &Value) -> Result<Value> {
             Some(a) => m.create_claude_agent(arg(args, "cwd")?, &a)?,
             None => m.create_agent(arg(args, "cwd")?)?,
         } }),
+        "create_custom" => json!({
+            "session": m.create_custom(arg(args, "cwd")?, &arg::<String>(args, "agent")?)?
+        }),
         "create_engine" => json!({
             "session": m.create_engine(arg(args, "cwd")?, &arg::<String>(args, "engine")?)?
         }),

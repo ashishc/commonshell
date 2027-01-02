@@ -1,0 +1,297 @@
+{
+  "version": "2.0",
+  "name": "Game Studio",
+  "url": "http://127.0.0.1:1420",
+  "tests": [
+    {
+      "name": "STUDIO-1 no games: it opens on Your games",
+      "commands": [
+        {
+          "command": "open",
+          "target": "/",
+          "value": ""
+        },
+        {
+          "command": "setWindowSize",
+          "target": "1400x900",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=tools-menu]",
+          "value": "15000"
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=tools-menu]",
+          "value": ""
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=tools-app-studio]",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=studio]",
+          "value": "10000"
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=studio-new-name]",
+          "value": "10000"
+        },
+        {
+          "command": "assertText",
+          "target": "css=[data-testid=studio] h2",
+          "value": "Your games"
+        },
+        {
+          "command": "assertElementPresent",
+          "target": "xpath=//*[contains(., 'No games yet')]",
+          "value": ""
+        },
+        {
+          "command": "assertElementPresent",
+          "target": "xpath=//button[@role='radio' and contains(., 'Battle-royale island')]",
+          "value": ""
+        }
+      ]
+    },
+    {
+      "name": "STUDIO-2 start a game from a template",
+      "commands": [
+        {
+          "command": "open",
+          "target": "/",
+          "value": ""
+        },
+        {
+          "command": "setWindowSize",
+          "target": "1400x900",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=tools-menu]",
+          "value": "15000"
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=tools-menu]",
+          "value": ""
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=tools-app-studio]",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=studio-new-name]",
+          "value": "10000"
+        },
+        {
+          "command": "type",
+          "target": "css=[data-testid=studio-new-name]",
+          "value": "Steel Yard"
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=studio-start]",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=studio-live]",
+          "value": "15000"
+        },
+        {
+          "command": "assertText",
+          "target": "css=[data-testid=studio-check]",
+          "value": "Game file OK"
+        },
+        {
+          "command": "assertText",
+          "target": "css=[data-testid=studio] h2",
+          "value": "Steel Yard"
+        },
+        {
+          "command": "assertElementPresent",
+          "target": "xpath=//*[@data-testid='studio-live']//p[.='You can keep making your game']",
+          "value": ""
+        },
+        {
+          "command": "assertValue",
+          "target": "id=studio-f-enemies-count",
+          "value": "6"
+        },
+        {
+          "command": "assertValue",
+          "target": "id=studio-f-enemies-speed",
+          "value": "3"
+        }
+      ]
+    },
+    {
+      "name": "STUDIO-3 change a setting by hand",
+      "commands": [
+        {
+          "command": "open",
+          "target": "/",
+          "value": ""
+        },
+        {
+          "command": "setWindowSize",
+          "target": "1400x900",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=tools-menu]",
+          "value": "15000"
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=tools-menu]",
+          "value": ""
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=tools-app-studio]",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "id=studio-f-enemies-count",
+          "value": "15000"
+        },
+        {
+          "command": "executeScript",
+          "target": "const el=document.getElementById('studio-f-enemies-count'); el.focus(); el.select();",
+          "value": ""
+        },
+        {
+          "command": "type",
+          "target": "id=studio-f-enemies-count",
+          "value": "9"
+        },
+        {
+          "command": "sendKeys",
+          "target": "id=studio-f-enemies-count",
+          "value": "${KEY_ENTER}"
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=studio-changes] li",
+          "value": "10000"
+        },
+        {
+          "command": "assertText",
+          "target": "css=[data-testid=studio-changes] li > span > span:first-child",
+          "value": "Enemies · number of enemies 6 → 9"
+        },
+        {
+          "command": "assertValue",
+          "target": "id=studio-f-enemies-count",
+          "value": "9"
+        },
+        {
+          "command": "assertText",
+          "target": "css=[data-testid=studio-changes] li > span > span:nth-child(2)",
+          "value": "You · just now"
+        }
+      ]
+    },
+    {
+      "name": "STUDIO-4 the agent's change is marked, seen and undone",
+      "commands": [
+        {
+          "command": "open",
+          "target": "/",
+          "value": ""
+        },
+        {
+          "command": "setWindowSize",
+          "target": "1400x900",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=tools-menu]",
+          "value": "15000"
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=tools-menu]",
+          "value": ""
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=tools-app-studio]",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=studio-was]",
+          "value": "15000"
+        },
+        {
+          "command": "assertText",
+          "target": "css=[data-testid=studio-was]",
+          "value": "was 3"
+        },
+        {
+          "command": "assertText",
+          "target": "css=[data-testid=studio-marks]",
+          "value": "1 changed by the agent"
+        },
+        {
+          "command": "assertValue",
+          "target": "id=studio-f-enemies-speed",
+          "value": "5"
+        },
+        {
+          "command": "assertText",
+          "target": "css=[data-testid=studio-changes] li > span > span:first-child",
+          "value": "Enemies · run speed 3 → 5"
+        },
+        {
+          "command": "assertText",
+          "target": "css=[data-testid=studio-changes] li > span > span:nth-child(2)",
+          "value": "The agent · just now"
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=studio-seen]",
+          "value": ""
+        },
+        {
+          "command": "waitForElementNotPresent",
+          "target": "css=[data-testid=studio-was]",
+          "value": "10000"
+        },
+        {
+          "command": "assertElementNotPresent",
+          "target": "css=[data-testid=studio-marks]",
+          "value": ""
+        },
+        {
+          "command": "click",
+          "target": "css=[aria-label='Undo: Enemies · run speed']",
+          "value": ""
+        },
+        {
+          "command": "waitForText",
+          "target": "css=[data-testid=studio-changes] li > span > span:first-child",
+          "value": "Enemies · run speed 5 → 3"
+        },
+        {
+          "command": "assertValue",
+          "target": "id=studio-f-enemies-speed",
+          "value": "3"
+        }
+      ]
+    }
+  ]
+}

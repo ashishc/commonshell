@@ -74,9 +74,10 @@ pub const PHONE_COMMANDS: &[&str] = &[
     "interrupt",
     "reopen",
     "create",
-    // The desktop's New ▾ choices: a Commonshell agent, its own worktree, or
-    // another coding agent (Kiro, OpenCode), in a folder on the Mac, like `create`.
+    // The desktop's New ▾ choices: a Commonshell agent, its own worktree,
+    // another coding agent, or a custom agent, in a folder on the Mac, like `create`.
     "create_agent",
+    "create_custom",
     "create_worktree",
     "create_engine",
     "engines",

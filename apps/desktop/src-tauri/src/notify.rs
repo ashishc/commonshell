@@ -138,7 +138,7 @@ impl Notifier {
             }
             last.insert(info.id.clone(), (now, body.clone()));
         }
-        let focused = tauri::Manager::get_webview_window(&self.app, "main")
+        let focused = tauri::Manager::get_window(&self.app, "main")
             .and_then(|w| w.is_focused().ok())
             .unwrap_or(false);
         let event = SessionEvent::Notify {

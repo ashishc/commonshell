@@ -3,7 +3,7 @@ name: cs-appium-testing
 description: Use when testing a native Android or iOS app, or the mobile web on a real phone, emulator or iOS Simulator, with Commonshell's .side runner through Appium (UiAutomator2 or XCUITest), including setup checks, native locators, swipes, the back button, the keyboard and mobile scripts.
 metadata:
   managed-by: commonshell
-  version: "2"
+  version: "3"
 ---
 
 # Phone testing with Appium
@@ -26,7 +26,14 @@ emulator or `xcrun simctl boot <udid>`, start Appium on 127.0.0.1 only).
 
 ## Read the element tree first
 
-Locators must be real, not guessed. Android: `adb exec-out uiautomator dump /dev/tty`.
+Locators must be real, not guessed. Android, cheapest: `cs page --target android --appium
+$APPIUM` prints the screen as text lines, one per row, button, field or text, each with a
+locator that finds only it (`item "Display & touch · Dark theme…" → xpath=//*[@text='Display & touch']`,
+switch states as `[x]`/`[ ]`). `cs page find "dark theme" --target android` gives just the best
+matches, and `cs page --changes --target android` after a step only what changed (MCP:
+`page_snapshot` / `page_find` with `target: "android"`). It uses the open session it made
+before, else starts one that attaches to the app on screen without resetting it.
+Raw tree: `adb exec-out uiautomator dump /dev/tty`.
 Either platform: `curl $APPIUM/session/<id>/source` while a session is open (Appium
 Inspector shows the same tree). Use the names, ids and types you see there.
 

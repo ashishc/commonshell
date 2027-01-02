@@ -13,6 +13,9 @@ use crate::planner;
 use crate::store::{GoalContext, NewTask, Store};
 
 pub async fn dispatch(store: &mut Store, router: &Router, name: &str, args: &Value) -> Result<Value> {
+    if let Some(r) = crate::studio::dispatch(name, args).await {
+        return r;
+    }
     let empty = Map::new();
     let a = args.as_object().unwrap_or(&empty);
     Ok(match name {

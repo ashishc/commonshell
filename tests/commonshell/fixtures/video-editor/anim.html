@@ -1,0 +1,10 @@
+<!doctype html>
+<html><head><title>Animated page</title>
+<style>
+body{margin:0;background:#101820;color:#fff;font:700 96px system-ui,sans-serif;display:flex;flex-direction:column;align-items:center;justify-content:center;height:100vh;gap:40px}
+.bar{width:900px;height:40px;background:#e8b84b;transform-origin:left;animation:grow 2s ease-out 0.5s both}
+.t{animation:fade 1s ease-out both}.t2{animation:fade 1s ease-out 1.5s both;font-size:56px;color:#9fd}
+@keyframes grow{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+@keyframes fade{from{opacity:0;transform:translateY(60px)}to{opacity:1;transform:none}}
+</style></head><body><div class="t">Hello</div><div class="bar"></div><div class="t2">animated in CSS</div>
+<script>document.body.style.background="red"</script></body></html>

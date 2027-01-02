@@ -1,14 +1,14 @@
 import { Clock, GitBranch, Sparkles, Terminal } from "lucide-react";
 import { useEffect, useState } from "react";
 import { prettyPath } from "../format";
-import { sessions, type EngineInfo, type SessionInfo } from "../sessions";
+import { CUSTOM_AGENT_CLIS, sessions, type CustomAgent, type EngineInfo, type SessionInfo } from "../sessions";
 import { Field, Sheet, phoneInput } from "./PhoneUi";
 
 // The desktop's New ▾ menu on the phone: a folder on the Mac, then how to
 // start there (a Commonshell agent, its own worktree, another coding agent),
 // or a scheduled session. An empty folder means Settings → Default folder.
 
-export type NewKind = { kind: "agent" | "worktree" } | { kind: "engine"; engine: string };
+export type NewKind = { kind: "agent" | "worktree" } | { kind: "engine"; engine: string } | { kind: "custom"; agent: string };
 
 export function PhoneNewSession(props: {
   open: SessionInfo[];
@@ -19,12 +19,18 @@ export function PhoneNewSession(props: {
   const [cwd, setCwd] = useState("");
   const [folders, setFolders] = useState<string[]>(() => unique(props.open.map((s) => s.cwd)));
   const [engines, setEngines] = useState<EngineInfo[] | null>(null);
+  // The custom agents made in the Mac's New menu (Settings).
+  const [custom, setCustom] = useState<CustomAgent[]>([]);
 
   useEffect(() => {
     sessions
       .engines()
       .then(setEngines)
       .catch(() => setEngines([]));
+    sessions
+      .list()
+      .then((r) => setCustom(r.settings.custom_agents ?? []))
+      .catch(() => {});
     sessions
       .history()
       .then((h) => setFolders((f) => unique([...f, ...h.map((e) => e.cwd)])))
@@ -87,6 +93,22 @@ export function PhoneNewSession(props: {
           />
           <Choice testid="phone-new-schedule" icon={<Clock size={18} />} title="Scheduled session…" detail="Run later, or on a repeat" onClick={props.onSchedule} />
         </div>
+
+        {custom.length > 0 && (
+          <div data-testid="phone-new-custom" className="flex flex-col gap-1">
+            <h3 className="px-1 text-[length:calc(11px*var(--cs-text,1))] font-semibold tracking-[0.08em] text-subtle uppercase">Custom agents</h3>
+            {custom.map((a) => (
+              <Choice
+                key={a.id}
+                testid={`phone-new-custom-${a.id}`}
+                icon={<Sparkles size={18} />}
+                title={a.name}
+                detail={CUSTOM_AGENT_CLIS.find((c) => c.id === a.cli)?.label ?? a.cli}
+                onClick={() => start({ kind: "custom", agent: a.id })}
+              />
+            ))}
+          </div>
+        )}
 
         <div className="flex flex-col gap-1">
           <h3 className="px-1 text-[length:calc(11px*var(--cs-text,1))] font-semibold tracking-[0.08em] text-subtle uppercase">Other agents</h3>

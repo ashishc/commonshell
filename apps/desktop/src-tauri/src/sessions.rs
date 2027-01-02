@@ -91,7 +91,8 @@ pub fn background(app: &tauri::App) -> tauri::Result<()> {
 }
 
 pub fn show_main(app: &AppHandle) {
-    if let Some(w) = tauri::Manager::get_webview_window(app, "main") {
+    // get_window: a plugin panel makes "main" a window of two webviews (get_webview_window: none).
+    if let Some(w) = tauri::Manager::get_window(app, "main") {
         let _ = w.show();
         let _ = w.unminimize();
         let _ = w.set_focus();

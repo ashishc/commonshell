@@ -88,6 +88,21 @@ const procedures = [
     level: 2,
     created_at: "2026-11-10T10:00:00Z",
   },
+  // Long, unbroken commands, as agents in a worktree really run them: they must wrap inside the card.
+  {
+    text: "In this project, run the memory tests with cargo on the PATH.",
+    request: "Run the cs-memory tests in the agent worktree and fix what fails.",
+    failed: "cd /Users/someone/.commonshell/agents/work/9e88f096e979c6d7ae50d7db/commonshell && cargo test -p cs-memory -p cs-core -p commonshell-desktop --locked",
+    error: "zsh:1: command not found: cargo (/Users/someone/.commonshell/agents/work/9e88f096e979c6d7ae50d7db/commonshell/target/debug/build/cs-memory-0f3c9a1e2b4d5c6e/out)",
+    steps: [
+      'export PATH="$HOME/.cargo/bin:$PATH" && cd /Users/someone/.commonshell/agents/work/9e88f096e979c6d7ae50d7db/commonshell && cargo test -p cs-memory -p cs-core -p commonshell-desktop --locked',
+    ],
+    verify: "CARGO_TARGET_DIR=/Users/someone/code/commonshell/target/shared-between-worktrees-to-save-disk cargo test -p cs-memory --locked",
+    project: "commonshell",
+    uses: 5,
+    level: 2,
+    created_at: "2026-12-09T10:00:00Z",
+  },
 ];
 
 const corrections = [
@@ -283,6 +298,8 @@ function historySearch(query: string, limit: number) {
   return { hits, scanned: pastChats.length, truncated: false, ms: 3 };
 }
 
+const pluginState = { installed: false };
+
 export const mocks: Record<string, (payload?: unknown) => unknown> = {
   history: () => ({ entries: [
     { id: "a", title: "Orders API", cwd: "/Users/me/code/orders", preview: "Fix the failing test", open: true, shell: false, status: "busy", last_active: null },
@@ -369,5 +386,53 @@ export const mocks: Record<string, (payload?: unknown) => unknown> = {
     const { name, value } = p as { name: "research_reuse" | "summary_model"; value: string };
     settings[name] = { ...settings[name], value };
     return settings;
+  },
+  // Plugins (Tools → Plugins…): the catalog's Video Editor, not installed until the test installs it.
+  plugins_list: () => [
+    {
+      id: "commonshell-video-editor",
+      name: "Video Editor",
+      version: "0.1.0",
+      description: "Make a demo video from scenes: images and video clips, with narration you record.",
+      installed: pluginState.installed ? "0.1.0" : null,
+      inCatalog: true,
+      update: false,
+    },
+  ],
+  plugin_install: () => {
+    pluginState.installed = true;
+    return null;
+  },
+  plugin_remove: () => {
+    pluginState.installed = false;
+    return null;
+  },
+  plugin_open: (p) => {
+    (window as unknown as { __opened?: string[] }).__opened?.push(`plugin:${(p as { id: string }).id}`);
+    return null;
+  },
+  // The panel in the main window: what was asked, for the tests to read.
+  plugin_embed: (p) => {
+    const a = p as { id: string; bounds: { x: number; y: number; width: number; height: number }; take: boolean };
+    const w = window as unknown as { __embeds?: string[]; __pluginWindow?: boolean };
+    (w.__embeds ??= []).push(`embed:${a.id}:${Math.round(a.bounds.width)}x${Math.round(a.bounds.height)}${a.take ? ":take" : ""}`);
+    if (w.__pluginWindow && !a.take) return "window";
+    w.__pluginWindow = false;
+    return "panel";
+  },
+  plugin_embed_hide: (p) => {
+    const w = window as unknown as { __embeds?: string[] };
+    (w.__embeds ??= []).push(`hide:${(p as { id: string }).id}`);
+    return null;
+  },
+  plugin_theme: (p) => {
+    const w = window as unknown as { __embeds?: string[] };
+    (w.__embeds ??= []).push(`theme:${(p as { theme: string }).theme}`);
+    return null;
+  },
+  plugin_embed_close: (p) => {
+    const w = window as unknown as { __embeds?: string[] };
+    (w.__embeds ??= []).push(`close:${(p as { id: string }).id}`);
+    return null;
   },
 };

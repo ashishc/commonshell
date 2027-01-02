@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Phone app harness</title>
     <script>
+      const STUDIO_GAME = {"about": "Arena shooter: a walled square with cover, rifle and pistol, waves of enemies.", "changes": [{"at": "2026-12-14T14:31:00Z", "by": "agent", "path": ["enemies", "speed"], "from": 3.0, "to": 5.0}, {"at": "2026-12-14T14:20:00Z", "by": "you", "path": ["enemies", "count"], "from": 6, "to": 9}], "check": {"message": "ok: Steel Yard · 8 boxes · 0 models · 2 weapons · 9 enemies · wrote .gs/spec.json", "ok": true}, "dir": "/Users/me/Games/Steel Yard", "id": "Steel Yard", "marks": [{"path": ["enemies", "speed"], "was": 3.0}], "name": "Steel Yard", "spec": {"enemies": {"count": 9, "health": 60, "spawn": [[-20, -20], [20, -20], [0, -25]], "speed": 5.0, "win": 30}, "look": "auto", "name": "Steel Yard", "player": {"at": [0, 0, 24], "health": 100, "speed": 6.0}, "weapon": [{"auto": true, "damage": 25, "mag": 30, "name": "Rifle", "rate": 8.0}, {"auto": false, "damage": 35, "mag": 12, "name": "Pistol", "rate": 3.0, "spread": 0.3}], "world": {"box": [{"at": [0, 0, -30], "color": "#8a9096", "size": [60, 4, 1]}, {"at": [0, 0, 30], "color": "#8a9096", "size": [60, 4, 1]}, {"at": [-30, 0, 0], "color": "#8a9096", "size": [1, 4, 60]}, {"at": [30, 0, 0], "color": "#8a9096", "size": [1, 4, 60]}, {"at": [0, 0, -8], "color": "#9aa0a6", "size": [8, 1.2, 1]}, {"at": [-12, 0, 4], "color": "#9aa0a6", "size": [1, 2, 6]}, {"at": [12, 0, 4], "color": "#9aa0a6", "size": [1, 2, 6]}, {"at": [0, 0, 12], "color": "#b0a48a", "size": [3, 3, 3], "turn": 30}], "ground": "#6f7377", "size": [60, 60], "time": 15.5}}, "unreal": {"project": null}};
       // Test-only: stand in for Tauri IPC with a phone paired to one Mac, so
       // the real phone app runs in a browser. window.fake drives it:
       //   fake.emit(event, payload)   an event from Rust ("phone", "session")
@@ -156,6 +157,7 @@
           mode: "chat", theme: "light", default_cwd: null, claude_path: null, model: null, permission_mode: null,
           auto_titles: true, keep_awake: false, open_at_login: false, permissions: "balanced", phone_web_url: null,
           agent: null, app_url: null, app_start: null,
+          custom_agents: [{ id: "rev", name: "Reviewer", cli: "claude", prompt: "Review-only: never edit files." }],
         },
         emit(event, payload) {
           for (const l of listeners) if (l.event === event) callbacks.get(l.handler)?.({ event, id: l.id, payload });
@@ -212,6 +214,13 @@
             fake.opened.push(args.url);
             return null;
           }
+          // Game Studio: one game, with a change by the agent still marked. Calls are kept in fake.studioCalls.
+          if (cmd === "api" && String(args.name).startsWith("studio_")) {
+            (fake.studioCalls ??= []).push(args);
+            if (args.name === "studio_games")
+              return { root: "/Users/me/Games", games: [{ id: "Steel Yard", name: "Steel Yard", about: "Arena shooter: a walled square with cover.", changed: Math.floor(Date.now() / 1000) - 7200 }] };
+            return structuredClone(STUDIO_GAME);
+          }
           // Projects (api goals) answer after ?projectsDelay= ms; fake.goalsCalls counts them.
           if (cmd === "api" && args.name === "goals") {
             fake.goalsCalls = (fake.goalsCalls ?? 0) + 1;
@@ -262,6 +271,7 @@
               return { agents: [] };
             case "create_agent":
             case "create_worktree":
+            case "create_custom":
             case "create_engine": {
               const a = args.args ?? {};
               fake.createCalls.push({ name, args: structuredClone(a) });
