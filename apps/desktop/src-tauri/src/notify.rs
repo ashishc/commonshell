@@ -123,6 +123,24 @@ impl Notifier {
         Ok(())
     }
 
+    /// CSPA has something for the person: a card to answer, or a project that
+    /// is finished. It decides when, and whether the Mac, the phone or both.
+    pub fn assistant(&self, note: &cs_assistant::engine::Note) {
+        let event = SessionEvent::Notify {
+            id: String::new(),
+            title: note.title.clone(),
+            body: shorten(&note.body),
+            reason: "assistant".into(),
+            at_mac: !note.phone,
+            card: Some(note.card.clone().unwrap_or_else(|| note.project.clone())),
+        };
+        let _ = self.app.emit("session", &event);
+        let _ = self.events.send(event);
+        if note.mac {
+            let _ = self.app.notification().builder().title(&note.title).body(shorten(&note.body)).show();
+        }
+    }
+
     /// Whether it was sent. A session blocked on a question always is (unless
     /// it is the same question again); requests are also kept `BURST` apart.
     fn send(&self, info: &SessionInfo, title: &str, body: &str, reason: &str) -> bool {
@@ -147,6 +165,7 @@ impl Notifier {
             body: body.clone(),
             reason: reason.to_string(),
             at_mac: focused,
+            card: None,
         };
         let _ = self.app.emit("session", &event);
         let _ = self.events.send(event); // the paired phones, if any are connected

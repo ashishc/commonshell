@@ -34,7 +34,7 @@ export interface PwaEvents {
   pair_succeeded: NoProps;
   pair_failed: NoProps;
   /** A bottom tab, or an app opened from Apps (the old tabs keep their names). */
-  tab_viewed: { tab: "session" | "projects" | "browser" | "apps" | "schedule" | "memory" | "team" | "files" | "usage" | "settings" };
+  tab_viewed: { tab: "session" | "assistant" | "projects" | "browser" | "apps" | "schedule" | "memory" | "team" | "files" | "usage" | "settings" };
   message_sent: NoProps;
 }
 

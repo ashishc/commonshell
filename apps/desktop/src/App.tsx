@@ -25,11 +25,13 @@ import { NoAgentBanner } from "./components/NoAgentBanner";
 const loadFiles = () => import("./components/FilesPanel");
 const loadSettings = () => import("./components/SettingsPanel");
 const loadProjects = () => import("./components/ProjectsPanel");
+const loadAssistant = () => import("./components/AssistantPanel");
 const loadTasks = () => import("./components/TasksApp");
 const loadPhone = () => import("./components/PhoneApp");
 const FilesPanel = lazy(() => loadFiles().then((m) => ({ default: m.FilesPanel })));
 const SettingsPanel = lazy(() => loadSettings().then((m) => ({ default: m.SettingsPanel })));
 const ProjectsPanel = lazy(() => loadProjects().then((m) => ({ default: m.ProjectsPanel })));
+const AssistantPanel = lazy(() => loadAssistant().then((m) => ({ default: m.AssistantPanel })));
 const TasksApp = lazy(() => loadTasks().then((m) => ({ default: m.TasksApp })));
 const PhoneApp = lazy(() => loadPhone().then((m) => ({ default: m.PhoneApp })));
 // The terminal (xterm) is only needed by terminal tabs; chat-mode windows never load it.
@@ -66,7 +68,7 @@ export default function App(): React.JSX.Element {
   );
 }
 
-type View = "session" | "settings" | "tasks" | "projects";
+type View = "session" | "assistant" | "settings" | "tasks" | "projects";
 
 const isPhone = /Android|iPhone|iPad/i.test(navigator.userAgent);
 
@@ -581,6 +583,13 @@ function SessionsShell(): React.JSX.Element {
           </div>
         )}
 
+        {view === "assistant" && (
+          <div className="absolute inset-0 overflow-hidden">
+            <Suspense fallback={null}>
+              <AssistantPanel onSession={select} />
+            </Suspense>
+          </div>
+        )}
         {view === "projects" && (
           <div className="cs-no-scrollbar absolute inset-0 overflow-y-auto bg-canvas">
             <Suspense fallback={null}>

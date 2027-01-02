@@ -23,6 +23,12 @@ if ("serviceWorker" in navigator) {
 }
 watchForUpdates();
 
+// A notification tapped while the app is open only changes the address: start
+// again there, so it opens what was tapped.
+window.addEventListener("hashchange", () => {
+  if (/^#(session|assistant)=/.test(location.hash)) location.reload();
+});
+
 async function start(): Promise<void> {
   const installed = window.matchMedia("(display-mode: standalone)").matches || (navigator as { standalone?: boolean }).standalone === true;
   track("pwa_opened", { display: installed ? "installed" : "browser" });
@@ -37,9 +43,19 @@ async function start(): Promise<void> {
       /* storage unavailable */
     }
   }
+  // Or the assistant, on its card.
+  const card = hash.get("assistant");
+  if (card) {
+    try {
+      localStorage.setItem("cs.assistant.card", card);
+      localStorage.setItem("cs.phone.tab", "assistant");
+    } catch {
+      /* storage unavailable */
+    }
+  }
   // A pairing link (the Mac's code, opened from the phone's camera).
   const code = hash.get("pair");
-  if (session || code) history.replaceState(null, "", location.pathname);
+  if (session || card || code) history.replaceState(null, "", location.pathname);
   // iPhone keeps a home-screen app's storage apart from Safari's, so pairing
   // Safari here would use up the code the home-screen app needs. Keep the code
   // for the pair screen, which offers to copy it or pair in Safari.

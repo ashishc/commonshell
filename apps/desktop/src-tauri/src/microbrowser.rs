@@ -69,6 +69,14 @@ pub fn start(app: &tauri::App, feed: Arc<LiveFeed>) -> Result<()> {
                             }
                             continue;
                         }
+                        // A CSPA worker: its gate hook, or `project_report`.
+                        if event["type"] == "gate" || event["type"] == "project_report" {
+                            let answer = crate::assistant::from_worker(&handle, &event);
+                            if let Some(w) = reply.as_mut() {
+                                let _ = writeln!(w, "{answer}");
+                            }
+                            continue;
+                        }
                         // A second copy of the app was opened: show this one instead.
                         if event["type"] == "show" {
                             crate::sessions::show_main(&handle);

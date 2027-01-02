@@ -1487,6 +1487,7 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "chrono",
+ "cs-assistant",
  "cs-cli",
  "cs-core",
  "cs-library",

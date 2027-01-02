@@ -31,6 +31,8 @@ export interface SessionInfo {
   cli_agent?: { engine: "claude" | "kiro" | "antigravity" };
   /** The custom command id this tab runs (`settings.custom_commands`). */
   custom_command?: string;
+  /** A CSPA worker: it runs on its own, behind the approval check. */
+  gated?: boolean;
   /** Monotonic per-session revision bumped on status/prompt/title changes. */
   rev?: number;
 }
@@ -224,7 +226,7 @@ export type SessionEvent =
   | { type: "status"; id: string; status: SessionStatus; mode: Mode; rev?: number }
   | { type: "prompt"; id: string; prompt: TerminalPrompt | null; rev?: number }
   /** Shown as a system notification by the app (src-tauri/src/notify.rs, phone.rs). */
-  | { type: "notify"; id: string; title: string; body: string; reason: "waiting" | "asked"; at_mac: boolean }
+  | { type: "notify"; id: string; title: string; body: string; reason: "waiting" | "asked" | "assistant"; at_mac: boolean; card?: string }
   /** Someone changed files in the session folder (here or on a phone). */
   | { type: "files"; id: string };
 

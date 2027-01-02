@@ -4,7 +4,8 @@
 //   change) are served from the cache, and the page itself from the network
 //   when it can be reached, else from the cache.
 // - Web push from the Mac shows a notification, unless the app is on screen
-//   (it shows the session already). Tapping one opens its session.
+//   (it shows the session already). Tapping one opens its session, or the
+//   assistant on its card.
 
 // v2: v1 could hold the page under an asset's name (see below).
 // v3: drops the cached page that loaded the analytics script.
@@ -72,8 +73,8 @@ self.addEventListener("push", (event) => {
         body: data.body || "",
         icon: "/icon-192.png",
         badge: "/icon-192.png",
-        tag: data.id ? `session-${data.id}` : undefined,
-        data: { id: data.id || null },
+        tag: data.card ? `card-${data.card}` : data.id ? `session-${data.id}` : undefined,
+        data: { id: data.id || null, card: data.card || null },
       });
     }),
   );
@@ -81,12 +82,12 @@ self.addEventListener("push", (event) => {
 
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
-  const id = event.notification.data && event.notification.data.id;
-  const target = id ? `/#session=${encodeURIComponent(id)}` : "/";
+  const { id, card } = event.notification.data || {};
+  const target = card ? `/#assistant=${encodeURIComponent(card)}` : id ? `/#session=${encodeURIComponent(id)}` : "/";
   event.waitUntil(
     self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((windows) => {
       const open = windows[0];
-      if (open) return open.focus().then((w) => (id ? w.navigate(target) : w));
+      if (open) return open.focus().then((w) => (target !== "/" ? w.navigate(target) : w));
       return self.clients.openWindow(target);
     }),
   );

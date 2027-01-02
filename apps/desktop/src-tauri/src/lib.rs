@@ -17,6 +17,8 @@ use serde_json::Value;
 use tauri::Manager;
 use tokio::sync::Mutex;
 
+#[cfg(desktop)]
+mod assistant;
 #[cfg(all(desktop, dev))]
 mod devui;
 #[cfg(desktop)]
@@ -272,6 +274,13 @@ pub fn run() {
                 memory::spawn_upkeep();
                 telemetry::spawn();
                 schedule::spawn(manager.clone());
+                // Before the socket: its workers ask there.
+                match assistant::init(app.handle(), &manager) {
+                    Ok(desk) => {
+                        app.manage(desk);
+                    }
+                    Err(e) => eprintln!("the assistant is off: {e:#}"),
+                }
                 // Browser Link's "This computer": agents here reach Chrome through it.
                 let relay = local_relay::addr(local_relay::URL).expect("a local URL");
                 tauri::async_runtime::spawn(local_relay::keep(relay, Duration::from_secs(5)));
@@ -300,6 +309,8 @@ pub fn run() {
                     #[cfg(desktop)]
                     let phone_scheduling = schedule::remote(manager.clone());
                     #[cfg(desktop)]
+                    let phone_assistant = assistant::remote(app_handle.clone());
+                    #[cfg(desktop)]
                     let phone_projects = projects_remote(app_handle.clone());
                     #[cfg(desktop)]
                     let node = Node::start_with(store, &dir, &cfg, move |router, trust| {
@@ -315,6 +326,7 @@ pub fn run() {
                             .with_memory(std::sync::Arc::new(memory::remote))
                             .with_team(team_remote(phone_teams.clone(), router.endpoint().clone()))
                             .with_scheduling(phone_scheduling.clone())
+                            .with_assistant(phone_assistant.clone())
                             .with_projects(phone_projects.clone())
                             .with_remote_browsers(remote_browsers.clone());
                         if let Some(push) = push {
@@ -404,6 +416,7 @@ fn handlers() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static {
         memory::memory_set,
         memory::agent_features,
         memory::agent_set_feature,
+        assistant::assistant,
         schedule::schedule_settings,
         schedule::schedule_settings_save,
         schedule::schedule_list,

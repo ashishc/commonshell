@@ -42,7 +42,7 @@ pub use client::RemoteClient;
 #[cfg(feature = "server")]
 pub use push::Push;
 #[cfg(feature = "server")]
-pub use server::{History, LiveFeed, Projects, Scheduling, SessionServer, Team};
+pub use server::{Assistant, History, LiveFeed, Projects, Scheduling, SessionServer, Team};
 
 pub const ALPN_SESSION: &[u8] = b"commonshell/session/1";
 /// AI agents handing this Mac tasks (see `AgentServer`); new, so no old name.
@@ -106,6 +106,9 @@ pub const PHONE_COMMANDS: &[&str] = &[
     "teams",
     // Scheduled sessions (answered by the desktop, see `SessionServer::with_scheduling`).
     "schedule",
+    // CSPA: its projects and chat, and answering its cards, approvals included
+    // (answered by the desktop, see `SessionServer::with_assistant`).
+    "assistant",
     // Projects: goals and their tasks (answered by the desktop, see `SessionServer::with_projects`).
     "projects",
     // Learning memory: what the agents learned, token use, and the memory

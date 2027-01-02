@@ -283,11 +283,15 @@ pub enum SessionEvent {
         id: String,
         title: String,
         body: String,
-        /// `waiting` (a question or permission prompt) or `asked`.
+        /// `waiting` (a question or permission prompt), `asked` or `assistant`.
         reason: String,
         /// Commonshell was the focused window on the Mac, so the person is
         /// there and has seen it: phones stay quiet.
         at_mac: bool,
+        /// From CSPA (`reason` is `assistant`, no session): the card or the
+        /// project to open.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        card: Option<String>,
     },
     /// Files in the session folder were changed by a person, here or on a
     /// phone (saved, created, renamed, deleted, uploaded): views reload.
@@ -722,6 +726,13 @@ impl Manager {
             bail!("no agent named");
         }
         self.create_with(cwd, true, false, None, None, Some(agent.to_string()), None)
+    }
+
+    /// The folders of closed sessions, latest first (a worktree's repo, not itself).
+    pub fn recent_folders(&self) -> Vec<String> {
+        let inner = self.lock();
+        let own = inner.recent.iter().filter(|r| !r.gated);
+        own.map(|r| r.worktree.as_ref().map_or_else(|| r.cwd.clone(), |w| w.repo.clone())).collect()
     }
 
     /// The folder a new tab opens in: the one asked for, else the default

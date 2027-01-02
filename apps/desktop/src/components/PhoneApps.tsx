@@ -15,6 +15,7 @@ const FilesPanel = lazy(() => import("./FilesPanel").then((m) => ({ default: m.F
 const PhoneMemory = lazy(() => import("./PhoneMemory").then((m) => ({ default: m.PhoneMemory })));
 const PhoneTeam = lazy(() => import("./PhoneTeam").then((m) => ({ default: m.PhoneTeam })));
 const PhoneSchedule = lazy(() => import("./PhoneSchedule").then((m) => ({ default: m.PhoneSchedule })));
+const AssistantPanel = lazy(() => import("./AssistantPanel").then((m) => ({ default: m.AssistantPanel })));
 const ProjectsPanel = lazy(() => import("./ProjectsPanel").then((m) => ({ default: m.ProjectsPanel })));
 const SettingsPanel = lazy(() => import("./SettingsPanel").then((m) => ({ default: m.SettingsPanel })));
 
@@ -22,10 +23,19 @@ interface Ctx {
   macName: string;
   active: SessionInfo | null;
   open: (id: AppId) => void;
+  /** Show a session in the Sessions tab. */
+  onSession?: (id: string) => void;
 }
 
 /** How each app opens on the phone. `full` screens bring their own title. */
 const SCREENS: Record<AppId, { full?: boolean; render: (c: Ctx) => React.ReactNode }> = {
+  assistant: {
+    render: (c) => (
+      <div className="absolute inset-0">
+        <AssistantPanel phone onSession={c.onSession} />
+      </div>
+    ),
+  },
   projects: { render: () => <ProjectsPanel phone /> },
   schedule: { full: true, render: (c) => <PhoneSchedule onOpenSettings={() => c.open("settings")} /> },
   memory: { full: true, render: () => <PhoneMemory /> },
@@ -70,7 +80,7 @@ export function AppsHome(props: { onOpen: (id: AppId) => void }): React.JSX.Elem
 }
 
 /** One app, full screen. Screens without a title of their own get one here. */
-export function AppScreen(props: { id: AppId; macName: string; active: SessionInfo | null; onBack: () => void; onOpen: (id: AppId) => void }): React.JSX.Element {
+export function AppScreen(props: { id: AppId; macName: string; active: SessionInfo | null; onBack: () => void; onOpen: (id: AppId) => void; onSession?: (id: string) => void }): React.JSX.Element {
   const s = SCREENS[props.id];
   const info = app(props.id);
   // Usage opens Memory on its token view.
@@ -106,7 +116,7 @@ export function AppScreen(props: { id: AppId; macName: string; active: SessionIn
               </div>
             }
           >
-            {s.render({ macName: props.macName, active: props.active, open: props.onOpen })}
+            {s.render({ macName: props.macName, active: props.active, open: props.onOpen, onSession: props.onSession })}
           </Suspense>
         </ErrorBoundary>
       </div>

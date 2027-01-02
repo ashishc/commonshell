@@ -27,6 +27,7 @@ pub struct SessionServer {
     memory: Option<Memory>,
     team: Option<Team>,
     scheduling: Option<Scheduling>,
+    assistant: Option<Assistant>,
     projects: Option<Projects>,
     push: Option<Arc<crate::Push>>,
     browsers: Option<Arc<crate::RemoteBrowsers>>,
@@ -43,6 +44,10 @@ pub type Team = Arc<
 pub type Scheduling = Arc<
     dyn Fn(&str, &Value) -> Pin<Box<dyn Future<Output = Result<Value>> + Send>> + Send + Sync,
 >;
+
+/// Answers the phone's CSPA calls (`assistant`): `(command, payload)` in, the
+/// reply out. Answering a card here is the person's approval.
+pub type Assistant = Scheduling;
 
 /// Answers the phone's project calls (`projects`): `(command, payload)` in, the
 /// reply out. The desktop answers from its goals and tasks, and checks each call
@@ -150,6 +155,7 @@ impl SessionServer {
             memory: None,
             team: None,
             scheduling: None,
+            assistant: None,
             projects: None,
             push: None,
             browsers: None,
@@ -165,6 +171,12 @@ impl SessionServer {
     /// Answer the phone's learning-memory calls with `memory`.
     pub fn with_memory(mut self, memory: Memory) -> Self {
         self.memory = Some(memory);
+        self
+    }
+
+    /// Answer the phone's CSPA calls with `assistant`.
+    pub fn with_assistant(mut self, assistant: Assistant) -> Self {
+        self.assistant = Some(assistant);
         self
     }
 
@@ -412,6 +424,10 @@ impl SessionServer {
                 "microbrowser_replay" => Ok(json!({ "events": feed.replay() })),
                 _ => history(name, args).await,
             };
+        }
+        if name == "assistant" {
+            let assistant = self.assistant.clone().ok_or_else(|| anyhow!("the assistant is off on this desktop"))?;
+            return assistant(args["name"].as_str().unwrap_or_default(), &args["args"]).await;
         }
         if name == "schedule" {
             let scheduling = self.scheduling.clone().ok_or_else(|| anyhow!("scheduled sessions are off on this desktop"))?;
