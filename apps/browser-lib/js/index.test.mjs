@@ -6,7 +6,7 @@ import fs from "node:fs";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
-import { connect } from "../js/index.mjs";
+import { connect } from "./index.mjs";
 
 const LIB = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -33,18 +33,6 @@ test("the process answers each JSON line, errors included", async () => {
   assert.match(r[1].error, /unknown method/);
   assert.equal(r[2].error, "not JSON");
   assert.match(r[3].error, /csb1\./);
-});
-
-test("the Python package reports a bad code", async () => {
-  const py = `import sys\nsys.path.insert(0, ${JSON.stringify(path.join(LIB, "python/src"))})\nfrom commonshell_browser import BrowserLink, BrowserLinkError\ntry:\n    BrowserLink("x")\nexcept BrowserLinkError as e:\n    print("ERR", e)\n`;
-  const out = await new Promise((resolve, reject) => {
-    const p = spawn("python3", ["-c", py], { stdio: ["ignore", "pipe", "inherit"] });
-    let s = "";
-    p.stdout.on("data", (b) => { s += b; });
-    p.on("error", reject);
-    p.on("close", () => resolve(s));
-  });
-  assert.match(out, /^ERR .*csb1\./);
 });
 
 test("the extension's copy of the client is this one (scripts/build.sh refreshes it)", () => {

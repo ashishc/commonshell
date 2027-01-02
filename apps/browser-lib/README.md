@@ -113,7 +113,9 @@ per line on stdout, so any language can use it. Methods: `connect {code, name?}`
 
 ```sh
 sh scripts/build.sh                 # copies the wasm into js/ and python/
-node --test tests/*.test.mjs        # unit tests
+node --test js/*.test.mjs           # unit tests
+python3 python/src/commonshell_browser/__init__.test.py
+sh scripts/build.test.sh
 (cd python && python3 -m build)     # the wheel, with the JS client inside
 ```
 

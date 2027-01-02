@@ -16,3 +16,4 @@ classifiers = ["Programming Language :: Python :: 3", "Topic :: Software Develop
 packages = ["src/commonshell_browser"]
 # _node/ (the JavaScript client and its wasm) is put there by ../scripts/build.sh
 artifacts = ["src/commonshell_browser/_node/**"]
+exclude = ["*.test.py"]
