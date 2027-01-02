@@ -2042,7 +2042,7 @@ impl Manager {
                 .sessions
                 .iter_mut()
                 .filter_map(|s| {
-                    s.generation += 1;
+                    s.generation = next_run();
                     s.proc.take()
                 })
                 .collect()
@@ -2057,7 +2057,7 @@ impl Manager {
         let old = {
             let mut inner = self.lock();
             let s = inner.get(id)?;
-            s.generation += 1;
+            s.generation = next_run();
             s.proc.take()
         };
         stop(old);
@@ -3525,12 +3525,20 @@ fn count(usage: Usage) {
     }
 }
 
+/// A number for each run of an agent, never used twice. Counting per session
+/// isn't enough: closing and reopening a tab makes a new `Session` under the same
+/// id, and the closed run's exit, arriving late, would match the new run's number.
+fn next_run() -> u64 {
+    static RUNS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+    RUNS.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+}
+
 fn new_session(info: SessionInfo) -> Session {
     Session {
         info,
         naming: false,
         proc: None,
-        generation: 0,
+        generation: next_run(),
         log: Vec::new(),
         scrollback: VecDeque::new(),
         pty_total: 0,
@@ -3909,6 +3917,34 @@ esac
         m.write(&s.id, b"ping\r").unwrap();
         wait_for(|| pty_text(&m, &s.id).contains("GOT ping"));
         wait_for(|| m.list()[0].status == Status::Exited);
+    }
+
+    /// The closed run's exit is handled 50 ms after its process ends, so a tab
+    /// reopened at once is already running by then. It must stay running.
+    #[cfg(unix)]
+    #[test]
+    fn a_tab_reopened_at_once_is_not_ended_by_its_old_process() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = tempfile::tempdir().unwrap();
+        let (m, _) = manager(dir.path());
+        let claude = dir.path().join("idle-claude");
+        std::fs::write(&claude, "#!/bin/sh\nwhile read -r line; do :; done\n").unwrap();
+        std::fs::set_permissions(&claude, std::fs::Permissions::from_mode(0o755)).unwrap();
+        m.set_settings(Settings {
+            mode: Mode::Chat,
+            claude_path: Some(claude.to_string_lossy().into()),
+            ..Settings::default()
+        })
+        .unwrap();
+        let id = m.create(Some(dir.path().to_string_lossy().into())).unwrap().id;
+        for _ in 0..3 {
+            m.close(&id).unwrap();
+            m.reopen(&id).unwrap();
+            std::thread::sleep(Duration::from_millis(400));
+            assert_ne!(m.list()[0].status, Status::Exited);
+            assert!(m.lock().get(&id).unwrap().proc.is_some());
+        }
+        m.shutdown();
     }
 
     #[test]
