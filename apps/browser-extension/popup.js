@@ -1,6 +1,6 @@
 // Toolbar popup: this browser's connection code, how agents connect, and Stop.
 
-import { TOOLS, PROMPT } from "./tools.js";
+import { TOOLS, TASKS, promptFor } from "./tools.js";
 import { buildBundle } from "./bundle.js";
 import { toSide } from "./recorder.js";
 
@@ -37,9 +37,19 @@ function list(el, items, key) {
   el.querySelector(".running")?.scrollIntoView({ block: "nearest" });
 }
 
+// The prompt for the picked task; the draft lasts until Chrome closes (the
+// popup closes on any click outside it).
+function showPrompt() {
+  const task = $("task").value, what = $("what").value;
+  $("what").placeholder = TASKS[task].hint;
+  if (!shown) return;
+  prompt = promptFor(shown, task, what);
+  $("prompt").textContent = promptFor(`${shown.slice(0, 14)}…`, task, what); // Copy has it whole
+}
+
 function setup(code) {
-  prompt = PROMPT.replace("{code}", code);
-  $("prompt").textContent = PROMPT.replace("{code}", `${code.slice(0, 14)}…`); // Copy has it whole
+  showPrompt();
+  $("client-mcp").textContent = `claude mcp add commonshell-browser -e COMMONSHELL_BROWSER_CODE=${code} -- node ~/Downloads/commonshell-browser.mjs --mcp`;
   $("client-js").textContent = [
     `import { mcp } from "./commonshell-browser.mjs";  // Download above`,
     `const b = await mcp("${code}");`,
@@ -98,6 +108,7 @@ async function render() {
   const tried = s?.tried?.steps ?? [];
   lastTried = tried;
   $("tried").hidden = !tried.length;
+  showCommands(tried.length + (side ? side.steps.filter((c) => c.state !== "waiting").length : 0));
   const good = tried.filter((c) => c.ok).length;
   $("tried-count").textContent = `· ${tried.length}${good < tried.length ? ` (${tried.length - good} failed)` : ""}`;
   $("tried-copy").disabled = !good;
@@ -168,6 +179,14 @@ async function copy(text, what) {
   setTimeout(() => { $("copied").textContent = ""; }, 2000);
 }
 
+for (const [id, t] of Object.entries(TASKS)) $("task").add(new Option(t.label, id));
+chrome.storage.session.get("ask").then(({ ask }) => {
+  if (ask && TASKS[ask.task]) { $("task").value = ask.task; $("what").value = ask.what; }
+  showPrompt();
+});
+for (const id of ["task", "what"]) {
+  $(id).addEventListener("input", () => { showPrompt(); chrome.storage.session.set({ ask: { task: $("task").value, what: $("what").value } }); });
+}
 $("copy-prompt").addEventListener("click", () => prompt && copy(prompt, "the prompt"));
 $("get-bundle").addEventListener("click", async () => {
   const b = $("get-bundle");
@@ -211,18 +230,27 @@ async function saveSettings(e) {
 }
 $("headless").addEventListener("change", saveSettings);
 $("share-usage").addEventListener("change", saveSettings);
+$("show-tab").addEventListener("click", async () => {
+  const res = await send({ type: "show-tab" });
+  if (res?.ok) window.close(); else $("copied").textContent = `Could not: ${res?.error}`;
+});
 $("stop").addEventListener("click", async () => { await send({ type: "stop" }); render(); });
 $("record").addEventListener("click", async () => {
   const res = await send({ type: lastRec?.on ? "record-stop" : "record-start" });
   if (!res?.ok) $("copied").textContent = `Could not record: ${res?.error}`;
   render();
 });
-// Tabs: Connect | About | Agent.
-const TABS = ["connect", "about", "agent"];
-for (const t of TABS) {
-  $(`tab-${t}`).addEventListener("click", () => {
-    for (const u of TABS) { $(`tab-${u}`).setAttribute("aria-selected", String(u === t)); $(`pane-${u}`).hidden = u !== t; }
-  });
+// Tabs: Connect | Agent | Commands | About. Commands is there once an agent or
+// a test has run one.
+const TABS = ["connect", "agent", "commands", "about"];
+function openTab(t) {
+  for (const u of TABS) { $(`tab-${u}`).setAttribute("aria-selected", String(u === t)); $(`pane-${u}`).hidden = u !== t; }
+}
+for (const t of TABS) $(`tab-${t}`).addEventListener("click", () => openTab(t));
+function showCommands(n) {
+  $("tab-commands").hidden = !n;
+  $("commands-count").textContent = n || "";
+  if (!n && !$("pane-commands").hidden) openTab("connect"); // cleared while open
 }
 
 // ------------------------------------------------- where the agent runs
@@ -259,7 +287,9 @@ function status(s) {
   else if (s.state === "offline") { [chip, text] = ["bad", "Not connected"]; note = ["bad", s.error ?? "Couldn't start."]; }
   else if (s.relayUp) [chip, text] = ["ok", n ? `${n} agent${n > 1 ? "s" : ""} connected` : "Ready"];
   else if (mode === "local") {
-    [chip, text] = ["wait", "Waiting for cs relay"];
+    [chip, text] = ["wait", "Waiting for Commonshell"];
+    note = ["", "Agents can't connect yet. Open the Commonshell app on this computer, or run cs relay in a terminal and leave it open. This turns to Ready by itself."];
+    act = ["Copy command", () => copy("cs relay", "the command")];
   } else if (mode === "custom") {
     [chip, text] = ["bad", "Relay not answering"];
     note = ["bad", `Your relay ${s.connection.myRelay} isn't answering, so agents can't reach this browser.`];

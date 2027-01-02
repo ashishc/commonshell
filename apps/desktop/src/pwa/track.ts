@@ -9,6 +9,8 @@
 // The desktop app shares some of these components, and it never calls setSurface,
 // so track() does nothing there. The phone apps call it with their platform
 // (App.tsx), so their counts carry `android` or `ios` instead of `pwa`.
+// Every event's props also carry `device_type` (see deviceType), like the desktop app's
+// `desktop-macos` / `desktop-windows` / `desktop-linux`.
 
 const ENDPOINT = "https://app.analite.dev/collect/batch";
 const SITE_ID = "commonshell-pwa";
@@ -62,6 +64,23 @@ export function usageId(): string | undefined {
 }
 let timer: ReturnType<typeof setTimeout> | undefined;
 
+export type DeviceType = "pwa-ios" | "pwa-android" | "pwa-desktop" | "app-ios" | "app-android";
+
+/**
+ * Which kind of device is counting: the phone apps by their platform, the web app by
+ * the browser's OS (an iPad's Safari says Macintosh, so a touch Mac is an iPad). Only
+ * this label is sent, never the user agent itself.
+ */
+export function deviceType(): DeviceType {
+  if (surface === "android") return "app-android";
+  if (surface === "ios") return "app-ios";
+  const nav = typeof navigator === "undefined" ? undefined : navigator;
+  const ua = nav?.userAgent ?? "";
+  if (/iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && (nav?.maxTouchPoints ?? 0) > 1)) return "pwa-ios";
+  if (/Android/.test(ua)) return "pwa-android";
+  return "pwa-desktop";
+}
+
 /** Whether the person turned usage counts on, on this phone. */
 export function usageOn(): boolean {
   try {
@@ -103,7 +122,7 @@ export function track<E extends EventName>(name: E, props?: PwaEvents[E]): void 
   // a dev build loads from the Vite server, which has one.
   if (surface === "pwa" ? LOCAL.test(location.hostname) : location.port !== "") return;
   if (queue.length >= MAX_QUEUED) return;
-  queue.push({ e: name, ep: JSON.stringify(props ?? {}), pf: surface, uid: usageId() });
+  queue.push({ e: name, ep: JSON.stringify({ ...props, device_type: deviceType() }), pf: surface, uid: usageId() });
   timer ??= setTimeout(() => void flush(), FLUSH_AFTER_MS);
 }
 

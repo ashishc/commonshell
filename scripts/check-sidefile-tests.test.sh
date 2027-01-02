@@ -38,5 +38,7 @@ mkdir -p crates/x/src && printf 'pub fn a() {}\n' > crates/x/src/a.rs && git add
 expect 1 "Rust source without a #[cfg(test)] module"
 printf 'pub fn a() {}\n#[cfg(test)]\nmod tests {}\n' > crates/x/src/a.rs && git add . && git commit -qm "rust with tests"
 expect 0 "Rust source with its own #[cfg(test)] module"
+printf '#[test]\nfn a() {}\n' > crates/x/src/tests.rs && git add . && git commit -qm "a crate's tests.rs"
+expect 0 "test-only change in a crate's src/tests.rs"
 
 exit $fails

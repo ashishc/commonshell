@@ -6,6 +6,7 @@
 use anyhow::{Context, Result};
 use iroh_relay::server::{RelayConfig, Server, ServerConfig};
 use std::net::SocketAddr;
+use std::time::Duration;
 
 /// The relay's address on this computer, when `url` is one.
 pub fn addr(url: &str) -> Option<SocketAddr> {
@@ -28,6 +29,27 @@ pub async fn ensure(addr: SocketAddr) -> Result<Option<Server>> {
     Ok(Some(server))
 }
 
+/// Keep a relay answering on `addr` for as long as this runs (the app does, from
+/// its start). One that already runs there is left alone, and replaced within
+/// `every` once it stops: `cs test` takes its relay with it when it ends.
+pub async fn keep(addr: SocketAddr, every: Duration) {
+    let mut ours = None;
+    let mut told = false;
+    loop {
+        match ensure(addr).await {
+            Ok(Some(server)) => (ours, told) = (Some(server), false),
+            Ok(None) => told = false,
+            Err(e) if !told => {
+                eprintln!("the Browser Link relay is off, trying again: {e:#}");
+                told = true;
+            }
+            Err(_) => {}
+        }
+        tokio::time::sleep(every).await;
+        let _ = &ours; // dropping it would stop the relay
+    }
+}
+
 /// The relay's URL, as the browser has it.
 pub const URL: &str = cs_web::LOCAL_RELAY;
 
@@ -41,5 +63,30 @@ mod tests {
         assert_eq!(addr("http://localhost:4000/"), Some(SocketAddr::from(([127, 0, 0, 1], 4000))));
         assert_eq!(addr("https://relay.example.com"), None);
         assert_eq!(addr("https://use1-1.relay.n0.iroh.link"), None);
+    }
+
+    async fn up(addr: SocketAddr, want: bool) -> bool {
+        for _ in 0..100 {
+            if tokio::net::TcpStream::connect(addr).await.is_ok() == want {
+                return true;
+            }
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+        false
+    }
+
+    #[tokio::test]
+    async fn keep_takes_over_when_the_running_relay_stops() {
+        let port = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
+        let addr = SocketAddr::from(([127, 0, 0, 1], port));
+        let other = ensure(addr).await.unwrap().expect("nothing ran there");
+        let keeper = tokio::spawn(keep(addr, Duration::from_millis(50)));
+        tokio::time::sleep(Duration::from_millis(200)).await;
+        other.shutdown().await.unwrap(); // the keeper didn't take the port before
+        assert!(up(addr, true).await, "the keeper's relay answers");
+        tokio::time::sleep(Duration::from_millis(300)).await;
+        assert!(up(addr, true).await, "and stays up");
+        keeper.abort();
+        assert!(up(addr, false).await, "it goes with the app");
     }
 }

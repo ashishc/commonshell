@@ -1,0 +1,64 @@
+# Build the Windows installer, install it and check that it runs. For a release when no
+# Windows PC is at hand: download the artifact, then sign and upload it from the Mac with
+#   scripts/release-windows.sh --installer Commonshell_X.Y.Z_x64-setup.exe --upload
+# Nothing is signed or published here, and no secret is used. Runs by hand, and on pull
+# requests that change the version or how the installer is built.
+name: Windows installer
+on:
+  workflow_dispatch:
+    inputs:
+      tagged_event:
+        description: Also turn usage counts on and send one test event to Analite (install ID a0d17e57...)
+        type: boolean
+        default: false
+  pull_request:
+    paths:
+      - .github/workflows/windows-installer.yml
+      - apps/desktop/src-tauri/tauri.conf.json
+      - apps/desktop/src-tauri/tauri.windows.conf.json
+      - apps/desktop/src-tauri/windows/**
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  installer:
+    runs-on: windows-latest
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: windows-installer
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: apps/desktop/package-lock.json
+      - run: npm ci
+        working-directory: apps/desktop
+      # What scripts/release-windows.sh runs on the Windows PC.
+      - name: Build the installer
+        working-directory: apps/desktop
+        run: npx tauri build --bundles nsis --config '{"bundle":{"createUpdaterArtifacts":false}}'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-installer
+          path: target/release/bundle/nsis/*-setup.exe
+          if-no-files-found: error
+          retention-days: 14
+      - name: Install it and check that it runs, counting nothing until asked
+        shell: pwsh
+        env:
+          TAGGED_EVENT: ${{ inputs.tagged_event }}
+        run: ./tests/windows/installer-smoke.ps1 -Setup (Get-Item target/release/bundle/nsis/*-setup.exe) -TaggedEvent:($env:TAGGED_EVENT -eq 'true')
+      # The outbox lock and the opt-in, on Windows' own file locking.
+      - name: Usage count tests
+        run: cargo test --release --locked -p cs-core --lib telemetry

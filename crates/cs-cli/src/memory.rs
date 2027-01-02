@@ -21,8 +21,8 @@ pub enum MemoryAction {
     /// Record a learning
     Record {
         text: String,
-        /// Default: synced with your team unless it is from a personal task (`auto_share`);
-        /// `private` always stays on this machine
+        /// Default: stays on this machine, unless you turned on `auto_share` (then project
+        /// learnings go to your team); `team` shares it, `private` never leaves
         #[arg(long, value_enum)]
         space: Option<SpaceArg>,
         /// worked, failed, decision, environment or note

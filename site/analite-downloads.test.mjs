@@ -12,8 +12,8 @@ import vm from "node:vm";
 const SRC = readFileSync(new URL("./analite-downloads.js", import.meta.url), "utf8");
 const UID = readFileSync(new URL("./analite-uid.js", import.meta.url), "utf8");
 const INDEX = readFileSync(new URL("./index.html", import.meta.url), "utf8");
-const MAC = "https://dl.commonshell.com/mac/Commonshell_0.1.5_universal.dmg";
-const WIN = "https://dl.commonshell.com/windows/Commonshell_0.1.4_x64-setup.exe";
+const MAC = "https://dl.commonshell.com/mac/Commonshell_0.1.6_universal.dmg";
+const WIN = "https://dl.commonshell.com/windows/Commonshell_0.1.6_x64-setup.exe";
 const LINUX = "https://github.com/ashishc/commonshell/blob/main/docs/reference.md#install-linux";
 
 /** A minimal element: tag, attributes, parent; closest() understands the selectors the script uses. */

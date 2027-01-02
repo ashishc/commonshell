@@ -28,6 +28,20 @@
           "comment": ""
         },
         {
+          "id": "c0c",
+          "comment": "case 1a home brand + Common Shell alternate name",
+          "command": "assertTitle",
+          "target": "Commonshell: open-source shared memory for coding agents",
+          "value": ""
+        },
+        {
+          "id": "c0d",
+          "comment": "",
+          "command": "executeScript",
+          "target": "var f=[];var d=document.querySelector('meta[name=description]').content;if(d.indexOf('Commonshell is an open-source desktop app')!==0)f.push('desc start');['Claude Code','Kiro','Antigravity','Codex'].forEach(function(a){if(d.indexOf(a)<0)f.push('desc lacks '+a)});var g=JSON.parse(document.querySelector('script[type=\"application/ld+json\"]').textContent)['@graph'];['WebSite','Organization','SoftwareApplication'].forEach(function(t){var o=g.filter(function(x){return x['@type']===t})[0];if(!o||o.name!=='Commonshell'||o.alternateName!=='Common Shell')f.push(t+' alternateName')});var n=document.body.textContent.split('Common Shell').length-1;var q=[].filter.call(document.querySelectorAll('details'),function(e){return e.textContent.indexOf('Common Shell')>=0});if(n!==1||q.length!==1)f.push('visible Common Shell count '+n+', in FAQ '+q.length);if(f.length)throw new Error(f.join('; '));return 1;",
+          "value": ""
+        },
+        {
           "command": "open",
           "target": "/muse/",
           "value": "",

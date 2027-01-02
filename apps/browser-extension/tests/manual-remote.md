@@ -21,7 +21,7 @@ Setup: on the Chrome computer load `apps/browser-extension` unpacked
    debugging bar shows, and Claude reports the page title.
 4. Ask for a screenshot, then "record a video while you scroll the page".
    **Expect:** the picture in Claude; an MP4 path that plays.
-5. Ask it to stop. **Expect:** the TEST badge goes; the tab stays.
+5. Ask it to stop. **Expect:** the USE badge goes; the tab stays.
 6. `cs test https://example.com --side <a test>.side --target remote --browser <code>`.
    **Expect:** "Waiting for Chrome on …", Allow page, the test passes.
 7. Run it again and click Deny. **Expect:** "denied the test run"; nothing
@@ -52,9 +52,11 @@ Setup: on the Chrome computer load `apps/browser-extension` unpacked
     commonshell.com opens in a new tab.
 16. Run a test with "Do not show the working tab (Headless run)" unticked,
     then ticked. **Expect:** unticked, the test tab comes to the front with a
-    purple banner naming each step; ticked, it runs in a background tab with
-    no banner, and still passes.
-17. After a test, click its steps in the popup. **Expect:** the editor opens
+    banner naming each step, which goes when it ends; ticked, it runs in a
+    background tab with no banner, and still passes. Both ways the toolbar
+    icon pulses amber with a USE badge during the run, then goes back.
+17. After a test, open the popup's Commands tab (it is there only once a
+    command has run) and click the steps. **Expect:** the editor opens
     with every step marked ✓/✗ (errors under failed ones). Change a target,
     add a step, delete one and click Undo, Alt+↓ to move one, ⌘S. **Expect:**
     each works; the download is `<test-name>.side` and `cs test --side` runs it.
@@ -63,8 +65,8 @@ Setup: on the Chrome computer load `apps/browser-extension` unpacked
 19. Open the popup. Under "Where does your agent run?" pick **On this
     computer**. **Expect:** at once a new code; the chip says "Waiting for
     Commonshell". Run `cs test --side … --target remote --browser <code>`:
-    it connects and passes with no internet relay. Run `cs relay`:
-    **Expect:** the chip says Ready.
+    it connects and passes with no internet relay. Open the
+    Commonshell app, or run `cs relay`: **Expect:** the chip says Ready.
 20. Pick **Anywhere, through my relay**, put in a relay you host
     (`iroh-relay --config-path relay.toml`, steps under "How to host a
     relay") and click Use. **Expect:** used at once (no wait), a new code

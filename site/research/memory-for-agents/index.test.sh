@@ -17,13 +17,14 @@ class P(HTMLParser):
     def __init__(self):
         super().__init__()
         self.meta_n, self.meta_p, self.canon, self.headings, self.links, self.stack, self.times = {}, {}, "", [], [], [], []
-        self.theads, self.tbodies, self.tw_divs = 0, 0, 0
+        self.theads, self.tbodies, self.tw_divs, self.tables = 0, 0, 0, 0
         self._t, self._tp, self._ld, self._ldp, self.lds = False, [], False, [], []
     def handle_starttag(self, tag, attrs):
         a = dict(attrs)
         if tag in ("header", "footer", "nav"): self.stack.append(tag)
         if tag == "a": self.links.append((tuple(self.stack), a.get("href", "")))
         elif tag == "time": self.times.append(a.get("datetime", ""))
+        elif tag == "table": self.tables += 1
         elif tag == "thead": self.theads += 1
         elif tag == "tbody": self.tbodies += 1
         elif tag == "div" and "tw" in (a.get("class") or "").split(): self.tw_divs += 1
@@ -61,7 +62,7 @@ by_type = {o.get("@type"): o for o in p.lds}
 check("Article" in by_type and by_type["Article"].get("datePublished") == "2026-11-13", "Article JSON-LD datePublished matches visible date")
 check("BreadcrumbList" in by_type, "BreadcrumbList JSON-LD present")
 check("2026-11-13" in p.times, "semantic <time datetime=2026-11-13> present")
-check(p.theads == 2 and p.tbodies == 2 and p.tw_divs == 2, "both tables have thead, tbody, and mobile .tw scroll wrappers")
+check(p.tables >= 1 and p.theads == p.tbodies == p.tw_divs == p.tables, "every table has thead, tbody, and a mobile .tw scroll wrapper")
 check(p.headings.count(1) == 1 and all(b <= a + 1 for a, b in zip(p.headings, p.headings[1:])), "clean heading hierarchy")
 for target in ("/", "/research/", "/docs/mcp/", GH):
     check(any(h == target and "header" in s and "nav" in s for s, h in p.links), f"header nav links {target}")

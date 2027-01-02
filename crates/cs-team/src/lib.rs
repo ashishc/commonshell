@@ -297,6 +297,27 @@ pub struct Teams {
     /// Per team, what automatic sharing last looked at: the projects (see
     /// `projects_for`) and how many private learnings there were.
     looked: Mutex<HashMap<String, (BTreeMap<String, String>, bool, usize)>>,
+    /// Tests turn automatic sharing on per device, not in this user's settings.
+    #[cfg(test)]
+    sharing: std::sync::atomic::AtomicBool,
+    /// How many devices this one is answering right now.
+    answering: tokio::sync::watch::Sender<usize>,
+}
+
+/// Counts one device as being answered until dropped (also on a timeout).
+struct Answering<'a>(&'a tokio::sync::watch::Sender<usize>);
+
+impl<'a> Answering<'a> {
+    fn start(count: &'a tokio::sync::watch::Sender<usize>) -> Self {
+        count.send_modify(|n| *n += 1);
+        Self(count)
+    }
+}
+
+impl Drop for Answering<'_> {
+    fn drop(&mut self) {
+        self.0.send_modify(|n| *n -= 1);
+    }
 }
 
 impl std::fmt::Debug for Teams {
@@ -324,6 +345,9 @@ impl Teams {
             id: key.public().to_string(),
             key,
             looked: Mutex::default(),
+            #[cfg(test)]
+            sharing: cs_memory::Features::default().on(cs_memory::Feature::AutoShare).into(),
+            answering: tokio::sync::watch::Sender::new(0),
         })
     }
 
@@ -993,10 +1017,19 @@ impl Teams {
         })
     }
 
+    /// Whether the person turned on automatic sharing (off by default, and when
+    /// the settings can't be read).
+    fn shares_by_itself(&self) -> bool {
+        #[cfg(test)]
+        return self.sharing.load(std::sync::atomic::Ordering::Relaxed);
+        #[cfg(not(test))]
+        cs_memory::Config::load().is_ok_and(|c| c.features.on(cs_memory::Feature::AutoShare))
+    }
+
     /// What this device works on, for teammates to compare with theirs. Nothing
     /// while automatic sharing is off.
     fn my_projects(&self, team: &str) -> Result<BTreeSet<String>> {
-        if !cs_memory::Config::load()?.features.on(cs_memory::Feature::AutoShare) {
+        if !self.shares_by_itself() {
             return Ok(BTreeSet::new());
         }
         let ledger = Ledger::open(&self.ledger)?;
@@ -1083,7 +1116,7 @@ impl Teams {
     fn prepare(&self, team: &str, state: &State) -> Result<Vec<Episode>> {
         let ledger = Ledger::open(&self.ledger)?;
         if let Some(me) = state.current(&self.id) {
-            if cs_memory::Config::load().is_ok_and(|c| c.features.on(cs_memory::Feature::AutoShare)) {
+            if self.shares_by_itself() {
                 // Whatever goes wrong here, what is already shared still syncs.
                 let _ = self.auto_share(team, state, &ledger);
             }
@@ -1195,6 +1228,13 @@ impl Teams {
         Handler(self.clone())
     }
 
+    /// Wait until no device is being answered. A new member is in the log
+    /// before it has received the learnings, so shut the node down only after
+    /// this. Each session ends by itself within `SESSION_TIMEOUT`.
+    pub async fn finish_answering(&self) {
+        let _ = self.answering.subscribe().wait_for(|n| *n == 0).await;
+    }
+
     /// Ask one member something and read its reply (one stream).
     async fn ask(&self, endpoint: &Endpoint, addr: &EndpointAddr, req: &Request) -> Result<Reply> {
         let conn = connect(endpoint, addr.clone()).await?;
@@ -1225,6 +1265,7 @@ pub struct Handler(Arc<Teams>);
 
 impl ProtocolHandler for Handler {
     async fn accept(&self, conn: Connection) -> Result<(), AcceptError> {
+        let _answering = Answering::start(&self.0.answering);
         let result = tokio::time::timeout(SESSION_TIMEOUT, self.0.respond(&conn))
             .await
             .unwrap_or_else(|_| Err(anyhow::anyhow!("team sync timed out")));
