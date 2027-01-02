@@ -305,6 +305,11 @@ export const mocks: Record<string, (payload?: unknown) => unknown> = {
     if (name === "history" && new URLSearchParams(location.search).get("show") === "sidebar") return { entries: [
       ...pastChats.map((c) => ({ id: c.id, title: c.title, cwd: c.cwd, open: false, status: null, shell: false, engine: c.engine, preview: c.said[0][1], last_active: Math.floor(Date.now() / 1000) - c.ago })),
     ] };
+    // ?show=sessions: one session, open until the test sets window.__closed.
+    if (name === "history" && new URLSearchParams(location.search).get("show") === "sessions") {
+      const closed = Boolean((window as unknown as { __closed?: boolean }).__closed);
+      return { entries: [{ id: "a", title: "Orders API", cwd: "/Users/me/code/orders", preview: "Fix the failing test", open: !closed, shell: false, status: closed ? null : "ready", last_active: null }] };
+    }
     if (name === "history") return { entries: [
       ...phoneSessions.map((s, i) => ({ ...s, open: true, preview: "Fix the failing test", updated_at: new Date(Date.now() - i * 3600e3).toISOString(), created_at: new Date(Date.now() - i * 7200e3).toISOString() })),
       { id: "h1", title: "Login refactor", title_source: "auto", cwd: "/Users/sam/code/app", mode: "terminal", status: "stopped", agent: false, shell: false, engine: null, open: false, preview: "Move auth to the new session store", updated_at: new Date(Date.now() - 86400e3).toISOString(), created_at: new Date(Date.now() - 2 * 86400e3).toISOString() },

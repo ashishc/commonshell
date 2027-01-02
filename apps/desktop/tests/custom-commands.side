@@ -38,6 +38,16 @@
         },
         {
           "command": "waitForElementPresent",
+          "target": "css=[data-testid=engine-kiro]",
+          "value": "5000"
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=claude-agent-code-reviewer]",
+          "value": "5000"
+        },
+        {
+          "command": "waitForElementPresent",
           "target": "css=[data-testid=custom-commands-configure]",
           "value": "5000"
         },
