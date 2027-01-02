@@ -1,6 +1,6 @@
 # CSPA: Commonshell personal assistant (design)
 
-Status: **proposal, nothing built.** 2026-12-31, against `public/main` @ `58ad57d`. Mockups: [main window](ui/cspa-mockup.html), [checklist](ui/cspa-checklist-mockup.html).
+Status: **version 1 built**, 2027-01-02. What differs from this design is in [As built](#10-as-built). Mockups: [main window](ui/cspa-mockup.html), [checklist](ui/cspa-checklist-mockup.html).
 
 ## 1. In short
 
@@ -172,7 +172,7 @@ CSPA turns "add refunds to the shop" into a brief with fixed parts: **goal, done
 | Always asks | Goes ahead |
 |---|---|
 | Merge or push to the main branch | Commit, push a feature branch, open a PR |
-| Pay, subscribe, or use a paid resource | Install depenndencies, run tests |
+| Pay, subscribe, or use a paid resource | Install dependencies, run tests |
 | Publish, deploy, release | Local builds and previews |
 | Message other people | Read the web |
 | Delete what can't be restored, force-push | Edit files in the worktree |
@@ -275,6 +275,27 @@ PR 1 and the phone command touch credentials and pairing, so they are flagged se
 3. **Build PR 1 next?** Recommended: yes.
 
 Everything else has a default above that can change in Settings.
+
+## 10. As built
+
+**Left out of version 1**
+
+- **The GitHub lock** (the `cspa/approved` check and a limited worker token). Until it exists, a merge hidden inside a program the gate can't read is not stopped.
+- Blocking browser tools on checkout pages. Workers still get no payment details, and commands that pay are gated.
+- "Every weekday at 9": the Schedule screen does that. A worker can ask to be woken after a number of minutes.
+- Swipe on the phone's checklist. It has buttons: Done, Skip, Do this next. The Mac also has drag.
+- The native phone app. The web app on the home screen has the assistant.
+
+**Decided while building**
+
+- Records are in their own `assistant.db`, with their own steps. The goals tables are untouched.
+- The worker's hook is `cs gate || exit 2`: only exit code 2 blocks, so a gate that crashes also blocks.
+- Each worker's folder is fixed when it starts (`CS_GATE_ROOT`).
+- The gate allows what is clearly safe by itself and sends the rest to the app, which judges the raw call again. A worker can't describe its own action on a card. App closed means no.
+- Approvals live only in the app's memory, and come only from the window or a paired phone. Nothing sent over the local socket approves anything. Restarting the app forgets them.
+- An approval covers the tool, its exact input, the folder and the commit, once, for an hour. `gh pr merge` must name the pull request and its commit (`--match-head-commit`).
+- "Tell me more" shows the worker's own words; no model runs.
+- The phone asks for changes every 5 seconds while it is on screen.
 
 ## Sources
 

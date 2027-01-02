@@ -37,7 +37,11 @@ const now = () => Date.now() / 1000;
 export function AssistantPanel(props: { phone?: boolean; onSession?: (id: string) => void }): React.JSX.Element {
   const phone = !!props.phone;
   const [view, setView] = useState<Overview | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  /** What someone asked for that failed: it stays until they close it. */
+  const [failure, setError] = useState<string | null>(null);
+  /** The Mac can't be reached: gone with the next answer. */
+  const [offline, setOffline] = useState<string | null>(null);
+  const error = failure ?? offline;
   const [news, setNews] = useState<Fact[]>([]);
   const [open, setOpen] = useState<string | null>(null);
   /** The card the composer answers, or the project it writes to. */
@@ -55,9 +59,9 @@ export function AssistantPanel(props: { phone?: boolean; onSession?: (id: string
         (v) => {
           setView(v);
           setNews((held) => holdNews(held, v.news));
-          setError(null);
+          setOffline(null);
         },
-        (e) => setError(String(e)),
+        (e) => setOffline(String(e)),
       ),
     [],
   );
@@ -71,6 +75,7 @@ export function AssistantPanel(props: { phone?: boolean; onSession?: (id: string
     async (f: () => Promise<unknown>): Promise<boolean> => {
       try {
         await f();
+        setError(null);
         await load();
         return true;
       } catch (e) {
@@ -140,7 +145,12 @@ export function AssistantPanel(props: { phone?: boolean; onSession?: (id: string
           {error && (
             <p role="alert" data-testid="assistant-error" className={`flex items-start justify-between gap-3 rounded-lg bg-danger-soft px-3 py-2 ${T.small} text-danger`}>
               {error}
-              <button type="button" aria-label="Dismiss" onClick={() => setError(null)}>
+              <button type="button" aria-label="Dismiss"
+                onClick={() => {
+                  setError(null);
+                  setOffline(null);
+                }}
+             >
                 <X size={15} />
               </button>
             </p>
@@ -371,6 +381,12 @@ function Checklist(props: { id: string; phone: boolean; version: Overview; act: 
   const [adding, setAdding] = useState("");
   const [removing, setRemoving] = useState(false);
   const [dragged, setDragged] = useState<string | null>(null);
+  const top = useRef<HTMLDivElement>(null);
+  const loaded = d !== null;
+  // Opened near the bottom, the list would be under the box you write in.
+  useEffect(() => {
+    if (loaded) top.current?.scrollIntoView({ block: "nearest" });
+  }, [loaded]);
   const { id, act, version } = props;
   useEffect(() => {
     let here = true;
@@ -429,7 +445,7 @@ function Checklist(props: { id: string; phone: boolean; version: Overview; act: 
   );
   const session = d.project.session;
   return (
-    <div data-testid="assistant-checklist" className="flex flex-col px-4 pb-3">
+    <div ref={top} data-testid="assistant-checklist" className="flex flex-col px-4 pb-3">
       {d.steps.length === 0 && <p className={`py-2 pl-5 ${T.small} text-subtle`}>The plan comes first. It takes a few minutes.</p>}
       {yours.map((s) => row(s))}
       {doing.map((s) => row(s))}

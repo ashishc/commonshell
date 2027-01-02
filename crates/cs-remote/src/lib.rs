@@ -158,3 +158,22 @@ async fn read_frame(recv: &mut RecvStream) -> Result<Option<Value>> {
     recv.read_exact(&mut buf).await.context("connection lost")?;
     Ok(Some(serde_json::from_slice(&buf)?))
 }
+
+#[cfg(test)]
+mod phone_command_tests {
+    use super::PHONE_COMMANDS;
+
+    /// The list is what a paired phone may do: each once, and nothing that
+    /// reaches a worker's gate directly.
+    #[test]
+    fn a_phone_gets_the_assistant_but_not_the_workers_calls() {
+        assert!(PHONE_COMMANDS.contains(&"assistant"));
+        for worker in ["gate", "project_report"] {
+            assert!(!PHONE_COMMANDS.contains(&worker), "{worker}");
+        }
+        let mut once = PHONE_COMMANDS.to_vec();
+        once.sort_unstable();
+        once.dedup();
+        assert_eq!(once.len(), PHONE_COMMANDS.len());
+    }
+}

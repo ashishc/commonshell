@@ -1,0 +1,832 @@
+{
+  "version": "2.0",
+  "name": "assistant: one window for every project",
+  "url": "http://127.0.0.1:1420",
+  "tests": [
+    {
+      "name": "CSPA-1 cards, news and projects at a glance",
+      "commands": [
+        {
+          "command": "open",
+          "target": "/tests/harness/assistant.html",
+          "value": ""
+        },
+        {
+          "command": "setWindowSize",
+          "target": "1280x800",
+          "value": ""
+        },
+        {
+          "command": "waitForElementVisible",
+          "target": "css=[data-testid=assistant]",
+          "value": "15000"
+        },
+        {
+          "command": "waitForElementVisible",
+          "target": "xpath=//*[@data-testid='assistant-project'][contains(.,'Shop')]/button",
+          "value": "3000"
+        },
+        {
+          "command": "executeScript",
+          "target": "const n=s=>document.querySelectorAll('[data-testid='+s+']').length; const got=[n('assistant-card'),n('assistant-project'),[...document.querySelectorAll('[data-testid=assistant-project] .tabular-nums')].map(e=>e.textContent).join()].join('|'); if(got!=='2|3|2 of 6,0 of 2,1 of 1') throw new Error('got '+got)",
+          "value": ""
+        },
+        {
+          "command": "waitForElementVisible",
+          "target": "xpath=//button[normalize-space()='1 more']",
+          "value": "3000"
+        },
+        {
+          "command": "assertText",
+          "target": "xpath=(//h3)[1]",
+          "value": "Merge PR 12 into main?"
+        }
+      ]
+    },
+    {
+      "name": "CSPA-2 the exact command, then approve",
+      "commands": [
+        {
+          "command": "open",
+          "target": "/tests/harness/assistant.html",
+          "value": ""
+        },
+        {
+          "command": "setWindowSize",
+          "target": "1280x800",
+          "value": ""
+        },
+        {
+          "command": "waitForElementVisible",
+          "target": "css=[data-testid=assistant]",
+          "value": "15000"
+        },
+        {
+          "command": "waitForElementVisible",
+          "target": "xpath=//*[@data-testid='assistant-project'][contains(.,'Shop')]/button",
+          "value": "3000"
+        },
+        {
+          "command": "click",
+          "target": "xpath=//summary[normalize-space()='Exactly what runs']",
+          "value": ""
+        },
+        {
+          "command": "waitForElementVisible",
+          "target": "xpath=//pre[contains(.,'--match-head-commit 0123456789abcdef0123456789abcdef01234567')]",
+          "value": "3000"
+        },
+        {
+          "command": "click",
+          "target": "xpath=//button[normalize-space()='Approve']",
+          "value": ""
+        },
+        {
+          "command": "waitForElementNotPresent",
+          "target": "xpath=//h3[contains(.,'Merge PR 12')]",
+          "value": "3000"
+        },
+        {
+          "command": "executeScript",
+          "target": "const want=\"[\\\"answer\\\",{\\\"id\\\":\\\"d1\\\",\\\"answer\\\":\\\"Approve\\\"}]\"; if(!window.fake.calls.some(c=>JSON.stringify(c)===want)) throw new Error('got '+JSON.stringify(window.fake.calls))",
+          "value": ""
+        }
+      ]
+    },
+    {
+      "name": "CSPA-3 answer a question in your own words",
+      "commands": [
+        {
+          "command": "open",
+          "target": "/tests/harness/assistant.html",
+          "value": ""
+        },
+        {
+          "command": "setWindowSize",
+          "target": "1280x800",
+          "value": ""
+        },
+        {
+          "command": "waitForElementVisible",
+          "target": "css=[data-testid=assistant]",
+          "value": "15000"
+        },
+        {
+          "command": "waitForElementVisible",
+          "target": "xpath=//*[@data-testid='assistant-project'][contains(.,'Shop')]/button",
+          "value": "3000"
+        },
+        {
+          "command": "click",
+          "target": "xpath=//button[normalize-space()='Something else']",
+          "value": ""
+        },
+        {
+          "command": "assertText",
+          "target": "css=[data-testid=assistant-chip]",
+          "value": "Which headline should the pricing page have?"
+        },
+        {
+          "command": "type",
+          "target": "css=[data-testid=assistant-input]",
+          "value": "Simple prices"
+        },
+        {
+          "command": "sendKeys",
+          "target": "css=[data-testid=assistant-input]",
+          "value": "${KEY_ENTER}"
+        },
+        {
+          "command": "waitForElementNotPresent",
+          "target": "xpath=//h3[contains(.,'Which headline')]",
+          "value": "3000"
+        },
+        {
+          "command": "executeScript",
+          "target": "const c=window.fake.calls.find(c=>c[0]==='say'); if(!c||c[1].card!=='d2'||c[1].text!=='Simple prices') throw new Error(JSON.stringify(c))",
+          "value": ""
+        }
+      ]
+    },
+    {
+      "name": "CSPA-4 the checklist, and proof of what is done",
+      "commands": [
+        {
+          "command": "open",
+          "target": "/tests/harness/assistant.html",
+          "value": ""
+        },
+        {
+          "command": "setWindowSize",
+          "target": "1280x800",
+          "value": ""
+        },
+        {
+          "command": "waitForElementVisible",
+          "target": "css=[data-testid=assistant]",
+          "value": "15000"
+        },
+        {
+          "command": "waitForElementVisible",
+          "target": "xpath=//*[@data-testid='assistant-project'][contains(.,'Shop')]/button",
+          "value": "3000"
+        },
+        {
+          "command": "click",
+          "target": "xpath=//*[@data-testid='assistant-project'][contains(.,'Shop')]/button",
+          "value": ""
+        },
+        {
+          "command": "waitForElementVisible",
+          "target": "css=[data-testid=assistant-checklist]",
+          "value": "3000"
+        },
+        {
+          "command": "executeScript",
+          "target": "const got=[...document.querySelectorAll('[data-testid=assistant-step] .min-w-0 > span:first-child')].map(e=>e.textContent).join('|'); if(got!=='Send the refund policy text|Partial refunds work|Customer gets a refund email|Refunds show in reports') throw new Error(got)",
+          "value": ""
+        },
+        {
+          "command": "click",
+          "target": "xpath=//button[normalize-space()='2 done']",
+          "value": ""
+        },
+        {
+          "command": "click",
+          "target": "xpath=//*[@data-testid='assistant-step'][contains(.,'Full refunds work')]/button",
+          "value": ""
+        },
+        {
+          "command": "waitForElementVisible",
+          "target": "xpath=//p[.='Refunded a test order. 9 tests pass.']",
+          "value": "3000"
+        },
+        {
+          "command": "click",
+          "target": "xpath=//button[normalize-space()='See it']",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=body[data-opened='https://example.com/pr/12']",
+          "value": "3000"
+        }
+      ]
+    },
+    {
+      "name": "CSPA-5 skip a step and undo",
+      "commands": [
+        {
+          "command": "open",
+          "target": "/tests/harness/assistant.html",
+          "value": ""
+        },
+        {
+          "command": "setWindowSize",
+          "target": "1280x800",
+          "value": ""
+        },
+        {
+          "command": "waitForElementVisible",
+          "target": "css=[data-testid=assistant]",
+          "value": "15000"
+        },
+        {
+          "command": "waitForElementVisible",
+          "target": "xpath=//*[@data-testid='assistant-project'][contains(.,'Shop')]/button",
+          "value": "3000"
+        },
+        {
+          "command": "click",
+          "target": "xpath=//*[@data-testid='assistant-project'][contains(.,'Shop')]/button",
+          "value": ""
+        },
+        {
+          "command": "waitForElementVisible",
+          "target": "xpath=//*[@data-testid='assistant-step'][contains(.,'Customer gets')]/button",
+          "value": "3000"
+        },
+        {
+          "command": "click",
+          "target": "xpath=//*[@data-testid='assistant-step'][contains(.,'Customer gets')]/button",
+          "value": ""
+        },
+        {
+          "command": "click",
+          "target": "xpath=//button[normalize-space()='Skip']",
+          "value": ""
+        },
+        {
+          "command": "waitForElementVisible",
+          "target": "xpath=//p[@role='status'][contains(.,'Skipped')]",
+          "value": "3000"
+        },
+        {
+          "command": "click",
+          "target": "xpath=//button[normalize-space()='Undo']",
+          "value": ""
+        },
+        {
+          "command": "waitForElementVisible",
+          "target": "xpath=//*[@data-testid='assistant-step'][@data-state='todo'][contains(.,'Customer gets')]",
+          "value": "3000"
+        },
+        {
+          "command": "waitForElementNotPresent",
+          "target": "css=[data-testid=assistant-checklist] [role=status]",
+          "value": "3000"
+        }
+      ]
+    },
+    {
+      "name": "CSPA-6 do this step next",
+      "commands": [
+        {
+          "command": "open",
+          "target": "/tests/harness/assistant.html",
+          "value": ""
+        },
+        {
+          "command": "setWindowSize",
+          "target": "1280x800",
+          "value": ""
+        },
+        {
+          "command": "waitForElementVisible",
+          "target": "css=[data-testid=assistant]",
+          "value": "15000"
+        },
+        {
+          "command": "waitForElementVisible",
+          "target": "xpath=//*[@data-testid='assistant-project'][contains(.,'Shop')]/button",
+          "value": "3000"
+        },
+        {
+          "command": "click",
+          "target": "xpath=//*[@data-testid='assistant-project'][contains(.,'Shop')]/button",
+          "value": ""
+        },
+        {
+          "command": "waitForElementVisible",
+          "target": "xpath=//*[@data-testid='assistant-step'][contains(.,'Refunds show')]/button",
+          "value": "3000"
+        },
+        {
+          "command": "click",
+          "target": "xpath=//*[@data-testid='assistant-step'][contains(.,'Refunds show')]/button",
+          "value": ""
+        },
+        {
+          "command": "click",
+          "target": "xpath=//button[normalize-space()='Do this next']",
+          "value": ""
+        },
+        {
+          "command": "waitForElementVisible",
+          "target": "xpath=//*[@data-testid='assistant-step'][contains(.,'Refunds show')]/following-sibling::*[contains(.,'Customer gets')]",
+          "value": "3000"
+        }
+      ]
+    },
+    {
+      "name": "CSPA-7 a done step that is not right",
+      "commands": [
+        {
+          "command": "open",
+          "target": "/tests/harness/assistant.html",
+          "value": ""
+        },
+        {
+          "command": "setWindowSize",
+          "target": "1280x800",
+          "value": ""
+        },
+        {
+          "command": "waitForElementVisible",
+          "target": "css=[data-testid=assistant]",
+          "value": "15000"
+        },
+        {
+          "command": "waitForElementVisible",
+          "target": "xpath=//*[@data-testid='assistant-project'][contains(.,'Shop')]/button",
+          "value": "3000"
+        },
+        {
+          "command": "click",
+          "target": "xpath=//*[@data-testid='assistant-project'][contains(.,'Shop')]/button",
+          "value": ""
+        },
+        {
+          "command": "waitForElementVisible",
+          "target": "xpath=//button[normalize-space()='2 done']",
+          "value": "3000"
+        },
+        {
+          "command": "click",
+          "target": "xpath=//button[normalize-space()='2 done']",
+          "value": ""
+        },
+        {
+          "command": "click",
+          "target": "xpath=//*[@data-testid='assistant-step'][contains(.,'Only admins')]/button",
+          "value": ""
+        },
+        {
+          "command": "click",
+          "target": "xpath=//button[normalize-space()='Not right']",
+          "value": ""
+        },
+        {
+          "command": "type",
+          "target": "css=input[aria-label=\"What's wrong\"]",
+          "value": "Staff still see it"
+        },
+        {
+          "command": "click",
+          "target": "xpath=//button[normalize-space()='Reopen it']",
+          "value": ""
+        },
+        {
+          "command": "waitForElementVisible",
+          "target": "xpath=//*[@data-testid='assistant-step'][@data-state='todo'][contains(.,'Reopened: Staff still see it')]",
+          "value": "3000"
+        }
+      ]
+    },
+    {
+      "name": "CSPA-8 add a step",
+      "commands": [
+        {
+          "command": "open",
+          "target": "/tests/harness/assistant.html",
+          "value": ""
+        },
+        {
+          "command": "setWindowSize",
+          "target": "1280x800",
+          "value": ""
+        },
+        {
+          "command": "waitForElementVisible",
+          "target": "css=[data-testid=assistant]",
+          "value": "15000"
+        },
+        {
+          "command": "waitForElementVisible",
+          "target": "xpath=//*[@data-testid='assistant-project'][contains(.,'Shop')]/button",
+          "value": "3000"
+        },
+        {
+          "command": "click",
+          "target": "xpath=//*[@data-testid='assistant-project'][contains(.,'Shop')]/button",
+          "value": ""
+        },
+        {
+          "command": "waitForElementVisible",
+          "target": "css=input[aria-label='Add a step']",
+          "value": "3000"
+        },
+        {
+          "command": "type",
+          "target": "css=input[aria-label='Add a step']",
+          "value": "Refunds in French"
+        },
+        {
+          "command": "sendKeys",
+          "target": "css=input[aria-label='Add a step']",
+          "value": "${KEY_ENTER}"
+        },
+        {
+          "command": "waitForElementVisible",
+          "target": "xpath=//*[@data-testid='assistant-step'][contains(.,'Refunds in French')][contains(.,'Added')]",
+          "value": "3000"
+        },
+        {
+          "command": "assertValue",
+          "target": "css=input[aria-label='Add a step']",
+          "value": ""
+        }
+      ]
+    },
+    {
+      "name": "CSPA-9 knew that, tell me more",
+      "commands": [
+        {
+          "command": "open",
+          "target": "/tests/harness/assistant.html",
+          "value": ""
+        },
+        {
+          "command": "setWindowSize",
+          "target": "1280x800",
+          "value": ""
+        },
+        {
+          "command": "waitForElementVisible",
+          "target": "css=[data-testid=assistant]",
+          "value": "15000"
+        },
+        {
+          "command": "waitForElementVisible",
+          "target": "xpath=//*[@data-testid='assistant-project'][contains(.,'Shop')]/button",
+          "value": "3000"
+        },
+        {
+          "command": "click",
+          "target": "xpath=//div[contains(.,'Refunds over')]/span/button[.='Knew that']",
+          "value": ""
+        },
+        {
+          "command": "waitForElementNotPresent",
+          "target": "xpath=//section//*[text()='Refunds over $500 need an admin']",
+          "value": "3000"
+        },
+        {
+          "command": "click",
+          "target": "xpath=//div[contains(.,'old pricing page')]/span/button[.='Tell me more']",
+          "value": ""
+        },
+        {
+          "command": "waitForElementVisible",
+          "target": "xpath=//*[@data-testid='assistant-step'][contains(.,'French on every page')]/button",
+          "value": "3000"
+        },
+        {
+          "command": "executeScript",
+          "target": "const want=\"[\\\"knew\\\",{\\\"fact\\\":1}]\"; if(!window.fake.calls.some(c=>JSON.stringify(c)===want)) throw new Error('got '+JSON.stringify(window.fake.calls))",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "const want=\"[\\\"more\\\",{\\\"fact\\\":2}]\"; if(!window.fake.calls.some(c=>JSON.stringify(c)===want)) throw new Error('got '+JSON.stringify(window.fake.calls))",
+          "value": ""
+        }
+      ]
+    },
+    {
+      "name": "CSPA-10 a message that could be for two projects",
+      "commands": [
+        {
+          "command": "open",
+          "target": "/tests/harness/assistant.html",
+          "value": ""
+        },
+        {
+          "command": "setWindowSize",
+          "target": "1280x800",
+          "value": ""
+        },
+        {
+          "command": "waitForElementVisible",
+          "target": "css=[data-testid=assistant]",
+          "value": "15000"
+        },
+        {
+          "command": "waitForElementVisible",
+          "target": "xpath=//*[@data-testid='assistant-project'][contains(.,'Shop')]/button",
+          "value": "3000"
+        },
+        {
+          "command": "type",
+          "target": "css=[data-testid=assistant-input]",
+          "value": "make it faster"
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=assistant-send]",
+          "value": ""
+        },
+        {
+          "command": "waitForElementVisible",
+          "target": "xpath=//*[@data-testid='assistant-cspa'][contains(.,'Which project is that for?')]",
+          "value": "3000"
+        },
+        {
+          "command": "click",
+          "target": "xpath=//*[@data-testid='assistant-cspa']//button[.='Shop']",
+          "value": ""
+        },
+        {
+          "command": "waitForElementNotPresent",
+          "target": "xpath=//*[@data-testid='assistant-cspa']//button[.='Shop']",
+          "value": "3000"
+        },
+        {
+          "command": "executeScript",
+          "target": "if(!window.fake.calls.some(c=>c[0]==='pick'&&c[1].project==='shop')) throw new Error(JSON.stringify(window.fake.calls))",
+          "value": ""
+        }
+      ]
+    },
+    {
+      "name": "CSPA-11 what you wrote comes back when it fails",
+      "commands": [
+        {
+          "command": "open",
+          "target": "/tests/harness/assistant.html?phone=1",
+          "value": ""
+        },
+        {
+          "command": "setWindowSize",
+          "target": "1280x800",
+          "value": ""
+        },
+        {
+          "command": "waitForElementVisible",
+          "target": "css=[data-testid=assistant]",
+          "value": "15000"
+        },
+        {
+          "command": "waitForElementVisible",
+          "target": "xpath=//*[@data-testid='assistant-project'][contains(.,'Shop')]/button",
+          "value": "3000"
+        },
+        {
+          "command": "type",
+          "target": "css=[data-testid=assistant-input]",
+          "value": "fail"
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=assistant-send]",
+          "value": ""
+        },
+        {
+          "command": "waitForElementVisible",
+          "target": "css=[data-testid=assistant-error]",
+          "value": "3000"
+        },
+        {
+          "command": "pause",
+          "target": "6000",
+          "value": ""
+        },
+        {
+          "command": "waitForElementVisible",
+          "target": "css=[data-testid=assistant-error]",
+          "value": "3000"
+        },
+        {
+          "command": "assertValue",
+          "target": "css=[data-testid=assistant-input]",
+          "value": "fail"
+        }
+      ]
+    },
+    {
+      "name": "CSPA-12 the Mac does not answer, try again",
+      "commands": [
+        {
+          "command": "open",
+          "target": "/tests/harness/assistant.html?fail=1",
+          "value": ""
+        },
+        {
+          "command": "setWindowSize",
+          "target": "1280x800",
+          "value": ""
+        },
+        {
+          "command": "waitForElementVisible",
+          "target": "css=[data-testid=assistant]",
+          "value": "15000"
+        },
+        {
+          "command": "waitForElementVisible",
+          "target": "css=[role=alert]",
+          "value": "3000"
+        },
+        {
+          "command": "click",
+          "target": "xpath=//button[normalize-space()='Try again']",
+          "value": ""
+        },
+        {
+          "command": "waitForElementVisible",
+          "target": "xpath=//*[@data-testid='assistant-project'][contains(.,'Shop')]/button",
+          "value": "3000"
+        }
+      ]
+    },
+    {
+      "name": "CSPA-13 the first project",
+      "commands": [
+        {
+          "command": "open",
+          "target": "/tests/harness/assistant.html?empty=1",
+          "value": ""
+        },
+        {
+          "command": "setWindowSize",
+          "target": "1280x800",
+          "value": ""
+        },
+        {
+          "command": "waitForElementVisible",
+          "target": "css=[data-testid=assistant]",
+          "value": "15000"
+        },
+        {
+          "command": "waitForElementVisible",
+          "target": "css=[data-testid=assistant-empty]",
+          "value": "3000"
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid=assistant-new]",
+          "value": ""
+        },
+        {
+          "command": "type",
+          "target": "xpath=//label[starts-with(.,'Name')]/input",
+          "value": "Blog"
+        },
+        {
+          "command": "type",
+          "target": "xpath=//label[starts-with(.,'What should')]/textarea",
+          "value": "Posts can be published"
+        },
+        {
+          "command": "assertValue",
+          "target": "css=input[list=assistant-folders]",
+          "value": "/Users/me/shop"
+        },
+        {
+          "command": "click",
+          "target": "xpath=//button[normalize-space()='Start']",
+          "value": ""
+        },
+        {
+          "command": "waitForElementVisible",
+          "target": "xpath=//*[@data-testid='assistant-project'][contains(.,'Blog')]/button",
+          "value": "3000"
+        },
+        {
+          "command": "waitForElementNotPresent",
+          "target": "css=[data-testid=assistant-new-form]",
+          "value": "3000"
+        }
+      ]
+    },
+    {
+      "name": "CSPA-14 pause, and remove asks first",
+      "commands": [
+        {
+          "command": "open",
+          "target": "/tests/harness/assistant.html",
+          "value": ""
+        },
+        {
+          "command": "setWindowSize",
+          "target": "1280x800",
+          "value": ""
+        },
+        {
+          "command": "waitForElementVisible",
+          "target": "css=[data-testid=assistant]",
+          "value": "15000"
+        },
+        {
+          "command": "waitForElementVisible",
+          "target": "xpath=//*[@data-testid='assistant-project'][contains(.,'Shop')]/button",
+          "value": "3000"
+        },
+        {
+          "command": "click",
+          "target": "xpath=//*[@data-testid='assistant-project'][contains(.,'Shop')]/button",
+          "value": ""
+        },
+        {
+          "command": "waitForElementVisible",
+          "target": "xpath=//button[normalize-space()='Pause']",
+          "value": "3000"
+        },
+        {
+          "command": "click",
+          "target": "xpath=//button[normalize-space()='Pause']",
+          "value": ""
+        },
+        {
+          "command": "waitForElementVisible",
+          "target": "xpath=//button[normalize-space()='Resume']",
+          "value": "3000"
+        },
+        {
+          "command": "click",
+          "target": "xpath=//button[normalize-space()='Remove']",
+          "value": ""
+        },
+        {
+          "command": "waitForElementVisible",
+          "target": "xpath=//button[normalize-space()='Keep']",
+          "value": "3000"
+        },
+        {
+          "command": "click",
+          "target": "xpath=//button[normalize-space()='Keep']",
+          "value": ""
+        },
+        {
+          "command": "waitForElementNotPresent",
+          "target": "xpath=//button[normalize-space()='Keep']",
+          "value": "3000"
+        },
+        {
+          "command": "executeScript",
+          "target": "if(window.fake.calls.some(c=>c[0]==='remove')) throw new Error('removed')",
+          "value": ""
+        }
+      ]
+    },
+    {
+      "name": "CSPA-15 fits a phone",
+      "commands": [
+        {
+          "command": "open",
+          "target": "/tests/harness/assistant.html?phone=1",
+          "value": ""
+        },
+        {
+          "command": "setWindowSize",
+          "target": "390x844",
+          "value": ""
+        },
+        {
+          "command": "waitForElementVisible",
+          "target": "css=[data-testid=assistant]",
+          "value": "15000"
+        },
+        {
+          "command": "waitForElementVisible",
+          "target": "xpath=//*[@data-testid='assistant-project'][contains(.,'Shop')]/button",
+          "value": "3000"
+        },
+        {
+          "command": "click",
+          "target": "xpath=//*[@data-testid='assistant-project'][contains(.,'Shop')]/button",
+          "value": ""
+        },
+        {
+          "command": "waitForElementVisible",
+          "target": "xpath=//*[@data-testid='assistant-step'][contains(.,'Refunds show')]/button",
+          "value": "3000"
+        },
+        {
+          "command": "click",
+          "target": "xpath=//*[@data-testid='assistant-step'][contains(.,'Refunds show')]/button",
+          "value": ""
+        },
+        {
+          "command": "waitForElementVisible",
+          "target": "xpath=//button[normalize-space()='Do this next']",
+          "value": "3000"
+        },
+        {
+          "command": "executeScript",
+          "target": "if(document.documentElement.scrollWidth>innerWidth) throw new Error('too wide'); const small=[...document.querySelectorAll('button')].filter(b=>b.textContent.trim()&&b.getBoundingClientRect().height<36).map(b=>b.textContent); if(small.length) throw new Error('small: '+small)",
+          "value": ""
+        }
+      ]
+    }
+  ]
+}
