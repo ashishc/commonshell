@@ -1,0 +1,47 @@
+{
+  "version": "2.0",
+  "name": "Sessions panel: a session closed while it is open",
+  "url": "http://localhost:1420",
+  "tests": [
+    {
+      "name": "SP-1: a session that finishes closing moves to Recent",
+      "commands": [
+        {
+          "command": "setWindowSize",
+          "target": "1100x700",
+          "value": ""
+        },
+        {
+          "command": "open",
+          "target": "/tests/harness/knowledge.html?show=sessions",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=history-open]",
+          "value": "15000"
+        },
+        {
+          "command": "assertElementNotPresent",
+          "target": "css=[data-testid=history-recent]",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "window.__closed = true; window.__sessionEvent({ type: 'sessions_changed' }); return true",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid=history-recent]",
+          "value": "5000"
+        },
+        {
+          "command": "assertElementNotPresent",
+          "target": "css=[data-testid=history-open]",
+          "value": ""
+        }
+      ]
+    }
+  ]
+}

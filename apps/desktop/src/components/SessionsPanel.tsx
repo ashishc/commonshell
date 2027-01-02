@@ -2,7 +2,7 @@ import { SavingsChip } from "./SavingsChip";
 import { Clock, FolderOpen, MoreHorizontal, Plus, Search, Trash2, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { appKeys, prettyPath, timeAgo } from "../format";
-import { sessions, type HistoryEntry } from "../sessions";
+import { onSessionEvent, sessions, type HistoryEntry } from "../sessions";
 import { STATUS_DOT, STATUS_LABEL } from "./TitleBar";
 
 /** Where the last Sessions list is kept, so it shows at once on the next start. */
@@ -154,7 +154,11 @@ export function SessionsPanel(props: {
   onNew: () => void;
   onClose: () => void;
 }): React.JSX.Element {
-  const { entries, reload } = useHistory();
+  // A tab leaves the strip before the Mac has closed it, so a list read in
+  // between still has it as open: read again once it is closed.
+  const [changed, setChanged] = useState(0);
+  useEffect(() => onSessionEvent((e) => e.type === "sessions_changed" && setChanged((n) => n + 1)), []);
+  const { entries, reload } = useHistory([changed]);
   const [query, setQuery] = useState("");
   const [cursor, setCursor] = useState(0);
   const ref = useRef<HTMLDivElement>(null);
