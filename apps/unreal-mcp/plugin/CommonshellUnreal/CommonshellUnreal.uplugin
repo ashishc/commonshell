@@ -1,0 +1,18 @@
+{
+  "FileVersion": 3,
+  "Version": 1,
+  "VersionName": "0.1.0",
+  "FriendlyName": "Commonshell for Unreal",
+  "Description": "Lets a coding agent on this computer see and change the open project, through commonshell-unreal-mcp.",
+  "Category": "Scripting",
+  "CreatedBy": "Commonshell",
+  "CreatedByURL": "https://commonshell.com",
+  "CanContainContent": true,
+  "IsBetaVersion": true,
+  "EnabledByDefault": true,
+  "Modules": [],
+  "Plugins": [
+    { "Name": "PythonScriptPlugin", "Enabled": true },
+    { "Name": "EditorScriptingUtilities", "Enabled": true }
+  ]
+}

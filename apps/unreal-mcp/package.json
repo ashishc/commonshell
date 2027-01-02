@@ -1,0 +1,31 @@
+{
+  "name": "commonshell-unreal-mcp",
+  "version": "0.1.0",
+  "description": "MCP server for Unreal Engine: AI agents see and change the open project, play it, take screenshots, read its log and run .side tests, all on this computer.",
+  "type": "module",
+  "bin": {
+    "commonshell-unreal-mcp": "server.mjs"
+  },
+  "files": [
+    "server.mjs",
+    "side.mjs",
+    "plugin/",
+    "!**/*.test.*",
+    "!**/__pycache__",
+    "README.md"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "keywords": [
+    "mcp",
+    "unreal-engine",
+    "gamedev",
+    "automation",
+    "testing"
+  ],
+  "license": "Apache-2.0",
+  "scripts": {
+    "test": "node --test *.test.mjs plugin/CommonshellUnreal/*.test.mjs && python3 plugin/CommonshellUnreal/Content/Python/commonshell_bridge.test.py && python3 plugin/CommonshellUnreal/Content/Python/init_unreal.test.py"
+  }
+}

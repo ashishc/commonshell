@@ -1,0 +1,17 @@
+{
+  "version": "2.0",
+  "name": "Unreal connector smoke",
+  "url": "unreal://Demo",
+  "tests": [
+    {
+      "name": "Beacon is there in the running game",
+      "commands": [
+        { "command": "play", "target": "", "value": "" },
+        { "command": "waitForElementPresent", "target": "actor=Beacon", "value": "10000" },
+        { "command": "assertText", "target": "actor=Beacon@hidden", "value": "false" },
+        { "command": "captureScreenshot", "target": "beacon", "value": "" },
+        { "command": "stop", "target": "", "value": "" }
+      ]
+    }
+  ]
+}

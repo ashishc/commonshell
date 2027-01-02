@@ -66,6 +66,9 @@ jobs:
       - name: apps/browser-mcp
         run: npm test
         working-directory: apps/browser-mcp
+      - name: apps/unreal-mcp
+        run: npm test
+        working-directory: apps/unreal-mcp
       - name: apps/browser-extension
         run: node --test apps/browser-extension/*.test.mjs apps/browser-extension/client/*.test.mjs apps/browser-extension/tests/*.test.mjs apps/browser-mcp/server.test.mjs && sh scripts/package-extension.test.sh
       - name: phone app usage counts (track.ts)
