@@ -1,0 +1,10 @@
+js/pkg/
+js/README.md
+js/LICENSE
+python/README.md
+python/LICENSE
+python/src/commonshell_browser/_node/
+python/dist/
+__pycache__/
+js/NOTICE
+python/NOTICE

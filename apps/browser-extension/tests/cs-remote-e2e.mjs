@@ -281,7 +281,7 @@ const cases = {
       assert((await tab.screenshot()).length > 1000, "JS: a screenshot");
       await tab.stop();
     } finally { browser.close(); }
-    const pySrc = path.join(ROOT, "extension/lib/python/src");
+    const pySrc = path.join(ROOT, "apps/browser-lib/python/src");
     if (fs.existsSync(pySrc)) {
       const py = `import sys, time\nsys.path.insert(0, ${JSON.stringify(pySrc)})\nfrom commonshell_browser import BrowserLink\nwith BrowserLink(${JSON.stringify(env.code)}) as b:\n    b.start("Python check")\n    b.navigate(${JSON.stringify(`${env.fixtures.url}/form.html`)})\n    t = ""\n    for _ in range(20):\n        time.sleep(0.25)\n        t = b.evaluate("document.title")\n        if t == "CS external form": break\n    print(t, len(b.screenshot()) > 1000)\n    b.stop()\n`;
       // Not spawnSync: this process serves the fixture pages the tab loads.
@@ -763,7 +763,7 @@ const cases = {
   // "On this computer": the code names the relay on 127.0.0.1; cs test starts
   // it itself, and `cs relay` keeps it up for an MCP agent.
   async local(env) {
-    const busy = await new Promise((r) => { const c = net.connect(3340, "127.0.0.1", () => { c.destroy(); r(true); }); c.on("error", () => r(false)); });
+    const busy = await localRelayUp();
     if (busy) { log("skip: something already listens on 127.0.0.1:3340"); return; }
     try {
       const mine = await useMode(env, "local");
@@ -925,6 +925,11 @@ async function closePopup(env) {
   await env.d.switchTo((await env.d.handles())[0]);
 }
 
+/** Whether something (the Commonshell app, `cs relay`) already listens on the local relay's port. */
+function localRelayUp() {
+  return new Promise((r) => { const c = net.connect(3340, "127.0.0.1", () => { c.destroy(); r(true); }); c.on("error", () => r(false)); });
+}
+
 const home = fs.mkdtempSync(path.join(os.tmpdir(), "csr-"));
 let chrome, driver, d, fixtures;
 let failed = 0;
@@ -938,8 +943,9 @@ try {
   // Out of the box: "This computer", so nothing goes to a relay on the internet.
   const t0 = Date.now();
   await openPopup(env);
-  const first = await d.waitFor(() => d.exec("const c = document.getElementById('code').value; return c.startsWith('csb1.') && {code: c, mode: document.querySelector('input[name=mode]:checked')?.value, chip: document.getElementById('chip-text').textContent}"), 30_000, "the first code");
-  assert(first.mode === "local" && first.code.length && !/iroh/.test(atob(first.code.slice(5).replace(/-/g, "+").replace(/_/g, "/"))) && /Waiting for Commonshell/.test(first.chip), "starts on this computer only: " + JSON.stringify(first));
+  const chipWanted = (await localRelayUp()) ? /Ready/ : /Waiting for Commonshell/; // the open app runs the relay
+  const first = await d.waitFor(() => d.exec(`const c = document.getElementById('code').value; return c.startsWith('csb1.') && ${chipWanted}.test(document.getElementById('chip-text').textContent) && {code: c, mode: document.querySelector('input[name=mode]:checked')?.value, chip: document.getElementById('chip-text').textContent}`), 30_000, "the first code");
+  assert(first.mode === "local" && first.code.length && !/iroh/.test(atob(first.code.slice(5).replace(/-/g, "+").replace(/_/g, "/"))) && chipWanted.test(first.chip), "starts on this computer only: " + JSON.stringify(first));
   assert(!(await d.exec("return document.getElementById('relay-now').textContent")).includes("n0"), "no public relay");
   await closePopup(env);
   // The cases below use the public relay, as after clicking Anywhere.
