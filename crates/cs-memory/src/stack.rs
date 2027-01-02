@@ -393,6 +393,40 @@ pub fn write_fixed(dir: &Path, stem: &str, body: &str) -> Result<PathBuf> {
     Ok(path)
 }
 
+/// Settings for a CSPA worker: `base` (an agent session's, or nothing when
+/// learning memory is off) plus the gate, which checks every tool call.
+///
+/// Claude Code blocks a call only on exit code 2: any other failure lets it
+/// through. So whatever goes wrong with `cs gate` becomes a 2, and the gate
+/// gives up on its own well before the hook's timeout (which doesn't block).
+pub fn worker_settings(cs_bin: &Path, mut base: serde_json::Value) -> serde_json::Value {
+    if !base.is_object() {
+        base = json!({});
+    }
+    let gate = json!({"matcher": "*", "hooks": [{"type": "command",
+        "command": format!("{} gate || exit 2", quote(cs_bin)), "timeout": 60}]});
+    let mut before = vec![gate];
+    before.extend(base["hooks"]["PreToolUse"].as_array().cloned().unwrap_or_default());
+    base["hooks"]["PreToolUse"] = before.into();
+    // A project's own settings can't turn the gate off.
+    base["disableAllHooks"] = false.into();
+    base
+}
+
+/// `claude` arguments for CSPA's workers. Works with learning memory off too:
+/// the gate doesn't depend on it.
+pub fn worker_args(dir: &Path, cs_bin: &Path, memory: Option<Features>) -> Result<Vec<String>> {
+    let base = memory.map(|f| claude_settings_with(cs_bin, f.on(Feature::SaveTokens))).unwrap_or_default();
+    let mcp = write_fixed(dir, "claude-mcp", &serde_json::to_string_pretty(&mcp_config(cs_bin))?)?;
+    let settings = write_fixed(dir, "claude-worker", &serde_json::to_string_pretty(&worker_settings(cs_bin, base))?)?;
+    Ok(vec![
+        "--mcp-config".into(),
+        mcp.display().to_string(),
+        "--settings".into(),
+        settings.display().to_string(),
+    ])
+}
+
 /// Write the session config next to the stack and return the `claude` arguments.
 pub fn agent_launch(cfg: &Config, cs_bin: &Path) -> Result<AgentLaunch> {
     install(cfg)?;
@@ -436,6 +470,23 @@ mod tests {
         assert!(short_cache_for(&json!({"env": {"CLAUDE_CODE_USE_BEDROCK": "1"}}), none));
         assert!(!short_cache_for(&json!({"env": {"CLAUDE_CODE_USE_BEDROCK": "0"}}), none));
         assert!(short_cache_for(&json!({}), |k| k == "ANTHROPIC_API_KEY"));
+    }
+
+    #[test]
+    fn a_workers_gate_comes_first_and_fails_closed() {
+        let cs = Path::new("/A b/cs");
+        for base in [json!(null), claude_settings_with(cs, true)] {
+            let extra = base["hooks"]["PreToolUse"].as_array().map_or(0, Vec::len);
+            let s = worker_settings(cs, base);
+            let before = s["hooks"]["PreToolUse"].as_array().unwrap();
+            assert_eq!(before.len(), extra + 1);
+            assert_eq!(before[0]["matcher"], "*");
+            assert_eq!(before[0]["hooks"][0]["command"], "'/A b/cs' gate || exit 2");
+            assert_eq!(s["disableAllHooks"], false);
+        }
+        let dir = tempfile::tempdir().unwrap();
+        let args = worker_args(dir.path(), cs, None).unwrap();
+        assert!(std::fs::read_to_string(&args[3]).unwrap().contains("gate || exit 2"));
     }
 
     #[test]

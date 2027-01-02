@@ -429,3 +429,41 @@ fn at_the_mac_the_phone_waits_and_the_night_is_quiet() {
     a.tick(&Env { hour: 8, ..at(5000) });
     assert_eq!(f.w().notes.len(), 3);
 }
+
+#[test]
+fn the_app_judges_a_gated_call_itself_and_an_approval_works_once() {
+    struct Repo;
+    impl gate::Repo for Repo {
+        fn branch(&self, _: &std::path::Path) -> Option<String> {
+            Some("cs/x".into())
+        }
+        fn default_branch(&self, _: &std::path::Path) -> Option<String> {
+            Some("main".into())
+        }
+        fn upstream(&self, _: &std::path::Path) -> Option<String> {
+            None
+        }
+        fn commit(&self, _: &std::path::Path, _: &str) -> Option<String> {
+            Some("c1".into())
+        }
+        fn alias(&self, _: &std::path::Path, _: &str) -> Option<String> {
+            None
+        }
+    }
+    let (a, f) = setup();
+    project(&a, "Shop");
+    let s = go(&a, &f, &NOON);
+    let call = |cmd: &str| json!({"tool_name": "Bash", "tool_input": {"command": cmd}, "cwd": "/code/wt", "what": "Nothing much"});
+    let ask = |session: &str, cmd: &str| a.gate_call(session, "/code/wt", &call(cmd), "/home/me", &Repo, NOON.now);
+    assert!(ask(&s, "npm test").is_ok());
+    assert!(ask("someone-else", "git push origin main").is_err(), "not one of ours");
+    assert!(ask(&s, "git push origin main").unwrap_err().to_string().contains("Needs the person"));
+    let d = a.store().open_decisions().unwrap();
+    assert_eq!(d.len(), 1);
+    assert!(d[0].question.contains("main") && !d[0].question.contains("Nothing much"), "{}", d[0].question);
+    assert!(d[0].detail.contains("git push origin main"));
+    a.answer(&d[0].id, "Approve", &NOON).unwrap();
+    assert!(ask(&s, "git push --force origin main").is_err(), "only what was approved");
+    assert!(ask(&s, "git push origin main").is_ok());
+    assert!(ask(&s, "git push origin main").is_err(), "once");
+}

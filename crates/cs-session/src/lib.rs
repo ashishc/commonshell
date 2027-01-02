@@ -218,6 +218,10 @@ pub struct SessionInfo {
     /// The custom command id this tab runs (`settings.custom_commands`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub custom_command: Option<String>,
+    /// A CSPA worker: it runs without asking, behind the gate hook (see
+    /// [`Manager::create_worker`]).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub gated: bool,
     /// Monotonic per-session revision bumped on every status, prompt or title change,
     /// so UI snapshots (`list`/`create`/`reopen`) never overwrite newer live events.
     pub rev: u64,
@@ -363,6 +367,8 @@ struct SavedSession {
     claude_agent: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     custom_command: Option<String>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    gated: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -383,7 +389,12 @@ struct RecentSession {
     worktree: Option<worktree::Worktree>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     claude_agent: Option<String>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    gated: bool,
 }
+
+/// The folder a CSPA worker may change, for its gate hook (`cs gate`).
+pub const GATE_ROOT: &str = "CS_GATE_ROOT";
 
 /// Called with (session id, cwd) after an agent tab is closed.
 pub type OnAgentClose = Arc<dyn Fn(&str, &str) + Send + Sync>;
@@ -480,6 +491,9 @@ struct Inner {
     /// Extra `claude` arguments for tabs that aren't agent sessions (set by
     /// the app: settings that save tokens).
     plain_args: Vec<String>,
+    /// `claude` arguments for CSPA's workers, with the gate hook (set by the
+    /// app). Without them no worker starts.
+    worker_args: Option<Vec<String>>,
     /// The `cs` program, for helpers it runs (Codex's chat bridge). Set by
     /// the app; otherwise this program if it is `cs`, or `cs` on PATH.
     cs: Option<std::path::PathBuf>,
@@ -537,7 +551,7 @@ impl Manager {
                     title_source: s.title_source,
                     mode: if s.shell || s.custom_command.is_some() {
                         Mode::Terminal
-                    } else if Path::new(&s.cwd).starts_with(&agent_work) {
+                    } else if s.gated || Path::new(&s.cwd).starts_with(&agent_work) {
                         Mode::Chat
                     } else {
                         mode
@@ -554,6 +568,7 @@ impl Manager {
                     cli_agent: None,
                     claude_agent: s.claude_agent,
                     custom_command: s.custom_command,
+                    gated: s.gated,
                     rev: 0,
                 })
             })
@@ -562,6 +577,7 @@ impl Manager {
             inner: Arc::new(Mutex::new(Inner {
                 note: None,
                 plain_args: Vec::new(),
+                worker_args: None,
                 cs: None,
                 agent: None,
                 settings: saved.settings,
@@ -598,6 +614,7 @@ impl Manager {
                 "id": s.info.id, "title": s.info.title, "title_source": s.info.title_source, "cwd": s.info.cwd, "agent": s.info.agent, "shell": s.info.shell,
                 "engine": s.info.engine, "engine_session": s.info.engine_session, "worktree": s.info.worktree,
                 "claude_agent": s.info.claude_agent, "custom_command": s.info.custom_command,
+                "gated": s.info.gated,
             })).collect::<Vec<_>>(),
             "recent": inner.recent,
             "active": inner.active,
@@ -735,6 +752,51 @@ impl Manager {
         self.create_with(Some(wt.path.clone()), true, false, None, Some(wt), None, None)
     }
 
+    /// Open a CSPA worker: a Claude chat that runs without asking, behind the
+    /// gate hook in its arguments ([`Manager::set_worker_args`]). Its folder is
+    /// one the person gave CSPA (or a worktree of it), so it isn't asked about.
+    pub fn create_worker(&self, cwd: &str, title: &str) -> Result<SessionInfo> {
+        if self.lock().worker_args.is_none() {
+            bail!("the approval check isn't set up, so no worker can start");
+        }
+        let cwd = self.resolve_cwd(Some(cwd.into()))?;
+        self.trust_folder(&cwd)?;
+        let id = {
+            let mut inner = self.lock();
+            let id = uuid::Uuid::new_v4().to_string();
+            inner.sessions.push(new_session(SessionInfo {
+                id: id.clone(),
+                title: title.into(),
+                title_source: TitleSource::Manual,
+                mode: Mode::Chat,
+                cwd,
+                status: Status::Starting,
+                agent: true,
+                shell: false,
+                prompt: None,
+                engine: None,
+                engine_session: None,
+                worktree: None,
+                cli_agent: None,
+                claude_agent: None,
+                custom_command: None,
+                gated: true,
+                rev: 0,
+            }));
+            self.save(&inner);
+            id
+        };
+        let started = self.start(&id);
+        (self.sink)(SessionEvent::SessionsChanged);
+        started?;
+        self.info(&id).context("the worker closed at once")
+    }
+
+    /// `claude` arguments for CSPA's workers. They must carry the gate hook.
+    pub fn set_worker_args(&self, args: Option<Vec<String>>) {
+        self.lock().worker_args = args;
+    }
+
     #[allow(clippy::too_many_arguments)]
     fn create_with(
         &self,
@@ -775,6 +837,7 @@ impl Manager {
                 cli_agent: None,
                 claude_agent,
                 custom_command,
+                gated: false,
                 rev: 0,
             };
             inner.sessions.push(new_session(info.clone()));
@@ -902,6 +965,7 @@ impl Manager {
                         engine_session: s.info.engine_session.clone(),
                         worktree: s.info.worktree.clone(),
                         claude_agent: s.info.claude_agent.clone(),
+                        gated: s.info.gated,
                     },
                 );
             }
@@ -1065,7 +1129,7 @@ impl Manager {
                 id: r.id,
                 title: r.title,
                 title_source: r.title_source,
-                mode: self.mode_in(&r.cwd, inner.settings.mode),
+                mode: if r.gated { Mode::Chat } else { self.mode_in(&r.cwd, inner.settings.mode) },
                 cwd: r.cwd,
                 status: Status::Starting,
                 agent: true,
@@ -1077,6 +1141,7 @@ impl Manager {
                 cli_agent: None,
                 claude_agent: r.claude_agent,
                 custom_command: None,
+                gated: r.gated,
                 rev: 0,
             };
             inner.sessions.push(new_session(info.clone()));
@@ -2073,6 +2138,12 @@ impl Manager {
             if self.is_agent_task(&s.info.cwd) {
                 tasks::task_permissions(&mut settings);
             }
+            if s.info.gated {
+                // The gate hook decides, so Claude itself never asks; a hook
+                // blocks even then. Always a chat: no one need be at it.
+                settings.mode = Mode::Chat;
+                settings.permissions = grade::Mode::Yolo;
+            }
             s.info.mode = if s.info.shell || s.info.custom_command.is_some() {
                 Mode::Terminal
             } else {
@@ -2196,10 +2267,11 @@ impl Manager {
         }
 
         let resume = spawn::should_resume(id);
-        let (note, agent) = {
+        let (note, agent, gated, worker_args) = {
             let mut inner = self.lock();
-            let is_agent = inner.get(id)?.info.agent;
-            (inner.note.clone(), inner.agent.clone().filter(|_| is_agent))
+            let info = &inner.get(id)?.info;
+            let (is_agent, gated) = (info.agent, info.gated);
+            (inner.note.clone(), inner.agent.clone().filter(|_| is_agent), gated, inner.worker_args.clone())
         };
         let note = match (&note, &agent) {
             (Some(n), Some(a)) => Some(format!("{n}\n\n{}", a.note)),
@@ -2207,10 +2279,19 @@ impl Manager {
             (n, None) => n.clone(),
         };
         let launched = spawn::claude_bin(&settings).and_then(|bin| {
-            let env = if self.is_agent_task(&cwd) { self.agent_task_env()? } else { Vec::new() };
+            let mut env = if self.is_agent_task(&cwd) { self.agent_task_env()? } else { Vec::new() };
+            if gated {
+                // The gate allows writes under this folder only. Fixed here, so
+                // a `cd` in the session doesn't widen it.
+                env.push((GATE_ROOT, spawn::usable_cwd(&cwd).display().to_string()));
+                env.push((spawn::ENV_SCRUB, "0".into()));
+            }
             let mut args =
                 spawn::claude_args_with(settings.mode, id, resume, &settings, note.as_deref());
-            if let Some(a) = &agent {
+            if gated {
+                args.extend(worker_args.context("the approval check isn't set up, so this worker can't start")?);
+                args.extend(spawn::pin_model_and_effort(&args));
+            } else if let Some(a) = &agent {
                 args.extend(a.args.iter().cloned());
                 args.extend(spawn::pin_model_and_effort(&args));
             } else {
@@ -2601,6 +2682,8 @@ impl Manager {
         let d = {
             let mut st = self.grades.lock().unwrap_or_else(|e| e.into_inner());
             let mode = match st.mode {
+                // A worker's gate hook has decided already.
+                _ if s.info.gated => grade::Mode::Yolo,
                 // Yolo never asks, an agent's task included.
                 grade::Mode::Yolo => grade::Mode::Yolo,
                 // Otherwise an agent's task runs G0–G3 without asking and asks only for G4–G5.
@@ -3807,6 +3890,7 @@ mod tests {
             cli_agent: None,
             claude_agent: None,
             custom_command: None,
+            gated: false,
             rev: 0,
         };
         use cli::Convo;
@@ -3944,6 +4028,47 @@ esac
             assert_ne!(m.list()[0].status, Status::Exited);
             assert!(m.lock().get(&id).unwrap().proc.is_some());
         }
+        m.shutdown();
+    }
+
+    #[test]
+    fn workers_start_only_behind_the_gate_and_stay_behind_it() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = tempfile::tempdir().unwrap();
+        let (m, _) = manager(dir.path());
+        let (claude, seen) = (dir.path().join("worker-claude"), dir.path().join("seen"));
+        std::fs::write(
+            &claude,
+            format!("#!/bin/sh\necho \"$CS_GATE_ROOT|$*\" >> '{}'\nwhile read -r line; do :; done\n", seen.display()),
+        )
+        .unwrap();
+        std::fs::set_permissions(&claude, std::fs::Permissions::from_mode(0o755)).unwrap();
+        m.set_settings(Settings {
+            claude_path: Some(claude.to_string_lossy().into()),
+            permission_mode: Some("default".into()),
+            ..Settings::default()
+        })
+        .unwrap();
+        let cwd = dir.path().to_string_lossy().into_owned();
+        assert!(m.create_worker(&cwd, "Billing").is_err(), "no gate, no worker");
+        assert!(m.list().is_empty());
+
+        m.set_worker_args(Some(vec!["--settings".into(), "/gate.json".into()]));
+        let w = m.create_worker(&cwd, "Billing").unwrap();
+        assert!(w.gated && w.mode == Mode::Chat && w.title == "Billing");
+        let read = || std::fs::read_to_string(&seen).unwrap_or_default();
+        wait_for(|| read().contains("--settings /gate.json"));
+        assert!(read().contains("--dangerously-skip-permissions"));
+        assert!(read().starts_with(&format!("{cwd}|")), "{}", read());
+
+        // Closed and reopened, it is still a worker, and still needs the gate.
+        m.close(&w.id).unwrap();
+        assert!(m.reopen(&w.id).unwrap().gated);
+        m.set_worker_args(None);
+        assert!(m.restart(&w.id).is_err());
+        // And it is after the app restarts.
+        let saved = std::fs::read_to_string(m.state_file.as_path()).unwrap();
+        assert!(saved.contains("\"gated\": true") || saved.contains("\"gated\":true"));
         m.shutdown();
     }
 
@@ -4512,6 +4637,7 @@ esac
             cli_agent: None,
             claude_agent: None,
             custom_command: None,
+            gated: false,
             rev: 0,
         }
     }

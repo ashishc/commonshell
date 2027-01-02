@@ -7,7 +7,7 @@ use std::sync::{Mutex, MutexGuard};
 use anyhow::{Context, Result, bail};
 use serde_json::{Value, json};
 
-use crate::gate::Kind;
+use crate::gate::{self, Ctx, Kind, Repo, Verdict};
 use crate::prompts;
 use crate::store::{Decision, Project, Role, State, Step, Store};
 
@@ -150,6 +150,30 @@ impl Assistant {
     }
 
     // ---- gates ----
+
+    /// A worker's gate hook asks about a tool call it may not make on its own.
+    /// The rules run again here, so the card says what the call really is,
+    /// whoever sent it. `Err` is what the worker is told.
+    pub fn gate_call(&self, session: &str, root: &str, call: &Value, home: &str, repo: &dyn Repo, now: i64) -> Result<()> {
+        let tool = call["tool_name"].as_str().unwrap_or_default();
+        let input = &call["tool_input"];
+        let cwd = call["cwd"].as_str().filter(|c| !c.is_empty()).unwrap_or(root);
+        let ctx = Ctx { cwd: cwd.into(), roots: vec![root.into()], home: home.into(), repo };
+        let (kind, what) = match gate::judge(tool, input, &ctx) {
+            Verdict::Allow => return Ok(()),
+            Verdict::Rephrase(how) => bail!("{how}"),
+            Verdict::Ask(kind, what) => (kind, what),
+        };
+        let detail = gate::command_of(tool, input).map_or_else(|| format!("{tool} {input}"), String::from);
+        let fingerprint = gate::fingerprint(tool, input, &ctx.cwd, repo);
+        if self.gate(&GateAsk { session, kind, what: &what, detail: &detail, cwd, fingerprint: &fingerprint }, now)? {
+            return Ok(());
+        }
+        bail!(
+            "Needs the person: {what}. They have been asked. Don't try it another way. Go on with other work if there is any; \
+             otherwise end the turn with project_report, state blocked. You are told here when they answer."
+        )
+    }
 
     /// A worker wants to do something gated. True once, if the person approved
     /// exactly this; otherwise it is on a card, and the answer is no for now.

@@ -9,6 +9,7 @@ anyhow = "1.0.104"
 axum = "0.8.9"
 chrono = "0.4"
 clap = { version = "4.6.7", features = ["derive"] }
+cs-assistant = { path = "../cs-assistant" }
 cs-core = { version = "0.1.0", path = "../cs-core" }
 cs-sync = { version = "0.1.0", path = "../cs-sync" }
 cs-memory = { version = "0.1.0", path = "../cs-memory" }
