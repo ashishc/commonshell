@@ -1,0 +1,207 @@
+{
+  "version": "2.0",
+  "name": "knowledge procedures",
+  "url": "http://127.0.0.1:1420",
+  "tests": [
+    {
+      "name": "PROC-1 compact by default with 4 collapsed rows",
+      "commands": [
+        {
+          "command": "setWindowSize",
+          "target": "1280x900",
+          "value": ""
+        },
+        {
+          "command": "open",
+          "target": "/tests/harness/knowledge.html",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid='knowledge-procedures']",
+          "value": "10000"
+        },
+        {
+          "command": "executeScript",
+          "target": "const c=document.querySelector('[data-testid=knowledge-procedures]'); const rows=c.querySelectorAll('[data-testid=knowledge-procedure-toggle]'); const open=c.querySelectorAll('[data-testid=knowledge-procedure-details]'); const h=Math.round(c.getBoundingClientRect().height); const btn=c.querySelector('[data-testid=knowledge-procedures-toggle]'); if(rows.length!==4) throw new Error('rows='+rows.length); if(open.length!==0) throw new Error('open='+open.length); if(h>360) throw new Error('too tall: '+h); if(!btn || btn.textContent.trim()!=='Show all 6') throw new Error('btn='+(btn&&btn.textContent)); return h;",
+          "value": "h"
+        }
+      ]
+    },
+    {
+      "name": "PROC-2 expand shows diff, deduplicates verify, and collapses",
+      "commands": [
+        {
+          "command": "setWindowSize",
+          "target": "1280x900",
+          "value": ""
+        },
+        {
+          "command": "open",
+          "target": "/tests/harness/knowledge.html",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid='knowledge-procedure-toggle']",
+          "value": "10000"
+        },
+        {
+          "command": "click",
+          "target": "xpath=(//*[@data-testid='knowledge-procedures']//*[@data-testid='knowledge-procedure-toggle'])[1]",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid='knowledge-procedure-details']",
+          "value": "5000"
+        },
+        {
+          "command": "assertElementPresent",
+          "target": "css=[data-testid='knowledge-procedure-failed']",
+          "value": ""
+        },
+        {
+          "command": "assertElementPresent",
+          "target": "xpath=//*[@data-testid='knowledge-procedure-details']//p[contains(., 'Same command verifies it.')]",
+          "value": ""
+        },
+        {
+          "command": "assertElementNotPresent",
+          "target": "css=[data-testid='knowledge-procedure-verify']",
+          "value": ""
+        },
+        {
+          "command": "assertElementPresent",
+          "target": "css=[data-testid='knowledge-procedure-copy']",
+          "value": ""
+        },
+        {
+          "command": "click",
+          "target": "xpath=(//*[@data-testid='knowledge-procedures']//*[@data-testid='knowledge-procedure-toggle'])[1]",
+          "value": ""
+        },
+        {
+          "command": "waitForElementNotPresent",
+          "target": "css=[data-testid='knowledge-procedure-details']",
+          "value": "5000"
+        }
+      ]
+    },
+    {
+      "name": "PROC-3 long commands wrap inside card at desktop and narrow widths",
+      "commands": [
+        {
+          "command": "setWindowSize",
+          "target": "1280x900",
+          "value": ""
+        },
+        {
+          "command": "open",
+          "target": "/tests/harness/knowledge.html",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid='knowledge-procedure-toggle']",
+          "value": "10000"
+        },
+        {
+          "command": "click",
+          "target": "xpath=(//*[@data-testid='knowledge-procedures']//*[@data-testid='knowledge-procedure-toggle'])[2]",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid='knowledge-procedure-verify']",
+          "value": "5000"
+        },
+        {
+          "command": "assertElementPresent",
+          "target": "xpath=//*[@data-testid='knowledge-procedure-verify']//code[contains(., 'shared-between-worktrees-to-save-disk')]",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "const c=document.querySelector('[data-testid=knowledge-procedures]'); c.scrollIntoView({block:'center'}); const r=c.getBoundingClientRect().right; let m=0; c.querySelectorAll('*').forEach(e=>{m=Math.max(m,e.getBoundingClientRect().right-r);}); const s=document.documentElement.scrollWidth>innerWidth?1:0; if(Math.round(m)>0 || s!==0) throw new Error('over='+Math.round(m)+' scroll='+s); return true;",
+          "value": "ok"
+        },
+        {
+          "command": "setWindowSize",
+          "target": "560x900",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "const c=document.querySelector('[data-testid=knowledge-procedures]'); c.scrollIntoView({block:'center'}); const r=c.getBoundingClientRect().right; let m=0; c.querySelectorAll('*').forEach(e=>{m=Math.max(m,e.getBoundingClientRect().right-r);}); const s=document.documentElement.scrollWidth>innerWidth?1:0; if(Math.round(m)>0 || s!==0) throw new Error('narrow over='+Math.round(m)+' scroll='+s); return true;",
+          "value": "ok2"
+        }
+      ]
+    },
+    {
+      "name": "PROC-4 show all, collapse all, show fewer",
+      "commands": [
+        {
+          "command": "setWindowSize",
+          "target": "1280x900",
+          "value": ""
+        },
+        {
+          "command": "open",
+          "target": "/tests/harness/knowledge.html",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid='knowledge-procedures-toggle']",
+          "value": "10000"
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid='knowledge-procedures-toggle']",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "const c=document.querySelector('[data-testid=knowledge-procedures]'); const rows=c.querySelectorAll('[data-testid=knowledge-procedure-toggle]'); const btn=c.querySelector('[data-testid=knowledge-procedures-toggle]'); if(rows.length!==6) throw new Error('rows='+rows.length); if(btn.textContent.trim()!=='Show fewer') throw new Error('btn='+btn.textContent); return true;",
+          "value": "expanded"
+        },
+        {
+          "command": "click",
+          "target": "xpath=(//*[@data-testid='knowledge-procedures']//*[@data-testid='knowledge-procedure-toggle'])[6]",
+          "value": ""
+        },
+        {
+          "command": "waitForElementPresent",
+          "target": "css=[data-testid='knowledge-procedures-collapse-all']",
+          "value": "5000"
+        },
+        {
+          "command": "assertElementPresent",
+          "target": "xpath=//*[@data-testid='knowledge-procedure-details']//span[@aria-label='Step 2']",
+          "value": ""
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid='knowledge-procedures-collapse-all']",
+          "value": ""
+        },
+        {
+          "command": "waitForElementNotPresent",
+          "target": "css=[data-testid='knowledge-procedure-details']",
+          "value": "5000"
+        },
+        {
+          "command": "click",
+          "target": "css=[data-testid='knowledge-procedures-toggle']",
+          "value": ""
+        },
+        {
+          "command": "executeScript",
+          "target": "const c=document.querySelector('[data-testid=knowledge-procedures]'); const rows=c.querySelectorAll('[data-testid=knowledge-procedure-toggle]'); if(rows.length!==4) throw new Error('rows='+rows.length); return true;",
+          "value": "fewer"
+        }
+      ]
+    }
+  ]
+}
