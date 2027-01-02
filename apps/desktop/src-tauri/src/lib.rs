@@ -27,6 +27,8 @@ mod memory;
 mod microbrowser;
 #[cfg(desktop)]
 mod notify;
+#[cfg(all(unix, desktop))]
+mod open_files;
 #[cfg(mobile)]
 mod phone;
 #[cfg(desktop)]
@@ -202,6 +204,10 @@ pub fn run() {
         .plugin(tauri_plugin_notification::init());
     platform_plugins(builder)
         .setup(|app| {
+            #[cfg(all(unix, desktop))]
+            if let Err(e) = open_files::raise_limit() {
+                eprintln!("couldn't raise the open file limit: {e}");
+            }
             // One copy per data folder: a second one hands off and quits before
             // it touches the data folder or the live socket (see `instance`).
             #[cfg(desktop)]

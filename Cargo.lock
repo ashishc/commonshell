@@ -1481,6 +1481,7 @@ dependencies = [
  "cs-sync",
  "cs-team",
  "iroh",
+ "libc",
  "reqwest",
  "serde",
  "serde_json",

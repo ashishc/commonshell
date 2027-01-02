@@ -49,6 +49,10 @@ tauri-plugin-autostart = "=2.7.0"
 tauri-plugin-updater = "=2.14.1"
 tauri-plugin-process = "=2.4.0"
 
+# The limit on open files (src/open_files.rs).
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
 # The phone app: scan the Mac's pairing QR code.
 [target.'cfg(any(target_os = "ios", target_os = "android"))'.dependencies]
 tauri-plugin-barcode-scanner = "=2.5.3"
