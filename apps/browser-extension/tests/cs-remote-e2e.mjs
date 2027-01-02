@@ -281,7 +281,7 @@ const cases = {
       assert((await tab.screenshot()).length > 1000, "JS: a screenshot");
       await tab.stop();
     } finally { browser.close(); }
-    const pySrc = path.join(ROOT, "extension/lib/python/src");
+    const pySrc = path.join(ROOT, "apps/browser-lib/python/src");
     if (fs.existsSync(pySrc)) {
       const py = `import sys, time\nsys.path.insert(0, ${JSON.stringify(pySrc)})\nfrom commonshell_browser import BrowserLink\nwith BrowserLink(${JSON.stringify(env.code)}) as b:\n    b.start("Python check")\n    b.navigate(${JSON.stringify(`${env.fixtures.url}/form.html`)})\n    t = ""\n    for _ in range(20):\n        time.sleep(0.25)\n        t = b.evaluate("document.title")\n        if t == "CS external form": break\n    print(t, len(b.screenshot()) > 1000)\n    b.stop()\n`;
       // Not spawnSync: this process serves the fixture pages the tab loads.

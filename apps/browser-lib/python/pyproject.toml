@@ -1,0 +1,18 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "commonshell-browser"
+version = "0.1.0"
+description = "Use a tab of a Chrome anywhere from Python, through the Commonshell Browser Link extension, over an end-to-end encrypted peer-to-peer link."
+readme = "README.md"
+license = "Apache-2.0"
+requires-python = ">=3.8"
+keywords = ["chrome", "browser", "automation", "cdp", "p2p", "testing"]
+classifiers = ["Programming Language :: Python :: 3", "Topic :: Software Development :: Testing"]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/commonshell_browser"]
+# _node/ (the JavaScript client and its wasm) is put there by ../scripts/build.sh
+artifacts = ["src/commonshell_browser/_node/**"]
