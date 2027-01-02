@@ -17,33 +17,23 @@
   </header>
   <nav class="tabs" role="tablist">
     <button role="tab" id="tab-connect" aria-selected="true" aria-controls="pane-connect">Connect</button>
-    <button role="tab" id="tab-about" aria-selected="false" aria-controls="pane-about">About</button>
     <button role="tab" id="tab-agent" aria-selected="false" aria-controls="pane-agent">Agent</button>
+    <button role="tab" id="tab-commands" aria-selected="false" aria-controls="pane-commands" hidden>Commands <span id="commands-count" class="count"></span></button>
+    <button role="tab" id="tab-about" aria-selected="false" aria-controls="pane-about">About</button>
   </nav>
 
   <div id="pane-connect" role="tabpanel" aria-labelledby="tab-connect">
   <section id="active" hidden>
     <p>Running <b id="run"></b> for <span id="run-from"></span></p>
-    <div class="buttons"><button id="stop" class="primary">Stop</button></div>
+    <div class="buttons"><button id="show-tab">Show the tab</button> <button id="stop" class="primary">Stop</button></div>
     <h2>Record</h2>
     <p class="muted">Agent stuck? Click Record, do the steps yourself in the test tab, then Stop. The agent reads them with browser_get_recording; you can copy them as a .side test. Passwords aren't recorded.</p>
     <div class="buttons"><button id="record">● Record</button></div>
-  </section>
-  <section id="side" hidden>
-    <h2 class="row-h">Test <span id="side-name"></span> <span id="side-result" class="muted"></span> <button id="edit-side" class="link" title="See and edit the steps in a full page">Open in editor ↗</button></h2>
-    <ol id="side-steps" class="steps"></ol>
   </section>
   <section id="recorded" hidden>
     <h2>Recorded steps <span id="rec-count" class="muted"></span></h2>
     <ol id="rec-steps" class="steps"></ol>
     <div class="buttons"><button id="rec-clear">Clear</button> <button id="rec-edit">Edit steps</button> <button id="rec-copy" class="primary">Copy as .side</button></div>
-  </section>
-
-  <section id="tried" hidden>
-    <h2>Agent's commands <span id="tried-count" class="muted"></span></h2>
-    <p class="muted">The .side commands agents tried in this browser, newest last. Copy the ones that worked as a test.</p>
-    <ol id="tried-steps" class="steps"></ol>
-    <div class="buttons"><button id="tried-clear">Clear</button> <button id="tried-copy" class="primary">Copy as .side</button></div>
   </section>
 
   <div id="agents" class="agents" hidden></div>
@@ -53,7 +43,7 @@
     <label><input type="radio" name="mode" value="relay"><span>Over relay</span></label>
   </div>
   <div class="mode-more" data-for="local" hidden>
-    <p class="muted">Nothing leaves this computer. Keep <code>cs relay</code> running here.</p>
+    <p class="muted">Nothing leaves this computer. Works while the Commonshell app is open, or <code>cs relay</code> runs in a terminal.</p>
   </div>
   <div class="mode-more" data-for="relay" hidden>
     <p class="muted">For agents on other computers. Pick a relay; none is used until you do.</p>
@@ -103,13 +93,26 @@ https_bind_addr = "[::]:443"</pre>
     <textarea id="code-connect" readonly rows="1" spellcheck="false" aria-label="Connection code"></textarea>
     <button id="copy-code-connect" class="primary">Copy code</button>
   </div>
-  <p class="muted">Give it to an agent you trust: it gets full control of a tab here. The prompt, scripts and New are on <button id="to-agent" class="link">Agent</button>.</p>
+  <p class="muted">Give it to an agent you trust: it gets full control of a tab here. Next: <button id="to-agent" class="link">say what it should do →</button></p>
 
   <h2>While a test runs</h2>
   <div class="check-row">
     <label class="check"><input type="checkbox" id="headless" aria-describedby="headless-tip"> Do not show the working tab (Headless run)</label>
-    <span class="info" tabindex="0" aria-label="About Headless run">i<span id="headless-tip" class="tip" role="tooltip">Ticked: tests run in a background tab and you keep using Chrome. Unticked: the test tab comes to the front and a banner in the page shows each step.</span></span>
+    <span class="info" tabindex="0" aria-label="About Headless run">i<span id="headless-tip" class="tip" role="tooltip">Ticked: tests run in a background tab and you keep using Chrome. Unticked: the test tab comes to the front, and a banner in the page shows each step. The toolbar icon pulses while an agent uses Chrome.</span></span>
   </div>
+  </div>
+
+  <div id="pane-commands" role="tabpanel" aria-labelledby="tab-commands" hidden>
+  <section id="side" hidden>
+    <h2 class="row-h">Test <span id="side-name"></span> <span id="side-result" class="muted"></span> <button id="edit-side" class="link" title="See and edit the steps in a full page">Open in editor ↗</button></h2>
+    <ol id="side-steps" class="steps"></ol>
+  </section>
+  <section id="tried" hidden>
+    <h2>Agent's commands <span id="tried-count" class="muted"></span></h2>
+    <p class="muted">The .side commands agents tried in this browser, newest last. Copy the ones that worked as a test.</p>
+    <ol id="tried-steps" class="steps"></ol>
+    <div class="buttons"><button id="tried-clear">Clear</button> <button id="tried-copy" class="primary">Copy as .side</button></div>
+  </section>
   </div>
 
   <div id="pane-about" role="tabpanel" aria-labelledby="tab-about" hidden>
@@ -127,16 +130,29 @@ https_bind_addr = "[::]:443"</pre>
     <p class="muted">Off unless you tick it. How many sessions and tests ran, with a random ID, the version and your operating system. Never a page, site or anything you type. <a href="https://commonshell.com/browser-link/privacy/" target="_blank" rel="noopener">Privacy policy</a>.</p>
   </div>
   <div id="pane-agent" role="tabpanel" aria-labelledby="tab-agent" hidden>
-  <h2>Give your agent</h2>
+  <h2>1. Save the client <span class="muted">(once, and after an update)</span></h2>
+  <div class="buttons"><button id="get-bundle" title="One file, no npm: the client, the MCP server and the link">Download commonshell-browser.mjs</button></div>
+  <p class="muted">Agent on another computer? Copy the file to its Downloads folder. It needs Node 22 or newer.</p>
+  <h2><label for="task">2. What should the agent do?</label></h2>
+  <select id="task"></select>
+  <textarea id="what" rows="2" aria-label="Details for the agent"></textarea>
+  <h2>3. Give your agent this prompt</h2>
   <p id="prompt" class="prompt"></p>
-  <div class="buttons"><button id="get-bundle" title="One file, no npm: the client, the MCP server and the link">Download commonshell-browser.mjs</button> <button id="copy-prompt" class="primary">Copy prompt</button></div>
-  <p class="muted">Download the file, put it where the agent runs (it's about 1.5 MB, Node 22+), then give the agent the prompt.</p>
+  <div class="buttons"><button id="copy-prompt" class="primary">Copy prompt</button></div>
+  <p class="muted">Paste it into Claude Code, Codex, Cursor, Kiro or another agent that can run commands. It has your code in it.</p>
+  <h2>Connection code</h2>
   <div class="cmd code-row">
     <textarea id="code" readonly rows="1" spellcheck="false" aria-label="Connection code"></textarea>
     <button id="copy-code">Copy code</button>
     <button id="new-code" title="Old codes stop working">New</button>
   </div>
   <p class="muted">Only for agents you trust: whoever has this code gets full control of a tab here (any page, its cookies and storage), without asking. Stop ends a session; New makes old codes stop working.</p>
+  <details>
+    <summary>Add it as an MCP server</summary>
+    <p class="muted">Claude Code (other agents: the same command and environment variable in their MCP settings). It gets the guide by itself; then just say what to do. After New, add it again with the new code.</p>
+    <pre id="client-mcp"></pre>
+    <div class="buttons"><button data-copy="client-mcp">Copy</button></div>
+  </details>
   <details>
     <summary>Use it from a script</summary>
     <p class="muted">JavaScript (Node 22+, with the downloaded <code>commonshell-browser.mjs</code>):</p>

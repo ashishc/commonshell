@@ -13,6 +13,7 @@
 //    and runs the agent's calls (test_call) there, with full access to that tab.
 
 import init, { CsDevice } from "./pkg/cs_web.js";
+import { inUse } from "./icon.js";
 import { checkNonce, checkRunName, checkFrom, checkHereUrl, checkMachine, checkIps, checkRelayUrl } from "./policy.js";
 import { BINDING, RECORDER, RECORDER_OFF, RECORDER_ON, addStep } from "./recorder.js";
 
@@ -272,13 +273,13 @@ async function onRequest(agent, name, args) {
 async function runAction(r, action, args) {
   const what = action === "cdp" ? String(args.method ?? "") : action;
   const navigating = action === "navigate" || /^Page\.(navigate|reload)$/.test(what) || (what === "Runtime.evaluate" && /location\.(reload|assign|replace|href\s*=)/.test(String(args.params?.expression ?? "")));
-  if (!["side_step", "progress", "info", "wait_load", "recording"].includes(action)) r.last = navigating ? `${what === "navigate" ? "navigation" : what} to ${args.url ?? args.params?.url ?? "a new page"}` : what;
+  if (!["side_step", "progress", "info", "wait_load", "recording", "state", "logs", "requests"].includes(action)) r.last = navigating ? `${what === "navigate" ? "navigation" : what} to ${args.url ?? args.params?.url ?? "a new page"}` : what;
   if (navigating) note(r.last);
   for (let attempt = 0; ; attempt++) {
     if (r.moving) await r.moving;
     if (run !== r) throw new Error(`detached: ${ended.get(r.nonce) ?? "not_running"}`);
     try {
-      return await runActionOnce(r, action, args);
+      return await untilDialog(r, action, args);
     } catch (e) {
       if (!isDetachError(e) || attempt > 0) throw e;
       for (let i = 0; i < 10 && !r.moving && run === r; i++) await sleep(50); // the detach event comes just after
@@ -288,6 +289,99 @@ async function runAction(r, action, args) {
       if (navigating) return { reattached: true };
     }
   }
+}
+
+// ---------------------------------------------------------- what the page does
+//
+// With `watch` (test_start; the MCP server asks for it) the worker follows the
+// page: dialogs, console messages, requests and the tabs it opens. Kept in
+// memory for the session only.
+
+const LOG_MAX = 300;
+const keep = (list, item) => { list.push(item); if (list.length > LOG_MAX) list.shift(); };
+
+async function watch(r) {
+  if (!r.watch) return;
+  for (const domain of ["Page", "Runtime", "Network"]) await chrome.debugger.sendCommand({ tabId: r.tab }, `${domain}.enable`).catch(() => {});
+}
+
+const logText = (a) => String(a.value ?? a.description ?? (a.preview ? JSON.stringify(Object.fromEntries((a.preview.properties ?? []).map((p) => [p.name, p.value]))) : a.type));
+chrome.debugger.onEvent.addListener((source, method, p) => {
+  const r = run;
+  if (!r?.watch || source.tabId !== r.tab) return;
+  if (method === "Page.javascriptDialogOpening") {
+    r.dialog = { type: p.type, message: String(p.message ?? "").slice(0, 1000), ...(p.type === "prompt" ? { default: p.defaultPrompt ?? "" } : {}) };
+    for (const tell of [...r.waiting]) tell();
+  } else if (method === "Page.javascriptDialogClosed") {
+    r.dialog = null;
+  } else if (method === "Runtime.consoleAPICalled") {
+    keep(r.logs, { level: p.type === "warning" ? "warn" : p.type, text: (p.args ?? []).map(logText).join(" ").slice(0, 1000), at: Math.round(p.timestamp) });
+  } else if (method === "Runtime.exceptionThrown") {
+    const d = p.exceptionDetails ?? {};
+    keep(r.logs, { level: "exception", text: String(d.exception?.description ?? d.text ?? "").slice(0, 1000), where: d.url ? `${d.url}:${(d.lineNumber ?? 0) + 1}` : undefined, at: Math.round(p.timestamp) });
+  } else if (method === "Network.requestWillBeSent") {
+    keep(r.requests, { id: p.requestId, method: p.request.method, url: String(p.request.url).slice(0, 500), type: p.type, status: null, start: p.timestamp });
+  } else if (method === "Network.responseReceived") {
+    const q = r.requests.findLast((x) => x.id === p.requestId);
+    if (q) { q.status = p.response.status; q.ms = Math.round((p.timestamp - q.start) * 1000); }
+  } else if (method === "Network.loadingFailed") {
+    const q = r.requests.findLast((x) => x.id === p.requestId);
+    if (q) q.error = p.canceled ? "canceled" : String(p.errorText ?? "failed");
+  }
+});
+
+// A dialog (alert, confirm, prompt, beforeunload) stops the page: every
+// command would wait for its answer. Say so at once instead.
+async function untilDialog(r, action, args) {
+  const answers = action === "cdp" && args.method === "Page.handleJavaScriptDialog";
+  if (!r.watch || answers || !["cdp", "navigate", "screenshot"].includes(action)) return runActionOnce(r, action, args);
+  const said = () => new Error(`dialog: ${JSON.stringify(r.dialog)}`);
+  if (r.dialog) throw said();
+  let tell;
+  const opened = new Promise((_, reject) => { tell = () => reject(said()); });
+  r.waiting.add(tell); // several commands can wait at once
+  const work = runActionOnce(r, action, args);
+  work.catch(() => {}); // it may end after the dialog did
+  try { return await Promise.race([work, opened]); } finally { r.waiting.delete(tell); }
+}
+
+// The session's tab: its own, or one that a page in it opened.
+async function useTab(r, id) {
+  if (id === r.tab) return;
+  const from = r.tab;
+  await chrome.debugger.attach({ tabId: id }, "1.3");
+  if (rec.on) await recordStop();
+  if (r.banner) banner(r, null);
+  r.tab = id;
+  r.dialog = null;
+  r.created = false;
+  r.back = [...r.back.filter((t) => t !== id), from];
+  await chrome.debugger.detach({ tabId: from }).catch(() => {});
+  await chrome.storage.session.set({ activeTab: id });
+  await watch(r);
+  if (settings.showRuns) chrome.tabs.update(id, { active: true }).catch(() => {});
+  markTab(r);
+}
+
+// The session's tab closed. One that a page had opened (a sign-in window):
+// back to the tab before it. Otherwise the session is over.
+function tabGone(r, tabId) {
+  if (run !== r || r.tab !== tabId) return;
+  const back = r.back.pop();
+  if (back == null) return void endRun("tab_closed");
+  r.tab = back;
+  r.dialog = null;
+  const p = (async () => {
+    try {
+      await chrome.debugger.attach({ tabId: back }, "1.3");
+      await chrome.storage.session.set({ activeTab: back });
+      await watch(r);
+      if (settings.showRuns) chrome.tabs.update(back, { active: true }).catch(() => {});
+      markTab(r);
+    } catch { if (run === r) endRun("tab_closed"); }
+  })();
+  r.moving = p;
+  p.finally(() => { if (r.moving === p) r.moving = null; });
 }
 
 async function runActionOnce(r, action, args) {
@@ -316,6 +410,19 @@ async function runActionOnce(r, action, args) {
       return { tab: tab.id, url: tab.url ?? "", title: tab.title ?? "", status: tab.status, reattached: r.reattached ?? 0 };
     }
     case "wait_load": return waitLoad(r, args);
+    case "state": { // the open dialog, and the session's tabs
+      const ids = [...new Set([...r.back, r.tab, ...r.opened])];
+      const tabs = (await Promise.all(ids.map((id) => chrome.tabs.get(id).catch(() => null)))).filter(Boolean);
+      return { dialog: r.dialog, tabs: tabs.map((t) => ({ tab: t.id, url: t.url || t.pendingUrl || "", title: t.title ?? "", current: t.id === r.tab })) };
+    }
+    case "use_tab": {
+      const id = Number(args.tab);
+      if (id !== r.tab && !r.back.includes(id) && !r.opened.includes(id)) throw new Error(`tab ${args.tab} isn't one of this session's tabs`);
+      await useTab(r, id);
+      return { tab: id };
+    }
+    case "logs": return { logs: r.logs };
+    case "requests": return { requests: r.requests.map(({ id, start, ...q }) => q) };
     case "side_step": return addTried(r, args); // what the agent tried, as a .side command
     case "detach":
       return { detached: true };
@@ -345,35 +452,58 @@ function showProgress(r, e) {
 
 // ---------------------------------------------------------- show what runs
 //
-// With "Show what runs" on (popup), the test tab comes to the front and a
-// banner at the bottom of the page says what is being done. Off: the tab
-// stays in the background and the page is left alone.
+// With "Show what runs" on (popup), the test tab comes to the front, and a
+// still banner at the bottom of the page says what is being done for as long
+// as an agent has the tab. The toolbar icon pulses either way (icon.js). Off: the tab stays in the background and
+// the page is left alone.
+//
+// Built without innerHTML or <style>: pages with Trusted Types or a strict
+// style-src would block those. The page removes it by itself when the worker
+// stops renewing it (Cancel on Chrome's debugging bar detaches before we can).
+
+const MARK_RENEW_MS = 2000;
+const MARK_EXPIRES_MS = 7000;
 
 const BANNER = `(t) => {
   let h = document.getElementById('__cs_run');
+  clearTimeout(window.__csRunTimer);
   if (!t) { h?.remove(); return; }
   if (!h) {
     h = document.createElement('cs-run'); h.id = '__cs_run';
     const root = h.attachShadow({ mode: 'open' });
-    root.innerHTML = '<div style="position:fixed;left:12px;bottom:12px;z-index:2147483647;max-width:min(640px,90vw);padding:7px 12px;border-radius:8px;background:#161c19;color:#fff;border-left:3px solid #f0b232;font:600 13px/1.35 system-ui,sans-serif;box-shadow:0 2px 10px #0004;pointer-events:none;overflow-wrap:anywhere"></div>';
+    const add = (part, css) => { const e = document.createElement('div'); e.setAttribute('part', part); e.style.cssText = css; root.append(e); return e; };
+    add('label', 'position:fixed;left:12px;bottom:12px;z-index:2147483647;max-width:min(640px,90vw);padding:7px 12px;border-radius:8px;background:#161c19;color:#fff;border-left:3px solid #f0b232;font:600 13px/1.35 system-ui,sans-serif;box-shadow:0 2px 10px #0004;pointer-events:none;overflow-wrap:anywhere');
     document.documentElement.append(h);
   }
-  h.shadowRoot.firstChild.textContent = 'Commonshell · ' + t;
+  h.style.display = '';
+  h.shadowRoot.lastChild.textContent = 'Commonshell · ' + t;
+  window.__csRunTimer = setTimeout(() => h.remove(), ${MARK_EXPIRES_MS});
 }`;
 
 function banner(r, text) {
   if (text && !settings.showRuns) return;
   r.banner = text;
+  if (text && r.capturing) return; // drawn again after the screenshot
   const expression = `(${BANNER})(${JSON.stringify(text ? text.slice(0, 200) : null)})`;
   chrome.debugger.sendCommand({ tabId: r.tab }, "Runtime.evaluate", { expression }).catch(() => {});
 }
 
+// Draw it again: on a new page, and to keep it from expiring.
+function markTab(r) { banner(r, r.banner ?? `${r.from} is using this tab`); }
+setInterval(() => { if (run && !run.dialog) markTab(run); }, MARK_RENEW_MS);
+chrome.tabs.onUpdated.addListener((id, c) => { if (run && id === run.tab && c.status) markTab(run); });
+
 // Screenshots are of the page, not of the banner.
 async function withoutBanner(r, capture) {
   if (!r.banner) return capture();
-  const set = (v) => chrome.debugger.sendCommand({ tabId: r.tab }, "Runtime.evaluate", { expression: `{ const h = document.getElementById('__cs_run'); if (h) h.style.display = '${v}'; }` }).catch(() => {});
-  await set("none");
-  try { return await capture(); } finally { await set(""); }
+  r.capturing = (r.capturing ?? 0) + 1;
+  try {
+    await chrome.debugger.sendCommand({ tabId: r.tab }, "Runtime.evaluate", { expression: "{ const h = document.getElementById('__cs_run'); if (h) h.style.display = 'none'; }" }).catch(() => {});
+    return await capture();
+  } finally {
+    r.capturing--;
+    if (run === r && r.banner) banner(r, r.banner);
+  }
 }
 
 // What an agent's DevTools command does, in words (null: not worth showing).
@@ -487,7 +617,7 @@ async function pickTab(args) {
 
 // A run starts at once: in a new tab, the active tab (tab: "active") or the tab with url_contains.
 async function start(agent, args) {
-  if (run) throw new Error(`another session is already running in this browser (${run.runName})`);
+  if (run) throw new Error(`another session is already running in this browser (${run.runName}): wait for it, or ask the person to press Stop in the Browser Link popup`);
   let tab = await pickTab(args);
   let created = false;
   if (!tab) {
@@ -503,15 +633,16 @@ async function start(agent, args) {
     if (created) chrome.tabs.remove(tab.id).catch(() => {});
     throw new Error(`can't use tab ${tab.id} (${tab.url || tab.pendingUrl || "?"}): ${e?.message ?? e}`);
   }
-  run = { agent, nonce: args.nonce, runName: args.run, from: args.from ?? "An AI agent", tab: tab.id, side: null, created, last: "start" };
+  run = { agent, nonce: args.nonce, runName: args.run, from: args.from ?? "An AI agent", tab: tab.id, side: null, created, last: "start", watch: args.watch === true, dialog: null, logs: [], requests: [], opened: [], back: [], waiting: new Set() };
   await chrome.storage.session.set({ activeTab: tab.id });
+  await watch(run);
   count("session_allowed", { agent: run.from === "Commonshell" ? "commonshell" : "mcp" });
-  chrome.action.setBadgeText({ text: "TEST" });
-  chrome.action.setBadgeBackgroundColor({ color: "#b97f05" });
+  inUse(run.from);
   if (settings.showRuns) {
     chrome.tabs.update(tab.id, { active: true }).catch(() => {});
     chrome.windows.update(tab.windowId, { focused: true }).catch(() => {});
   }
+  markTab(run);
   return { type: "hello", version: 1, nonce: args.nonce, tab: tab.id, url: tab.pendingUrl || tab.url || "about:blank", full_access: true, domains: [] };
 }
 
@@ -552,12 +683,13 @@ async function endRun(why) {
   if (ended.size > 20) ended.delete(ended.keys().next().value);
   await chrome.debugger.detach({ tabId: r.tab }).catch(() => {});
   await chrome.storage.session.remove("activeTab");
-  chrome.action.setBadgeText({ text: "" });
+  inUse(null);
 }
 
 // What happened to tabs lately, to explain a lost tab ("target_closed; …").
 const trail = [];
 function note(what) { trail.push(`${((Date.now() % 100000) / 1000).toFixed(1)}s ${what}`); if (trail.length > 12) trail.shift(); }
+chrome.tabs.onCreated.addListener((t) => { if (run?.watch && t.openerTabId === run.tab) run.opened.push(t.id); });
 chrome.tabs.onCreated.addListener((t) => { if (run) note(`tab ${t.id} opened${t.openerTabId != null ? ` from ${t.openerTabId}` : ""} ${t.pendingUrl || t.url || ""}`); });
 chrome.tabs.onUpdated.addListener((id, c) => { if (run && id === run.tab && (c.status || c.url || c.discarded)) note(`tab ${id} ${c.status ?? ""} ${c.url ?? ""}${c.discarded ? " discarded" : ""}`.trim()); });
 
@@ -587,7 +719,7 @@ async function reattach(r, tabId) {
       if (run !== r) return;
       if (r.tab !== tabId) return; // tabs.onReplaced took over
       const t = await chrome.tabs.get(tabId).catch(() => null);
-      if (!t) return void endRun("tab_closed");
+      if (!t) return void tabGone(r, tabId);
       try {
         await chrome.debugger.attach({ tabId }, "1.3");
       } catch (e) {
@@ -595,6 +727,8 @@ async function reattach(r, tabId) {
       }
       note(`reattached to ${tabId} at ${t.url || t.pendingUrl}`);
       r.reattached = (r.reattached ?? 0) + 1;
+      r.dialog = null;
+      await watch(r);
       if (rec.on && rec.tab === tabId) { const steps = rec.steps; rec.on = false; await recordStart().catch(() => {}); rec.steps = steps; }
       return;
     }
@@ -615,6 +749,7 @@ chrome.tabs.onReplaced.addListener((added, removed) => {
     try {
       await chrome.debugger.attach({ tabId: added }, "1.3").catch((e) => { if (!/already attached/i.test(String(e?.message))) throw e; });
       await chrome.storage.session.set({ activeTab: added });
+      await watch(r);
       if (rec.on && rec.tab === removed) { const steps = rec.steps; rec.on = false; await recordStart().catch(() => {}); rec.steps = steps; }
     } catch {
       if (run === r) endRun("target_closed");
@@ -625,7 +760,10 @@ chrome.tabs.onReplaced.addListener((added, removed) => {
 });
 
 chrome.tabs.onRemoved.addListener((tabId) => {
-  if (run && tabId === run.tab) endRun("tab_closed");
+  if (!run) return;
+  run.back = run.back.filter((t) => t !== tabId);
+  run.opened = run.opened.filter((t) => t !== tabId);
+  tabGone(run, tabId);
 });
 
 // --------------------------------------------------------- pages and startup
@@ -653,6 +791,12 @@ async function handle(msg) {
       return { settings };
     }
     case "stop": return endRun("stopped_by_user");
+    case "show-tab": { // bring the agent's tab to the front
+      if (!run) throw new Error("no agent is using a tab now");
+      const t = await chrome.tabs.update(run.tab, { active: true });
+      await chrome.windows.update(t.windowId, { focused: true });
+      return {};
+    }
     case "record-start": await recordStart(); return {};
     case "record-stop": await recordStop(); return {};
     case "connection": { // how agents reach this browser: local, public or custom
@@ -703,7 +847,7 @@ chrome.alarms.onAlarm.addListener(() => { if (!accepting && link.state !== "off"
 chrome.storage.session.get("activeTab").then(({ activeTab }) => {
   if (activeTab != null) chrome.debugger.detach({ tabId: activeTab }).catch(() => {});
   chrome.storage.session.remove("activeTab");
-  chrome.action.setBadgeText({ text: "" });
+  inUse(null);
 });
 
 listen();
