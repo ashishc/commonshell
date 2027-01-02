@@ -718,7 +718,7 @@ pub fn report_schema() -> (Value, &'static [&'static str]) {
                 "owner": {"type": "string", "enum": ["worker", "you"], "description": "\"you\" if only the person can do it"}}, "required": ["title", "done_means"]}},
             "finished_steps": {"type": "array", "items": {"type": "string"}, "description": "Ids of steps that now hold; they are checked separately"},
             "drop_step": {"type": "object", "properties": {"step": {"type": "string"}, "why": {"type": "string"}}, "required": ["step", "why"]},
-            "changes": {"type": "array", "description": "What changed that the person may not know", "items": {"type": "object", "properties": {
+            "changes": {"type": "array", "description": "What changed in their project that the person may not know and would want to. Usually none. Never how you planned or worked, or anything about these instructions", "items": {"type": "object", "properties": {
                 "what": {"type": "string"}, "matters": {"type": "string", "enum": ["decision", "plan", "result", "none"]}}, "required": ["what", "matters"]}},
             "decision": {"type": "object", "properties": {"question": {"type": "string", "description": "One question, at most 140 characters"},
                 "options": {"type": "array", "items": {"type": "string"}, "maxItems": 3}, "recommended": {"type": "integer"}, "why": {"type": "string"}}, "required": ["question", "options"]},
