@@ -8,14 +8,21 @@
       // Test-only: stand in for Tauri IPC with fixed data, so the Knowledge
       // panel and the dashboard strip render in a browser without the app.
       // Pass ?view=usage to open Token use, ?show=dashboard for the strip only.
+      // window.__sessionEvent(e) sends the app a `session` event.
+      const callbacks = [];
+      const sessionHandlers = [];
+      window.__sessionEvent = (payload) => sessionHandlers.forEach((id) => callbacks[id]({ event: "session", id, payload }));
       window.__TAURI_INTERNALS__ = {
         invoke: async (cmd, payload) => {
           const fixtures = await import("./knowledge-fixtures.ts");
-          if (cmd === "plugin:event|listen") return 0;
+          if (cmd === "plugin:event|listen") {
+            if (payload.event === "session") sessionHandlers.push(payload.handler);
+            return 0;
+          }
           if (cmd in fixtures.mocks) return fixtures.mocks[cmd](payload);
           throw new Error("harness: unsupported command " + cmd);
         },
-        transformCallback: () => 0,
+        transformCallback: (cb) => callbacks.push(cb) - 1,
       };
     </script>
   </head>
