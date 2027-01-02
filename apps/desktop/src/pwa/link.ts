@@ -454,7 +454,7 @@ export class Link {
       default: {
         const slow = SLOW_CALLS.has(name);
         const memory = MEMORY_CALLS.has(name);
-        const what = memory ? `rpc ${name}` : `rpc ${name}${name === "projects" || name === "team" || name === "teams" || name === "schedule" ? ` ${String(args?.name ?? "")}` : ""}`;
+        const what = memory ? `rpc ${name}` : `rpc ${name}${name === "projects" || name === "team" || name === "teams" || name === "schedule" || name === "assistant" ? ` ${String(args?.name ?? "")}` : ""}`;
         const argText = memory ? JSON.stringify(args ?? {}) : undefined;
         const invokeOn = async (session: CsSession, attempt: number): Promise<unknown> => {
           if (slow) this.slowInFlight++;

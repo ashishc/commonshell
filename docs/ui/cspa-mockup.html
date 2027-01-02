@@ -1,0 +1,35 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>CSPA mockup</title>
+<style>
+:root{--canvas:#0d100f;--surface:#131715;--raised:#1b201e;--line:#252b28;--fg:#e7ebe9;--muted:#9aa39f;--accent:#f0b232;--afg:#1a1404;--ok:#3cc489}
+*{box-sizing:border-box}body{margin:0;padding:32px;background:#050706;color:var(--fg);font:15px/1.45 -apple-system,system-ui,sans-serif;display:flex;gap:36px;flex-wrap:wrap;justify-content:center;align-items:flex-start}
+figure{margin:0}figcaption{color:var(--muted);margin:0 0 10px;font-size:13px}
+.win{background:var(--surface);border:1px solid var(--line);border-radius:14px;overflow:hidden;display:flex;flex-direction:column}
+.desk{width:760px;height:690px}.phone{width:375px;height:690px;border-radius:34px}
+.bar{background:var(--canvas);border-bottom:1px solid var(--line);padding:13px 18px;font-weight:600;display:flex;justify-content:space-between}.bar span{color:var(--muted);font-weight:400;font-size:13px}
+.body{padding:16px 18px;flex:1;overflow:hidden}h3{font-size:12px;color:var(--muted);font-weight:600;margin:0 0 8px}
+.card{border:1px solid var(--accent);border-radius:12px;padding:13px 14px;margin-bottom:18px;background:var(--raised)}.card p{margin:2px 0 4px;font-weight:600}.card small,.now{color:var(--muted);font-size:13px}
+.proj{color:var(--accent);font-size:13px}.btns{display:flex;gap:8px;margin-top:11px;flex-wrap:wrap}
+button{font:inherit;font-size:14px;min-height:44px;padding:0 16px;border-radius:9px;border:1px solid #353c39;background:transparent;color:var(--fg)}button.p{background:var(--accent);color:var(--afg);border:0;font-weight:600}
+.row{display:grid;grid-template-columns:110px 1fr 44px;gap:10px;padding:10px 0;border-top:1px solid var(--line);align-items:center}.row b{font-weight:600}.row i{font-style:normal;color:var(--muted);text-align:right;font-size:13px}
+.phone .row{grid-template-columns:1fr 44px}.phone .now{grid-column:1/3;grid-row:2;margin-top:-6px}
+.chat{margin-top:16px}.me{margin:0 0 8px auto;width:fit-content;max-width:85%;background:var(--raised);padding:8px 12px;border-radius:12px}.it{max-width:90%;margin:0 0 8px}
+.in{border-top:1px solid var(--line);padding:12px 18px 16px}.in div{border:1px solid #353c39;border-radius:11px;padding:11px 13px;color:var(--muted)}
+.push{background:#2a302d;border-radius:16px;padding:12px 14px;width:345px}.push b{display:block}.push small{color:var(--muted)}.ok{color:var(--ok)}
+</style>
+<figure><figcaption>Mac: one window, every project</figcaption><div class="win desk"><div class="bar">Assistant<span>3 projects · 1 needs you</span></div><div class="body">
+<h3>Needs you</h3><div class="card"><div class="proj">Shop</div><p>Merge refunds to main?</p><small>41 tests pass · 6 files · no database change</small><div class="btns"><button class="p">Merge</button><button>Not yet</button><button>Details</button></div></div>
+<h3>Projects</h3>
+<div class="row"><b>Shop</b><span class="now">Waiting for your merge</span><i>7/8</i></div>
+<div class="row"><b>Website</b><span class="now">Rebuilding the pricing page</span><i>3/5</i></div>
+<div class="row"><b>Android app</b><span class="now"><span class="ok">Done.</span> Checked on a Pixel 8</span><i>6/6</i></div>
+<div class="chat"><div class="me">add French to the website, and pause the shop</div><div class="it"><span class="proj">Website</span> Adding French to all pages. Starts after pricing.</div><div class="it"><span class="proj">Shop</span> Paused.</div></div>
+</div><div class="in"><div>Tell me what you want done</div></div></div></figure>
+<figure><figcaption>Phone: the same window</figcaption><div class="win phone"><div class="bar">Assistant<span>1 needs you</span></div><div class="body">
+<h3>Needs you</h3><div class="card"><div class="proj">Shop</div><p>Merge refunds to main?</p><small>41 tests pass · 6 files</small><div class="btns"><button class="p">Merge</button><button>Not yet</button><button>Details</button></div></div>
+<h3>Projects</h3>
+<div class="row"><b>Shop</b><i>7/8</i><span class="now">Waiting for your merge</span></div>
+<div class="row"><b>Website</b><i>3/5</i><span class="now">Rebuilding the pricing page</span></div>
+<div class="row"><b>Android app</b><i>6/6</i><span class="now"><span class="ok">Done.</span> Checked on a Pixel 8</span></div>
+</div><div class="in"><div>Tell me what you want done</div></div></div></figure>
+<figure><figcaption>Notification: tap opens the card</figcaption><div class="push"><b>Shop · Merge refunds to main?</b><small>41 tests pass</small></div></figure>
+</html>

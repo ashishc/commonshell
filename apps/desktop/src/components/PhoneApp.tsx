@@ -1,6 +1,7 @@
-import { AppWindow, Check, ChevronDown, FileCode2, Globe, Laptop, LayoutGrid, ListChecks, MessageSquare, MoreHorizontal, Pencil, Plus, RotateCw, Search, SquareTerminal, X, XCircle } from "lucide-react";
+import { AppWindow, Check, ChevronDown, ClipboardCheck, FileCode2, Globe, Laptop, LayoutGrid, ListChecks, MessageSquare, MoreHorizontal, Pencil, Plus, RotateCw, Search, SquareTerminal, X, XCircle } from "lucide-react";
 import { Suspense, lazy, useCallback, useEffect, useRef, useState } from "react";
 import { APPS, type AppId } from "../apps";
+import { useWaiting } from "../assistant";
 import type { NewKind } from "./PhoneNewSession";
 import { NEW_TAB_EVENT, createSessionReconciler, onSessionEvent, sessions, type HistoryEntry, type SessionInfo } from "../sessions";
 import { applyTextScale, applyTheme, phoneTextScale, phoneTheme } from "../theme";
@@ -172,11 +173,11 @@ function warmUp(): void {
 }
 
 /** Bottom tabs: sessions, projects, the Mac's test browser, and every other app (see `APPS`). */
-type Tab = "session" | "projects" | "browser" | "apps";
+type Tab = "session" | "assistant" | "projects" | "browser" | "apps";
 /** What the session screen shows: the chat, the terminal, or the folder's files. */
 type View = "chat" | "terminal" | "files";
 
-const TABS: Tab[] = ["session", "projects", "browser", "apps"];
+const TABS: Tab[] = ["session", "assistant", "projects", "browser", "apps"];
 const VIEWS: View[] = ["chat", "terminal", "files"];
 /** Tabs that became apps: they open in Apps now. */
 const OLD_TABS = ["schedule", "memory", "team", "settings"];
@@ -445,6 +446,7 @@ function PhoneSessions(props: {
     }
     if (appOpen) track("tab_viewed", { tab: appOpen });
   }, [appOpen]);
+  const waiting = useWaiting(true);
   /** The New session sheet. */
   const [creating, setCreating] = useState(false);
   const [view, setView] = useState<View>(() => {
@@ -806,7 +808,11 @@ function PhoneSessions(props: {
       )}
 
       <main className="relative min-h-0 flex-1">
-        {tab === "projects" ? (
+        {tab === "assistant" ? (
+          <Suspense fallback={null}>
+            <AppScreen id="assistant" macName={macName} active={active} onBack={() => {}} onOpen={() => {}} onSession={(id) => void open(id, true)} />
+          </Suspense>
+        ) : tab === "projects" ? (
           <Suspense fallback={null}>
             <AppScreen id="projects" macName={macName} active={active} onBack={() => {}} onOpen={(id) => { setTab("apps"); setAppOpen(id); }} />
           </Suspense>
@@ -869,6 +875,7 @@ function PhoneSessions(props: {
         {(
           [
             ["session", "Sessions", MessageSquare],
+            ["assistant", "Assistant", ClipboardCheck],
             ["projects", "Projects", ListChecks],
             ["browser", "Browser", Globe],
             ["apps", "Apps", LayoutGrid],
@@ -897,6 +904,15 @@ function PhoneSessions(props: {
               >
                 <Icon size={20} strokeWidth={on ? 2.1 : 1.8} />
                 {id === "browser" && running && <span aria-label="A test is running" className="absolute top-0 right-2 size-2 rounded-full bg-accent cs-pulse ring-2 ring-surface" />}
+                {id === "assistant" && waiting > 0 && (
+                  <span
+                    data-testid="phone-assistant-count"
+                    aria-label={`${waiting} waiting for you`}
+                    className="absolute -top-1 right-0 grid min-w-4 place-items-center rounded-full bg-accent px-1 text-[length:calc(10px*var(--cs-text,1))] leading-4 font-semibold text-accent-fg tabular-nums ring-2 ring-surface"
+                  >
+                    {waiting}
+                  </span>
+                )}
                 {id === "session" && liveCount > 0 && (
                   <span
                     data-testid="phone-session-count"

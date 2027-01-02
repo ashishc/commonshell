@@ -69,6 +69,14 @@ pub fn start(app: &tauri::App, feed: Arc<LiveFeed>) -> Result<()> {
                             }
                             continue;
                         }
+                        // A CSPA worker: its gate hook, or `project_report`.
+                        if is_worker_call(&event) {
+                            let answer = crate::assistant::from_worker(&handle, &event);
+                            if let Some(w) = reply.as_mut() {
+                                let _ = writeln!(w, "{answer}");
+                            }
+                            continue;
+                        }
                         // A second copy of the app was opened: show this one instead.
                         if event["type"] == "show" {
                             crate::sessions::show_main(&handle);
@@ -288,4 +296,24 @@ pub fn microbrowser_dock(app: AppHandle) -> Result<(), String> {
     let _ = app.emit("microbrowser-dock", ());
     crate::sessions::show_main(&app);
     Ok(())
+}
+
+/// A call only a CSPA worker makes, answered by `assistant::from_worker`.
+fn is_worker_call(event: &serde_json::Value) -> bool {
+    matches!(event["type"].as_str(), Some("gate" | "project_report"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::is_worker_call;
+    use serde_json::json;
+
+    #[test]
+    fn only_gate_and_reports_go_to_the_assistant() {
+        assert!(is_worker_call(&json!({"type": "gate"})));
+        assert!(is_worker_call(&json!({"type": "project_report"})));
+        for other in [json!({"type": "approve"}), json!({"type": ["gate"]}), json!({})] {
+            assert!(!is_worker_call(&other), "{other}");
+        }
+    }
 }

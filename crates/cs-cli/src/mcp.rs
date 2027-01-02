@@ -30,6 +30,8 @@ pub struct McpServer {
     features: Option<Features>,
     /// The run `remote_browser start` holds open in a paired browser.
     remote: Option<cs_core::webtest::remote::Live>,
+    /// This is a CSPA worker's session: it has `project_report`.
+    worker: bool,
 }
 
 enum CallError {
@@ -54,6 +56,7 @@ impl McpServer {
             context,
             features: None,
             remote: None,
+            worker: std::env::var_os(cs_session::GATE_ROOT).is_some(),
         }
     }
 
@@ -114,6 +117,7 @@ impl McpServer {
                 let on = self.features();
                 let tools: Vec<Value> = tools()
                     .into_iter()
+                    .chain(self.worker.then(report_tool))
                     .filter(|t| on.tool_on(t["name"].as_str().unwrap_or_default()))
                     .map(defer_unless_memory)
                     .collect();
@@ -416,6 +420,10 @@ impl McpServer {
                     .await
                     .map_err(anyhow::Error::from)??
             }
+            "project_report" if self.worker => {
+                let args = args.clone();
+                tokio::task::spawn_blocking(move || project_report(&args)).await.map_err(anyhow::Error::from)??
+            }
             "prior_work" => {
                 let query = req_str(args, "query")?;
                 let limit = args.get("limit").and_then(Value::as_u64).unwrap_or(3).clamp(1, 5) as usize;
@@ -701,13 +709,36 @@ fn tool(name: &str, description: &str, properties: Value, required: &[&str]) -> 
 /// `cs_memory::stack::mcp_config`), so the memory tools are in the prompt from
 /// the first turn: when they sat behind tool search, agents rarely searched
 /// and guessed `memory_record`'s arguments. Every other tool stays deferred.
-const ALWAYS_LOADED: [&str; 2] = ["memory_record", "memory_search"];
+const ALWAYS_LOADED: [&str; 3] = ["memory_record", "memory_search", "project_report"];
 
 fn defer_unless_memory(mut t: Value) -> Value {
     if !ALWAYS_LOADED.contains(&t["name"].as_str().unwrap_or_default()) {
         t["_meta"] = json!({"anthropic/alwaysLoad": false});
     }
     t
+}
+
+/// How a CSPA worker says where its project stands.
+fn report_tool() -> Value {
+    let (properties, required) = cs_assistant::engine::report_schema();
+    tool(
+        "project_report",
+        "Say where the project stands. Call it once, at the end of every turn. It is how the next turn and the person \
+         know what happened.",
+        properties,
+        required,
+    )
+}
+
+fn project_report(args: &Map<String, Value>) -> Result<Value> {
+    let session = std::env::var("CLAUDE_CODE_SESSION_ID").ok().filter(|s| !s.is_empty());
+    let session = session.context("project_report works only in sessions CSPA started")?;
+    let request = json!({"type": "project_report", "session": session, "report": args});
+    let reply = crate::gate::ask_app(&request, std::time::Duration::from_secs(10))?;
+    if reply["ok"] != true {
+        bail!("not recorded: {}", reply["error"].as_str().unwrap_or("refused"));
+    }
+    Ok(json!({"result": reply["value"]}))
 }
 
 fn tools() -> Vec<Value> {
@@ -1186,6 +1217,24 @@ mod tests {
             .map(|t| t["name"].as_str().unwrap())
             .collect();
         assert_eq!(loaded, ["memory_record", "memory_search"]);
+    }
+
+    #[tokio::test]
+    async fn only_workers_report_on_a_project() {
+        let mut s = server(vec![]);
+        for worker in [false, true] {
+            s.worker = worker;
+            let r = rpc(&mut s, "tools/list", json!({})).await;
+            let t = r["result"]["tools"].as_array().unwrap().iter().find(|t| t["name"] == "project_report").cloned();
+            assert_eq!(t.is_some(), worker);
+            if let Some(t) = t {
+                assert!(t.get("_meta").is_none(), "in the prompt from the first turn");
+                assert_eq!(t["inputSchema"]["required"], json!(["state", "headline"]));
+            }
+        }
+        s.worker = false;
+        let r = s.handle(json!({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "project_report"}})).await.unwrap();
+        assert_eq!(r["error"]["code"], -32602);
     }
 
     #[tokio::test]

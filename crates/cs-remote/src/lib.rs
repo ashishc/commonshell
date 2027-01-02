@@ -42,7 +42,7 @@ pub use client::RemoteClient;
 #[cfg(feature = "server")]
 pub use push::Push;
 #[cfg(feature = "server")]
-pub use server::{History, LiveFeed, Projects, Scheduling, SessionServer, Team};
+pub use server::{Assistant, History, LiveFeed, Projects, Scheduling, SessionServer, Team};
 
 pub const ALPN_SESSION: &[u8] = b"commonshell/session/1";
 /// AI agents handing this Mac tasks (see `AgentServer`); new, so no old name.
@@ -106,6 +106,9 @@ pub const PHONE_COMMANDS: &[&str] = &[
     "teams",
     // Scheduled sessions (answered by the desktop, see `SessionServer::with_scheduling`).
     "schedule",
+    // CSPA: its projects and chat, and answering its cards, approvals included
+    // (answered by the desktop, see `SessionServer::with_assistant`).
+    "assistant",
     // Projects: goals and their tasks (answered by the desktop, see `SessionServer::with_projects`).
     "projects",
     // Learning memory: what the agents learned, token use, and the memory
@@ -154,4 +157,23 @@ async fn read_frame(recv: &mut RecvStream) -> Result<Option<Value>> {
     let mut buf = vec![0u8; len];
     recv.read_exact(&mut buf).await.context("connection lost")?;
     Ok(Some(serde_json::from_slice(&buf)?))
+}
+
+#[cfg(test)]
+mod phone_command_tests {
+    use super::PHONE_COMMANDS;
+
+    /// The list is what a paired phone may do: each once, and nothing that
+    /// reaches a worker's gate directly.
+    #[test]
+    fn a_phone_gets_the_assistant_but_not_the_workers_calls() {
+        assert!(PHONE_COMMANDS.contains(&"assistant"));
+        for worker in ["gate", "project_report"] {
+            assert!(!PHONE_COMMANDS.contains(&worker), "{worker}");
+        }
+        let mut once = PHONE_COMMANDS.to_vec();
+        once.sort_unstable();
+        once.dedup();
+        assert_eq!(once.len(), PHONE_COMMANDS.len());
+    }
 }

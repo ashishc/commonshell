@@ -22,6 +22,7 @@ import {
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { APPS, loadBrowserPin, loadPins, saveBrowserPin, savePins, type AppId } from "../apps";
+import { useWaiting } from "../assistant";
 import { appKeys, computer, macWindow, prettyPath } from "../format";
 import { sessions, type AgentInfo, type CustomCommand, type EngineInfo, type SessionInfo, type SessionStatus } from "../sessions";
 import { newDefault, saveNewDefault, useNewDefault, type NewDefault } from "../newDefault";
@@ -53,7 +54,7 @@ export const STATUS_LABEL: Record<Led, string> = {
   exited: "Stopped",
 };
 
-type View = "session" | "settings" | "tasks" | "projects";
+type View = "session" | "assistant" | "settings" | "tasks" | "projects";
 
 /**
  * The window's title bar: logo, the sidebar toggle, the session tabs (like Warp), and
@@ -88,7 +89,7 @@ export function TitleBar(props: {
   onSaveCustomCommands?: (commands: CustomCommand[]) => void;
   onClose: (id: string) => void;
   onRename: (id: string, title: string) => void;
-  onView: (view: "settings" | "tasks" | "projects") => void;
+  onView: (view: "assistant" | "settings" | "tasks" | "projects") => void;
   /** Opens Settings on the Phone section (pairing the phone app). */
   onPhone: () => void;
   /** Opens Settings on the Memory and Teams sections. */
@@ -129,7 +130,9 @@ export function TitleBar(props: {
       savePins(next);
       return next;
     });
+  const waiting = useWaiting(false);
   const open: Record<AppId, () => void> = {
+    assistant: () => props.onView("assistant"),
     projects: () => props.onView("projects"),
     schedule: () => setScheduling(true),
     memory: props.onMemory,
@@ -139,6 +142,7 @@ export function TitleBar(props: {
     settings: () => props.onView("settings"),
   };
   const pressed: Partial<Record<AppId, boolean>> = {
+    assistant: props.view === "assistant",
     projects: props.view === "projects",
     files: props.filesOpen,
     settings: props.view === "settings",
@@ -195,6 +199,8 @@ export function TitleBar(props: {
             label={a.label}
             hint={a.id === "files" ? "files this session touched" : a.hint.toLowerCase()}
             pressed={pressed[a.id]}
+            led={a.id === "assistant" && waiting > 0 ? "on" : undefined}
+            ledLabel={`${waiting} waiting for you`}
             onClick={open[a.id]}
             showLabel
             icon={a.id === "files" ? <FileCode2 size={15} strokeWidth={1.8} /> : <a.icon size={15} strokeWidth={1.8} />}

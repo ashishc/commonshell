@@ -528,7 +528,11 @@ async fn phone_memory_calls_run_concurrently_without_head_of_line_blocking() {
         &dir.path().join("desk"),
         &cfg("desk"),
         move |router, trust| {
-            router.accept(ALPN_SESSION, SessionServer::new(m, tx, trust).with_memory(memory))
+            let assistant: cs_remote::Assistant = Arc::new(|name: &str, args: &Value| {
+                let v = json!({"name": name, "args": args});
+                Box::pin(async move { Ok(v) })
+            });
+            router.accept(ALPN_SESSION, SessionServer::new(m, tx, trust).with_memory(memory).with_assistant(assistant))
         },
     )
     .await
@@ -567,5 +571,9 @@ async fn phone_memory_calls_run_concurrently_without_head_of_line_blocking() {
     assert_eq!(g["slim"], true);
     let nd = client.call("knowledge_node", json!({"id": "learning:1"})).await.unwrap();
     assert_eq!(nd["text"], "full detail");
+
+    // A card answered on the phone reaches the desktop's assistant as it was sent.
+    let answer = json!({"name": "answer", "args": {"id": "d1", "answer": "Approve"}});
+    assert_eq!(client.call("assistant", answer.clone()).await.unwrap(), answer);
     manager.shutdown();
 }

@@ -69,6 +69,13 @@ async function invoke(cmd: string, args: Record<string, unknown> = {}): Promise<
       } catch (e) {
         throw text(e);
       }
+    // The assistant, answered by the Mac.
+    case "assistant":
+      try {
+        return await link.run("assistant", args);
+      } catch (e) {
+        throw text(e);
+      }
     case "team":
       try {
         return await link.run("team", args);

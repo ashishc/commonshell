@@ -1,4 +1,5 @@
 mod agent;
+mod gate;
 mod mcp;
 mod memory;
 mod serve;
@@ -200,6 +201,9 @@ enum Command {
     Llm,
     /// Run the MCP server on stdio (for coding agents)
     Mcp,
+    /// Check a CSPA worker's tool call (a Claude Code hook; the call is on stdin)
+    #[command(hide = true)]
+    Gate,
     /// Speak ACP on stdio and drive Codex's app server (Codex tabs in chat mode)
     #[command(hide = true)]
     CodexAcp {
@@ -658,6 +662,13 @@ async fn run(cli: Cli) -> Result<()> {
         Command::CodexAcp { codex, yolo, config } => {
             let policy = cs_session::codex::Policy::for_yolo(yolo);
             tokio::task::spawn_blocking(move || cs_session::codex::serve(&codex, policy, &config)).await??;
+        }
+        // 2 is the only exit code with which Claude Code blocks the call.
+        Command::Gate => {
+            if let Err(e) = gate::run() {
+                eprintln!("{e:#}");
+                std::process::exit(2);
+            }
         }
         Command::Mcp => {
             mcp::McpServer::new(open_store()?, router()?)

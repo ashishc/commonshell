@@ -4,9 +4,9 @@
 // opens there (a `Record<AppId, …>`), so an app added here doesn't build until
 // it opens on the desktop and the phone: every app is shared with the phone.
 
-import { Brain, Clock, Coins, FileCode2, ListChecks, Settings, Users, type LucideIcon } from "lucide-react";
+import { Brain, ClipboardCheck, Clock, Coins, FileCode2, ListChecks, Settings, Users, type LucideIcon } from "lucide-react";
 
-export type AppId = "projects" | "schedule" | "memory" | "team" | "files" | "usage" | "settings";
+export type AppId = "assistant" | "projects" | "schedule" | "memory" | "team" | "files" | "usage" | "settings";
 
 export interface AppInfo {
   id: AppId;
@@ -21,6 +21,7 @@ export interface AppInfo {
 }
 
 export const APPS: readonly AppInfo[] = [
+  { id: "assistant", label: "Assistant", hint: "Keeps your projects moving", icon: ClipboardCheck, pinned: true, tab: true },
   { id: "projects", label: "Projects", hint: "Track each project's tasks", icon: ListChecks, tab: true },
   { id: "schedule", label: "Schedule", hint: "Run a session later or repeatedly", icon: Clock },
   { id: "memory", label: "Memory", hint: "What your agents learned", icon: Brain },

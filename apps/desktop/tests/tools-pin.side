@@ -43,13 +43,13 @@
         },
         {
           "command": "executeScript",
-          "target": "const got=[...document.querySelectorAll('[data-testid^=tools-app-]')].map(b=>b.querySelector('span span').textContent).join(','); if(got!=='Projects,Schedule,Memory,Team,Files,Usage,Settings') throw new Error('got '+got)",
+          "target": "const got=[...document.querySelectorAll('[data-testid^=tools-app-]')].map(b=>b.querySelector('span span').textContent).join(','); if(got!=='Assistant,Projects,Schedule,Memory,Team,Files,Usage,Settings') throw new Error('got '+got)",
           "value": ""
         }
       ]
     },
     {
-      "name": "TOOLS-2 Files and Settings are pinned by default",
+      "name": "TOOLS-2 Assistant, Files and Settings are pinned by default",
       "commands": [
         {
           "command": "open",
@@ -83,7 +83,7 @@
         },
         {
           "command": "assertElementNotPresent",
-          "target": "css=[data-testid^=toolbar-app-]",
+          "target": "css=[data-testid^=toolbar-app-]:not([data-testid=toolbar-app-assistant])",
           "value": ""
         },
         {
@@ -98,7 +98,7 @@
         },
         {
           "command": "executeScript",
-          "target": "const got=[...document.querySelectorAll('[data-testid^=tools-pin-]')].filter(b=>b.getAttribute('aria-checked')==='true').map(b=>b.dataset.testid).join(','); if(got!=='tools-pin-files,tools-pin-settings') throw new Error('got '+got)",
+          "target": "const got=[...document.querySelectorAll('[data-testid^=tools-pin-]')].filter(b=>b.getAttribute('aria-checked')==='true').map(b=>b.dataset.testid).join(','); if(got!=='tools-pin-assistant,tools-pin-files,tools-pin-settings') throw new Error('got '+got)",
           "value": ""
         }
       ]
@@ -395,6 +395,11 @@
           "command": "waitForElementVisible",
           "target": "css=[data-testid=phone-apps]",
           "value": "5000"
+        },
+        {
+          "command": "assertElementPresent",
+          "target": "css=[data-testid=phone-tab-assistant]",
+          "value": ""
         },
         {
           "command": "assertElementPresent",

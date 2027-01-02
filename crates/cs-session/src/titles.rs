@@ -125,14 +125,26 @@ const TITLE_SYSTEM: &str =
     "You write short titles for coding sessions. You never answer or act on the request itself.";
 const TITLE_TIMEOUT: Duration = Duration::from_secs(45);
 
-/// Ask Haiku for a 2–5 word title. No tools, no MCP servers, not saved as a
-/// session. Blocks for a few seconds; call it off the UI path.
+/// Ask Haiku for a 2–5 word title. Blocks for a few seconds; call it off the
+/// UI path.
 pub fn generate(claude: &Path, prompt: &str) -> Option<String> {
     let request: String = prompt.chars().take(2000).collect();
     let ask = format!(
         "Write a 2 to 5 word title, in sentence case, for a coding session that starts with the request below. \
          Reply with the title only: no quotes, no trailing punctuation.\n\n<request>\n{request}\n</request>"
     );
+    let out = ask_small(claude, TITLE_SYSTEM, &ask, TITLE_TIMEOUT)?;
+    let line = out.lines().map(str::trim).find(|l| !l.is_empty())?;
+    // A reply that is clearly not a title (it answered the request) is useless.
+    if line.split_whitespace().count() > 8 {
+        return None;
+    }
+    tidy(line)
+}
+
+/// One question to Haiku: no tools, no MCP servers, no hooks, not saved as a
+/// session. `None` when it fails or takes longer than `limit`.
+pub fn ask_small(claude: &Path, system: &str, ask: &str, limit: Duration) -> Option<String> {
     let mut cmd = Command::new(claude);
     crate::spawn::no_window(&mut cmd);
     for var in spawn::PARENT_SESSION_VARS {
@@ -145,39 +157,41 @@ pub fn generate(claude: &Path, prompt: &str) -> Option<String> {
             "haiku",
             "--no-session-persistence",
             "--strict-mcp-config",
+            "--settings",
+            r#"{"disableAllHooks":true}"#,
             "--tools",
             "",
         ])
-        .args(["--system-prompt", TITLE_SYSTEM])
-        .arg(ask)
+        .args(["--system-prompt", system])
         .env("PATH", spawn::login_path())
         .current_dir(std::env::temp_dir())
-        .stdin(Stdio::null())
+        .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
         .spawn()
         .ok()?;
+    // Through stdin, so what the person wrote isn't in the process list and
+    // can't be read as an option. Both pipes on threads: neither may block us.
+    let (mut stdin, mut stdout) = (child.stdin.take()?, child.stdout.take()?);
+    let ask = ask.to_string();
+    thread::spawn(move || std::io::Write::write_all(&mut stdin, ask.as_bytes()));
+    let reader = thread::spawn(move || {
+        let mut out = String::new();
+        std::io::Read::read_to_string(&mut stdout, &mut out).ok().map(|_| out)
+    });
     let started = Instant::now();
     loop {
         match child.try_wait() {
-            Ok(Some(status)) if status.success() => break,
+            Ok(Some(status)) if status.success() => return reader.join().ok()?,
             Ok(Some(_)) | Err(_) => return None,
-            Ok(None) if started.elapsed() > TITLE_TIMEOUT => {
+            Ok(None) if started.elapsed() > limit => {
                 let _ = child.kill();
                 let _ = child.wait();
                 return None;
             }
-            Ok(None) => thread::sleep(Duration::from_millis(150)),
+            Ok(None) => thread::sleep(Duration::from_millis(100)),
         }
     }
-    let mut out = String::new();
-    std::io::Read::read_to_string(&mut child.stdout.take()?, &mut out).ok()?;
-    let line = out.lines().map(str::trim).find(|l| !l.is_empty())?;
-    // A reply that is clearly not a title (it answered the request) is useless.
-    if line.split_whitespace().count() > 8 {
-        return None;
-    }
-    tidy(line)
 }
 
 #[cfg(test)]
@@ -209,6 +223,25 @@ mod tests {
             quick_title("Helpful logging for the API").as_deref(),
             Some("Helpful logging for the API")
         );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_small_question_goes_through_stdin_and_gives_up_in_time() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = tempfile::tempdir().unwrap();
+        let bin = dir.path().join("claude");
+        let script = |body: &str| {
+            fs::write(&bin, format!("#!/bin/sh\n{body}\n")).unwrap();
+            fs::set_permissions(&bin, fs::Permissions::from_mode(0o755)).unwrap();
+        };
+        let ask = |t| ask_small(&bin, "sys", "--version?", Duration::from_millis(t));
+        script("case \"$*\" in *version*) exit 1;; esac; cat");
+        assert_eq!(ask(5000).as_deref(), Some("--version?"));
+        script("exit 3");
+        assert_eq!(ask(5000), None);
+        script("exec sleep 20");
+        assert_eq!(ask(300), None);
     }
 
     #[test]

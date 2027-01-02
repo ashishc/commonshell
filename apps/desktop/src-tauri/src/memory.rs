@@ -19,6 +19,15 @@ fn cs_bin() -> PathBuf {
     cs_core::platform::find_program("cs", cs_session::spawn::login_path()).unwrap_or(cs)
 }
 
+/// CSPA's workers: the same setup plus the gate. With no arguments set, none starts.
+fn brief_workers(manager: &Manager, cs: &Path, memory: Option<cs_memory::Features>) {
+    let args = cs_core::config::data_dir().and_then(|d| stack::worker_args(&d.join("assistant"), cs, memory));
+    if let Err(e) = &args {
+        eprintln!("the assistant can't start workers: {e:#}");
+    }
+    manager.set_worker_args(args.ok());
+}
+
 /// Write the agent session config and register it with the session manager.
 pub fn brief_agent(manager: &Manager) {
     manager.set_cs(cs_bin());
@@ -31,9 +40,13 @@ pub fn brief_agent(manager: &Manager) {
     }
     let cfg = match Config::load() {
         Ok(c) => c,
-        Err(e) => return eprintln!("learning memory is off: {e:#}"),
+        Err(e) => {
+            brief_workers(manager, &cs_bin(), None);
+            return eprintln!("learning memory is off: {e:#}");
+        }
     };
     let cs = cs_bin();
+    brief_workers(manager, &cs, Some(cfg.features));
     let launch = match stack::agent_launch(&cfg, &cs) {
         Ok(l) => l,
         Err(e) => return eprintln!("learning memory is off: {e:#}"),

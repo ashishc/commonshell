@@ -34,6 +34,7 @@ reqwest = { version = "0.13.5", default-features = false, features = ["json", "r
 # Agent sessions spawn the `claude` CLI, so they exist on desktop only. The
 # phone will reach chat mode through the desktop over sync instead.
 [target.'cfg(not(any(target_os = "ios", target_os = "android")))'.dependencies]
+cs-assistant = { path = "../../../crates/cs-assistant" }
 cs-session = { version = "0.1.0", path = "../../../crates/cs-session" }
 cs-memory = { version = "0.1.0", path = "../../../crates/cs-memory" }
 cs-library = { version = "0.1.0", path = "../../../crates/cs-library" }

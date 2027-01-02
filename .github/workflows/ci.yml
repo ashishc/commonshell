@@ -73,6 +73,8 @@ jobs:
       - name: Team panel sharing switch, Sessions panel (teams.ts, TeamPanel.tsx, SessionsPanel.tsx)
         run: npm ci && node --test src/teams.test.mjs src/components/TeamPanel.test.mjs src/components/SessionsPanel.test.mjs
         working-directory: apps/desktop
+      - name: Assistant (window, toolbar, phone link, notifications)
+        run: node --test tests/sw.test.mjs apps/desktop/src/apps.test.mjs apps/desktop/src/assistant.test.mjs apps/desktop/src/components/AssistantPanel.test.mjs apps/desktop/src/components/TitleBar.test.mjs apps/desktop/src/pwa/link.test.mjs apps/desktop/src/pwa/main.test.mjs apps/desktop/src/pwa/shim.test.mjs
       - name: side-file gate self-test
         run: bash scripts/check-sidefile-tests.test.sh
       - name: Windows release script

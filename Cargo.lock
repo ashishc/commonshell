@@ -1415,6 +1415,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "cs-assistant"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "chrono",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "sha2 0.11.1",
+ "tempfile",
+ "uuid",
+]
+
+[[package]]
 name = "cs-cli"
 version = "0.1.0"
 dependencies = [
@@ -1422,6 +1436,7 @@ dependencies = [
  "axum",
  "chrono",
  "clap",
+ "cs-assistant",
  "cs-core",
  "cs-library",
  "cs-memory",
@@ -1472,6 +1487,7 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "chrono",
+ "cs-assistant",
  "cs-cli",
  "cs-core",
  "cs-library",

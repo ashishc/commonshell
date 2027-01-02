@@ -1,0 +1,54 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>CSPA checklist mockup</title>
+<style>
+:root{--canvas:#0d100f;--surface:#131715;--raised:#1b201e;--line:#252b28;--ls:#353c39;--fg:#e7ebe9;--muted:#9aa39f;--accent:#f0b232;--afg:#1a1404;--ok:#3cc489}
+*{box-sizing:border-box}body{margin:0;padding:32px;background:#050706;color:var(--fg);font:15px/1.4 -apple-system,system-ui,sans-serif;display:flex;gap:32px;flex-wrap:wrap;align-items:flex-start}
+figure{margin:0;width:375px}figcaption{color:var(--muted);margin:0 0 10px;font-size:13px;min-height:36px}figcaption b{color:var(--fg)}
+.win{background:var(--surface);border:1px solid var(--line);border-radius:30px;overflow:hidden;height:660px;display:flex;flex-direction:column}
+.bar{background:var(--canvas);border-bottom:1px solid var(--line);padding:14px 18px;font-weight:600;display:flex;justify-content:space-between}.bar span{color:var(--muted);font-weight:400;font-size:13px}
+.body{flex:1;padding:6px 16px;overflow:hidden}
+.p{display:flex;justify-content:space-between;align-items:center;min-height:52px;border-top:1px solid var(--line)}.p:first-child{border:0}.p i{font-style:normal;color:var(--muted);font-size:13px}
+.p small{display:block;color:var(--muted);font-size:13px}
+.it{display:grid;grid-template-columns:28px 1fr auto;min-height:44px;align-items:center;gap:4px}
+.it small{display:block;color:var(--muted);font-size:13px}
+.d{width:18px;height:18px;border-radius:50%;border:2px solid var(--ls)}.now .d{border-color:var(--accent);background:radial-gradient(var(--accent) 35%,transparent 40%)}
+.you .d{border-radius:5px;border-color:var(--accent)}.done .d{border:0;color:var(--ok);font-weight:700;line-height:18px}
+.done{color:var(--muted)}.tag{font-size:12px;color:var(--accent);border:1px solid var(--accent);border-radius:6px;padding:1px 7px}.new{color:var(--muted);border-color:var(--ls)}
+.more{min-height:44px;display:flex;align-items:center;color:var(--muted);font-size:14px;padding-left:32px}
+.add{border:1px dashed var(--ls);border-radius:10px;padding:11px 13px;color:var(--muted);margin:6px 0 12px}
+.in{border-top:1px solid var(--line);padding:12px 16px 18px}.in div{border:1px solid var(--ls);border-radius:11px;padding:11px 13px;color:var(--muted)}
+h3{font-size:13px;color:var(--muted);font-weight:600;margin:14px 0 2px}
+.proof{background:var(--raised);border-radius:12px;padding:12px 14px;margin:4px 0 8px 32px;font-size:14px}.proof p{margin:0 0 8px}
+button{font:inherit;font-size:14px;min-height:44px;padding:0 14px;border-radius:9px;border:1px solid var(--ls);background:transparent;color:var(--fg);margin-right:6px}
+</style>
+<figure><figcaption><b>A. Opens in place (recommended).</b> Tap a project; its checklist unfolds under its line.</figcaption><div class="win"><div class="bar">Assistant<span>1 needs you</span></div><div class="body">
+<div class="p"><div><b>Shop</b><small>Adding partial refunds</small></div><i>4 of 8</i></div>
+<div class="it you"><span class="d"></span><div>Send the refund policy text</div><span class="tag">You</span></div>
+<div class="it now"><span class="d"></span><div>Partial refunds work<small>Now · 12 min</small></div></div>
+<div class="it"><span class="d"></span><div>Customer gets a refund email</div></div>
+<div class="it"><span class="d"></span><div>Refunds show in reports</div><span class="tag new">Added</span></div>
+<div class="more">4 done</div>
+<div class="add">Add a step</div>
+<div class="p"><div><b>Website</b><small>Rebuilding the pricing page</small></div><i>3 of 5</i></div>
+<div class="p"><div><b>Android app</b><small>Done. Checked on a Pixel 8</small></div><i>6 of 6</i></div>
+</div><div class="in"><div>Tell me what you want done</div></div></div></figure>
+<figure><figcaption><b>A, a finished step opened.</b> The proof, and one way to disagree.</figcaption><div class="win"><div class="bar">Assistant<span>1 needs you</span></div><div class="body">
+<div class="p"><div><b>Shop</b><small>Adding partial refunds</small></div><i>4 of 8</i></div>
+<div class="it now"><span class="d"></span><div>Partial refunds work<small>Now · 12 min</small></div></div>
+<div class="more">4 done</div>
+<div class="it done"><span class="d">✓</span><div>Full refunds work</div></div>
+<div class="proof"><p>Refunded a test order. 9 tests pass.</p><button>See it</button><button>Not right</button></div>
+<div class="it done"><span class="d">✓</span><div>Only admins can refund</div></div>
+<div class="it done"><span class="d">✓</span><div>Refund button on each order</div></div>
+</div><div class="in"><div>Tell me what you want done</div></div></div></figure>
+<figure><figcaption><b>B. One list for all projects.</b> Sorted by who acts next. Good for "what do I do", weaker for "how far is Shop".</figcaption><div class="win"><div class="bar">Assistant<span>2 for you</span></div><div class="body">
+<h3>You</h3>
+<div class="it you"><span class="d"></span><div>Send the refund policy text<small>Shop</small></div></div>
+<div class="it you"><span class="d"></span><div>Pick a pricing headline<small>Website</small></div></div>
+<h3>Working now</h3>
+<div class="it now"><span class="d"></span><div>Partial refunds work<small>Shop</small></div></div>
+<div class="it now"><span class="d"></span><div>Pricing page rebuilt<small>Website</small></div></div>
+<h3>Next</h3>
+<div class="it"><span class="d"></span><div>Customer gets a refund email<small>Shop</small></div></div>
+<div class="it"><span class="d"></span><div>French on every page<small>Website</small></div></div>
+</div><div class="in"><div>Tell me what you want done</div></div></div></figure>
+</html>

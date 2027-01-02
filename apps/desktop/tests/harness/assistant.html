@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Assistant harness</title>
+    <script>
+      // Test-only: stand in for Tauri IPC with a Mac that has three projects, so
+      // the real assistant window runs in a browser. ?empty=1 starts with none,
+      // ?fail=1 makes the first load fail. Calls are kept in fake.calls.
+      const q = new URLSearchParams(location.search);
+      const t = Math.floor(Date.now() / 1000);
+      const step = (id, title, state = "todo", more = {}) => ({
+        id, title, done_means: "npm test passes", owner: "worker", state, added: false, proof: "", link: "", reason: "",
+        started_at: null, done_at: null, ...more,
+      });
+      const project = (id, title, headline, state, more = {}) => ({
+        id, title, goal: "", limits: "", folder: "/Users/me/" + id, branch: "cs/" + id, state, headline, session: null, busy: false, wake_at: null, ...more,
+      });
+      const steps = {
+        shop: [
+          step("s1", "Full refunds work", "done", { proof: "Refunded a test order. 9 tests pass.", link: "https://example.com/pr/12" }),
+          step("s2", "Only admins can refund", "done", { proof: "Signed in as staff: no button." }),
+          step("s3", "Partial refunds work", "now", { started_at: t - 720 }),
+          step("s4", "Customer gets a refund email"),
+          step("s5", "Refunds show in reports", "todo", { added: true }),
+          step("s6", "Send the refund policy text", "todo", { owner: "you", done_means: "The text is in docs/policy.md" }),
+        ],
+        website: [step("w1", "Pricing page rebuilt", "check"), step("w2", "French on every page")],
+        android: [step("a1", "Opens on a Pixel 8", "done", { proof: "Checked on a Pixel 8" })],
+      };
+      const db = q.has("empty")
+        ? { projects: [], decisions: [], news: [], messages: [] }
+        : {
+            projects: [
+              project("shop", "Shop", "Adding partial refunds", "working", { session: "sess-1", busy: true }),
+              project("website", "Website", "Waiting for your answer", "needs_you"),
+              project("android", "Android app", "Done. Checked on a Pixel 8", "done"),
+            ],
+            decisions: [
+              { id: "d1", project: "shop", kind: "gate", question: "Merge PR 12 into main?", why: "Full refunds work and are checked", detail: "gh pr merge 12 --squash --match-head-commit 0123456789abcdef0123456789abcdef01234567\n\nin /Users/me/.commonshell/worktrees/shop/ab12", options: ["Approve", "No"], recommended: 0 },
+              { id: "d2", project: "website", kind: "question", question: "Which headline should the pricing page have?", why: "", detail: "", options: ["Pay for what you use", "One price"], recommended: 0 },
+            ],
+            news: [
+              { id: 1, project: "shop", what: "Refunds over $500 need an admin" },
+              { id: 2, project: "website", what: "The old pricing page is gone" },
+              { id: 3, project: "android", what: "Android app is finished" },
+              { id: 4, project: "shop", what: "Emails go out through the existing mailer" },
+            ],
+            messages: [
+              { id: 1, project: "shop", who: "you", text: "also let support refund part of an order", details: "", choices: [], at: t - 900 },
+              { id: 2, project: "shop", who: "cspa", text: "Added to Shop.", details: "", choices: [], at: t - 890 },
+            ],
+          };
+      let fails = q.has("fail") ? 1 : 0;
+      let next = 100;
+      const seen = new Set();
+      const all = () => Object.values(steps).flat();
+      const count = (p) => {
+        const s = steps[p.id] ?? [];
+        return { ...p, done: s.filter((x) => x.state === "done").length, total: s.filter((x) => x.state !== "skipped").length };
+      };
+      const say = (who, text, project = null, choices = []) => db.messages.push({ id: ++next, project, who, text, details: "", choices, at: t });
+      const calls = {
+        overview: () => {
+          if (fails-- > 0) throw "the Mac didn't answer";
+          const news = db.news.filter((f) => !seen.has(f.id));
+          return { projects: db.projects.map(count), decisions: db.decisions, news: news.slice(0, 3), more_news: Math.max(0, news.length - 3), messages: db.messages };
+        },
+        project: ({ id }) => ({ project: count(db.projects.find((p) => p.id === id)), steps: steps[id] ?? [], answers: [] }),
+        say: async ({ text, project, card }) => {
+          await new Promise((r) => setTimeout(r, 400));
+          if (text === "fail") throw "the small model didn't answer";
+          say("you", text, project);
+          if (card) {
+            db.decisions = db.decisions.filter((d) => d.id !== card);
+            say("cspa", "Passed on.", project);
+          } else if (project) say("cspa", "Passed on.", project);
+          else say("cspa", "Which project is that for?", null, ["shop", "website"]);
+          return { message: next };
+        },
+        answer: ({ id }) => void (db.decisions = db.decisions.filter((d) => d.id !== id)),
+        add_project: ({ title, folder }) => {
+          if (!folder.startsWith("/Users/")) throw folder + " is not a folder on this computer";
+          const id = title.toLowerCase();
+          steps[id] = [];
+          db.projects.unshift(project(id, title, "", "working"));
+          return { id };
+        },
+        add_step: ({ project, title }) => void steps[project].push(step("n" + ++next, title, "todo", { added: true })),
+        order_steps: ({ project, ids }) => void steps[project].sort((a, b) => ids.indexOf(a.id) - ids.indexOf(b.id)),
+        set_step: ({ id, state, reason }) => void Object.assign(all().find((s) => s.id === id), { state, reason }),
+        pause: ({ id }) => void (db.projects.find((p) => p.id === id).state = "paused"),
+        resume: ({ id }) => void (db.projects.find((p) => p.id === id).state = "working"),
+        remove: ({ id }) => void (db.projects = db.projects.filter((p) => p.id !== id)),
+        pick: ({ message, project }) => void (db.messages.find((m) => m.id === message).project = project),
+        seen: ({ facts }) => facts.forEach((f) => seen.add(f)),
+        knew: ({ fact }) => seen.add(fact),
+        more: ({ fact }) => seen.add(fact),
+      };
+      window.fake = { calls: [], db, steps };
+      window.__TAURI_EVENT_PLUGIN_INTERNALS__ = { unregisterListener: () => {} };
+      window.__TAURI_INTERNALS__ = {
+        transformCallback: () => 0,
+        invoke: async (cmd, args) => {
+          if (cmd === "plugin:event|listen" || cmd === "plugin:event|unlisten") return 1;
+          if (cmd === "plugin:opener|open_url") return void (document.body.dataset.opened = args.url);
+          if (cmd === "session" && args.name === "list") return { sessions: [{ id: "x", cwd: "/Users/me/shop" }], active: null };
+          if (cmd !== "assistant" || !calls[args.name]) throw "harness: unsupported command " + cmd + " " + args?.name;
+          if (args.name !== "overview") window.fake.calls.push([args.name, args.args]);
+          return structuredClone((await calls[args.name](args.args)) ?? {});
+        },
+      };
+    </script>
+  </head>
+  <body class="bg-canvas text-fg">
+    <div id="root" style="height: 100dvh"></div>
+    <script type="module" src="./assistant.tsx"></script>
+  </body>
+</html>

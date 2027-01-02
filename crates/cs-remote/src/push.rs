@@ -35,6 +35,20 @@ const PUSH_HOSTS: &[&str] = &[
 ];
 /// A notification is worth delivering for this long.
 const TTL: Duration = Duration::from_secs(60 * 60);
+/// A card from CSPA waits for its answer, so a phone that was off still gets it.
+const CARD_TTL: Duration = Duration::from_secs(24 * 60 * 60);
+
+/// What a phone gets for a `notify` event the person should get away from the Mac.
+fn payload(event: SessionEvent) -> Option<Value> {
+    let SessionEvent::Notify { id, title, body, reason, at_mac: false, card } = event else {
+        return None;
+    };
+    let mut p = json!({"title": title, "body": body, "id": id, "reason": reason});
+    if let Some(card) = card {
+        p["card"] = card.into();
+    }
+    Some(p)
+}
 
 pub struct Push {
     key: ES256KeyPair,
@@ -154,12 +168,13 @@ impl Push {
             .into_iter()
             .collect();
         let body = payload.to_string();
+        let ttl = if payload["card"].is_string() { CARD_TTL } else { TTL };
         for (peer, sub) in subs {
             if !trust.is_trusted(&peer).unwrap_or(false) {
                 let _ = self.unsubscribe(&peer);
                 continue;
             }
-            let gone = match self.deliver(&sub, &body).await {
+            let gone = match self.deliver(&sub, &body, ttl).await {
                 Ok(status) => status == 404 || status == 410,
                 Err(_) => false,
             };
@@ -170,8 +185,9 @@ impl Push {
     }
 
     /// One push; the push service's HTTP status.
-    async fn deliver(&self, sub: &Value, body: &str) -> Result<u16> {
+    async fn deliver(&self, sub: &Value, body: &str, ttl: Duration) -> Result<u16> {
         let request = builder(sub)?
+            .with_valid_duration(ttl)
             .with_vapid(&self.key, CONTACT)
             .build(body.as_bytes())
             .map_err(|e| anyhow::anyhow!("{e:?}"))?;
@@ -191,18 +207,12 @@ impl Push {
         tokio::spawn(async move {
             loop {
                 match events.recv().await {
-                    Ok(SessionEvent::Notify {
-                        id,
-                        title,
-                        body,
-                        reason,
-                        at_mac: false,
-                    }) => {
-                        let payload =
-                            json!({"title": title, "body": body, "id": id, "reason": reason});
-                        push.send(&trust, &payload).await;
+                    Ok(event) => {
+                        if let Some(payload) = payload(event) {
+                            push.send(&trust, &payload).await;
+                        }
                     }
-                    Ok(_) | Err(broadcast::error::RecvError::Lagged(_)) => {}
+                    Err(broadcast::error::RecvError::Lagged(_)) => {}
                     Err(broadcast::error::RecvError::Closed) => return,
                 }
             }
@@ -236,6 +246,21 @@ mod tests {
                 "auth": URL_SAFE_NO_PAD.encode([7u8; 16]),
             }
         })
+    }
+
+    #[test]
+    fn phones_get_what_the_person_should_see_away_from_the_mac() {
+        let note = |at_mac, card: Option<&str>| SessionEvent::Notify {
+            id: String::new(),
+            title: "Shop".into(),
+            body: "Merge PR 12?".into(),
+            reason: "assistant".into(),
+            at_mac,
+            card: card.map(String::from),
+        };
+        assert_eq!(payload(note(true, Some("d1"))), None);
+        assert_eq!(payload(note(false, Some("d1"))).unwrap()["card"], "d1");
+        assert!(payload(note(false, None)).unwrap().get("card").is_none());
     }
 
     #[test]
